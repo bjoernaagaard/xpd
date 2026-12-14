@@ -127,8 +127,6 @@ impl Workspace {
         filters: &Filters,
         paths: &[PathBuf],
     ) -> Result<(Self, Scanned)> {
-        use rayon::prelude::*;
-
         let mut ctx = prepare_check_context(root, config, filters, paths)?;
         let installed = distributions(&ctx.environment);
         let (mut check_cache, cache_keys, mut results) = lookup_check_cache(
@@ -156,9 +154,10 @@ impl Workspace {
                 corpus_tokens.as_ref(),
             )?;
             let cache = scan::ScanCache::for_env(&ctx.catalog, installed);
-            let scanned_misses: Vec<(usize, Linted)> = misses
-                .par_iter()
-                .map(|&idx| {
+            let scanned_misses: Vec<(usize, Linted)> = scan::par_map_lpt(
+                &misses,
+                |&idx| ctx.sources[idx].as_deref().map_or(0, str::len),
+                |&idx| {
                     let path = &ctx.files[idx];
                     let disk = ctx.root.join(path);
                     let src = ctx.sources[idx].as_deref().expect("miss has source");
@@ -171,8 +170,8 @@ impl Workspace {
                         &ctx.settings,
                     );
                     (idx, linted)
-                })
-                .collect();
+                },
+            );
             for (idx, linted) in scanned_misses {
                 results[idx] = Some(linted);
             }
@@ -439,68 +438,32 @@ pub(crate) fn attach_workspace_rules(
             .collect::<Vec<_>>();
         &loaded
     };
-    if has_py_ws_candidates || has_generic_verb {
-        let ws_root = crate::codemod::python_workspace::project_root(root, paths)
-            .unwrap_or_else(|_| root.to_path_buf());
-        let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
-        let covers_root = has_dir
-            && paths.iter().any(|p| {
-                std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
-            });
-        if covers_root {
-            if has_py_ws_candidates {
-                crate::codemod::python_workspace::reconcile_workspace_fixes(
-                    root,
-                    files,
-                    sources,
-                    &mut scanned.issues,
-                );
-            }
-            if has_generic_verb {
-                crate::codemod::symbol_rename::enrich_generic_verb_issues(
-                    root,
-                    files,
-                    sources,
-                    &mut scanned.issues,
-                );
-            }
-        } else if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
-            let ws_files: Vec<PathBuf> = all_py
-                .iter()
-                .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
-                .collect();
-            let ws_sources: Vec<Option<String>> = all_py
-                .par_iter()
-                .map(|p| std::fs::read_to_string(p).ok())
-                .collect();
-            if has_py_ws_candidates {
-                crate::codemod::python_workspace::reconcile_workspace_fixes(
-                    &ws_root,
-                    &ws_files,
-                    &ws_sources,
-                    &mut scanned.issues,
-                );
-            }
-            if has_generic_verb {
-                crate::codemod::symbol_rename::enrich_generic_verb_issues(
-                    &ws_root,
-                    &ws_files,
-                    &ws_sources,
-                    &mut scanned.issues,
-                );
-            }
-        }
-    }
+    let shared_parsed_ws = if has_py_ws_candidates || has_generic_verb {
+        reconcile_python_workspace_issues(
+            root,
+            paths,
+            files,
+            sources,
+            has_dir,
+            has_py_ws_candidates,
+            has_generic_verb,
+            run_untangle,
+            &mut scanned.issues,
+        )
+    } else {
+        None
+    };
     if !run_untangle {
         return Ok(scanned);
     }
-    let pass = crate::workspace_rules::run(
+    let pass = crate::workspace_rules::run_with_parsed(
         root,
         paths,
         catalog,
         files,
         sources,
         &settings.untangle.allowed_duplicates,
+        shared_parsed_ws,
     )?;
     if !pass.issues.is_empty() {
         scanned.issues.extend(pass.issues);
@@ -509,6 +472,74 @@ pub(crate) fn attach_workspace_rules(
         crate::suppression::drop_consumed_unused(&mut scanned.issues, &pass.consumed_suppressions);
     }
     Ok(scanned)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    reason = "internal helper splitting attach_workspace_rules"
+)]
+fn reconcile_python_workspace_issues(
+    root: &Path,
+    paths: &[PathBuf],
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    has_dir: bool,
+    has_py_ws_candidates: bool,
+    has_generic_verb: bool,
+    keep_parsed: bool,
+    issues: &mut [crate::report::Issue],
+) -> Option<crate::codemod::python_workspace::ParsedPythonWorkspace> {
+    use rayon::prelude::*;
+
+    let ws_root = crate::codemod::python_workspace::project_root(root, paths)
+        .unwrap_or_else(|_| root.to_path_buf());
+    let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
+    let covers_root = has_dir
+        && paths.iter().any(|p| {
+            std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
+        });
+    if covers_root {
+        let parsed_ws =
+            crate::codemod::python_workspace::parse_python_workspace(root, files, sources);
+        if has_py_ws_candidates {
+            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
+                root, &parsed_ws, issues,
+            );
+        }
+        if has_generic_verb {
+            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
+                root, &parsed_ws, issues,
+            );
+        }
+        return keep_parsed.then_some(parsed_ws);
+    }
+    if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
+        let ws_files: Vec<PathBuf> = all_py
+            .iter()
+            .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
+            .collect();
+        let ws_sources: Vec<Option<String>> = all_py
+            .par_iter()
+            .map(|p| std::fs::read_to_string(p).ok())
+            .collect();
+        let parsed_ws = crate::codemod::python_workspace::parse_python_workspace(
+            &ws_root,
+            &ws_files,
+            &ws_sources,
+        );
+        if has_py_ws_candidates {
+            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
+                &ws_root, &parsed_ws, issues,
+            );
+        }
+        if has_generic_verb {
+            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
+                &ws_root, &parsed_ws, issues,
+            );
+        }
+    }
+    None
 }
 
 fn prepare_check_context(

@@ -111,6 +111,27 @@ lto = "thin"
 codegen-units = 16
 strip = true
 
+[profile.release.package."*"]
+opt-level = "s"
+
+[profile.release.package.ast-grep-config]
+opt-level = 3
+
+[profile.release.package.ast-grep-core]
+opt-level = 3
+
+[profile.release.package.libcst]
+opt-level = 3
+
+[profile.release.package.regex-automata]
+opt-level = 3
+
+[profile.release.package.tree-sitter]
+opt-level = 3
+
+[profile.release.package.tree-sitter-python]
+opt-level = 3
+
 [profile.dev]
 debug = 0
 

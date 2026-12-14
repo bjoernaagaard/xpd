@@ -56,8 +56,12 @@ pub(crate) fn parses_python_cells(code: &str) -> bool {
     if parses(code) {
         return true;
     }
+    if !code.contains('%') && !code.contains('!') {
+        return false;
+    }
     let root = parse(code);
     let mut hidden = code.to_owned();
+    let mut changed = false;
     for error in root
         .root()
         .dfs()
@@ -68,9 +72,10 @@ pub(crate) fn parses_python_cells(code: &str) -> bool {
         let indent = code[line..at].chars().all(|c| matches!(c, ' ' | '\t'));
         if indent && (code[at..].starts_with('%') || code[at..].starts_with('!')) {
             hidden.replace_range(at..=at, "#");
+            changed = true;
         }
     }
-    parses(&hidden)
+    changed && parses(&hidden)
 }
 
 /// The number of syntax errors in a parsed file.

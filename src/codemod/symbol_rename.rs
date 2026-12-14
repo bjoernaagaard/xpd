@@ -10,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::files::{ByteEdit, collect_python_files};
 use super::python_workspace::{
-    Edits, Sources, WorkspaceIndex, edit, identifiers, imported_name, label, literal_exports,
-    project_root, reflective, top,
+    Edits, ParsedPythonWorkspace, Sources, WorkspaceIndex, edit, identifiers, imported_name, label,
+    literal_exports, project_root, reflective, top,
 };
 use crate::fix_plan::plan::PlanItem;
 use crate::imports::{self, ImportScope};
@@ -90,11 +90,11 @@ fn is_production_path(root: &Path, abs: &Path) -> bool {
     classify_file_zone(rel) == Zone::Production
 }
 
-/// Enriches `python/generic-verb-name` diagnostics with workspace public-definition collisions.
-pub(crate) fn enrich_generic_verb_issues(
+/// Enriches `python/generic-verb-name` diagnostics with workspace public-definition collisions
+/// using an already-parsed Python workspace.
+pub(crate) fn enrich_generic_verb_issues_parsed(
     root: &Path,
-    files: &[PathBuf],
-    sources: &[Option<String>],
+    workspace: &ParsedPythonWorkspace,
     issues: &mut [Issue],
 ) {
     let has_generic = issues
@@ -103,28 +103,19 @@ pub(crate) fn enrich_generic_verb_issues(
     if !has_generic {
         return;
     }
-    let canon_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    let mut parsed: BTreeMap<PathBuf, (PathBuf, Root)> = BTreeMap::new();
-    for (path, src) in files.iter().zip(sources.iter()) {
-        let Some(text) = src.as_deref() else {
+    let mut defs_by_name: BTreeMap<String, Vec<(&Path, &Path, usize)>> = BTreeMap::new();
+    for (abs, tree) in &workspace.sources {
+        if !is_production_path(&workspace.canon_root, abs) {
+            continue;
+        }
+        let Some(shown) = workspace.shown_by_abs.get(abs) else {
             continue;
         };
-        if path.extension().and_then(|e| e.to_str()) != Some("py") {
-            continue;
-        }
-        let abs = fs::canonicalize(root.join(path)).unwrap_or_else(|_| canon_root.join(path));
-        parsed.insert(abs, (path.clone(), syntax::parse(text)));
-    }
-    let mut defs_by_name: BTreeMap<String, Vec<(PathBuf, PathBuf, usize)>> = BTreeMap::new();
-    for (abs, (shown, tree)) in &parsed {
-        if !is_production_path(&canon_root, abs) {
-            continue;
-        }
         for (name, line) in public_top_level_definitions(tree) {
             defs_by_name
                 .entry(name)
                 .or_default()
-                .push((abs.clone(), shown.clone(), line));
+                .push((abs.as_path(), shown.as_path(), line));
         }
     }
 
@@ -132,9 +123,15 @@ pub(crate) fn enrich_generic_verb_issues(
         if issue.id.package() != "python" || issue.id.name() != "generic-verb-name" {
             continue;
         }
-        let abs = fs::canonicalize(root.join(&issue.file))
-            .unwrap_or_else(|_| canon_root.join(&issue.file));
-        let Some((_, tree)) = parsed.get(&abs) else {
+        let owned_abs;
+        let abs = if let Some(cached) = workspace.abs_by_shown.get(&issue.file) {
+            cached.as_path()
+        } else {
+            owned_abs = fs::canonicalize(root.join(&issue.file))
+                .unwrap_or_else(|_| workspace.canon_root.join(&issue.file));
+            owned_abs.as_path()
+        };
+        let Some(tree) = workspace.sources.get(abs) else {
             continue;
         };
         let Some(line) = issue.position.map(|p| p.line) else {
@@ -146,10 +143,10 @@ pub(crate) fn enrich_generic_verb_issues(
         let Some(entries) = defs_by_name.get(&fn_name) else {
             continue;
         };
-        let mut others: Vec<(&PathBuf, usize)> = entries
+        let mut others: Vec<(&Path, usize)> = entries
             .iter()
-            .filter(|(other_abs, _, _)| other_abs != &abs)
-            .map(|(_, shown, other_line)| (shown, *other_line))
+            .filter(|(other_abs, _, _)| *other_abs != abs)
+            .map(|(_, shown, other_line)| (*shown, *other_line))
             .collect();
         if others.is_empty() {
             continue;
@@ -167,9 +164,10 @@ pub(crate) fn enrich_generic_verb_issues(
                 .trim_start_matches("./")
                 .to_owned();
             names_list.push(clean);
-            if related.insert((other_shown.clone(), other_line)) {
+            let other_buf = other_shown.to_path_buf();
+            if related.insert((other_buf.clone(), other_line)) {
                 issue.related.push(RelatedLocation {
-                    file: other_shown.clone(),
+                    file: other_buf,
                     position: Some(Position {
                         line: other_line,
                         column: 1,

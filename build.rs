@@ -24,7 +24,7 @@ use pack_names::{
     OWN_PACK, RuleSymbol, TransformerMethods, is_generic_token, is_module_name, public_module,
     transformer_methods,
 };
-use pack_prefilter::{doc_tokens_literal, extract_doc_groups};
+use pack_prefilter::{doc_dispatch_literal, doc_tokens_literal, extract_doc_groups};
 use serde_json::Value;
 
 #[path = "src/pack_names.rs"]
@@ -307,9 +307,10 @@ fn pack_source<'a>(
             selectors.push(rule_selector(&documents, &public, &path)?);
             let offsets = document_offsets(&yaml, &documents);
             let doc_tokens = doc_tokens_literal(&documents, &pack_utils);
+            let doc_dispatch = doc_dispatch_literal(&documents, &pack_utils);
             admission.admit_rule(&path, &documents, &pack_utils);
             rules.push(format!(
-                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], path: {path:?}, yaml: {include} }},\n"
+                "            RuleSource {{ document_offsets: &[{offsets}], doc_tokens: &[{doc_tokens}], doc_dispatch: &[{doc_dispatch}], path: {path:?}, yaml: {include} }},\n"
             ));
             if let Some(first) = owners.insert(id.to_owned(), module) {
                 bail!("rules/{module}: the id {id} is also a rule of rules/{first}");
@@ -714,7 +715,7 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
         }
         let include = include(&format!("/{path}"));
         sources.push(format!(
-            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], path: {path:?}, yaml: {include} }},\n"
+            "            RuleSource {{ document_offsets: &[], doc_tokens: &[], doc_dispatch: &[], path: {path:?}, yaml: {include} }},\n"
         ));
     }
     Ok((sources, parsed))

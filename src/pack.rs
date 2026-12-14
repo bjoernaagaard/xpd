@@ -81,6 +81,7 @@ struct DocSource {
 struct RuleSource {
     document_offsets: &'static [usize],
     doc_tokens: &'static [&'static [&'static [&'static str]]],
+    doc_dispatch: &'static [crate::rule::NodeDispatchRef],
     path: &'static str,
     yaml: &'static str,
 }
@@ -316,9 +317,13 @@ pub(crate) fn compile_rules(
 ) -> Result<Vec<Rule>> {
     let configs = ast_grep_config::from_yaml_string::<SupportLang>(yaml, globals)?;
     let count = configs.len();
-    compile_documents(path, configs, origin, pack, 0, count, &[])
+    compile_documents(path, configs, origin, pack, 0, count, &[], &[])
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "carries build-generated token and dispatch metadata alongside rule source fields"
+)]
 fn compile_documents(
     path: &Path,
     configs: Vec<RuleConfig<SupportLang>>,
@@ -327,6 +332,7 @@ fn compile_documents(
     offset: usize,
     count: usize,
     doc_tokens: &'static [&'static [&'static [&'static str]]],
+    doc_dispatch: &'static [crate::rule::NodeDispatchRef],
 ) -> Result<Vec<Rule>> {
     let mut rules = Vec::new();
     for (index, mut config) in configs.into_iter().enumerate() {
@@ -338,6 +344,9 @@ fn compile_documents(
                 .with_context(|| format!("the rule {id}"))?;
             if let Some(&tokens) = doc_tokens.get(index) {
                 rule.required_tokens = tokens;
+            }
+            if let Some(&dispatch) = doc_dispatch.get(index) {
+                rule.node_dispatch = dispatch;
             }
             rules.push(rule);
         }
@@ -430,6 +439,7 @@ impl PackSource {
                         index,
                         count,
                         file.doc_tokens,
+                        file.doc_dispatch,
                     )
                 };
                 let parts: Result<Vec<Vec<Rule>>> = if matches!(mode, CompileMode::Parallel) {
@@ -460,6 +470,7 @@ impl PackSource {
                 0,
                 count,
                 file.doc_tokens,
+                file.doc_dispatch,
             )
             .with_context(|| format!("{}.yml", file.id()))
         };

@@ -7,11 +7,11 @@ rule:
   - kind: attribute
     all:
     - has:
-        field: object
-        matches: polars-module
-    - has:
         field: attribute
         matches: MEMBER
+    - has:
+        field: object
+        matches: polars-module
   - kind: identifier
     all:
     - pattern: $POLARS_NAME

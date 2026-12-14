@@ -236,25 +236,94 @@ impl EntryPoints {
     /// Records each identifier, dotted module path, and `module:attr` spec of `text` from a
     /// repository file outside the survey.
     pub(crate) fn name_outside(&mut self, text: &str) {
-        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        self.named_outside.extend(
-            text.split(|c: char| !identifier(c))
-                .filter(|word| !word.is_empty() && !word.starts_with(|c: char| c.is_ascii_digit()))
-                .map(str::to_owned),
-        );
-        let spec_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | ':');
-        for token in text.split(|c: char| !spec_char(c)) {
-            let trimmed = token.trim_matches(['.', ':']);
-            if trimmed.is_empty() {
-                continue;
-            }
-            if let Some((module, attr)) = trimmed.split_once(':') {
-                if is_dotted_ident(module) && is_dotted_ident(attr) {
-                    self.collect_spec(trimmed);
+        let bytes = text.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            let b = bytes[i];
+            if b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b':' {
+                let spec_start = i;
+                let mut has_dot_or_colon = false;
+                while i < bytes.len() {
+                    let c = bytes[i];
+                    if c.is_ascii_alphanumeric() || c == b'_' {
+                        i += 1;
+                    } else if c == b'.' || c == b':' {
+                        has_dot_or_colon = true;
+                        i += 1;
+                    } else {
+                        break;
+                    }
                 }
-            } else if trimmed.contains('.') && is_dotted_ident(trimmed) {
-                self.modules.insert(trimmed.to_owned());
+                let raw = &text[spec_start..i];
+                if has_dot_or_colon {
+                    let mut j = spec_start;
+                    while j < i {
+                        if bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_' {
+                            let w_start = j;
+                            j += 1;
+                            while j < i && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_') {
+                                j += 1;
+                            }
+                            if !bytes[w_start].is_ascii_digit() {
+                                let word = &text[w_start..j];
+                                if !self.named_outside.contains(word) {
+                                    self.named_outside.insert(word.to_owned());
+                                }
+                            }
+                        } else {
+                            j += 1;
+                        }
+                    }
+                    let trimmed = raw.trim_matches(['.', ':']);
+                    if !trimmed.is_empty() {
+                        if let Some((module, attr)) = trimmed.split_once(':') {
+                            if is_dotted_ident(module) && is_dotted_ident(attr) {
+                                self.collect_spec(trimmed);
+                            }
+                        } else if trimmed.contains('.')
+                            && is_dotted_ident(trimmed)
+                            && !self.modules.contains(trimmed)
+                        {
+                            self.modules.insert(trimmed.to_owned());
+                        }
+                    }
+                } else if !bytes[spec_start].is_ascii_digit() && !self.named_outside.contains(raw) {
+                    self.named_outside.insert(raw.to_owned());
+                }
+            } else {
+                i += 1;
             }
+        }
+    }
+
+    /// Merges identifiers and dotted specs from all texts in `texts` in parallel.
+    pub(crate) fn name_outside_batch(&mut self, texts: &[&str]) {
+        use rayon::prelude::*;
+
+        if texts.len() <= 4 {
+            for text in texts {
+                self.name_outside(text);
+            }
+            return;
+        }
+        let merged = texts
+            .par_iter()
+            .fold(Self::default, |mut acc, text| {
+                acc.name_outside(text);
+                acc
+            })
+            .reduce(Self::default, |mut a, b| {
+                a.modules.extend(b.modules);
+                a.named_outside.extend(b.named_outside);
+                for (module, names) in b.callables {
+                    a.callables.entry(module).or_default().extend(names);
+                }
+                a
+            });
+        self.modules.extend(merged.modules);
+        self.named_outside.extend(merged.named_outside);
+        for (module, names) in merged.callables {
+            self.callables.entry(module).or_default().extend(names);
         }
     }
 

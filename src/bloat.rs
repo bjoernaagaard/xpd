@@ -438,7 +438,7 @@ fn is_docstring_statement(statement: &Node<'_>) -> bool {
 
 /// Whether `node` contains an f-string `interpolation` descendant.
 fn has_interpolation(node: &Node<'_>) -> bool {
-    node.dfs().any(|part| part.kind() == "interpolation")
+    node.text().contains('{') && node.dfs().any(|part| part.kind() == "interpolation")
 }
 
 /// Extracts the inner content of a plain string literal without quotes.
@@ -491,12 +491,18 @@ fn visit_statement(node: &Node<'_>, skeleton: &mut Vec<(u16, usize)>, leaves: &m
         });
         return;
     }
-    let children: Vec<_> = node
-        .children()
-        .filter(|child| !child.kind().contains("comment"))
-        .collect();
-    skeleton.push((node.kind_id(), children.len()));
-    if children.is_empty() {
+    let skel_pos = skeleton.len();
+    skeleton.push((node.kind_id(), 0));
+    let mut child_count = 0usize;
+    for child in node.children() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        child_count += 1;
+        visit_statement(&child, skeleton, leaves);
+    }
+    skeleton[skel_pos].1 = child_count;
+    if child_count == 0 {
         let may_vary = match &*kind {
             "identifier" => identifier_may_vary(node),
             "string_content" => true,
@@ -507,10 +513,6 @@ fn visit_statement(node: &Node<'_>, skeleton: &mut Vec<(u16, usize)>, leaves: &m
             text: node.text().into_owned(),
             may_vary,
         });
-        return;
-    }
-    for child in &children {
-        visit_statement(child, skeleton, leaves);
     }
 }
 
@@ -549,20 +551,19 @@ fn same_structure(a: &StmtTokens, b: &StmtTokens) -> bool {
 
 /// Scans one `block` for the strongest repeated statement group differing in one name part.
 fn find_repeated_group_in_block(block: &Node<'_>) -> Option<RepeatedGroup> {
-    let mut stmts = Vec::new();
-    for (index, child) in block.named_children().enumerate() {
-        if child.kind().contains("comment") {
-            continue;
-        }
-        if index == 0 && is_docstring_statement(&child) {
-            continue;
-        }
-        stmts.push(tokenize_statement(&child));
-    }
-    let total = stmts.len();
+    let raw_stmts: Vec<Node<'_>> = block
+        .named_children()
+        .enumerate()
+        .filter(|(index, child)| {
+            !(child.kind().contains("comment") || *index == 0 && is_docstring_statement(child))
+        })
+        .map(|(_, child)| child)
+        .collect();
+    let total = raw_stmts.len();
     if total < MIN_REPEATED_GROUPS * MIN_GROUP_STATEMENTS {
         return None;
     }
+    let stmts: Vec<StmtTokens> = raw_stmts.iter().map(tokenize_statement).collect();
     let mut by_fp: HashMap<u64, Vec<usize>> = HashMap::new();
     for (index, stmt) in stmts.iter().enumerate() {
         by_fp.entry(stmt.fingerprint).or_default().push(index);

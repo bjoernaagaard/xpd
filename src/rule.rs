@@ -173,6 +173,34 @@ impl Metadata {
     }
 }
 
+/// Conservative per-node dispatch filter for Python rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NodeDispatchRef {
+    Any,
+    Call(&'static [&'static str]),
+    CallOrAliasedFrom {
+        names: &'static [&'static str],
+        module: &'static str,
+    },
+    Attr(&'static [&'static str]),
+    AttrParentAttr(&'static [&'static str]),
+    AttrObjectModule(&'static str),
+    AttrOrFromImport {
+        names: &'static [&'static str],
+        module: &'static str,
+    },
+    Kwarg(&'static [&'static str]),
+    DottedName(&'static [&'static str]),
+    Ident(&'static [&'static str]),
+}
+
+/// Shared per-file static proof caches reused across all rules matching a single parsed file.
+pub(crate) struct RetainContext<'a, 'r> {
+    pub(crate) frames: &'a std::cell::OnceCell<frames::Frames<'r>>,
+    pub(crate) arrays: &'a std::cell::OnceCell<arrays::Arrays<'r>>,
+    pub(crate) keys: &'a std::cell::OnceCell<crate::key_guarantees::KeyGuarantees<'r>>,
+}
+
 /// One rule document of a pack.
 #[expect(
     clippy::struct_excessive_bools,
@@ -232,6 +260,8 @@ pub(crate) struct Rule {
     unless_keys_proven: bool,
     /// Conservative CNF identifier groups required in source text for this rule to match.
     pub(crate) required_tokens: &'static [&'static [&'static str]],
+    /// Conservative root-node callee or attribute dispatch filter for Python rules.
+    pub(crate) node_dispatch: NodeDispatchRef,
     /// Whether a Rust analyzer owns matching instead of ast-grep scanning this rule's YAML shape.
     pub(crate) rust_analyzer: bool,
     /// Whether this rule is fixed by a workspace-level codemod.
@@ -435,6 +465,7 @@ impl Rule {
             frame_script: metadata.frame_script,
             unless_keys_proven: metadata.unless_keys_proven,
             required_tokens: &[],
+            node_dispatch: NodeDispatchRef::Any,
             rust_analyzer: metadata.rust_analyzer,
             workspace_fix: metadata.workspace_fix,
             safe_numeric: metadata.safe_numeric,
@@ -500,6 +531,7 @@ impl Rule {
         matches: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
         disk: Option<&Path>,
         library: Library<'_, '_>,
+        retain_ctx: &RetainContext<'_, 'r>,
     ) -> Vec<NodeMatch<'r, StrDoc<SupportLang>>> {
         if !self.python_checks {
             return matches;
@@ -516,9 +548,12 @@ impl Rule {
                         .is_none_or(|usage| names::holds(usage, shape, library))
                 })
         };
-        let frames = frames::Frames::new();
         let frames_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
                             roles: &[(String, frames::Role)]| {
+            if roles.is_empty() {
+                return true;
+            }
+            let frames = retain_ctx.frames.get_or_init(frames::Frames::new);
             roles.iter().all(|(variable, role)| {
                 (found.get_env().get_match(variable)).is_none_or(|usage| frames.holds(usage, *role))
             })
@@ -527,20 +562,25 @@ impl Rule {
             frames_match(found, &self.frames)
                 && (self.unless_frames.is_empty() || !frames_match(found, &self.unless_frames))
         };
-        let keys = crate::key_guarantees::KeyGuarantees::new();
         let keys_unproven = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            !(self.unless_keys_proven && keys.join_keys_proven(found.get_node()))
+            if !self.unless_keys_proven {
+                return true;
+            }
+            let keys = retain_ctx
+                .keys
+                .get_or_init(crate::key_guarantees::KeyGuarantees::new);
+            !keys.join_keys_proven(found.get_node())
         };
         let script = std::cell::OnceCell::new();
         let starts_script = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
             self.frame_script.is_none_or(|least| {
+                let frames = retain_ctx.frames.get_or_init(frames::Frames::new);
                 *script.get_or_init(|| frames.script_start(root, least)) == Some(found.node_id())
             })
         };
-        let arrays_cell = std::cell::OnceCell::new();
         let arrays_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
                             reqs: &[(String, arrays::ArrayReq)]| {
-            let array_facts = arrays_cell.get_or_init(|| arrays::Arrays::new(root));
+            let array_facts = retain_ctx.arrays.get_or_init(|| arrays::Arrays::new(root));
             let env = found.get_env();
             reqs.iter().all(|(variable, req)| {
                 env.get_match(variable)

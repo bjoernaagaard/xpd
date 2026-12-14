@@ -3,31 +3,35 @@ language: python
 severity: info
 message: $NAME is a module level name that starts with an underscore. Give it a public name, and list the names callers may import in __all__.
 rule:
-  not:
-    inside:
-      stopBy: end
-      kind: module
-      has:
-        any:
-          - kind: import_statement
-            has: { stopBy: end, kind: dotted_name, regex: ^hamilton(\.|$) }
-          - kind: import_from_statement
-            has: { field: module_name, regex: ^hamilton(\.|$) }
-  any:
-    - kind: function_definition
-      has: { field: name, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
-      matches: at-module-level
-    - kind: class_definition
-      has: { field: name, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
-      matches: at-module-level
-    - kind: assignment
-      has: { field: left, kind: identifier, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
-      not:
-        has:
-          field: right
-          kind: call
-          has: { field: function, regex: (^|\.)(TypeVar|ParamSpec|TypeVarTuple)$ }
-      inside: { kind: expression_statement, inside: { kind: module } }
+  all:
+    - any:
+        - kind: function_definition
+          all:
+            - matches: at-module-level
+            - has: { field: name, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
+        - kind: class_definition
+          all:
+            - matches: at-module-level
+            - has: { field: name, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
+        - kind: assignment
+          all:
+            - inside: { kind: expression_statement, inside: { kind: module } }
+            - has: { field: left, kind: identifier, pattern: $NAME, regex: "^_[A-Za-z0-9]" }
+            - not:
+                has:
+                  field: right
+                  kind: call
+                  has: { field: function, regex: (^|\.)(TypeVar|ParamSpec|TypeVarTuple)$ }
+    - not:
+        inside:
+          stopBy: end
+          kind: module
+          has:
+            any:
+              - kind: import_statement
+                has: { stopBy: end, kind: dotted_name, regex: ^hamilton(\.|$) }
+              - kind: import_from_statement
+                has: { field: module_name, regex: ^hamilton(\.|$) }
 utils:
   at-module-level:
     any:

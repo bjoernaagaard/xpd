@@ -135,21 +135,31 @@ pub(super) fn direct_value<'t>(statement: &Node<'t>) -> Option<Node<'t>> {
 }
 
 pub(super) fn scope_allows_rewrite(scope: &Node<'_>) -> Option<()> {
-    if scope
-        .root()
-        .root()
-        .dfs()
-        .any(|node| node.kind() == "identifier" && !node.text().is_ascii())
+    let full_src = scope.root().source();
+    if !full_src.is_ascii()
+        && scope
+            .root()
+            .root()
+            .dfs()
+            .any(|node| node.kind() == "identifier" && !node.text().is_ascii())
     {
         return None;
     }
-    if scope.dfs().any(|n| {
-        n.kind() == "identifier"
-            && matches!(
-                n.text().as_ref(),
-                "locals" | "vars" | "exec" | "eval" | "_getframe" | "currentframe"
-            )
-    }) {
+    let scope_src = &full_src[scope.range()];
+    if (scope_src.contains("locals")
+        || scope_src.contains("vars")
+        || scope_src.contains("exec")
+        || scope_src.contains("eval")
+        || scope_src.contains("_getframe")
+        || scope_src.contains("currentframe"))
+        && scope.dfs().any(|n| {
+            n.kind() == "identifier"
+                && matches!(
+                    n.text().as_ref(),
+                    "locals" | "vars" | "exec" | "eval" | "_getframe" | "currentframe"
+                )
+        })
+    {
         return None;
     }
     Some(())

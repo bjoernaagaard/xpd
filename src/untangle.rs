@@ -101,45 +101,58 @@ pub(crate) fn extract_workspace_file(
     tree: Tree<'_>,
     listing: &Listing,
 ) -> WorkspaceFileFacts {
-    let root = syntax::parse_as(text, language);
+    extract_workspace_file_with_root(
+        shown, tracked, absolute, language, text, None, tree, listing,
+    )
+}
+
+/// Extracts workspace-rule facts from one source file, reusing `preparsed` when available.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "mirrors extract_workspace_file with an optional pre-parsed AST"
+)]
+pub(crate) fn extract_workspace_file_with_root(
+    shown: String,
+    tracked: Option<String>,
+    absolute: PathBuf,
+    language: SupportLang,
+    text: &str,
+    preparsed: Option<&crate::syntax::Root>,
+    tree: Tree<'_>,
+    listing: &Listing,
+) -> WorkspaceFileFacts {
+    let owned_root;
+    let root = if let Some(existing) = preparsed {
+        existing
+    } else {
+        owned_root = syntax::parse_as(text, language);
+        &owned_root
+    };
     let python = (language == SupportLang::Python).then(|| {
         python_facts::extract_module_facts(
             &absolute,
             std::path::Path::new(&shown),
-            &root,
+            root,
             text,
             |candidate| listing.exists(candidate),
         )
     });
     let defaults =
-        (language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(&root));
+        (language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(root));
     let lookalikes = if language == SupportLang::Python {
         crate::lookalikes::definitions(&root.root())
     } else {
         Vec::new()
     };
     let javascript = javascript::is_js_ts(language).then(|| {
-        javascript_graph::Module::read(
-            shown.clone(),
-            tracked.clone(),
-            absolute.clone(),
-            text,
-            &root,
-        )
+        javascript_graph::Module::read(shown.clone(), tracked.clone(), absolute.clone(), text, root)
     });
     let go = (language == SupportLang::Go)
-        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), &absolute, text, &root))
+        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), &absolute, text, root))
         .flatten();
     let rust = (language == SupportLang::Rust)
         .then(|| {
-            rust_graph::read_rust_module(
-                shown.clone(),
-                absolute.clone(),
-                text,
-                &root,
-                tree,
-                listing,
-            )
+            rust_graph::read_rust_module(shown.clone(), absolute.clone(), text, root, tree, listing)
         })
         .flatten();
     WorkspaceFileFacts {
@@ -365,21 +378,7 @@ fn collect_workspace_findings(
     }
 
     if !python_modules.is_empty() {
-        let mut entry_points = crate::zones::EntryPoints::registered_for(
-            python_modules
-                .iter()
-                .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
-            |path| listing.repo_file(path),
-        );
-        let surveyed: HashSet<&str> = python_modules
-            .iter()
-            .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
-            .collect();
-        for (path, text) in listing.repo_texts(crate::zones::names_code_from_outside) {
-            if !surveyed.contains(path.as_str()) {
-                entry_points.name_outside(&text);
-            }
-        }
+        let entry_points = python_entry_points(&python_modules, listing);
         findings.extend(python_facts::cross_module_findings(
             &python_modules,
             &entry_points,
@@ -398,6 +397,30 @@ fn collect_workspace_findings(
         findings.extend(rust_graph::rust_findings(&rust_graph));
     }
     Ok(findings)
+}
+
+fn python_entry_points(
+    python_modules: &[python_facts::SurveyedModule],
+    listing: &Listing,
+) -> crate::zones::EntryPoints {
+    let mut entry_points = crate::zones::EntryPoints::registered_for(
+        python_modules
+            .iter()
+            .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
+        |path| listing.repo_file(path),
+    );
+    let surveyed: HashSet<&str> = python_modules
+        .iter()
+        .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
+        .collect();
+    let outside_files = listing.repo_texts(crate::zones::names_code_from_outside);
+    let outside_texts: Vec<&str> = outside_files
+        .iter()
+        .filter(|(path, _)| !surveyed.contains(path.as_str()))
+        .map(|(_, text)| text.as_str())
+        .collect();
+    entry_points.name_outside_batch(&outside_texts);
+    entry_points
 }
 
 /// Structural metadata for one mapped Python module.
@@ -503,28 +526,6 @@ fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
         .into_iter()
         .map(|clone| clone.message)
         .collect()
-}
-
-fn python_entry_points(
-    python_modules: &[python_facts::SurveyedModule],
-    listing: &Listing,
-) -> crate::zones::EntryPoints {
-    let mut entry_points = crate::zones::EntryPoints::registered_for(
-        python_modules
-            .iter()
-            .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
-        |path| listing.repo_file(path),
-    );
-    let surveyed: HashSet<&str> = python_modules
-        .iter()
-        .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
-        .collect();
-    for (path, text) in listing.repo_texts(crate::zones::names_code_from_outside) {
-        if !surveyed.contains(path.as_str()) {
-            entry_points.name_outside(&text);
-        }
-    }
-    entry_points
 }
 
 fn collect_mapped_files(

@@ -2,6 +2,7 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, ensure};
 use rayon::prelude::{IntoParallelIterator, ParallelIterator};
@@ -930,9 +931,43 @@ impl Entry {
     }
 }
 
+struct RecordIndex {
+    by_name: HashMap<&'static str, Vec<usize>>,
+    by_alias: HashMap<&'static str, Vec<usize>>,
+    symbols_by_package: HashMap<&'static str, Vec<usize>>,
+}
+
+static RECORD_INDEX: OnceLock<RecordIndex> = OnceLock::new();
+
+fn record_index() -> &'static RecordIndex {
+    RECORD_INDEX.get_or_init(|| {
+        let mut by_name: HashMap<&'static str, Vec<usize>> = HashMap::with_capacity(RECORDS.len());
+        let mut by_alias: HashMap<&'static str, Vec<usize>> = HashMap::new();
+        let mut symbols_by_package: HashMap<&'static str, Vec<usize>> = HashMap::new();
+        for (idx, record) in RECORDS.iter().enumerate() {
+            by_name.entry(record.name).or_default().push(idx);
+            for &alias in record.aliases {
+                by_alias.entry(alias).or_default().push(idx);
+            }
+            if record.kind == Kind::Symbol {
+                symbols_by_package
+                    .entry(record.package)
+                    .or_default()
+                    .push(idx);
+            }
+        }
+        RecordIndex {
+            by_name,
+            by_alias,
+            symbols_by_package,
+        }
+    })
+}
+
 /// The entry named `name`, or else the member that `name` names as `Class.member`.
 pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
     let shadowed = library.shadowed_packages();
+    let idx = record_index();
     let entry = |name: &str| -> Result<Option<Entry>> {
         for index in library.effective_layers().into_iter().rev() {
             let layer = &library.layers[index];
@@ -953,13 +988,20 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
         if !library.include_bundled {
             return Ok(None);
         }
-        RECORDS
-            .iter()
-            .filter(|record| record.kind == Kind::Rule || !shadowed.contains(record.package))
-            .find(|record| record.name == name)
+        idx.by_name
+            .get(name)
+            .and_then(|indices| {
+                indices
+                    .iter()
+                    .map(|&i| &RECORDS[i])
+                    .find(|record| record.kind == Kind::Rule || !shadowed.contains(record.package))
+            })
             .or_else(|| {
-                RECORDS.iter().find(|record| {
-                    record.aliases.contains(&name) && !shadowed.contains(record.package)
+                idx.by_alias.get(name).and_then(|indices| {
+                    indices
+                        .iter()
+                        .map(|&i| &RECORDS[i])
+                        .find(|record| !shadowed.contains(record.package))
                 })
             })
             .map(|record| record.entry().context("embedded entry"))
@@ -1004,12 +1046,15 @@ pub(crate) fn methods(
         }
     }
     if library.include_bundled {
-        for record in RECORDS {
-            if record.kind == Kind::Symbol
-                && !shadowed.contains(record.package)
-                && packages.contains(record.package)
-            {
-                add(record.entry().context("embedded entry")?);
+        let idx = record_index();
+        for pkg in packages {
+            if shadowed.contains(pkg.as_str()) {
+                continue;
+            }
+            if let Some(indices) = idx.symbols_by_package.get(pkg.as_str()) {
+                for &i in indices {
+                    add(RECORDS[i].entry().context("embedded entry")?);
+                }
             }
         }
     }

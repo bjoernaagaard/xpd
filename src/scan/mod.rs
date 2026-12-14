@@ -8,7 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use anyhow::{Context, Result};
 use ast_grep_config::CombinedScan;
@@ -83,6 +84,43 @@ pub(crate) struct Scanned {
 /// A fix can create a match for another fix, so fixing repeats until nothing changes, at
 /// most this many times per file.
 pub(crate) const MAX_FIX_PASSES: usize = 100;
+
+/// Maps `items` across Rayon workers in dynamic longest-processing-time-first order, preserving
+/// the input order in the returned vector.
+pub(crate) fn par_map_lpt<T: Sync, R: Send>(
+    items: &[T],
+    weight: impl Fn(&T) -> usize,
+    work: impl Fn(&T) -> R + Sync,
+) -> Vec<R> {
+    if items.len() <= 1 {
+        return items.iter().map(work).collect();
+    }
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by(|&a, &b| weight(&items[b]).cmp(&weight(&items[a])));
+    let next = AtomicUsize::new(0);
+    let per_worker: Vec<Vec<(usize, R)>> = rayon::broadcast(|_| {
+        let mut local = Vec::new();
+        loop {
+            let pos = next.fetch_add(1, Ordering::Relaxed);
+            if pos >= order.len() {
+                break;
+            }
+            let idx = order[pos];
+            local.push((idx, work(&items[idx])));
+        }
+        local
+    });
+    let mut slots: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
+    for worker_items in per_worker {
+        for (idx, result) in worker_items {
+            slots[idx] = Some(result);
+        }
+    }
+    slots
+        .into_iter()
+        .map(|slot| slot.expect("every item processed once"))
+        .collect()
+}
 
 /// Lints each file, after applying fixes up to `fix` when it is set and writing them back.
 pub(crate) fn scan(
@@ -188,11 +226,98 @@ struct ScanKey {
     paths: Vec<bool>,
 }
 
+struct PythonNodeKinds {
+    call: usize,
+    attribute: usize,
+    identifier: usize,
+    keyword_argument: usize,
+    dotted_name: usize,
+}
+
+fn python_node_kinds() -> &'static PythonNodeKinds {
+    static KINDS: OnceLock<PythonNodeKinds> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let parsed = parse_as("from a.b import c\na.b(k=1)", SupportLang::Python);
+        let mut call = 0;
+        let mut attribute = 0;
+        let mut identifier = 0;
+        let mut keyword_argument = 0;
+        let mut dotted_name = 0;
+        for node in parsed.root().dfs() {
+            match node.kind().as_ref() {
+                "call" => call = usize::from(node.kind_id()),
+                "attribute" => attribute = usize::from(node.kind_id()),
+                "identifier" => identifier = usize::from(node.kind_id()),
+                "keyword_argument" => keyword_argument = usize::from(node.kind_id()),
+                "dotted_name" => dotted_name = usize::from(node.kind_id()),
+                _ => {}
+            }
+        }
+        PythonNodeKinds {
+            call,
+            attribute,
+            identifier,
+            keyword_argument,
+            dotted_name,
+        }
+    })
+}
+
+fn python_call_leaf<'a>(node: &Node<'_>, src: &'a str, kinds: &PythonNodeKinds) -> Option<&'a str> {
+    let func = node.field("function")?;
+    let func_kind = usize::from(func.kind_id());
+    if func_kind == kinds.identifier {
+        Some(&src[func.range()])
+    } else if func_kind == kinds.attribute {
+        let attr = func.field("attribute")?;
+        Some(&src[attr.range()])
+    } else {
+        None
+    }
+}
+
+fn python_attr_leaf<'a>(node: &Node<'_>, src: &'a str) -> Option<&'a str> {
+    let attr = node.field("attribute")?;
+    Some(&src[attr.range()])
+}
+
+fn python_attr_parent_leaf<'a>(
+    node: &Node<'_>,
+    src: &'a str,
+    kinds: &PythonNodeKinds,
+) -> Option<&'a str> {
+    let obj = node.field("object")?;
+    if usize::from(obj.kind_id()) != kinds.attribute {
+        return None;
+    }
+    let parent_attr = obj.field("attribute")?;
+    Some(&src[parent_attr.range()])
+}
+
+fn python_attr_obj_ident<'a>(
+    node: &Node<'_>,
+    src: &'a str,
+    kinds: &PythonNodeKinds,
+) -> Option<&'a str> {
+    let obj = node.field("object")?;
+    if usize::from(obj.kind_id()) != kinds.identifier {
+        return None;
+    }
+    Some(&src[obj.range()])
+}
+
+fn python_kwarg_name<'a>(node: &Node<'_>, src: &'a str) -> Option<&'a str> {
+    let name = node.field("name")?;
+    Some(&src[name.range()])
+}
+
 enum Scanner<'c> {
     Combined(CombinedScan<'c, SupportLang>),
     Direct {
         rule_kinds: Vec<Vec<usize>>,
-        max_kind: usize,
+        kind_to_slot: Vec<Option<usize>>,
+        num_slots: usize,
+        python_kinds: Option<&'static PythonNodeKinds>,
     },
 }
 
@@ -364,9 +489,21 @@ impl<'c> ScanCache<'c> {
                     list
                 })
                 .collect();
+            let mut kind_to_slot: Vec<Option<usize>> = vec![None; max_kind + 1];
+            let mut num_slots = 0usize;
+            for kinds in &rule_kinds {
+                for &kind in kinds {
+                    if kind_to_slot[kind].is_none() {
+                        kind_to_slot[kind] = Some(num_slots);
+                        num_slots += 1;
+                    }
+                }
+            }
             Scanner::Direct {
                 rule_kinds,
-                max_kind,
+                kind_to_slot,
+                num_slots,
+                python_kinds: (key.language == SupportLang::Python).then(python_node_kinds),
             }
         };
         Arc::clone(
@@ -394,11 +531,17 @@ fn retain_rule_matches<'p, 'r>(
     raw: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
     disk: Option<&Path>,
 ) -> Option<MatchedRule<'p, 'r>> {
+    let retain_ctx = crate::rule::RetainContext {
+        frames: &parsed.frames,
+        arrays: &parsed.arrays,
+        keys: &parsed.keys,
+    };
     let mut matches = rule.retain_matches(
         parsed.root,
         raw,
         disk,
         pack.library_in(parsed.root, parsed.src, parsed.index()),
+        &retain_ctx,
     );
     if rule.id.package() == "python"
         && rule.id.name() == "pass-through-function"
@@ -560,6 +703,223 @@ struct MatchedRule<'p, 'r> {
     matches: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
 }
 
+struct DirectDispatch<'r> {
+    by_slot: Vec<Vec<usize>>,
+    call_by_name: HashMap<&'r str, Vec<usize>>,
+    attr_by_name: HashMap<&'static str, Vec<usize>>,
+    attr_parent_by_name: HashMap<&'static str, Vec<usize>>,
+    attr_obj_by_name: HashMap<&'r str, Vec<usize>>,
+    kwarg_by_name: HashMap<&'static str, Vec<usize>>,
+    dotted_by_name: HashMap<&'static str, Vec<usize>>,
+    ident_by_name: HashMap<&'static str, Vec<usize>>,
+    any_active: bool,
+}
+
+impl<'r> DirectDispatch<'r> {
+    fn build(
+        parsed: &Parsed<'r>,
+        plan: &ScanPlan<'_>,
+        rule_kinds: &[Vec<usize>],
+        kind_to_slot: &[Option<usize>],
+        num_slots: usize,
+        python_kinds: Option<&'static PythonNodeKinds>,
+    ) -> Self {
+        let tokens = parsed.ident_tokens();
+        let mut table = Self {
+            by_slot: vec![Vec::new(); num_slots],
+            call_by_name: HashMap::new(),
+            attr_by_name: HashMap::new(),
+            attr_parent_by_name: HashMap::new(),
+            attr_obj_by_name: HashMap::new(),
+            kwarg_by_name: HashMap::new(),
+            dotted_by_name: HashMap::new(),
+            ident_by_name: HashMap::new(),
+            any_active: false,
+        };
+        for (idx, (_, rule)) in plan.selected.iter().enumerate() {
+            if !rule.matches_tokens(tokens) {
+                continue;
+            }
+            if let Some(pk) = python_kinds
+                && table.register_python_rule(parsed, pk, idx, rule, &rule_kinds[idx])
+            {
+                continue;
+            }
+            for &kind in &rule_kinds[idx] {
+                if let Some(slot) = kind_to_slot[kind] {
+                    table.by_slot[slot].push(idx);
+                    table.any_active = true;
+                }
+            }
+        }
+        table
+    }
+
+    fn register_python_rule(
+        &mut self,
+        parsed: &Parsed<'r>,
+        pk: &PythonNodeKinds,
+        idx: usize,
+        rule: &Rule,
+        kinds: &[usize],
+    ) -> bool {
+        match rule.node_dispatch {
+            crate::rule::NodeDispatchRef::Call(names) if kinds == [pk.call] => {
+                for &name in names {
+                    self.call_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::CallOrAliasedFrom { names, module }
+                if kinds == [pk.call] =>
+            {
+                for &name in names {
+                    self.call_by_name.entry(name).or_default().push(idx);
+                }
+                for &alias in parsed.import_facts().aliases_from_module(module) {
+                    if !names.contains(&alias) {
+                        self.call_by_name.entry(alias).or_default().push(idx);
+                    }
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::Attr(names) if kinds == [pk.attribute] => {
+                for &name in names {
+                    self.attr_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::AttrParentAttr(names) if kinds == [pk.attribute] => {
+                for &name in names {
+                    self.attr_parent_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::AttrObjectModule(module) if kinds == [pk.attribute] => {
+                let imports = parsed.import_facts();
+                if let Some((_, leaf)) = module.rsplit_once('.') {
+                    self.attr_parent_by_name.entry(leaf).or_default().push(idx);
+                    for &binding in imports.bindings_of(module) {
+                        self.attr_obj_by_name.entry(binding).or_default().push(idx);
+                    }
+                } else {
+                    self.attr_obj_by_name.entry(module).or_default().push(idx);
+                    for &binding in imports.bindings_of(module) {
+                        if binding != module {
+                            self.attr_obj_by_name.entry(binding).or_default().push(idx);
+                        }
+                    }
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::AttrOrFromImport { names, module }
+                if !parsed.has_from_import_of(module) =>
+            {
+                if kinds.contains(&pk.attribute) {
+                    for &name in names {
+                        self.attr_by_name.entry(name).or_default().push(idx);
+                    }
+                    self.any_active = true;
+                }
+                true
+            }
+            crate::rule::NodeDispatchRef::Kwarg(names) if kinds == [pk.keyword_argument] => {
+                for &name in names {
+                    self.kwarg_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::DottedName(names) if kinds == [pk.dotted_name] => {
+                for &name in names {
+                    self.dotted_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            crate::rule::NodeDispatchRef::Ident(names) if kinds == [pk.identifier] => {
+                for &name in names {
+                    self.ident_by_name.entry(name).or_default().push(idx);
+                }
+                self.any_active = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn scan_node(
+        &self,
+        node: &Node<'r>,
+        src: &'r str,
+        plan: &ScanPlan<'_>,
+        kind_to_slot: &[Option<usize>],
+        python_kinds: Option<&PythonNodeKinds>,
+        raw_by_rule: &mut [Vec<NodeMatch<'r, StrDoc<SupportLang>>>],
+    ) {
+        let kind = usize::from(node.kind_id());
+        if let Some(&Some(slot)) = kind_to_slot.get(kind) {
+            match_rule_list(node, plan, &self.by_slot[slot], raw_by_rule);
+        }
+        let Some(pk) = python_kinds else {
+            return;
+        };
+        if kind == pk.attribute {
+            if !self.attr_by_name.is_empty()
+                && let Some(rules) =
+                    python_attr_leaf(node, src).and_then(|leaf| self.attr_by_name.get(leaf))
+            {
+                match_rule_list(node, plan, rules, raw_by_rule);
+            }
+            if !self.attr_parent_by_name.is_empty()
+                && let Some(rules) = python_attr_parent_leaf(node, src, pk)
+                    .and_then(|leaf| self.attr_parent_by_name.get(leaf))
+            {
+                match_rule_list(node, plan, rules, raw_by_rule);
+            }
+            if !self.attr_obj_by_name.is_empty()
+                && let Some(rules) = python_attr_obj_ident(node, src, pk)
+                    .and_then(|ident| self.attr_obj_by_name.get(ident))
+            {
+                match_rule_list(node, plan, rules, raw_by_rule);
+            }
+            return;
+        }
+        let dispatched = if !self.call_by_name.is_empty() && kind == pk.call {
+            python_call_leaf(node, src, pk).and_then(|leaf| self.call_by_name.get(leaf))
+        } else if !self.kwarg_by_name.is_empty() && kind == pk.keyword_argument {
+            python_kwarg_name(node, src).and_then(|name| self.kwarg_by_name.get(name))
+        } else if !self.dotted_by_name.is_empty() && kind == pk.dotted_name {
+            self.dotted_by_name.get(&src[node.range()])
+        } else if !self.ident_by_name.is_empty() && kind == pk.identifier {
+            self.ident_by_name.get(&src[node.range()])
+        } else {
+            None
+        };
+        if let Some(rules) = dispatched {
+            match_rule_list(node, plan, rules, raw_by_rule);
+        }
+    }
+}
+
+fn match_rule_list<'r>(
+    node: &Node<'r>,
+    plan: &ScanPlan<'_>,
+    rule_indices: &[usize],
+    raw_by_rule: &mut [Vec<NodeMatch<'r, StrDoc<SupportLang>>>],
+) {
+    for &idx in rule_indices {
+        if let Some(matched) = plan.selected[idx].1.config.matcher.match_node(node.clone()) {
+            raw_by_rule[idx].push(matched);
+        }
+    }
+}
+
 /// The rules of `packs` that report in the parsed file `root` of `language`, each with its
 /// matches. One walk of the tree, in ast-grep's scanner, matches every selected rule and drops
 /// the matches that a suppression comment names.
@@ -594,37 +954,33 @@ fn matched_rules<'p, 'r>(
         }
         Scanner::Direct {
             rule_kinds,
-            max_kind,
+            kind_to_slot,
+            num_slots,
+            python_kinds,
         } => {
-            let tokens = parsed.ident_tokens();
-            let mut active_by_kind: Vec<Vec<usize>> = vec![Vec::new(); max_kind + 1];
-            let mut any_active = false;
-            for (idx, (_, rule)) in plan.selected.iter().enumerate() {
-                if !rule.matches_tokens(tokens) {
-                    continue;
-                }
-                for &kind in &rule_kinds[idx] {
-                    active_by_kind[kind].push(idx);
-                    any_active = true;
-                }
-            }
-            if !any_active {
+            let table = DirectDispatch::build(
+                parsed,
+                plan,
+                rule_kinds,
+                kind_to_slot,
+                *num_slots,
+                *python_kinds,
+            );
+            if !table.any_active {
                 return (Vec::new(), false);
             }
+            let src = parsed.src;
             let mut raw_by_rule: Vec<Vec<NodeMatch<'r, StrDoc<SupportLang>>>> =
                 (0..plan.selected.len()).map(|_| Vec::new()).collect();
             for node in root.root().dfs() {
-                let kind = usize::from(node.kind_id());
-                let Some(rule_indices) = active_by_kind.get(kind) else {
-                    continue;
-                };
-                for &idx in rule_indices {
-                    if let Some(matched) =
-                        plan.selected[idx].1.config.matcher.match_node(node.clone())
-                    {
-                        raw_by_rule[idx].push(matched);
-                    }
-                }
+                table.scan_node(
+                    &node,
+                    src,
+                    plan,
+                    kind_to_slot,
+                    *python_kinds,
+                    &mut raw_by_rule,
+                );
             }
             let found = plan
                 .selected
@@ -1107,20 +1463,30 @@ fn citation_findings(
 
 fn workspace_fix_level(
     rule: &Rule,
-    root: &Root,
+    parsed: &Parsed<'_>,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Applicability> {
     if rule.workspace_fix {
         let level = rule.fix?;
         if rule.id.package() == "python"
-            && !crate::codemod::python_workspace::can_plan_locally(root, rule.id.name(), m)
+            && !crate::codemod::python_workspace::can_plan_locally_cached(
+                parsed.root,
+                rule.id.name(),
+                m,
+                parsed.plan_cache(),
+            )
         {
             return None;
         }
         Some(level)
     } else if crate::fix_spec::is_python_workspace_fix_rule(rule.id.package(), rule.id.name())
         && rule.fix.is_some()
-        && crate::codemod::python_workspace::can_plan_locally(root, rule.id.name(), m)
+        && crate::codemod::python_workspace::can_plan_locally_cached(
+            parsed.root,
+            rule.id.name(),
+            m,
+            parsed.plan_cache(),
+        )
     {
         Some(Applicability::Unsafe)
     } else {
@@ -1159,7 +1525,7 @@ fn build_matched_issue(
     ctx: &MatchCtx<'_>,
     pack: &Pack,
     rule: &Rule,
-    root: &Root,
+    parsed: &Parsed<'_>,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
     message: String,
 ) -> Issue {
@@ -1176,7 +1542,7 @@ fn build_matched_issue(
         primary_span: Some(m.range()),
         severity: rule.severity_under(ctx.catalog.style),
         message,
-        fix: full.then(|| workspace_fix_level(rule, root, m)).flatten(),
+        fix: full.then(|| workspace_fix_level(rule, parsed, m)).flatten(),
         fix_plan: full
             .then(|| {
                 rule.fix_plan
@@ -1262,7 +1628,7 @@ fn analyze_parsed(
                 catalog,
                 mode,
             };
-            let issue = build_matched_issue(&ctx, pack, rule, root, &m, message);
+            let issue = build_matched_issue(&ctx, pack, rule, parsed, &m, message);
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
@@ -1624,6 +1990,9 @@ fn push_optimize(
     existing_by_line: &HashMap<usize, Vec<(String, String)>>,
 ) {
     let language = parsed.language;
+    if language == SupportLang::Python && crate::source::is_test(file.path) {
+        return;
+    }
     let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
         let effects = if language == SupportLang::Python {
@@ -1778,12 +2147,33 @@ fn push_matched_found(
     });
 }
 
+struct PythonImportFacts<'s> {
+    from_modules: HashSet<&'s str>,
+    from_aliases: HashMap<&'s str, Vec<&'s str>>,
+    module_bindings: HashMap<String, Vec<&'s str>>,
+}
+
+impl<'s> PythonImportFacts<'s> {
+    fn aliases_from_module(&self, module: &str) -> &[&'s str] {
+        self.from_aliases.get(module).map_or(&[], Vec::as_slice)
+    }
+
+    fn bindings_of(&self, module: &str) -> &[&'s str] {
+        self.module_bindings.get(module).map_or(&[], Vec::as_slice)
+    }
+}
+
 /// The source of one file as a fix sees it.
 pub(super) struct Parsed<'s> {
     root: &'s Root,
     packs: OnceCell<Vec<usize>>,
     imported: OnceCell<Vec<String>>,
+    import_facts: OnceCell<PythonImportFacts<'s>>,
     index: OnceCell<FileIndex<'s>>,
+    plan_cache: OnceCell<crate::codemod::python_workspace::FilePlanCache<'s>>,
+    frames: OnceCell<crate::frames::Frames<'s>>,
+    arrays: OnceCell<crate::arrays::Arrays<'s>>,
+    keys: OnceCell<crate::key_guarantees::KeyGuarantees<'s>>,
     tokens: OnceCell<HashSet<&'s str>>,
     imports: OnceCell<Option<Vec<Import>>>,
     pub(super) src: &'s str,
@@ -1802,7 +2192,12 @@ impl<'s> Parsed<'s> {
             root,
             packs: OnceCell::new(),
             imported: OnceCell::new(),
+            import_facts: OnceCell::new(),
             index: OnceCell::new(),
+            plan_cache: OnceCell::new(),
+            frames: OnceCell::new(),
+            arrays: OnceCell::new(),
+            keys: OnceCell::new(),
             tokens: OnceCell::new(),
             imports: OnceCell::new(),
             src,
@@ -1816,6 +2211,77 @@ impl<'s> Parsed<'s> {
     fn imported_modules(&self) -> &[String] {
         self.imported
             .get_or_init(|| crate::python_ast::imported_python_modules(self.root))
+    }
+
+    fn import_facts(&self) -> &PythonImportFacts<'s> {
+        self.import_facts.get_or_init(|| {
+            let mut from_modules = HashSet::new();
+            let mut from_aliases: HashMap<&'s str, Vec<&'s str>> = HashMap::new();
+            let mut module_bindings: HashMap<String, Vec<&'s str>> = HashMap::new();
+            if self.language == SupportLang::Python && self.src.contains("import") {
+                for node in self.root.root().dfs() {
+                    match node.kind().as_ref() {
+                        "import_statement" => {
+                            for child in node.children() {
+                                if child.kind() == "aliased_import"
+                                    && let Some(name) = child.field("name")
+                                    && let Some(alias) = child.field("alias")
+                                {
+                                    let entry = module_bindings
+                                        .entry(self.src[name.range()].to_owned())
+                                        .or_default();
+                                    let alias_text = &self.src[alias.range()];
+                                    if !entry.contains(&alias_text) {
+                                        entry.push(alias_text);
+                                    }
+                                }
+                            }
+                        }
+                        "import_from_statement" => {
+                            if let Some(mod_node) = node.field("module_name") {
+                                let mod_text = &self.src[mod_node.range()];
+                                from_modules.insert(mod_text);
+                                for item in node.field_children("name") {
+                                    if item.kind() == "aliased_import"
+                                        && let Some(name) = item.field("name")
+                                        && let Some(alias) = item.field("alias")
+                                    {
+                                        let name_text = &self.src[name.range()];
+                                        let alias_text = &self.src[alias.range()];
+                                        let aliases = from_aliases.entry(mod_text).or_default();
+                                        if !aliases.contains(&alias_text) {
+                                            aliases.push(alias_text);
+                                        }
+                                        let key = format!("{mod_text}.{name_text}");
+                                        let bindings = module_bindings.entry(key).or_default();
+                                        if !bindings.contains(&alias_text) {
+                                            bindings.push(alias_text);
+                                        }
+                                    } else {
+                                        let name_text = &self.src[item.range()];
+                                        let key = format!("{mod_text}.{name_text}");
+                                        let bindings = module_bindings.entry(key).or_default();
+                                        if !bindings.contains(&name_text) {
+                                            bindings.push(name_text);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            PythonImportFacts {
+                from_modules,
+                from_aliases,
+                module_bindings,
+            }
+        })
+    }
+
+    fn has_from_import_of(&self, module: &str) -> bool {
+        self.import_facts().from_modules.contains(module)
     }
 
     fn applicable_packs(&self, catalog: &Catalog) -> &[usize] {
@@ -1837,6 +2303,11 @@ impl<'s> Parsed<'s> {
 
     pub(super) fn index(&self) -> &FileIndex<'s> {
         self.index.get_or_init(|| FileIndex::new(self.root))
+    }
+
+    fn plan_cache(&self) -> &crate::codemod::python_workspace::FilePlanCache<'s> {
+        self.plan_cache
+            .get_or_init(|| crate::codemod::python_workspace::FilePlanCache::new(self.root))
     }
 
     fn ident_tokens(&self) -> &HashSet<&'s str> {
@@ -1883,6 +2354,17 @@ impl<'s> Parsed<'s> {
     /// Validate nonoverlapping edits together, bisecting each group that does not parse.
     fn validate<'f>(&self, fixes: impl Iterator<Item = &'f mut Option<Fix>>) {
         let mut ordered: Vec<_> = fixes.filter(|slot| slot.is_some()).collect();
+        if ordered.is_empty() {
+            return;
+        }
+        if self.language == SupportLang::Python
+            && !*self.python.get_or_init(|| parses_python_cells(self.src))
+        {
+            for slot in ordered {
+                *slot = None;
+            }
+            return;
+        }
         ordered.sort_by_key(|slot| {
             let r = &fix_in(slot.as_ref()).replacements[0].range;
             (r.start, r.end)
@@ -1899,8 +2381,216 @@ impl<'s> Parsed<'s> {
             }
         }
         for (layer_id, mut layer) in layers.into_iter().enumerate() {
-            self.validate_group(&mut layer, Some(layer_id));
+            if !self.validate_layer_by_statements(&mut layer, layer_id) {
+                self.validate_group(&mut layer, Some(layer_id));
+            }
         }
+    }
+
+    fn enclosing_validation_slice(&self, fix: &Fix) -> Option<ValidationSlice<'s>> {
+        if !fix.imports.is_empty() || self.errors != 0 || self.language != SupportLang::Python {
+            return None;
+        }
+        if fix
+            .replacements
+            .iter()
+            .any(|rep| rep.text.contains("__future__"))
+        {
+            return None;
+        }
+        let min_start = fix.replacements.iter().map(|r| r.range.start).min()?;
+        let max_end = fix.replacements.iter().map(|r| r.range.end).max()?;
+        let bytes = self.src.as_bytes();
+        for child in self.root.root().children() {
+            let r = child.range();
+            if r.start <= min_start && max_end <= r.end {
+                if child.kind() == "future_import_statement" {
+                    return None;
+                }
+                let class_node = if child.kind() == "class_definition" {
+                    Some(child.clone())
+                } else if child.kind() == "decorated_definition" {
+                    child
+                        .field("definition")
+                        .filter(|def| def.kind() == "class_definition")
+                } else {
+                    None
+                };
+                if let Some(cls) = class_node
+                    && let Some(body) = cls.field("body")
+                    && body.kind() == "block"
+                {
+                    for member in body.children() {
+                        let mr = member.range();
+                        if mr.start <= min_start && max_end <= mr.end {
+                            let mut line_start = mr.start;
+                            while line_start > 0 && matches!(bytes[line_start - 1], b' ' | b'\t') {
+                                line_start -= 1;
+                            }
+                            let indented_on_own_line = line_start > 0
+                                && bytes[line_start - 1] == b'\n'
+                                && line_start < mr.start;
+                            let ends_at_eol = mr.end == self.src.len()
+                                || matches!(bytes.get(mr.end), Some(b'\n' | b'\r'));
+                            if indented_on_own_line
+                                && ends_at_eol
+                                && !self.src[line_start..mr.end].contains('\r')
+                            {
+                                return Some(ValidationSlice {
+                                    range: line_start..mr.end,
+                                    class_indent: Some(&self.src[line_start..mr.start]),
+                                });
+                            }
+                            break;
+                        }
+                        if mr.start > min_start {
+                            break;
+                        }
+                    }
+                }
+                let starts_at_bol = r.start == 0 || bytes.get(r.start - 1) == Some(&b'\n');
+                let ends_at_eol =
+                    r.end == self.src.len() || matches!(bytes.get(r.end), Some(b'\n' | b'\r'));
+                return (starts_at_bol && ends_at_eol).then_some(ValidationSlice {
+                    range: r,
+                    class_indent: None,
+                });
+            }
+            if r.start > min_start {
+                break;
+            }
+        }
+        None
+    }
+
+    fn apply_fixes_to_slice(&self, slice: &ValidationSlice<'s>, group: &[&Fix]) -> Option<String> {
+        let mut reps: Vec<&Replacement> = group
+            .iter()
+            .flat_map(|fix| fix.replacements.iter())
+            .collect();
+        reps.sort_by_key(|r| (r.range.start, r.range.end));
+        if reps.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+            return None;
+        }
+        let prefix = if slice.class_indent.is_some() {
+            "class _:\n"
+        } else {
+            ""
+        };
+        let extra = prefix.len() + slice.class_indent.map_or(0, |ind| ind.len() + 7);
+        let mut edited = String::with_capacity(slice.range.len() + extra);
+        edited.push_str(prefix);
+        edited.push_str(&self.src[slice.range.clone()]);
+        let prefix_len = prefix.len();
+        for rep in reps.into_iter().rev() {
+            let rel_start = prefix_len + rep.range.start.checked_sub(slice.range.start)?;
+            let rel_end = prefix_len + rep.range.end.checked_sub(slice.range.start)?;
+            edited.replace_range(rel_start..rel_end, &rep.text);
+        }
+        if let Some(indent) = slice.class_indent {
+            edited.push('\n');
+            edited.push_str(indent);
+            edited.push_str("pass\n");
+        }
+        Some(edited)
+    }
+
+    fn validate_slice_group(
+        &self,
+        slice: &ValidationSlice<'s>,
+        group: &mut [&mut Option<Fix>],
+    ) -> bool {
+        let applied: Vec<_> = group.iter().map(|slot| fix_in(slot.as_ref())).collect();
+        if self
+            .apply_fixes_to_slice(slice, &applied)
+            .is_some_and(|edited| parses_python_cells(&edited))
+        {
+            return true;
+        }
+        if let [slot] = group {
+            **slot = None;
+            return false;
+        }
+        let (first, second) = group.split_at_mut(group.len() / 2);
+        let ok_a = self.validate_slice_group(slice, first);
+        let ok_b = self.validate_slice_group(slice, second);
+        ok_a && ok_b
+    }
+
+    fn validate_layer_by_statements(
+        &self,
+        layer: &mut [&mut Option<Fix>],
+        layer_id: usize,
+    ) -> bool {
+        if self.language != SupportLang::Python || self.errors != 0 || layer.is_empty() {
+            return false;
+        }
+        let applied: Vec<_> = layer.iter().map(|slot| fix_in(slot.as_ref())).collect();
+        if self.touches_imports(&applied) {
+            return false;
+        }
+        let mut slices: Vec<ValidationSlice<'s>> = Vec::with_capacity(applied.len());
+        for fix in &applied {
+            let Some(slice) = self.enclosing_validation_slice(fix) else {
+                return false;
+            };
+            slices.push(slice);
+        }
+        let mut unique_bytes = 0usize;
+        let mut seen_starts: HashSet<usize> = HashSet::new();
+        for slice in &slices {
+            if seen_starts.insert(slice.range.start) {
+                unique_bytes += slice.range.len();
+            }
+        }
+        if unique_bytes * 2 >= self.src.len() {
+            return false;
+        }
+        let mut by_stmt: Vec<(ValidationSlice<'s>, Vec<usize>)> = Vec::new();
+        for (idx, slice) in slices.into_iter().enumerate() {
+            if let Some(last) = by_stmt.last_mut()
+                && last.0 == slice
+            {
+                last.1.push(idx);
+            } else if let Some(existing) = by_stmt.iter_mut().find(|(s, _)| *s == slice) {
+                existing.1.push(idx);
+            } else {
+                by_stmt.push((slice, vec![idx]));
+            }
+        }
+        let mut all_valid = true;
+        let mut slot_refs: Vec<Option<&mut Option<Fix>>> =
+            layer.iter_mut().map(|s| Some(&mut **s)).collect();
+        for (slice, indices) in by_stmt {
+            let mut stmt_slots: Vec<&mut Option<Fix>> = indices
+                .into_iter()
+                .filter_map(|i| slot_refs[i].take())
+                .collect();
+            if !self.validate_slice_group(&slice, &mut stmt_slots) {
+                all_valid = false;
+            }
+        }
+        drop(slot_refs);
+        if all_valid {
+            let len = layer.len();
+            for slot in layer.iter_mut() {
+                if let Some(fix) = slot.as_mut() {
+                    fix.validated_layer = Some((layer_id, len));
+                }
+            }
+        }
+        true
+    }
+
+    fn statement_slice_rejects(&self, fix: &Fix) -> bool {
+        let Some(slice) = self.enclosing_validation_slice(fix) else {
+            return false;
+        };
+        if slice.range.len() * 2 >= self.src.len() {
+            return false;
+        }
+        self.apply_fixes_to_slice(&slice, &[fix])
+            .is_some_and(|edited| !parses_python_cells(&edited))
     }
 
     fn validate_group(&self, group: &mut [&mut Option<Fix>], whole_layer: Option<usize>) {
@@ -1918,12 +2608,40 @@ impl<'s> Parsed<'s> {
         }
         if let [slot] = group {
             **slot = None;
-        } else {
-            let (first, second) = group.split_at_mut(group.len() / 2);
-            self.validate_group(first, None);
-            self.validate_group(second, None);
+            return;
         }
+        if whole_layer.is_some() && self.language == SupportLang::Python && self.errors == 0 {
+            let mut dropped_any = false;
+            for slot in group.iter_mut() {
+                if let Some(fix) = slot.as_ref()
+                    && self.statement_slice_rejects(fix)
+                {
+                    **slot = None;
+                    dropped_any = true;
+                }
+            }
+            if dropped_any {
+                let mut surviving: Vec<&mut Option<Fix>> = group
+                    .iter_mut()
+                    .filter(|slot| slot.is_some())
+                    .map(|slot| &mut **slot)
+                    .collect();
+                if !surviving.is_empty() {
+                    self.validate_group(&mut surviving, None);
+                }
+                return;
+            }
+        }
+        let (first, second) = group.split_at_mut(group.len() / 2);
+        self.validate_group(first, None);
+        self.validate_group(second, None);
     }
+}
+
+#[derive(PartialEq, Eq)]
+struct ValidationSlice<'s> {
+    range: Range<usize>,
+    class_indent: Option<&'s str>,
 }
 
 fn fix_in(slot: Option<&Fix>) -> &Fix {
