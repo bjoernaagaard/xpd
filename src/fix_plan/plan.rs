@@ -1225,7 +1225,7 @@ fn suggest_module_path(current: &Path, defs: &[String]) -> String {
         .replace('\\', "/")
 }
 
-fn to_snake_case(name: &str) -> String {
+pub(crate) fn to_snake_case(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
     for (i, ch) in name.chars().enumerate() {
         if ch.is_ascii_uppercase() {

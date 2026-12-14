@@ -5,9 +5,11 @@ use std::ops::Range;
 
 use ast_grep_language::SupportLang;
 
+use crate::codemod::files::is_valid_python_identifier;
+use crate::fix_plan::plan::to_snake_case;
 use crate::fix_safety::Applicability;
 use crate::python_effects::{Effect, Effects};
-use crate::syntax::{Node, Root};
+use crate::syntax::{Node, Root, python_string_literal};
 use crate::text_edit::{Fix, Replacement};
 
 /// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape matches.
@@ -578,7 +580,7 @@ fn fix_loop_invariant_call(
         stmt
     };
     let indent = line_indent(src, anchor.range().start);
-    let var = fresh_local(used_names, "invariant_val");
+    let var = fresh_local(used_names, &hoisted_name(&call));
     let raw_expr = &src[call.range()];
     Some(vec![
         Replacement {
@@ -674,11 +676,7 @@ fn fix_repeated_expr(
         return None;
     }
     let indent = line_indent(src, first_stmt.range().start);
-    let base = match kind {
-        RepeatKind::Call => "cached_val",
-        RepeatKind::Mask => "mask_val",
-    };
-    let var = fresh_local(used_names, base);
+    let var = fresh_local(used_names, &hoisted_name(&hits[0]));
     let raw_expr = &src[hits[0].range()];
     let rhs = if raw_expr.contains('\n')
         && matches!(
@@ -812,6 +810,157 @@ fn line_indent(src: &str, offset: usize) -> &str {
         .take_while(|b| *b == b' ' || *b == b'\t')
         .count();
     &prefix[..n]
+}
+
+/// Builtins a `get_<name>()` getter must not shadow when it loses its prefix.
+const SHADOWED_BUILTINS: &[&str] = &[
+    "abs",
+    "all",
+    "any",
+    "ascii",
+    "bin",
+    "bool",
+    "bytearray",
+    "bytes",
+    "callable",
+    "chr",
+    "classmethod",
+    "compile",
+    "complex",
+    "delattr",
+    "dict",
+    "dir",
+    "divmod",
+    "enumerate",
+    "eval",
+    "exec",
+    "filter",
+    "float",
+    "format",
+    "frozenset",
+    "getattr",
+    "globals",
+    "hasattr",
+    "hash",
+    "help",
+    "hex",
+    "id",
+    "input",
+    "int",
+    "isinstance",
+    "issubclass",
+    "iter",
+    "len",
+    "list",
+    "locals",
+    "map",
+    "max",
+    "memoryview",
+    "min",
+    "next",
+    "object",
+    "oct",
+    "open",
+    "ord",
+    "pow",
+    "print",
+    "property",
+    "range",
+    "repr",
+    "reversed",
+    "round",
+    "set",
+    "setattr",
+    "slice",
+    "sorted",
+    "staticmethod",
+    "str",
+    "sum",
+    "super",
+    "tuple",
+    "type",
+    "vars",
+    "zip",
+];
+
+/// Names the local that a hoisting fix introduces after the expression it holds:
+/// `page_range(pages)` -> `page_range_result`, `get_config()` -> `config`,
+/// `frame["a"] > 1` -> `a_mask`, `frame[frame["a"] > 1]` -> `frame_where_a`.
+fn hoisted_name(expr: &Node<'_>) -> String {
+    match expr.kind().as_ref() {
+        "call" => expr
+            .field("function")
+            .as_ref()
+            .and_then(expression_word)
+            .map_or_else(
+                || "call_result".to_owned(),
+                |callee| {
+                    callee
+                        .strip_prefix("get_")
+                        .filter(|rest| {
+                            is_valid_python_identifier(rest) && !SHADOWED_BUILTINS.contains(rest)
+                        })
+                        .map_or_else(|| format!("{callee}_result"), str::to_owned)
+                },
+            ),
+        "comparison_operator" | "boolean_operator" => {
+            compared_word(expr).map_or_else(|| "mask".to_owned(), |word| format!("{word}_mask"))
+        }
+        "subscript" => {
+            let base = expr.field("value").as_ref().and_then(expression_word);
+            let key = expr.field("subscript").as_ref().and_then(compared_word);
+            match (base, key) {
+                (Some(base), Some(key)) => format!("{base}_where_{key}"),
+                (Some(base), None) => format!("{base}_subset"),
+                (None, Some(key)) => format!("{key}_subset"),
+                (None, None) => "subset".to_owned(),
+            }
+        }
+        "parenthesized_expression" => expr
+            .children()
+            .find(Node::is_named)
+            .map_or_else(|| "value".to_owned(), |inner| hoisted_name(&inner)),
+        _ => "value".to_owned(),
+    }
+}
+
+/// The word a name, attribute or string-keyed subscript contributes to a local's name.
+fn expression_word(node: &Node<'_>) -> Option<String> {
+    let raw = match node.kind().as_ref() {
+        "identifier" => node.text().into_owned(),
+        "attribute" => node.field("attribute")?.text().into_owned(),
+        "subscript" => python_string_literal(&node.field("subscript")?)?,
+        "call" => return expression_word(&node.field("function")?),
+        _ => return None,
+    };
+    identifier_word(&raw)
+}
+
+/// The left operand a mask compares, as in `frame["a"] > 1` -> `a` or `(x > 0) & (y < 1)` -> `x`.
+fn compared_word(node: &Node<'_>) -> Option<String> {
+    match node.kind().as_ref() {
+        "comparison_operator"
+        | "boolean_operator"
+        | "binary_operator"
+        | "unary_operator"
+        | "not_operator"
+        | "parenthesized_expression" => compared_word(&node.children().find(Node::is_named)?),
+        _ => expression_word(node),
+    }
+}
+
+/// Turns arbitrary text into a lowercase identifier word, or `None` when nothing usable remains.
+fn identifier_word(raw: &str) -> Option<String> {
+    let snake = to_snake_case(raw);
+    let mut word = String::with_capacity(snake.len());
+    for ch in snake.chars() {
+        let ch = if ch.is_ascii_alphanumeric() { ch } else { '_' };
+        if !(ch == '_' && (word.is_empty() || word.ends_with('_'))) {
+            word.push(ch);
+        }
+    }
+    let word = word.trim_end_matches('_').to_owned();
+    (!word.is_empty() && !word.starts_with(|c: char| c.is_ascii_digit())).then_some(word)
 }
 
 fn fresh_local(used: &mut BTreeSet<String>, base: &str) -> String {
