@@ -181,10 +181,14 @@ def untyped_return(val: Any, term: float) -> float:
 def run_command(
     command: list[str], cwd: Path, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
-    """Run `command` in `cwd`, with `env` added to the environment, and return its process."""
-    full_env = {**os.environ, **env} if env else None
+    """Run `command` in `cwd`, with `env` added to the environment, and return its process.
+
+    Each command resolves the environment of the project in `cwd`, so an activated
+    `VIRTUAL_ENV` from the caller's shell is dropped.
+    """
+    full_env = {key: value for key, value in os.environ.items() if key != "VIRTUAL_ENV"}
     return subprocess.run(
-        command, cwd=cwd, check=False, capture_output=True, text=True, env=full_env
+        command, cwd=cwd, check=False, capture_output=True, text=True, env=full_env | (env or {})
     )
 
 
