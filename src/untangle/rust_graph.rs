@@ -173,6 +173,7 @@ fn resolve_graph_edges(
         for used in &module.used_paths {
             if let Some(to_idx) = resolve_use_target(&module.module_path, used, by_module)
                 && to_idx != from_idx
+                && !is_ancestor(&modules[to_idx].module_path, &module.module_path)
                 && raw_edges.insert((from_idx, to_idx))
             {
                 incoming[to_idx] += 1;
@@ -180,6 +181,15 @@ fn resolve_graph_edges(
         }
     }
     (raw_edges, incoming)
+}
+
+/// Whether `ancestor` encloses `module`, as `crate::mcp` encloses `crate::mcp::surfaces`. A child
+/// that uses its ancestor's items (`use super::TTL`) sits inside the module that declares it, so
+/// that use is not a dependency cycle.
+fn is_ancestor(ancestor: &str, module: &str) -> bool {
+    module
+        .strip_prefix(ancestor)
+        .is_some_and(|rest| rest.starts_with("::"))
 }
 
 fn resolve_declared_mod_target(
