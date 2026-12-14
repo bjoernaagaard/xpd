@@ -484,7 +484,7 @@ pub(crate) fn list_prompts() -> ListPromptsResult {
         .with_title("Review Python Code"),
         Prompt::new(
             "refactor_data_logic",
-            Some("Refactor data logic and prove with `uvx xpd@latest equiv` that the result did not change."),
+            Some("Refactor data logic and prove with `equiv` that the result did not change."),
             Some(vec![
                 PromptArgument::new("path")
                     .with_title("Script Path")
@@ -583,8 +583,9 @@ fn render_review(
         "Review {target} and report what is slow, wrong, or hard to maintain.{focus}\n\n\
          1. If {target} is a git range, list the changed .py files and scope tools to them.\n\
          2. Call `check(paths=[...], severity=\"warning\")` and `map(paths=[...])`.\n\
-         3. For each issue, cite `<package>/<rule>` and read docs via `catalog(rules=[\"<pack>/<rule>\"], include_doc=true)`.\n\
-         4. Report findings worst-first with file, line, rule, and concrete fix. Change no file unless asked."
+         3. For suspected near-duplicate helpers, index local modules with `index(target=..., write_vectors=true)` and inspect nearest definitions with `find(code=...)` or `find(similar_to=...)`.\n\
+         4. For each issue, cite `<package>/<rule>` and read docs via `catalog(rules=[\"<pack>/<rule>\"], include_doc=true)`.\n\
+         5. Report findings worst-first with file, line, rule, and concrete fix. Change no file unless asked."
     );
     Ok(
         GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])

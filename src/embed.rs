@@ -14,6 +14,8 @@ use std::num::NonZeroU32;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, OnceLock, mpsc};
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, ensure};
@@ -66,14 +68,12 @@ enum Backend {
 }
 
 #[derive(Debug)]
-pub(crate) struct Model {
+struct LoadedModel {
     inner: Backend,
 }
 
-impl Model {
-    /// The model from the cache folder, downloaded first when it is not there. `None` when it
-    /// cannot be had, after one line on stderr that says why.
-    pub(crate) fn open() -> Option<Self> {
+impl LoadedModel {
+    fn open() -> Option<Self> {
         let loaded = path().and_then(|path| {
             if !path.is_file() {
                 download(&path)?;
@@ -115,45 +115,6 @@ impl Model {
         })
     }
 
-    pub(crate) fn queries(&self, queries: &[&str]) -> Result<Vec<Vec<f32>>> {
-        let texts: Vec<_> = queries
-            .iter()
-            .map(|query| format!("task: search result | query: {query}"))
-            .collect();
-        self.embed(&texts, DIMENSIONS)
-    }
-
-    /// The vectors of index records, each given by its name and summary.
-    pub(crate) fn documents(&self, records: &[(&str, &str)]) -> Result<Vec<Vec<f32>>> {
-        let texts: Vec<String> = records
-            .iter()
-            .map(|(name, summary)| format!("title: {name} | text: {summary}"))
-            .collect();
-        self.embed(&texts, DIMENSIONS)
-    }
-
-    /// Code-retrieval document vectors for source definitions (`title: {name} | text: {source}`).
-    pub(crate) fn code_documents(
-        &self,
-        records: &[(&str, &str)],
-        dims: usize,
-    ) -> Result<Vec<Vec<f32>>> {
-        let texts: Vec<String> = records
-            .iter()
-            .map(|(name, source)| format!("title: {name} | text: {source}"))
-            .collect();
-        self.embed(&texts, dims)
-    }
-
-    /// Code-retrieval query vectors (`task: code retrieval | query: {snippet}`).
-    pub(crate) fn code_queries(&self, queries: &[&str], dims: usize) -> Result<Vec<Vec<f32>>> {
-        let texts: Vec<String> = queries
-            .iter()
-            .map(|query| format!("task: code retrieval | query: {query}"))
-            .collect();
-        self.embed(&texts, dims)
-    }
-
     fn embed(&self, texts: &[String], dims: usize) -> Result<Vec<Vec<f32>>> {
         ensure!(
             matches!(dims, 128 | 256 | 512 | 768),
@@ -168,6 +129,109 @@ impl Model {
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             Backend::Dynamic(dynamic) => dynamic.embed(texts, dims),
         }
+    }
+}
+
+struct EmbedJob {
+    texts: Vec<String>,
+    dims: usize,
+    reply: mpsc::SyncSender<Result<Vec<Vec<f32>>>>,
+}
+
+fn spawn_embed_worker() -> Option<Mutex<mpsc::Sender<EmbedJob>>> {
+    let (job_tx, job_rx) = mpsc::channel::<EmbedJob>();
+    let (ready_tx, ready_rx) = mpsc::sync_channel::<bool>(1);
+    let spawned = thread::Builder::new()
+        .name("xpd-embed".to_owned())
+        .spawn(move || {
+            let Some(model) = LoadedModel::open() else {
+                let _ = ready_tx.send(false);
+                return;
+            };
+            if ready_tx.send(true).is_err() {
+                return;
+            }
+            while let Ok(job) = job_rx.recv() {
+                let result = model.embed(&job.texts, job.dims);
+                let _ = job.reply.send(result);
+            }
+        });
+    if spawned.is_err() {
+        return None;
+    }
+    ready_rx
+        .recv()
+        .ok()
+        .filter(|&ready| ready)
+        .map(|_| Mutex::new(job_tx))
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct Model {
+    tx: mpsc::Sender<EmbedJob>,
+}
+
+impl Model {
+    /// Returns a handle to the process-cached embedding model, loading or downloading it once on
+    /// a dedicated worker thread. Returns `None` when unavailable after logging one stderr line.
+    pub(crate) fn open() -> Option<Self> {
+        static SHARED_WORKER: OnceLock<Option<Mutex<mpsc::Sender<EmbedJob>>>> = OnceLock::new();
+        let locked = SHARED_WORKER.get_or_init(spawn_embed_worker).as_ref()?;
+        let tx = locked.lock().ok()?.clone();
+        Some(Self { tx })
+    }
+
+    pub(crate) fn queries(&self, queries: &[&str]) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<_> = queries
+            .iter()
+            .map(|query| format!("task: search result | query: {query}"))
+            .collect();
+        self.embed(texts, DIMENSIONS)
+    }
+
+    /// The vectors of index records, each given by its name and summary.
+    pub(crate) fn documents(&self, records: &[(&str, &str)]) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<String> = records
+            .iter()
+            .map(|(name, summary)| format!("title: {name} | text: {summary}"))
+            .collect();
+        self.embed(texts, DIMENSIONS)
+    }
+
+    /// Code-retrieval document vectors for source definitions (`title: {name} | text: {source}`).
+    pub(crate) fn code_documents(
+        &self,
+        records: &[(&str, &str)],
+        dims: usize,
+    ) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<String> = records
+            .iter()
+            .map(|(name, source)| format!("title: {name} | text: {source}"))
+            .collect();
+        self.embed(texts, dims)
+    }
+
+    /// Code-retrieval query vectors (`task: code retrieval | query: {snippet}`).
+    pub(crate) fn code_queries(&self, queries: &[&str], dims: usize) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<String> = queries
+            .iter()
+            .map(|query| format!("task: code retrieval | query: {query}"))
+            .collect();
+        self.embed(texts, dims)
+    }
+
+    fn embed(&self, texts: Vec<String>, dims: usize) -> Result<Vec<Vec<f32>>> {
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        self.tx
+            .send(EmbedJob {
+                texts,
+                dims,
+                reply: reply_tx,
+            })
+            .map_err(|_| anyhow::anyhow!("embedding worker thread stopped unexpectedly"))?;
+        reply_rx
+            .recv()
+            .map_err(|_| anyhow::anyhow!("embedding worker thread dropped reply"))?
     }
 }
 

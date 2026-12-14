@@ -1856,7 +1856,7 @@ pub(crate) fn find_by_code(
         .collect();
     ensure!(
         !active_layers.is_empty(),
-        "no sidecar code vectors loaded; run `xpd index <target> --write-vectors` first"
+        "no sidecar code vectors loaded; run `uvx xpd@latest index <target> --write-vectors` (or MCP `index` with `write_vectors: true`) first"
     );
     let model = library
         .model()
@@ -1916,7 +1916,7 @@ pub(crate) fn find_similar_symbol(
     }
     let (canonical_name, target_dims, query_vec) = target.with_context(|| {
         format!(
-            "no code vector found for `{symbol}`; run `xpd index <target> --write-vectors` first"
+            "no code vector found for `{symbol}`; run `uvx xpd@latest index <target> --write-vectors` (or MCP `index` with `write_vectors: true`) first"
         )
     })?;
     let mut ranked = Vec::new();

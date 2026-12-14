@@ -291,25 +291,31 @@ impl ServerHandler for XpdMcpServer {
 
 fn server_instructions() -> String {
     "xpd lints, fixes, audits, maps, indexes, searches, and equivalence-checks Python data and ML \
-     code (pandas, NumPy, SciPy, scikit-learn, scikit-lego, MAPIE, Category Encoders, \
-     linearmodels, arch, pymoo, plotly, Apache Hamilton, DSPy) plus built-in `optimize`, \
-     `harden`, and `untangle` packs. Every path is relative to the project root. Every workflow \
-     runs directly through this server's tools.\n\n\
+     code (pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, \
+     LightGBM, XGBoost, statsmodels, linearmodels, arch, Optuna, MAPIE, Category Encoders, \
+     CVXPY, pymoo, Nixtla, plotly, Apache Hamilton, DSPy, and more) plus built-in `python`, \
+     `optimize`, `harden`, and `untangle` packs. Every path is relative to the project root. \
+     Every workflow runs directly through this server's tools.\n\n\
      - Audit and cleanup loop (default for check, fix, audit, or cleanup tasks): call \
-       `audit(paths, strict_clean=true)`. For inspection report findings and stop. For cleanup validate scope, get approval for deletions or new suppressions, then use authorized `next.tool` with `next.arguments` and follow \
-       `next.then`, repeating `audit` until `strict_clean` is true and `next` is null. Never add \
-       `# ast-grep-ignore:` solely to pass; keep an ignore only when code is right as written.\n\
+       `audit(paths, strict_clean=true)`. For inspection report findings and stop. For cleanup \
+       validate scope, get approval for deletions or new suppressions, then use authorized \
+       `next.tool` with `next.arguments` and follow `next.then`, repeating `audit` until \
+       `strict_clean` is true and `next` is null. Never add `# ast-grep-ignore:` solely to pass; \
+       keep an ignore only when code is right as written.\n\
      - Lint and 3-mode fixes: call `check` for diagnostics (pass `severity=\"warning\"` to cover \
        warnings), `fix` for safe rewrites (`unsafe_fixes=true` adds behavior-changing rewrites; \
        review diffs; `fix` never deletes files or definitions), and `fix_plan` followed by \
        `fix_apply_plan` for typed-hole plans and `RefactorBrief`s. Deletion plans \
        (`untangle/orphaned-module`, `untangle/unreferenced`) require explicit \
        `confirm_delete: true`.\n\
-     - Discovery and indexing: call `find(query)` before choosing a library, `find(query, \
-       exact=true)` for exact signatures, members, and guarding rules, `index(target)` to index a \
-       local package or installed `.venv` package into `.xpd/indexes/`, `catalog` to filter rules \
-       or read Markdown rule docs (`include_doc=true`), and `discovery_gate` after writing code \
-       to verify direct imported calls.\n\
+     - Discovery, indexing, and clone search: call `find(query)` before choosing a library, \
+       `find(query, exact=true)` for exact signatures, members, and guarding rules, \
+       `index(target, write_vectors=true)` to index a local package (including private defs by \
+       default; override with `include_private`) or installed `.venv` package into \
+       `.xpd/indexes/` with text and code vectors, `find(code=...)` or `find(similar_to=...)` to \
+       locate nearest implementations across indexed definitions, `catalog` to filter rules or \
+       read Markdown rule docs (`include_doc=true`), and `discovery_gate` after writing code to \
+       verify direct imported calls.\n\
      - Structure and equivalence: call `map` for module graphs, entrypoints, and bloat leads; \
        call `equiv(scripts, since=\"HEAD\")` after refactoring data logic and stop only when \
        `equivalent` is true.\n\

@@ -145,6 +145,9 @@ struct FindInput {
     /// Include category labels on exact lookup entries.
     #[serde(default)]
     include_categories: bool,
+    /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
+    #[serde(default)]
+    background: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -646,9 +649,12 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
         .with_annotations(reads_annotations("Map Python Codebase Structure")),
         Tool::new(
             "index",
-            "Index a local Python package/file or an installed `.venv` package into a schema-v2 \
-             sidecar under `.xpd/indexes/` so `find` and `untangle/default-argument` discover its \
-             API without importing target code.",
+            "Index a local Python package/file (including single-underscore private definitions by \
+             default; override with `include_private`) or an installed `.venv` package into a \
+             schema-v2 sidecar under `.xpd/indexes/`, optionally writing companion `EmbeddingGemma` \
+             text and code vectors (`write_vectors: true`) so `find` (`query`, `code`, \
+             `similar_to`) and `untangle/default-argument` discover APIs and clones without \
+             importing target code.",
             input_schema::<IndexInput>(),
         )
         .with_title("Index Python Package API")
@@ -659,8 +665,10 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
         Tool::new(
             "find",
             "Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style \
-             recipes by plain-language task or workflow role, or look up an exact dotted symbol \
-             signature, members, and guarding rules without importing Python.",
+             recipes by plain-language task (`query`) or workflow role (`role`), find nearest \
+             definitions by code similarity (`code` snippet or `similar_to` symbol name over \
+             sidecar code vectors), or look up an exact dotted symbol signature, members, and \
+             guarding rules (`exact: true`) without importing Python.",
             input_schema::<FindInput>(),
         )
         .with_title("Find Library APIs, Rules, and Recipes")
@@ -758,7 +766,7 @@ pub(crate) async fn call_tool(
                 RootStep::Ready(r) => r,
                 RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
             };
-            run_find(&root, input).await
+            run_find(&root, input, &context, tasks).await
         }
         "catalog" => {
             let input: CatalogInput = parse_args(args)?;
@@ -1068,7 +1076,12 @@ async fn run_map(
     .await
 }
 
-async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolResponse, McpError> {
+async fn run_find(
+    root: &ProjectRoot,
+    input: FindInput,
+    context: &RequestContext<RoleServer>,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, McpError> {
     let role = match input.role.as_deref() {
         Some(raw) => {
             if let Some(parsed) = WorkflowRole::parse(raw) {
@@ -1098,9 +1111,33 @@ async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolRespon
             None,
         ));
     }
+    if (has_code || has_similar)
+        && (input.exact
+            || input.kind.is_some()
+            || input.category.is_some()
+            || role.is_some()
+            || input.include_categories)
+    {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `code` and `similar_to` cannot be combined with `exact`, `kind`, `category`, `role`, or `include_categories`",
+            None,
+        ));
+    }
     if input.exact && !has_query {
         return Err(McpError::invalid_params(
             "xpd-mcp: validation error: `exact: true` requires a non-empty `query`",
+            None,
+        ));
+    }
+    if input.exact
+        && (input.package.is_some()
+            || input.kind.is_some()
+            || input.category.is_some()
+            || role.is_some()
+            || input.limit.is_some())
+    {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `exact: true` cannot be combined with `package`, `kind`, `category`, `role`, or `limit`",
             None,
         ));
     }
@@ -1110,11 +1147,16 @@ async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolRespon
             None,
         ));
     }
+    let mode = if input.background {
+        ExecutionMode::Background
+    } else {
+        ExecutionMode::Sync
+    };
     let root_path = root.path().to_path_buf();
-    let res = tokio::task::spawn_blocking(move || execute_find(&root_path, input, role))
-        .await
-        .map_err(|err| McpError::internal_error(err.to_string(), None))?;
-    Ok(CallToolResponse::Complete(result_to_tool(res)?))
+    run_blocking_or_task(mode, "Searching xpd indexes", context, tasks, move || {
+        execute_find(&root_path, input, role)
+    })
+    .await
 }
 
 fn symbol_find_response(
