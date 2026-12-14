@@ -280,7 +280,12 @@ fn rule_hits(issues: &[Value], pkg: &str, rule: &str) -> Vec<(String, u64)> {
         .filter(|i| i["package"].as_str() == Some(pkg) && i["rule"].as_str() == Some(rule))
         .map(|i| {
             (
-                i["file"].as_str().unwrap_or_default().replace('\\', "/"),
+                i["file"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .replace('\\', "/")
+                    .trim_start_matches("./")
+                    .to_owned(),
                 i["line"].as_u64().unwrap_or(0),
             )
         })
