@@ -23,7 +23,7 @@ $ echo $?
 1
 ```
 
-- `--plan` emits a `refactor-brief`: move the shared code into a leaf sibling, or reverse one edge. There is no direct fix.
+- `--plan` emits a `replace-node` plan on the flagged import: point it at a leaf sibling, or reverse one edge. There is no direct fix.
 - The finding is not reported in these cases:
   - every importing file is in the Test, Generated or Vendor zone;
   - the cycle runs only through `P/__init__.py`;
@@ -51,7 +51,7 @@ xpd: fixed 1 issue
 ```
 
 - The fix is unsafe because it can create an eager import cycle. `verify-fixes` re-lints `import-cycle` too.
-- When no facade exports the symbol, the finding carries `[plan]` (`refactor-brief`: export it from the facade or stop importing it).
+- When no facade exports the symbol, the finding carries `[plan]` (`replace-node` on the import: export it from the facade or stop importing it).
 - These imports are not reported:
   - from Test, Script (`experiments/`, `scripts/`) or Config files;
   - of paths with any `_`-prefixed segment below the boundary, which `PLC2701` and `intra-package-private-import` already cover;

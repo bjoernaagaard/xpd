@@ -15,4 +15,4 @@ For every package, the rule treats each direct child as one node: a subpackage s
 
 ## How to fix it
 
-Move the code both sides need into a leaf sibling that imports neither, or reverse one import so the dependency runs one way. `uvx xpd@latest check --plan` emits a refactor brief for each group.
+Move the code both sides need into a leaf sibling that imports neither, or reverse one import so the dependency runs one way. `uvx xpd@latest check --plan` emits a plan that replaces the flagged import statement, so an agent can point it at the new leaf module.

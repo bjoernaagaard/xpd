@@ -88,7 +88,7 @@ All three rules belong to the `untangle` pack. Each has `rules/untangle/<id>.yml
 
 **Zones.** Production and Script. Test, Generated and Vendor are skipped.
 
-**Finding.** Anchored at the first import line of one edge in the component, in the lexicographically smallest member. The message lists the member packages and one witness import per edge. **fixPlan:** a `RefactorBrief` modelled on `import-cycle` (invert the edge, or extract the shared code into a leaf sibling). There is no direct fix.
+**Finding.** Anchored at the first import line of one edge in the component, in the lexicographically smallest member. The message lists the member packages and one witness import per edge. **fixPlan:** a typed `replaceNode` plan on the anchored import statement (`target: statement`, `example:` only), so an agent points the import at a new leaf sibling or removes it. There is no direct fix. xpd's rule-admission ratchet (`.github/rule-admission-ratchet.json`, `admitted_refactor_briefs`) rejects new `refactorBrief` plans, so the frozen test expects `replace-node`.
 
 **Known gap.** An import routed through the parent facade, such as `from skpower import Steps` inside `skpower/adequacy/`, resolves to `skpower/__init__.py`, which is not a node, so the edge is dropped. The simulation found 0 such edges in all three packaged repos. Resolving through `reexport.rs`/`symbol_reach` is deferred until a real case appears.
 
@@ -104,7 +104,7 @@ All three rules belong to the `untangle` pack. Each has `rules/untangle/<id>.yml
    - any segment of `T` below `B` starts with `_`. Private module paths are left to Ruff `PLC2701` and `untangle/intra-package-private-import`, so the rule never reports the same import twice; `check_rule_conflicts.py` must stay green.
 3. **Zones.** `F` must be in the Production zone. Test, Script (`experiments/`, `scripts/`), Config and others are exempt.
 
-**Fix.** An **unsafe** fix rewrites `from T import X` to `from <P> import X`, where `<P>` is the **deepest** package between `B` and `T` whose static `__all__` contains `X`. It is unsafe because routing through a facade can create an eager import cycle. Re-lint for invariant 9 must show both this rule and `import-cycle` clear. When no facade exports `X`, the finding carries a `fixPlan` RefactorBrief: export `X` from `B` or stop importing it.
+**Fix.** An **unsafe** fix rewrites `from T import X` to `from <P> import X`, where `<P>` is the **deepest** package between `B` and `T` whose static `__all__` contains `X`. It is unsafe because routing through a facade can create an eager import cycle. Re-lint for invariant 9 must show both this rule and `import-cycle` clear. When no facade exports `X`, the finding carries a typed `replaceNode` plan on the import statement: export `X` from `B` or stop importing it.
 
 **Simulated baseline:** Production 0 in all repos. Not reported (exempt zones): skpower `tests/` 1,103 (1,058 rewritable to a subpackage facade), promptor `experiments/` 362.
 
@@ -137,7 +137,7 @@ Each slice is runnable and verified before the next one starts. Repository rules
 
 | Slice | Repo | Work | Done when |
 |---|---|---|---|
-| S1 | xpd | `package-cycle`: kind, rule yml/md, sibling-graph collapse, RefactorBrief, fixture tests (sibling cycle, deferred-only cycle, parent `__init__` excluded, files-only component ignored) | `hk check --all --profile ci` green, `xtask verify-fixes` green, the four repos show 0 findings |
+| S1 | xpd | `package-cycle`: kind, rule yml/md, sibling-graph collapse, typed replaceNode plan, fixture tests (sibling cycle, deferred-only cycle, parent `__init__` excluded, files-only component ignored) | `hk check --all --profile ci` green, `xtask verify-fixes` green, the four repos show 0 findings |
 | S2 | xpd | `bypassed-package-facade`: boundary logic, exported-submodule and private-path exemptions, unsafe facade rewrite with cycle-safe re-lint, Production-zone gate | Same, plus `check_rule_conflicts.py` green. 0 Production findings in the four repos |
 | S3 | xpd | `unused-dependency`: dist-info name map, project-wide used set, package-check and dotted-string exemptions, `RemoveProjectDependency` plan | Same, plus fixture coverage for missing venv, missing dist-info, an extras-only dep and plotly auto-exemption. Rule docs updated and `indexes/vectors.bin` regenerated (invariant 10) |
 | S4 | xpd | Release 11.3.0 with `workflow_dispatch` (AGENTS.md invariant 4) | Published on PyPI, docs promoted |
