@@ -82,23 +82,9 @@ xpd: applied 1 plan (remove-project-dependency). Run `uv lock` to refresh uv.loc
 - The rule stays silent instead of guessing when:
   - there is no venv;
   - the distribution's `.dist-info` is missing;
-  - the distribution is used only by tests;
-  - the dependency is listed in `runtime-dependencies`.
+  - xpd itself requires the package (a package check such as `pandas/missing-plotly`);
+  - the import name appears as a dotted module string, such as a plugin path.
 
-Exemption config:
+A dependency that only tests import is reported: it belongs in a dev group.
 
-```toml
-[tool.xpd.untangle]
-runtime-dependencies = [
-  { names = ["some-plugin"], reason = "Loaded through an entry point, never imported." },
-]
-```
-
-Config errors (exit 2), worded like `allowed-duplicates`:
-
-```console
-$ xpd check src
-xpd: invalid [tool.xpd.untangle].runtime-dependencies entry in pyproject.toml: `reason` must be a nonempty string
-$ echo $?
-2
-```
+There is no exemption config. A false alarm is fixed inside xpd.

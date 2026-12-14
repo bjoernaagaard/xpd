@@ -26,7 +26,7 @@ We do **not** port tach's `[[tool.tach.modules]]` allow-list format into xpd.
 |---|---|---|
 | D1 | Rules to ship | All three: `untangle/package-cycle`, `untangle/bypassed-package-facade` and `untangle/unused-dependency`, each at `severity: warning` |
 | D2 | Layer bans after dropping `exact = true` | Approved weakening, no bans. The tach tables are `tach sync` snapshots, not designed layers, and cycles stay caught |
-| D3 | Config surface | One new key, `[tool.xpd.untangle].runtime-dependencies = [{ names, reason }]`. Dependencies that satisfy an active xpd package check are exempt automatically. Zones and cycle import scope are fixed defaults with no setting |
+| D3 | Config surface | **No new keys** (Round 3). Dependencies that satisfy an active xpd package check are exempt automatically. Zones and cycle import scope are fixed defaults. A false alarm is fixed inside xpd, never with repo config |
 | D4 | Rollout | xpd release → bump consumer pins (v11 findings cleared in their own commit) → remove tach per repo → `python-env` skill and promptor graders together |
 | D5 | skills after tach | Add a pinned xpd step to skills CI so `import-cycle` keeps covering `scripts/` |
 | D6 | Removing a dependency line | No `confirm_delete`. Approving the `fix_apply_plan` answer is the confirmation |
@@ -121,24 +121,15 @@ All three rules belong to the `untangle` pack. Each has `rules/untangle/<id>.yml
 **Report** a declared distribution only when all of these hold:
 - the venv exists and its `.dist-info` is found. A missing venv or distribution means **unknown**, and the rule stays silent. This avoids the "everything unused" failure seen in the prototype.
 - none of its import names is in the used set.
-- it is not exempt. The automatic exemption covers a distribution that an **active xpd package check** recommends for a library installed in the project (`catalog.active_package_checks`), for example plotly for `pandas/missing-plotly`. The configured exemption is any name in `runtime-dependencies`.
+- it is not exempt. The automatic exemption covers a distribution that an **active xpd package check** recommends for a library installed in the project (`catalog.active_package_checks`), for example plotly for `pandas/missing-plotly`. A dependency whose import name appears as a dotted module string in a surveyed file (`ModuleFacts.quoted_modules`, e.g. a plugin path) also counts as used.
 
 **Finding.** Anchored on the dependency's line in `pyproject.toml`, the same way `package_check` anchors its issues. **fixPlan:** a new `FixPlanKind::RemoveProjectDependency` (`remove-project-dependency`), the mirror of `AddProjectDependency`. It is applied the same way, as a local text edit to the manifest through `manifest_updates` in `src/fix_plan/plan_apply.rs`. It never shells out to uv, so it adds no network access and keeps the `openWorldHint=false` annotation (invariant 11). The plan message tells the user to run `uv lock` afterwards. Re-lint clears because the declaration disappears. The edit removes a declaration, not a file or definition, so it does not need `confirm_delete` under invariant 7 (D6).
 
 **Simulated baseline:** skpower 0, dynd-warehouse 0, promptor 1 (`plotly`, auto-exempt, so 0). skills: not applicable (no `[project]`).
 
-## 7. Configuration (`[tool.xpd.untangle]`)
+## 7. Configuration
 
-```toml
-[tool.xpd.untangle]
-runtime-dependencies = [
-  { names = ["psycopg-binary"], reason = "Loaded by psycopg at runtime; never imported." },
-]
-```
-
-- `names` is a non-empty array of distribution names (normalised). `reason` is a non-empty string. Validation and error wording mirror `allowed-duplicates` in `src/settings.rs`.
-- No other new keys. `settings.rs` rejects unknown keys, so a consumer must update its xpd pin **before** adding this table.
-- No consumer needs this key on day one.
+None. The three rules add no `[tool.xpd]` keys, and no consumer repo gains config lines. Silence a rule for a whole project with the existing `--rule`/pack selection, never with a new table.
 
 ## 8. Rollout (vertical slices)
 
@@ -148,7 +139,7 @@ Each slice is runnable and verified before the next one starts. Repository rules
 |---|---|---|---|
 | S1 | xpd | `package-cycle`: kind, rule yml/md, sibling-graph collapse, RefactorBrief, fixture tests (sibling cycle, deferred-only cycle, parent `__init__` excluded, files-only component ignored) | `hk check --all --profile ci` green, `xtask verify-fixes` green, the four repos show 0 findings |
 | S2 | xpd | `bypassed-package-facade`: boundary logic, exported-submodule and private-path exemptions, unsafe facade rewrite with cycle-safe re-lint, Production-zone gate | Same, plus `check_rule_conflicts.py` green. 0 Production findings in the four repos |
-| S3 | xpd | `unused-dependency`: dist-info name map, project-wide used set, package-check exemption, `runtime-dependencies` setting, `RemoveProjectDependency` plan | Same, plus fixture coverage for missing venv, missing dist-info, an extras-only dep and plotly auto-exemption. Rule docs updated and `indexes/vectors.bin` regenerated (invariant 10) |
+| S3 | xpd | `unused-dependency`: dist-info name map, project-wide used set, package-check and dotted-string exemptions, `RemoveProjectDependency` plan | Same, plus fixture coverage for missing venv, missing dist-info, an extras-only dep and plotly auto-exemption. Rule docs updated and `indexes/vectors.bin` regenerated (invariant 10) |
 | S4 | xpd | Release 11.3.0 with `workflow_dispatch` (AGENTS.md invariant 4) | Published on PyPI, docs promoted |
 | S5 | dynd-warehouse, promptor | Bump `pipx:xpd` 10.5.0 → 11.3.0 and clear new v11 findings in a separate commit | Each repo's gate green. Also run promptor's DSPy audit, which reads `xpd skill --json`, directly against 11.3.0 |
 | S6 | skills, dynd-warehouse, scikit-power, promptor (in that order) | Per repo: remove `pypi:tach` from `mise.toml`, the `tach_check`/`tach_external` hk steps, `[tool.tach*]` / `tach.toml`, and README mentions. Add `pyproject.toml` to the `xpd_check` hk glob in skpower and promptor (dynd-warehouse already has it), so a commit that only adds a dependency still runs `unused-dependency`. **skills** has no xpd step today: add a pinned `pipx:xpd = 11.3.0` to `[tools]` and `xpd check scripts --fail-on warning` to the `ci` task | Each repo's gate green. Seed a violation once, confirm the xpd step fails, then revert it. skpower, promptor and dynd-warehouse use a subpackage cycle. skills uses a top-level `import skill_workbench` in `skill_checks`, an eager file cycle for `import-cycle`, because flat `scripts/` cannot form a package cycle |

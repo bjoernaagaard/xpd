@@ -136,7 +136,7 @@ $('#loss-bars').innerHTML=L.map(([n,t,c])=>{const a=t-c,pc=c/t*100;return `<div 
 <div class="bar"><div style="width:${pc}%;background:var(--chart-2)">${pc>12?c+' still blocked':''}</div><div style="width:${100-pc}%;background:var(--chart-4)">${100-pc>12?a.toLocaleString()+' allowed':(a?a:'')}</div></div>`}).join('');
 const S=[["xpd","Add package-cycle","Fixtures, docs, 0 findings on the 4 repos."],
  ["xpd","Add bypassed-package-facade","Production code only. The fix rewrites to the subpackage import and must not create a cycle."],
- ["xpd","Add unused-dependency + runtime-dependencies key","Plotly-style deps that xpd itself asks for are exempt automatically."],
+ ["xpd","Add unused-dependency (no config key)","Plotly-style deps that xpd itself asks for are exempt automatically."],
  ["xpd","Release 11.3.0","scikit-power picks it up immediately (unpinned)."],
  ["promptor, dynd-warehouse","Bump xpd pin 10.5.0 → 11.3.0","Clear unrelated v11 findings in their own commit. Run promptor's DSPy audit."],
  ["all 4","Remove tach","skills → dynd-warehouse → scikit-power → promptor. skills gets an xpd step (it has none today). Seed a cycle once to prove the hook fails."],
