@@ -1,6 +1,9 @@
-Index a local Python package or file inside the project root, or an installed `.venv` package,
-into a schema-v2 JSON sidecar under `.xpd/indexes/` so `find` and `untangle/default-argument`
-discover its API without importing target code.
+Index a local Python package or file inside the project root (including single-underscore private
+definitions by default, overridable with `include_private`), or an installed `.venv` package, into
+a schema-v2 JSON sidecar under `.xpd/indexes/`. Passing `write_vectors: true` writes companion
+`EmbeddingGemma` text vectors and `.code.vectors.bin` code-retrieval vectors so `find` (`query`,
+`code`, `similar_to`) and `untangle/default-argument` discover APIs and clones without importing
+target code.
 
 ## Example
 

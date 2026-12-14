@@ -8,7 +8,7 @@ The agent runs `audit`, applies `fix` and `fix_plan`/`fix_apply_plan`, and repea
 
 ## review
 
-The agent reviews a path or git range with `check`, `map`, and `catalog` without editing files.
+The agent reviews a path or git range with `check`, `map`, `catalog`, and optional `index`/`find` code-similarity lookup without editing files.
 
 ## refactor_data_logic
 

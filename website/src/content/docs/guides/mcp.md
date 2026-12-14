@@ -1,22 +1,22 @@
 ---
 title: Connect an agent with MCP
-description: Add xpd's MCP server to Claude Code or another client, pick the project root, and expose xpd's discovery gate and fix plan tools.
+description: Add xpd's native 11-tool MCP server to Claude Code or another client, configure the project root and HTTP security, and use tools, prompts, and rule resources.
 sidebar:
   order: 2
 ---
 
-Run `claude mcp add xpd -- uvx xpd@latest mcp` to expose xpd's 3 MCP tools for API discovery gates and fix plans, alongside workflow prompts and rule and skill resources. Standard lint, audit, search, and ledger commands stay in the agent's shell, and the server delegates every tool call to the matching `xpd` binary.
+Run `claude mcp add xpd -- uvx xpd@latest mcp` to connect xpd's native 11-tool MCP server over the Model Context Protocol (`2026-07-28`, built in Rust on `rmcp`). Every tool runs in-process inside the `xpd` binary with typed JSON Schema 2020-12 input and output schemas, SEP-2663 background tasks, SEP-2549 cache hints, rule catalog resources, and workflow prompts.
 
 ```mermaid
 sequenceDiagram
     participant Agent
-    participant Server as xpd mcp
-    participant Binary as xpd binary
-    Agent->>Server: fix_plan(paths=["pipeline.py"])
-    Server->>Server: Validate path stays inside project root
-    Server->>Binary: xpd check --plan --format json pipeline.py
-    Binary-->>Server: JSON fix plans with typed holes
-    Server-->>Agent: Structured plans to answer with fix_apply_plan
+    participant Server as xpd mcp (in-process)
+    participant Engine as xpd analyzer
+    Agent->>Server: audit(paths=["pipeline.py"], strict_clean=true)
+    Server->>Server: Verify path stays inside project root
+    Server->>Engine: collect_in(root, NextStepSurface::Mcp)
+    Engine-->>Server: AuditReport with next.tool and next.arguments
+    Server-->>Agent: Structured audit and next MCP call
 ```
 
 ## Connect a client
@@ -40,18 +40,19 @@ For any other MCP client, add the same launcher under `mcpServers`.
 }
 ```
 
-Use `uvx xpd@latest mcp`. A binary compiled directly with `cargo` ships no Python runtime and exits with `2` on `xpd mcp`.
+Any installed `xpd` binary runs `xpd mcp` natively without a separate Python server package.
 
 ## Available tools
 
-Browse schemas and live examples in the [MCP reference](../../mcp/).
+Browse live schemas and examples in the [MCP reference](../../mcp/).
 
-| Tool group | Tools | Built on |
+| Tool group | Tools | Covers |
 | --- | --- | --- |
-| Discovery gate | [`discovery_gate`](../../mcp/tools/discovery_gate/) | `uvx xpd@latest find --exact` and Python AST inspection |
-| Fix plans | [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/) | `uvx xpd@latest check --plan` and `uvx xpd@latest check --apply-plan` |
+| Lint, fix, and audit | [`check`](../../mcp/tools/check/), [`fix`](../../mcp/tools/fix/), [`fix_plan`](../../mcp/tools/fix_plan/), [`fix_apply_plan`](../../mcp/tools/fix_apply_plan/), [`audit`](../../mcp/tools/audit/) | Diagnostics, safe/unsafe rewrites, typed-hole plans, and strict-clean regression loops |
+| Structure and discovery | [`map`](../../mcp/tools/map/), [`index`](../../mcp/tools/xpd-index/), [`find`](../../mcp/tools/find/), [`catalog`](../../mcp/tools/catalog/) | Module graphs, local/venv indexing (including private defs and code vectors), API/clone search, and rule docs |
+| Verification | [`equiv`](../../mcp/tools/equiv/), [`discovery_gate`](../../mcp/tools/discovery_gate/) | Isolated pandas/Polars equivalence checks and static imported-call verification |
 
-The server also serves four workflow [prompts](../../mcp/prompts/) and rule and skill [resources](../../mcp/resources/).
+The server also exposes four workflow [prompts](../../mcp/prompts/) and live rule catalog [resources](../../mcp/resources/) with argument completion.
 
 ## Project root and security
 
@@ -64,23 +65,27 @@ project root resolution
 └── otherwise                                 use the server's starting working directory
 ```
 
-When running over HTTP, set a server-side root. Binding a non-loopback `--host` requires `XPD_MCP_AUTH_TOKEN` for bearer authentication.
+When running over Streamable HTTP, set a server-side root with `--root` or `XPD_MCP_ROOT`. Binding a non-loopback `--host` or widening `XPD_MCP_ALLOWED_HOSTS` beyond loopback requires `XPD_MCP_AUTH_TOKEN` for bearer authentication. Inbound `Host` and `Origin` validation stay enforced by default.
 
 | Flag | Environment variable | Default | Effect |
 | --- | --- | --- | --- |
 | `--root PATH` | `XPD_MCP_ROOT` | Working directory or client root | Sets the project root boundary |
+| None | `XPD_MCP_USE_CLIENT_ROOTS` | Unset | Uses MCP client roots on stdio when no fixed root is set |
 | None | `XPD_MCP_AUTH_TOKEN` | Unset | Bearer token for HTTP clients, required on non-loopback hosts |
-| `--transport stdio\|http` | `FASTMCP_TRANSPORT` | `stdio` | Selects stdio or streamable HTTP transport |
-| `--host HOST` | `FASTMCP_HOST` | `127.0.0.1` | HTTP bind address |
-| `--port PORT` | `FASTMCP_PORT` | `8000` | HTTP bind port |
+| None | `XPD_MCP_ALLOWED_HOSTS` | Loopback hosts | Comma-separated extra `Host` authorities allowed over HTTP |
+| None | `XPD_MCP_ALLOWED_ORIGINS` | Empty (rejects browser `Origin`) | Comma-separated RFC 6454 browser origins allowed over HTTP |
+| `--transport stdio\|http` | None | `stdio` | Selects stdio or Streamable HTTP transport |
+| `--host HOST` | None | `127.0.0.1` | HTTP bind address |
+| `--port PORT` | None | `8000` | HTTP bind port |
 
 ## Serve over HTTP or test from a shell
 
 ```sh
 # Streamable HTTP at http://127.0.0.1:8000/mcp
-uvx xpd@latest mcp --transport http --port 8000
+uvx xpd@latest mcp --root . --transport http --port 8000
 
-# Inspect tools, resources, and prompts from a terminal
-uvx fastmcp list --command 'uvx xpd@latest mcp' --resources --prompts
-uvx fastmcp call --command 'uvx xpd@latest mcp' --target fix_plan --input-json '{"paths": ["pipeline.py"]}'
+# Non-loopback HTTP requires bearer authentication
+XPD_MCP_AUTH_TOKEN="$(openssl rand -hex 16)" \
+XPD_MCP_ALLOWED_HOSTS="xpd.internal.example" \
+uvx xpd@latest mcp --root . --transport http --host 0.0.0.0 --port 8000
 ```

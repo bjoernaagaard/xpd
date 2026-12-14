@@ -1,6 +1,8 @@
 Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style recipes
-by natural-language task or workflow role, or inspect an exact dotted symbol signature, members,
-and guarding rules without importing Python.
+by natural-language task (`query`) or workflow role (`role`), find nearest definitions by code
+similarity (`code` snippet or `similar_to` symbol name using sidecar code vectors), or inspect an
+exact dotted symbol signature, members, and guarding rules (`exact: true`) without importing
+Python.
 
 ## Example
 
@@ -16,5 +18,6 @@ The call below looks up the exact signature and guarding rules of `pandas.DataFr
 
 ## Errors
 
-Missing both `query` and `role`, unknown workflow roles, or `exact: true` on an unknown name
-return MCP errors.
+Missing all of `query`, `code`, `similar_to`, and `role`, conflicting filter combinations, unknown
+workflow roles, missing sidecar code vectors, or `exact: true` on an unknown name return MCP
+errors.
