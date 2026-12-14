@@ -188,3 +188,114 @@ metadata:
   fixPlan:
     kind: refactorBrief
     contract: Call the target method directly at call sites and delete this forwarding method.
+---
+id: pass-through-function
+language: python
+severity: warning
+message: This deprecated function emits a warning and only forwards its parameters to one call. Update callers to call the target directly, and delete this wrapper.
+rule:
+  kind: function_definition
+  any:
+    - inside: { kind: module }
+    - inside:
+        kind: decorated_definition
+        inside: { kind: module }
+        has:
+          kind: decorator
+          regex: ^@(warnings\.|typing_extensions\.)?deprecated\b
+        not:
+          has:
+            kind: decorator
+            not: { regex: ^@(warnings\.|typing_extensions\.)?deprecated\b }
+  has:
+    field: body
+    all:
+      - has:
+          matches: deprecation-warn-stmt
+      - has:
+          kind: return_statement
+          follows:
+            stopBy: end
+            matches: deprecation-warn-stmt
+          has:
+            any:
+              - matches: only-forwarded-nonempty
+              - pattern: $WRAPPER($INNER)
+                has: { field: arguments, has: { matches: only-forwarded-nonempty } }
+          not: { has: { pattern: $FRAME.pipe($$$FIRST).pipe($$$NEXT) } }
+      - not:
+          has:
+            any:
+              - kind: return_statement
+                follows: { stopBy: end, kind: return_statement }
+              - not:
+                  any:
+                    - kind: return_statement
+                    - matches: deprecation-warn-stmt
+                    - kind: comment
+                    - kind: expression_statement
+                      has: { kind: string }
+utils:
+  deprecation-warn-stmt:
+    kind: expression_statement
+    has:
+      kind: call
+      all:
+        - has:
+            field: function
+            regex: (^|\.)warn$
+        - has:
+            field: arguments
+            has:
+              stopBy: end
+              kind: identifier
+              regex: ^(Pending)?DeprecationWarning$
+  only-forwarded-nonempty:
+    kind: call
+    has:
+      field: arguments
+      kind: argument_list
+      has: { matches: forwarded-arg }
+    not:
+      has:
+        field: arguments
+        kind: argument_list
+        has:
+          not:
+            any:
+              - matches: forwarded-arg
+              - kind: comment
+              - regex: '^[(),]$'
+  forwarded-arg:
+    any:
+      - matches: parameter-name
+      - kind: list_splat
+        has: { matches: parameter-name }
+      - kind: dictionary_splat
+        has: { matches: parameter-name }
+      - kind: keyword_argument
+        has: { field: value, matches: parameter-name }
+  parameter-name:
+    kind: identifier
+    pattern: $ARG
+    inside:
+      stopBy: { kind: function_definition }
+      kind: function_definition
+      has:
+        field: parameters
+        has:
+          any:
+            - { kind: identifier, pattern: $ARG }
+            - { has: { field: name, pattern: $ARG } }
+            - kind: typed_parameter
+              has:
+                any:
+                  - { kind: identifier, pattern: $ARG }
+                  - { matches: splat-parameter }
+            - matches: splat-parameter
+  splat-parameter:
+    any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
+    has: { kind: identifier, pattern: $ARG }
+metadata:
+  fix: unsafe
+  workspaceFix: true

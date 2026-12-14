@@ -471,15 +471,87 @@ fn is_exported_top_level_function(node: &Node<'_>, exports: &HashSet<String>) ->
     if node.kind() != "function_definition" {
         return false;
     }
-    let is_top_level = node.parent().is_some_and(|parent| {
-        parent.kind() == "module"
-            || (parent.kind() == "decorated_definition"
-                && parent.parent().is_some_and(|gp| gp.kind() == "module"))
-    });
-    is_top_level
-        && node
-            .field("name")
-            .is_some_and(|name| exports.contains(name.text().as_ref()))
+    let is_top_level = match node.parent() {
+        Some(parent) if parent.kind() == "module" => true,
+        Some(parent)
+            if parent.kind() == "decorated_definition"
+                && parent.parent().is_some_and(|gp| gp.kind() == "module") =>
+        {
+            !is_deprecated_decorated(&parent)
+        }
+        _ => false,
+    };
+    if !is_top_level || has_leading_deprecation_warn(node) {
+        return false;
+    }
+    node.field("name")
+        .is_some_and(|name| exports.contains(name.text().as_ref()))
+}
+
+fn is_deprecated_decorated(decorated: &Node<'_>) -> bool {
+    decorated.children().any(|child| {
+        if child.kind() != "decorator" {
+            return false;
+        }
+        let Some(expr) = child.named_children().next() else {
+            return false;
+        };
+        let target = if expr.kind() == "call" {
+            let Some(func) = expr.field("function") else {
+                return false;
+            };
+            func
+        } else {
+            expr
+        };
+        match target.kind().as_ref() {
+            "identifier" => target.text() == "deprecated",
+            "attribute" => target
+                .field("attribute")
+                .is_some_and(|attr| attr.text() == "deprecated"),
+            _ => false,
+        }
+    })
+}
+
+fn has_leading_deprecation_warn(func: &Node<'_>) -> bool {
+    let Some(body) = func.field("body") else {
+        return false;
+    };
+    let mut seen_code = false;
+    for child in body.named_children() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        if !seen_code && crate::python_ast::is_docstring(&child) {
+            seen_code = true;
+            continue;
+        }
+        if child.kind() != "expression_statement" {
+            return false;
+        }
+        let Some(call) = child.named_children().next().filter(|n| n.kind() == "call") else {
+            return false;
+        };
+        let is_warn = call.field("function").is_some_and(|func_node| {
+            (func_node.kind() == "identifier" && func_node.text() == "warn")
+                || (func_node.kind() == "attribute"
+                    && func_node
+                        .field("attribute")
+                        .is_some_and(|attr| attr.text() == "warn"))
+        });
+        return is_warn
+            && call.field("arguments").is_some_and(|args| {
+                args.dfs().any(|item| {
+                    item.kind() == "identifier"
+                        && matches!(
+                            item.text().as_ref(),
+                            "DeprecationWarning" | "PendingDeprecationWarning"
+                        )
+                })
+            });
+    }
+    false
 }
 
 struct MatchedRule<'p, 'r> {
@@ -1368,6 +1440,56 @@ fn push_mock_echo(
     }
 }
 
+fn push_python_class_analyzers(
+    sink: &mut RustAnalyzerSink<'_>,
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+) {
+    let Some((pack, rules)) = active_pack_rules(catalog, "python") else {
+        return;
+    };
+    if let Some(&rule) = rules.get("default-only-subclass")
+        && rule.runs_on(file.path)
+    {
+        for (line, primary_span, message) in
+            crate::bloat::default_only_subclass_findings(&parsed.root.root())
+        {
+            sink.push_with_fix(
+                pack,
+                rule,
+                AnalyzerLocation {
+                    lines: &[line],
+                    primary_span: Some(primary_span),
+                },
+                message,
+                None,
+                rule.fix_plan.clone(),
+            );
+        }
+    }
+    if parsed.src.contains("staticmethod")
+        && let Some(&rule) = rules.get("staticmethod-namespace-class")
+        && rule.runs_on(file.path)
+    {
+        for (line, primary_span, message) in
+            crate::bloat::staticmethod_namespace_class_findings(&parsed.root.root())
+        {
+            sink.push_with_fix(
+                pack,
+                rule,
+                AnalyzerLocation {
+                    lines: &[line],
+                    primary_span: Some(primary_span),
+                },
+                message,
+                None,
+                rule.fix_plan.clone(),
+            );
+        }
+    }
+}
+
 fn append_rust_analyzer_findings(
     file: File<'_>,
     parsed: &Parsed<'_>,
@@ -1408,26 +1530,8 @@ fn append_rust_analyzer_findings(
         push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
     }
     push_harden(&mut sink, file, parsed, catalog, edits, &existing_by_line);
-    if language == SupportLang::Python
-        && src.contains("class ")
-        && let Some((pack, rules)) = active_pack_rules(catalog, "python")
-        && let Some(&rule) = rules.get("default-only-subclass")
-    {
-        for (line, primary_span, message) in
-            crate::bloat::default_only_subclass_findings(&parsed.root.root())
-        {
-            sink.push_with_fix(
-                pack,
-                rule,
-                AnalyzerLocation {
-                    lines: &[line],
-                    primary_span: Some(primary_span),
-                },
-                message,
-                None,
-                rule.fix_plan.clone(),
-            );
-        }
+    if language == SupportLang::Python && src.contains("class ") {
+        push_python_class_analyzers(&mut sink, file, parsed, catalog);
     }
     push_mock_echo(&mut sink, file, parsed, catalog);
     if matches!(edits, Edits::Report)

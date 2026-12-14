@@ -1,0 +1,12 @@
+id: reexport-compat-module
+language: python
+severity: warning
+message: This non-__init__.py module only re-exports symbols from other workspace modules. Rewrite callers to import from the defining modules directly, then remove the compatibility module with explicit confirmation.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from pkg.origin import canonical_symbol"

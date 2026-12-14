@@ -9,9 +9,11 @@ Chaining `.get()` or `getattr()` across two different keys on the same object ke
 
 ## What the rule reports
 
-The rule reports three forms of dual-key compatibility fallback on the same object:
+The rule reports five forms of dual-key compatibility fallback on the same object:
 
 - `obj.get("new_key") or obj.get("old_key")` (and chains starting with `obj.get("new_key", None)`).
+- Nested `obj.get("new_key", obj.get("old_key", ...))` with two different string keys on the same object.
+- Conditional `obj["new_key"] if "new_key" in obj else obj["old_key"]` (or `else obj.get("old_key", ...)`).
 - Nested `getattr(obj, "new_attr", getattr(obj, "old_attr", ...))` with two different attribute names on the same object.
 - `getattr(obj, "new_attr", None) or getattr(obj, "old_attr", ...)` with two different attribute names on the same object.
 

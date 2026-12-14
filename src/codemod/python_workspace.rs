@@ -618,11 +618,28 @@ fn forwarding(n: &Node<'_>) -> Option<String> {
         return None;
     }
     let body = n.field("body")?;
-    let mut stmts = body.named_children();
-    let ret = stmts.next()?;
-    if ret.kind() != "return_statement" || stmts.next().is_some() {
-        return None;
+    let mut executable = Vec::new();
+    let mut seen_code = false;
+    for child in body.named_children() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        if !seen_code && crate::python_ast::is_docstring(&child) {
+            seen_code = true;
+            continue;
+        }
+        seen_code = true;
+        executable.push(child);
     }
+    let ret = match executable.as_slice() {
+        [only] if only.kind() == "return_statement" => only,
+        [first, second]
+            if is_deprecation_warn_stmt(first) && second.kind() == "return_statement" =>
+        {
+            second
+        }
+        _ => return None,
+    };
     let call = ret.named_children().next()?;
     let target = call
         .field("function")
@@ -651,6 +668,32 @@ fn forwarding(n: &Node<'_>) -> Option<String> {
         return None;
     }
     Some(target_name.into_owned())
+}
+
+fn is_deprecation_warn_stmt(stmt: &Node<'_>) -> bool {
+    if stmt.kind() != "expression_statement" {
+        return false;
+    }
+    let Some(call) = stmt.named_children().next().filter(|n| n.kind() == "call") else {
+        return false;
+    };
+    let is_warn = call.field("function").is_some_and(|func_node| {
+        (func_node.kind() == "identifier" && func_node.text() == "warn")
+            || (func_node.kind() == "attribute"
+                && func_node
+                    .field("attribute")
+                    .is_some_and(|attr| attr.text() == "warn"))
+    });
+    is_warn
+        && call.field("arguments").is_some_and(|args| {
+            args.dfs().any(|item| {
+                item.kind() == "identifier"
+                    && matches!(
+                        item.text().as_ref(),
+                        "DeprecationWarning" | "PendingDeprecationWarning"
+                    )
+            })
+        })
 }
 
 fn forwarded_parameters(function: &Node<'_>) -> Option<Vec<String>> {

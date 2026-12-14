@@ -1138,7 +1138,8 @@ fn suggest_module_path(current: &Path, defs: &[String]) -> String {
             if cleaned.is_empty()
                 || matches!(
                     cleaned,
-                    "util"
+                    "base"
+                        | "util"
                         | "utils"
                         | "helper"
                         | "helpers"
@@ -1315,6 +1316,9 @@ pub(crate) fn resolve_replace_target<'t>(
                             | "while_statement"
                             | "with_statement"
                             | "if_statement"
+                            | "class_definition"
+                            | "function_definition"
+                            | "decorated_definition"
                     )
                 })
         }

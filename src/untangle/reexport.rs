@@ -208,6 +208,62 @@ pub(super) fn intra_package_private_import_findings(modules: &[SurveyedModule]) 
     findings
 }
 
+/// Finds production non-`__init__.py` module-level assignments `name = mod.attr` where `mod`
+/// resolves to another surveyed workspace module that defines or binds `attr`.
+pub(super) fn dotted_symbol_alias_findings(modules: &[SurveyedModule]) -> Vec<Finding> {
+    let index: HashMap<&Path, usize> = modules
+        .iter()
+        .enumerate()
+        .map(|(idx, m)| (m.file.as_path(), idx))
+        .collect();
+    let mut findings = Vec::new();
+    for (caller_idx, caller) in modules.iter().enumerate() {
+        if caller.facts.zone != crate::zones::Zone::Production
+            || super::python_facts::is_init_py(&caller.file)
+            || caller.facts.dotted_aliases.is_empty()
+        {
+            continue;
+        }
+        for cand in &caller.facts.dotted_aliases {
+            let Some(imp) = caller.facts.imports.iter().find(|imp| {
+                imp.scope == ImportScope::TopLevel
+                    && imp.name.is_none()
+                    && imp.bound == cand.module_binding
+            }) else {
+                continue;
+            };
+            let Some(&target_idx) = index.get(imp.module.as_path()) else {
+                continue;
+            };
+            if target_idx == caller_idx {
+                continue;
+            }
+            let target = &modules[target_idx];
+            let target_has_attr = target.facts.definitions.iter().any(|d| d.name == cand.attr)
+                || target.facts.imports.iter().any(|i| i.bound == cand.attr)
+                || target
+                    .facts
+                    .static_all
+                    .as_deref()
+                    .is_some_and(|all| all.iter().any(|name| name == &cand.attr));
+            if !target_has_attr {
+                continue;
+            }
+            let target_label = target.facts.module_name.as_deref().unwrap_or(&target.shown);
+            findings.push(Finding {
+                kind: UntangleKind::DottedSymbolAlias,
+                places: vec![FindingPlace::line(&caller.shown, cand.line)],
+                evidence: format!(
+                    "`{} = {}.{}` re-aliases `{target_label}.{}`. Import `{}` directly from `{target_label}` and remove this alias.",
+                    cand.left, cand.module_binding, cand.attr, cand.attr, cand.attr
+                ),
+                symbol: Some(cand.left.clone()),
+            });
+        }
+    }
+    findings
+}
+
 fn public_paths(
     modules: &[SurveyedModule],
     index: &HashMap<&Path, usize>,

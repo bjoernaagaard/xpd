@@ -47,6 +47,8 @@ pub(super) enum UntangleKind {
     IntraPackagePrivateImport,
     CollidingExport,
     UnreadInitParam,
+    DottedSymbolAlias,
+    ReexportCompatModule,
 }
 
 /// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
@@ -262,6 +264,8 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::IntraPackagePrivateImport => "intra-package-private-import",
                 UntangleKind::CollidingExport => "colliding-export",
                 UntangleKind::UnreadInitParam => "unread-init-param",
+                UntangleKind::DottedSymbolAlias => "dotted-symbol-alias",
+                UntangleKind::ReexportCompatModule => "reexport-compat-module",
             };
             let places = finding
                 .places

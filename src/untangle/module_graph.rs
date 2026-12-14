@@ -248,6 +248,52 @@ impl<'m> ModuleImportGraph<'m> {
         }
         findings
     }
+
+    /// Production non-`__init__.py` modules whose body only re-exports symbols from other
+    /// surveyed workspace modules (plus optional `__all__`, aliases, or `warnings.warn`).
+    pub(super) fn reexport_compat_modules(&self, entry_points: &EntryPoints) -> Vec<Finding> {
+        let surveyed: std::collections::HashSet<&Path> =
+            self.modules.iter().map(|m| m.file.as_path()).collect();
+        let mut findings = Vec::new();
+        for module in self.modules {
+            let facts = &module.facts;
+            let file_name = module.file.file_name().and_then(|n| n.to_str());
+            let ext = module.file.extension().and_then(|e| e.to_str());
+            let stem = module.file.file_stem().and_then(|part| part.to_str());
+            let Some(reexport_lines) = facts.compat_reexport_import_lines.as_deref() else {
+                continue;
+            };
+            if facts.zone != Zone::Production
+                || is_init_py(&module.file)
+                || matches!(file_name, Some("__main__.py" | "conftest.py"))
+                || ext == Some("pyi")
+                || facts.bindings != super::python_facts::Bindings::Static
+                || entry_points.is_module_referenced_outside(facts.module_name.as_deref(), stem)
+            {
+                continue;
+            }
+            let all_workspace_imports = !reexport_lines.is_empty()
+                && reexport_lines.iter().all(|&line| {
+                    facts
+                        .imports
+                        .iter()
+                        .any(|imp| imp.line == line && surveyed.contains(imp.module.as_path()))
+                });
+            if !all_workspace_imports {
+                continue;
+            }
+            findings.push(Finding {
+                kind: UntangleKind::ReexportCompatModule,
+                places: vec![FindingPlace::line(&module.shown, 1)],
+                evidence: format!(
+                    "`{}` only re-exports symbols from other workspace modules. Migrate callers to import from the defining modules directly, then delete `{}` with explicit confirmation.",
+                    module.shown, module.shown
+                ),
+                symbol: None,
+            });
+        }
+        findings
+    }
 }
 
 /// Tarjan's search for the strongly connected parts of the import graph.

@@ -15,11 +15,11 @@ Aliasing a class, function, type, or public attribute under a second name leaves
 
 ## What the rule reports
 
-The rule reports four ways code creates an internal symbol alias:
+The rule reports six ways code creates an internal symbol alias:
 
 - An untyped assignment at module or class level that binds one identifier directly to another, such as `OldClient = OrderClient` or `legacy_parse = parse_orders`.
-- A PEP 695 `type` alias whose right-hand side is a single bare identifier, such as `type OldOrder = Order`.
-- An undecorated class with one superclass and an empty body (`pass`, `...`, or only a docstring) that adds no behavior.
+- A PEP 695 `type` alias or annotated `Old: TypeAlias = Target` whose right-hand side is a single identifier or dotted attribute without composing a compound type.
+- An undecorated class with one simple or dotted superclass and an empty body (`pass`, `...`, or only a docstring) that adds no behavior.
 - A `@property` whose body only returns a public attribute on `self`, such as `return self.price`.
 
 The rule leaves alone the cases in the list:

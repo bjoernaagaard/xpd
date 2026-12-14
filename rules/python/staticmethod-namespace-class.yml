@@ -1,0 +1,19 @@
+id: staticmethod-namespace-class
+language: python
+severity: warning
+message: This class only groups @staticmethod functions with no instance or class state. Replace it with module-level functions.
+ignores:
+  - "**/tests/**"
+  - "**/test/**"
+  - "**/test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+rule:
+  kind: class_definition
+  not: { inside: { kind: decorated_definition } }
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "def helper(x):\n    return x"

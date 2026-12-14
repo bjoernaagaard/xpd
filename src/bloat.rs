@@ -1047,3 +1047,139 @@ fn default_only_subclass_message(class_node: &Node<'_>) -> Option<String> {
         "Class `{class_name}` subclasses `{base_name}` only to configure defaults. Instantiate `{base_name}` directly with those arguments instead of adding a wrapper subclass."
     ))
 }
+
+const STATICMETHOD_EXCLUDED_BASES: &[&str] = &[
+    "ABC",
+    "ABCMeta",
+    "BaseException",
+    "BaseModel",
+    "BaseSettings",
+    "Enum",
+    "Exception",
+    "Flag",
+    "Generic",
+    "IntEnum",
+    "IntFlag",
+    "IsolatedAsyncioTestCase",
+    "NamedTuple",
+    "Protocol",
+    "RootModel",
+    "StrEnum",
+    "TestCase",
+    "TypedDict",
+    "Warning",
+];
+
+const STATICMETHOD_EXCLUDED_SUFFIXES: &[&str] = &[
+    "ABC",
+    "Enum",
+    "Error",
+    "Exception",
+    "Meta",
+    "Mixin",
+    "NamedTuple",
+    "Protocol",
+    "Schema",
+    "Signature",
+    "TestCase",
+    "TypedDict",
+    "Warning",
+];
+
+/// Returns `(line, span, message)` for every undecorated class grouping only `@staticmethod`s.
+pub(crate) fn staticmethod_namespace_class_findings(
+    root: &Node<'_>,
+) -> Vec<(usize, std::ops::Range<usize>, String)> {
+    let mut findings = Vec::new();
+    for node in root.dfs() {
+        if node.kind() != "class_definition" {
+            continue;
+        }
+        if node
+            .parent()
+            .is_some_and(|parent| parent.kind() == "decorated_definition")
+        {
+            continue;
+        }
+        if let Some(message) = staticmethod_namespace_class_message(&node) {
+            findings.push((node.start_pos().line() + 1, node.range(), message));
+        }
+    }
+    findings
+}
+
+fn has_excluded_staticmethod_name(name: &str) -> bool {
+    STATICMETHOD_EXCLUDED_BASES.contains(&name)
+        || STATICMETHOD_EXCLUDED_SUFFIXES
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+}
+
+fn staticmethod_namespace_class_message(class_node: &Node<'_>) -> Option<String> {
+    let class_name = class_node.field("name")?.text().into_owned();
+    if has_excluded_staticmethod_name(&class_name) {
+        return None;
+    }
+    if let Some(supers) = class_node.field("superclasses") {
+        for base in supers.named_children() {
+            let expr = if base.kind() == "subscript" {
+                base.field("value")?
+            } else {
+                base
+            };
+            let leaf = match expr.kind().as_ref() {
+                "identifier" => expr.text(),
+                "attribute" => expr.field("attribute")?.text(),
+                _ => continue,
+            };
+            if has_excluded_staticmethod_name(&leaf) {
+                return None;
+            }
+        }
+    }
+    let body = class_node.field("body")?;
+    let mut static_count = 0usize;
+    let mut seen_code = false;
+    for child in body.named_children() {
+        if child.kind().contains("comment") {
+            continue;
+        }
+        if !seen_code && is_docstring_statement(&child) {
+            seen_code = true;
+            continue;
+        }
+        seen_code = true;
+        if !is_staticmethod_def(&child) {
+            return None;
+        }
+        static_count += 1;
+    }
+    if static_count < 2 {
+        return None;
+    }
+    Some(format!(
+        "Class `{class_name}` only groups {static_count} `@staticmethod` functions with no instance or class state. Replace it with module-level functions."
+    ))
+}
+
+fn is_staticmethod_def(node: &Node<'_>) -> bool {
+    if node.kind() != "decorated_definition" {
+        return false;
+    }
+    let Some(def) = node.field("definition") else {
+        return false;
+    };
+    if def.kind() != "function_definition" {
+        return false;
+    }
+    node.children().any(|child| {
+        child.kind() == "decorator"
+            && child.named_children().next().is_some_and(|expr| {
+                (expr.kind() == "identifier" && expr.text() == "staticmethod")
+                    || (expr.kind() == "attribute"
+                        && expr
+                            .field("attribute")
+                            .is_some_and(|attr| attr.text() == "staticmethod"))
+            })
+    })
+}

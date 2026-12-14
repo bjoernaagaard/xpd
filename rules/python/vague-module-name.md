@@ -10,7 +10,7 @@ A module named `utils`, `helpers`, `common`, `config` or `types` does not say wh
 
 ## What the rule reports
 
-The rule reports a module named `util`, `utils`, `helper`, `helpers`, `common`, `misc`, `config`,
+The rule reports a module named `base`, `util`, `utils`, `helper`, `helpers`, `common`, `misc`, `config`,
 `types`, `constants` or `handlers`, and a package with one of the same names.
 
 ## How to fix it

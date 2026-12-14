@@ -17,8 +17,7 @@ and `write`.
 The rule leaves alone the cases in the list:
 
 - A method, whose class already names the object, such as `Orders.load`.
-- A function with a decorator, such as a CLI command or a pytest fixture, which is often
-  registered under its name.
+- Functions decorated with `@overload`, `@pytest.fixture`, `@*.register`, or `@singledispatch`.
 - `main`, and a name that already has an object, such as `load_orders`.
 - A file that imports `hamilton`, where the function name is the name of a column.
 

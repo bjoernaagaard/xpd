@@ -161,3 +161,90 @@ metadata:
     kind: refactorBrief
     contract: Read the underlying attribute directly at call sites and delete this aliasing property.
   workspaceFix: true
+---
+id: symbol-alias
+language: python
+severity: warning
+message: $LEFT aliases $RIGHT via TypeAlias without composing a compound type. Use $RIGHT directly, or wrap it in typing.NewType if it is a distinct domain type.
+rule:
+  kind: assignment
+  inside:
+    kind: expression_statement
+    inside: { kind: module }
+  all:
+    - has:
+        field: left
+        kind: identifier
+        pattern: $LEFT
+        not: { regex: ^(_|__.*__)$ }
+    - has:
+        field: type
+        kind: type
+        regex: ^((typing|typing_extensions|t)\.)?TypeAlias$
+    - has:
+        field: right
+        any:
+          - kind: identifier
+            pattern: $RIGHT
+          - kind: attribute
+            pattern: $RIGHT
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "Alias = NewType('Alias', BaseType)"
+---
+id: symbol-alias
+language: python
+severity: warning
+message: $NAME subclasses $BASE with an empty body, creating a class alias without behavior. Use $BASE directly, and delete $NAME.
+rule:
+  kind: class_definition
+  not: { inside: { kind: decorated_definition } }
+  all:
+    - has:
+        field: name
+        kind: identifier
+        pattern: $NAME
+        not: { regex: (Error|Exception|Warning|Protocol|ABC|Mixin)$ }
+    - has:
+        field: superclasses
+        kind: argument_list
+        all:
+          - has:
+              kind: attribute
+              pattern: $BASE
+              has:
+                field: attribute
+                kind: identifier
+                not: { regex: ^(Exception|BaseException|Warning|Protocol|ABC|BaseModel|TypedDict|Enum|IntEnum|StrEnum|Flag|IntFlag)$|(Error|Exception|Warning|Protocol|ABC|Mixin)$ }
+          - not:
+              has:
+                kind: attribute
+                follows: { stopBy: end, kind: attribute }
+          - not:
+              has:
+                not:
+                  any:
+                    - kind: attribute
+                    - kind: comment
+                    - regex: '^[(),]$'
+    - has:
+        field: body
+        kind: block
+        not:
+          has:
+            not:
+              any:
+                - kind: pass_statement
+                - kind: comment
+                - kind: expression_statement
+                  has:
+                    any:
+                      - kind: ellipsis
+                      - kind: string
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from pkg.mod import CanonicalClass"

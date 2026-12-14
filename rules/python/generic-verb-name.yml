@@ -4,7 +4,19 @@ severity: warning
 message: $NAME is only a verb, so a search for $NAME also finds every other function with that verb. Add what it acts on, such as load_orders or clean_title.
 rule:
   kind: function_definition
-  inside: { kind: module }
+  any:
+    - inside: { kind: module }
+    - inside:
+        kind: decorated_definition
+        inside: { kind: module }
+        not:
+          has:
+            kind: decorator
+            any:
+              - regex: ^@([A-Za-z0-9_.]+\.)?overload\b
+              - regex: ^@.*fixture\b
+              - regex: ^@.*\.register\b
+              - regex: ^@.*singledispatch\b
   has:
     field: name
     pattern: $NAME

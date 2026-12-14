@@ -80,6 +80,22 @@ pub(super) struct ModuleFacts {
     /// Direct superclass leaf names declared by each top-level class.
     #[serde(default)]
     pub(super) class_bases: Vec<(String, Vec<String>)>,
+    /// Module-level `name = mod.attr` assignments that may alias another workspace module's symbol.
+    #[serde(default)]
+    pub(super) dotted_aliases: Vec<DottedAliasCandidate>,
+    /// One-based lines of top-level non-`__future__`/non-`warnings` imports when the module body
+    /// contains only re-export imports, `__all__`, aliases, `pass`, or `warnings.warn`.
+    #[serde(default)]
+    pub(super) compat_reexport_import_lines: Option<Vec<usize>>,
+}
+
+/// One top-level untyped `left = module_binding.attr` assignment candidate.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct DottedAliasCandidate {
+    pub(super) left: String,
+    pub(super) module_binding: String,
+    pub(super) attr: String,
+    pub(super) line: usize,
 }
 
 /// One `__init__` parameter stored on `self.<attr>` and never read inside its class.
@@ -242,6 +258,8 @@ pub(super) fn extract_module_facts(
         unread_init_candidates: Vec::new(),
         class_self_reads: HashMap::new(),
         class_bases: Vec::new(),
+        dotted_aliases: top_summary.dotted_aliases,
+        compat_reexport_import_lines: top_summary.compat_reexport_import_lines,
     };
     let class_init = extract_class_init_facts(&module_root, zone);
     facts.unread_init_candidates = class_init.candidates;
@@ -263,28 +281,7 @@ pub(super) fn extract_module_facts(
                 *facts.mentions.entry(name).or_default() += 1;
             }
             "string_content" => {
-                let content = node.text();
-                let trimmed = content.trim_start_matches('.');
-                if is_identifier_like(trimmed) {
-                    facts.quoted.insert(trimmed.to_owned());
-                } else if let Some((module, attr)) = trimmed.split_once(':')
-                    && (is_dotted_module_string(module) || is_identifier_like(module))
-                    && (is_dotted_module_string(attr) || is_identifier_like(attr))
-                {
-                    facts.quoted_modules.insert(module.to_owned());
-                    if let Some(stem) = module.rsplit('.').next() {
-                        facts.quoted.insert(stem.to_owned());
-                    }
-                    if let Some(root_attr) = attr.split('.').next() {
-                        facts.quoted.insert(root_attr.to_owned());
-                    }
-                } else if is_dotted_module_string(trimmed) {
-                    facts.quoted_modules.insert(trimmed.to_owned());
-                    if let Some(leaf) = trimmed.rsplit('.').next() {
-                        facts.quoted.insert(leaf.to_owned());
-                    }
-                }
-                facts.quoted.extend(names_used_as_code(&content));
+                collect_string_facts(&node.text(), &mut facts.quoted, &mut facts.quoted_modules);
             }
             "function_definition" => {
                 if let Some(name) = node.field("name") {
@@ -325,6 +322,8 @@ pub(super) fn cross_module_findings(
     findings.extend(super::reexport::intra_package_private_import_findings(
         modules,
     ));
+    findings.extend(super::reexport::dotted_symbol_alias_findings(modules));
+    findings.extend(graph.reexport_compat_modules(entry_points));
     findings.extend(project.colliding_exports());
     findings.extend(project.unread_init_params(entry_points));
     findings
@@ -356,6 +355,34 @@ fn names_used_as_code(text: &str) -> Vec<String> {
     names
 }
 
+fn collect_string_facts(
+    content: &str,
+    quoted: &mut HashSet<String>,
+    quoted_modules: &mut HashSet<String>,
+) {
+    let trimmed = content.trim_start_matches('.');
+    if is_identifier_like(trimmed) {
+        quoted.insert(trimmed.to_owned());
+    } else if let Some((module, attr)) = trimmed.split_once(':')
+        && (is_dotted_module_string(module) || is_identifier_like(module))
+        && (is_dotted_module_string(attr) || is_identifier_like(attr))
+    {
+        quoted_modules.insert(module.to_owned());
+        if let Some(stem) = module.rsplit('.').next() {
+            quoted.insert(stem.to_owned());
+        }
+        if let Some(root_attr) = attr.split('.').next() {
+            quoted.insert(root_attr.to_owned());
+        }
+    } else if is_dotted_module_string(trimmed) {
+        quoted_modules.insert(trimmed.to_owned());
+        if let Some(leaf) = trimmed.rsplit('.').next() {
+            quoted.insert(leaf.to_owned());
+        }
+    }
+    quoted.extend(names_used_as_code(content));
+}
+
 fn is_identifier_like(text: &str) -> bool {
     !text.is_empty() && text.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
@@ -369,7 +396,65 @@ struct TopSummary {
     has_dunder_all: bool,
     has_main_guard: bool,
     is_facade: bool,
+    compat_reexport_import_lines: Option<Vec<usize>>,
+    dotted_aliases: Vec<DottedAliasCandidate>,
     mentions: HashSet<String>,
+}
+
+/// Returns a `DottedAliasCandidate` when `expr` is an untyped `left = mod.attr` assignment
+/// excluding `_`-prefixed names and `UPPER_CASE` constants.
+fn dotted_alias_candidate(expr: &Node<'_>) -> Option<DottedAliasCandidate> {
+    if expr.kind() != "assignment" || expr.field("type").is_some() {
+        return None;
+    }
+    let left = expr.field("left")?;
+    let right = expr.field("right")?;
+    if left.kind() != "identifier" || right.kind() != "attribute" {
+        return None;
+    }
+    let left_text = left.text();
+    if left_text.starts_with('_')
+        || left_text
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    {
+        return None;
+    }
+    let obj = right.field("object")?;
+    let attr = right.field("attribute")?;
+    if obj.kind() != "identifier" || attr.kind() != "identifier" {
+        return None;
+    }
+    Some(DottedAliasCandidate {
+        left: left_text.into_owned(),
+        module_binding: obj.text().into_owned(),
+        attr: attr.text().into_owned(),
+        line: node_line(expr),
+    })
+}
+
+fn is_warnings_import(stmt: &Node<'_>) -> bool {
+    match stmt.kind().as_ref() {
+        "import_statement" => {
+            let names: Vec<Node<'_>> = stmt.field_children("name").collect();
+            !names.is_empty() && names.iter().all(|n| n.text() == "warnings")
+        }
+        "import_from_statement" => stmt
+            .field("module_name")
+            .is_some_and(|m| m.text() == "warnings"),
+        _ => false,
+    }
+}
+
+fn is_warn_call_expr(expr: &Node<'_>) -> bool {
+    expr.kind() == "call"
+        && expr.field("function").is_some_and(|func| {
+            (func.kind() == "identifier" && func.text() == "warn")
+                || (func.kind() == "attribute"
+                    && func
+                        .field("attribute")
+                        .is_some_and(|attr| attr.text() == "warn"))
+        })
 }
 
 /// Returns `(alias, target)` when `expr` is an untyped `alias = target` identifier assignment
@@ -397,25 +482,40 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
     let mut has_main_guard = false;
     let mut has_reexport_import = false;
     let mut only_facade_items = true;
+    let mut only_compat_items = true;
+    let mut reexport_import_lines = Vec::new();
+    let mut dotted_aliases = Vec::new();
     let mut mentions = HashSet::new();
 
     for child in module.children() {
-        let kind = child.kind();
-        match kind.as_ref() {
+        match child.kind().as_ref() {
             "comment" | "future_import_statement" => {}
+            "pass_statement" => only_facade_items = false,
             "import_statement" | "import_from_statement" => {
                 has_reexport_import = true;
+                if !is_warnings_import(&child) {
+                    reexport_import_lines.push(node_line(&child));
+                }
             }
             "function_definition"
             | "class_definition"
             | "decorated_definition"
-            | "type_alias_statement" => only_facade_items = false,
+            | "type_alias_statement" => {
+                only_facade_items = false;
+                only_compat_items = false;
+            }
             "expression_statement" => {
                 collect_identifiers(&child, &mut mentions);
                 let Some(expr) = child.named_children().next() else {
                     only_facade_items = false;
+                    only_compat_items = false;
                     continue;
                 };
+                if let Some(cand) = dotted_alias_candidate(&expr) {
+                    dotted_aliases.push(cand);
+                    only_facade_items = false;
+                    continue;
+                }
                 match expr.kind().as_ref() {
                     "string" => {}
                     "assignment" | "augmented_assignment"
@@ -426,13 +526,18 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
                         has_dunder_all = true;
                     }
                     _ if pure_alias_assignment(&expr).is_some() => {}
+                    _ if is_warn_call_expr(&expr) => {
+                        only_facade_items = false;
+                    }
                     _ => {
                         only_facade_items = false;
+                        only_compat_items = false;
                     }
                 }
             }
             "if_statement" => {
                 only_facade_items = false;
+                only_compat_items = false;
                 if is_main_guard_if(&child) {
                     has_main_guard = true;
                 }
@@ -441,6 +546,7 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
             _ => {
                 if child.is_named() {
                     only_facade_items = false;
+                    only_compat_items = false;
                     collect_identifiers(&child, &mut mentions);
                 }
             }
@@ -451,6 +557,9 @@ fn inspect_top_level(module: &Node<'_>) -> TopSummary {
         has_dunder_all,
         has_main_guard,
         is_facade: has_reexport_import && only_facade_items,
+        compat_reexport_import_lines: (!reexport_import_lines.is_empty() && only_compat_items)
+            .then_some(reexport_import_lines),
+        dotted_aliases,
         mentions,
     }
 }

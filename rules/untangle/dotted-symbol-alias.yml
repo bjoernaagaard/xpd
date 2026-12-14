@@ -1,0 +1,12 @@
+id: dotted-symbol-alias
+language: python
+severity: warning
+message: This module-level assignment re-aliases a symbol from another workspace module. Import and use the symbol directly from its defining module.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from pkg.origin import canonical_symbol"

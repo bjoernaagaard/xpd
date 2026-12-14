@@ -15,3 +15,5 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 - intra-package-private-import
 - colliding-export
 - unread-init-param
+- dotted-symbol-alias
+- reexport-compat-module

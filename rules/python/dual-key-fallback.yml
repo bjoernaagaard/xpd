@@ -206,3 +206,83 @@ metadata:
   fixPlan:
     kind: replaceNode
     example: "normalized_value"
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Nesting $OBJ.get($KEY1, $OBJ.get($KEY2)) keeps a legacy key alias alive. Normalize keys once at the boundary and read one canonical key.
+rule:
+  pattern: $OBJ.get($KEY1, $OBJ.get($KEY2))
+  not:
+    pattern: $OBJ.get($SAME, $OBJ.get($SAME))
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Nesting $OBJ.get($KEY1, $OBJ.get($KEY2, $DEFAULT)) keeps a legacy key alias alive. Normalize keys once at the boundary and read one canonical key.
+rule:
+  pattern: $OBJ.get($KEY1, $OBJ.get($KEY2, $DEFAULT))
+  not:
+    pattern: $OBJ.get($SAME, $OBJ.get($SAME, $DEFAULT))
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Branching on $KEY1 in $OBJ to fall back to $OBJ[$KEY2] keeps a legacy key alias alive. Normalize keys once at the boundary and read one canonical key.
+rule:
+  pattern: $OBJ[$KEY1] if $KEY1 in $OBJ else $OBJ[$KEY2]
+  not:
+    pattern: $OBJ[$SAME] if $SAME in $OBJ else $OBJ[$SAME]
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Branching on $KEY1 in $OBJ to fall back to $OBJ.get($KEY2, ...) keeps a legacy key alias alive. Normalize keys once at the boundary and read one canonical key.
+rule:
+  pattern: $OBJ[$KEY1] if $KEY1 in $OBJ else $OBJ.get($KEY2)
+  not:
+    pattern: $OBJ[$SAME] if $SAME in $OBJ else $OBJ.get($SAME)
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"
+---
+id: dual-key-fallback
+language: python
+severity: warning
+message: Branching on $KEY1 in $OBJ to fall back to $OBJ.get($KEY2, ...) keeps a legacy key alias alive. Normalize keys once at the boundary and read one canonical key.
+rule:
+  pattern: $OBJ[$KEY1] if $KEY1 in $OBJ else $OBJ.get($KEY2, $DEFAULT)
+  not:
+    pattern: $OBJ[$SAME] if $SAME in $OBJ else $OBJ.get($SAME, $DEFAULT)
+constraints:
+  KEY1: { kind: string }
+  KEY2: { kind: string }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    example: "normalized_value"

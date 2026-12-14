@@ -11,9 +11,10 @@ A function or method that only passes its parameters to one call adds a name wit
 
 ## What the rule reports
 
-The rule reports two kinds of forwarding wrappers:
+The rule reports three kinds of forwarding wrappers:
 
 - A module level function (bare or decorated only with `@deprecated`) whose body is one `return` of a call that forwards only the function's parameters, including `*args`, `**kwargs`, keyword-renamed arguments (`target(y=x)`), and a single-argument wrapper around that call such as `float(curve(at_price))`.
+- A module level function whose body emits a `DeprecationWarning` / `PendingDeprecationWarning` via `warnings.warn(...)` and immediately returns a forwarding call.
 - A non-dunder method (bare or decorated only with `@deprecated`) whose body is one `return` calling another method on `self` or `cls` with only its forwarded parameters.
 
 The rule leaves alone the cases in the list:
@@ -22,7 +23,7 @@ The rule leaves alone the cases in the list:
 - A zero-argument factory function such as `def default_config() -> Config: return Config()`.
 - A dunder method such as `__len__` or `__iter__`, a method forwarding to a collaborator attribute such as `self._client.fetch(x)`, or a function decorated by a framework decorator.
 - A function that returns a chain of two or more `pipe` calls, such as `frame.pipe(clean).pipe(features)`, because that function names the steps of a pipeline in the order they run.
-- A top-level function whose name is listed in the module's `__all__`, because the exported name is part of the module's public API.
+- A non-deprecated top-level function whose name is listed in the module's `__all__`, because the exported name is part of the module's public API. Deprecated wrappers are still reported even when listed in `__all__`.
 
 ## How to fix it
 
