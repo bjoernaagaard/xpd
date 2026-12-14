@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>xpd 11.4.0: one release, every leftover</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font-family: var(--font-sans, system-ui); color: var(--foreground, #111); }
+  nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  nav button, .chips button {
+    font: inherit; font-size: 13px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--border, #ccc); background: transparent; color: inherit;
+  }
+  nav button[aria-pressed="true"], .chips button[aria-pressed="true"] {
+    background: var(--primary, #222); color: var(--primary-foreground, #fff); border-color: transparent;
+  }
+  section[hidden] { display: none; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; }
+  .wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, #ddd); vertical-align: top; }
+  th { color: var(--muted-foreground, #666); font-weight: 600; }
+  code, pre { font-family: var(--font-mono, ui-monospace); font-size: 12px; }
+  pre { background: var(--code-background, #f4f4f4); padding: 12px; border-radius: var(--radius, 8px); overflow-x: auto; margin: 6px 0 12px; white-space: pre; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border, #ccc); }
+  .xpd { border-color: var(--chart-1, #36c); color: var(--chart-1, #36c); }
+  .fleet { border-color: var(--chart-2, #c63); color: var(--chart-2, #c63); }
+  .forge { border-color: var(--chart-4, #999); color: var(--chart-4, #999); }
+  .empty { padding: 16px; color: var(--muted-foreground, #666); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+  .state { font-weight: 600; }
+  .ok { color: var(--success, #2a2); } .bad { color: var(--destructive, #c22); } .warn { color: var(--warning, #b80); }
+  details { border: 1px solid var(--border, #ddd); border-radius: var(--radius, 8px); padding: 8px 12px; margin-bottom: 8px; }
+  summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  p.note { font-size: 13px; color: var(--muted-foreground, #666); margin: 4px 0 10px; }
+</style>
+</head>
+<body>
+<nav aria-label="Views">
+  <button aria-pressed="true" data-view="inventory">Defects (19)</button>
+  <button aria-pressed="false" data-view="flows">Before → after</button>
+  <button aria-pressed="false" data-view="gate">Release gate</button>
+</nav>
+
+<section id="inventory">
+  <div class="chips" role="group" aria-label="Owner filter">
+    <button aria-pressed="true" data-owner="all">All</button>
+    <button aria-pressed="false" data-owner="xpd">xpd code (9)</button>
+    <button aria-pressed="false" data-owner="fleet">Fleet repos (9)</button>
+    <button aria-pressed="false" data-owner="forge">GitCafe (1)</button>
+  </div>
+  <div class="wrap"><table>
+    <thead><tr><th>ID</th><th>Owner</th><th>Defect</th><th>Fix</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+  <div id="none" class="empty" hidden>No defects for this owner.</div>
+</section>
+
+<section id="flows" hidden>
+  <details open><summary>Unused dependency: editable install (X1)</summary>
+    <p class="note">scikit-power installed editable. RECORD lists only <code>_editable_skbc_scikit_power.py</code>.</p>
+    <pre><span class="bad">11.3.0</span>  pyproject.toml:9  untangle/unused-dependency  `scikit-power` is never imported   ← false
+<span class="ok">11.4.0</span>  direct_url.json → src/skpower → `skpower` imported in 212 files            ← no finding</pre>
+  </details>
+  <details><summary>Unused dependency: CLI, config, string, plugin (X2)</summary>
+    <pre><span class="bad">11.3.0</span>  dynd-platform  dagster-dg-cli, dagster-webserver, dagster-postgres  flagged
+        mashupio       nutpie, nnaudio                                     flagged
+<span class="ok">11.4.0</span>  dagster-dg-cli    used: console script `dg` in mise.toml + [tool.dg]
+        dagster-webserver used: console script `dagster-webserver` in process-compose.yaml
+        nutpie            used: string literal nuts_sampler="nutpie"
+        dagster-postgres  <span class="warn">still flagged if no trace anywhere → sweep classifies TP/FP</span>
+        nnaudio           <span class="warn">still flagged (no trace) → TP, removed in mashupio</span></pre>
+  </details>
+  <details><summary>Rust child → parent (X3)</summary>
+    <pre><span class="bad">11.3.0</span>  xpo src/mcp/mod.rs ↔ surfaces.rs   import-cycle   (surfaces.rs: use super::STATIC_CACHE_TTL_MS)
+<span class="ok">11.4.0</span>  ancestor edge dropped; surfaces.rs → root.rs (crate::mcp::root) kept → no cycle
+        a.rs uses b, b.rs uses a → <span class="bad">still reported</span></pre>
+  </details>
+  <details><summary>NumPy ufunc discovery (X4)</summary>
+    <pre><span class="bad">11.3.0</span>  $ xpd find --exact numpy.isfinite   → xpd: no entry named numpy.isfinite
+        discovery_gate src/skpower/curves/partial.py → FAIL
+<span class="ok">11.4.0</span>  {"name":"numpy.isfinite","callable":"ufunc","parameters":["x"]}
+        discovery_gate → pass</pre>
+  </details>
+  <details><summary>xpd pins (F1–F3, E5)</summary>
+    <pre><span class="bad">now</span>     skills/mise.toml:2           "pipx:xpd" = "11.3.0"
+        promptor/mise.toml:8         "pipx:xpd" = "11.3.0"
+        dynd-warehouse/mise.toml:6   "pipx:xpd" = "11.3.0"
+        dynd-platform/mise.toml:3    "pipx:xpd" = "10.5.0"
+        xpo/pyproject.toml:12        xpd>=10.0.0
+        python-env skill             tells repos to pin pipx:xpd
+<span class="ok">after</span>   every call: uvx xpd@latest …   ·   fleet-audit xpd-unpinned guards it
+        allowed: uv.lock, xpd's own release smoke (xpd==$VERSION), global "pipx:xpd" = "latest"</pre>
+  </details>
+  <details><summary>tach leftovers (F4, F5)</summary>
+    <pre>mise           conf.d/tools.toml pypi:tach · ci.yml tach check · tach.toml · maintenance.toml · fleet-audit lists (+complexipy)
+dynd-platform  hk tach_check/tach_external · 11 [tool.tach] blocks
+mashupio       pypi:tach 0.35.3 · hk step · tach.toml
+semo           pypi:tach 0.35.3 · hk step · tach.toml
+<span class="ok">after</span>          none; fleet-audit tach-retired fails if one returns</pre>
+  </details>
+</section>
+
+<section id="gate" hidden>
+  <p class="note">E6: candidate binary over every repo in repos.toml (homelab). Click a state to preview it.</p>
+  <div class="chips" role="group" aria-label="Gate state">
+    <button aria-pressed="false" data-gate="empty">Not run</button>
+    <button aria-pressed="false" data-gate="running">Running</button>
+    <button aria-pressed="true" data-gate="blocked">Unclassified</button>
+    <button aria-pressed="false" data-gate="error">Repo error</button>
+    <button aria-pressed="false" data-gate="ready">Ready to tag</button>
+  </div>
+  <div id="gateview"></div>
+</section>
+
+<script>
+const defects = [
+  ["X1","xpd","Editable installs look unused (RECORD has only _editable_*)","PEP 610 direct_url.json → source-tree packages"],
+  ["X2","xpd","CLI, config, string and plugin deps flagged","Count console scripts in task files, [tool.X], literals, entry points"],
+  ["X3","xpd","Rust child use super:: counted as cycle","Drop edges to ancestors; crate::a::b → b.rs"],
+  ["X4","xpd","Only numpy.add + expit indexed as ufuncs","Derive from stub annotations; delete curated list"],
+  ["X5","xpd","MCP file fields absolute","Project-relative, like messages"],
+  ["X6","xpd","verify-fixes never runs the 3 new rules","samples/untangle for each rule"],
+  ["X7","xpd","Missing frozen rows","plotly, no dist-info, foreign VIRTUAL_ENV, editable, CLI/config/string/plugin, Rust ancestor"],
+  ["X8","xpd","ty_conflicts breaks under foreign VIRTUAL_ENV","Task stops reading caller's env"],
+  ["X9","xpd","Skill docs miss 3 rules + remove-project-dependency","Update SKILL.md, check-and-audit.md, vectors"],
+  ["F1","fleet","pipx:xpd pins in skills, promptor, dynd-warehouse, dynd-platform","uvx xpd@latest everywhere"],
+  ["F2","fleet","xpo xpd>=10.0.0 floor; bare xpd in xpo/xpv hk","bare xpd dep; uvx xpd@latest audit"],
+  ["F3","fleet","python-env skill advises pinning xpd","xpd is the one unpinned exception"],
+  ["F4","fleet","mise: no pin guard; tach + complexipy leftovers","fleet-audit xpd-unpinned + tach-retired"],
+  ["F5","fleet","tach in dynd-platform, mashupio, semo","Remove; ty + xpd untangle"],
+  ["F6","fleet","3 skpower near-duplicates","Prove equal, keep public name, delete twin"],
+  ["F8","fleet","promptor python-env snapshot predates F3","Regenerate after F3"],
+  ["S1","fleet","Sweep TPs (e.g. mashupio nnaudio)","Fixed in each repo before tag"],
+  ["S2","fleet","dynd-platform dagster-postgres unknown","Classify in sweep"],
+  ["F7","forge","Phantom Release run on the tag after publish","Confirm dispatcher, file GitCafe issue"],
+];
+const rows = document.getElementById("rows"), none = document.getElementById("none");
+function renderRows(owner) {
+  rows.replaceChildren();
+  const shown = defects.filter(d => owner === "all" || d[1] === owner);
+  for (const [id, own, what, fix] of shown) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td><code>${id}</code></td><td><span class="tag ${own}">${own}</span></td><td>${what}</td><td>${fix}</td>`;
+    rows.append(tr);
+  }
+  none.hidden = shown.length > 0;
+}
+function press(group, btn) { group.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === btn))); }
+document.querySelector("nav").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  press(e.currentTarget, b);
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== b.dataset.view;
+});
+document.querySelector('[aria-label="Owner filter"]').addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; press(e.currentTarget, b); renderRows(b.dataset.owner);
+});
+const gates = {
+  empty: `<div class="empty">No sweep for this candidate yet. Run <code>target/release/xpd check . --fail-on warning</code> in every repo before tagging.</div>`,
+  running: `<div class="row"><span class="state warn">Running</span> 11 of 19 repos checked · <code>dynd-platform</code> in progress</div>`,
+  blocked: `<div class="row"><span class="state bad">Blocked</span> 2 findings unclassified, so no tag</div>
+    <div class="wrap"><table><tr><th>Repo</th><th>Finding</th><th>Class</th></tr>
+    <tr><td>mashupio</td><td>unused-dependency nnaudio</td><td class="ok">TP → removed</td></tr>
+    <tr><td>dynd-platform</td><td>unused-dependency dagster-postgres</td><td class="bad">unclassified</td></tr>
+    <tr><td>xpv</td><td>import-cycle src/mcp/mod.rs ↔ surfaces.rs</td><td class="bad">unclassified</td></tr></table></div>`,
+  error: `<div class="row"><span class="state bad">Repo error</span> <code>semo</code>: xpd exit 2 (pyproject.toml unreadable). The sweep is not complete and blocks the tag.</div>`,
+  ready: `<div class="row"><span class="state ok">Ready</span> 19 repos · 7 findings · 7 classified (4 TP fixed, 3 FP fixed in xpd with frozen rows) · CI on main green</div>
+    <pre>bump Cargo.toml + Cargo.lock → 11.4.0 → green CI → cafe runner list → cafe ci dispatch release.yml --ref main</pre>`,
+};
+const gv = document.getElementById("gateview");
+document.querySelector('[aria-label="Gate state"]').addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; press(e.currentTarget, b); gv.innerHTML = gates[b.dataset.gate];
+});
+renderRows("all"); gv.innerHTML = gates.blocked;
+</script>
+</body>
+</html>
