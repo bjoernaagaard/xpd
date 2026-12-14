@@ -41,7 +41,7 @@ xpd-unpinned: pass (19 repos)          tach-retired: pass (19 repos)          # 
 $ python3 ~/src/mise/tasks/fleet-audit.py --static-only
 FAIL xpd-unpinned: dynd-platform/mise.toml:3 pins xpd ("pipx:xpd" = "10.5.0"); run `uvx xpd@latest` instead
 FAIL xpd-unpinned: xpo/pyproject.toml:12 constrains xpd (xpd>=10.0.0); depend on bare `xpd`
-FAIL tach-retired: semo/hk.pkl:41 runs tach; use ty plus `uvx xpd@latest check` (untangle rules)
+FAIL tach-retired: dynd-platform/hk.pkl:41 runs tach; use ty plus `uvx xpd@latest check` (untangle rules)
 # exit 1
 
 $ uvx xpd@latest check . --rule untangle/unused-dependency   # editable dep, direct_url.json missing

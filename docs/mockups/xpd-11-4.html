@@ -25,7 +25,7 @@
   .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border, #ccc); }
   .xpd { border-color: var(--chart-1, #36c); color: var(--chart-1, #36c); }
   .fleet { border-color: var(--chart-2, #c63); color: var(--chart-2, #c63); }
-  .forge { border-color: var(--chart-4, #999); color: var(--chart-4, #999); }
+  .mise { border-color: var(--chart-4, #999); color: var(--chart-4, #999); }
   .empty { padding: 16px; color: var(--muted-foreground, #666); font-size: 13px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
   .state { font-weight: 600; }
@@ -45,9 +45,9 @@
 <section id="inventory">
   <div class="chips" role="group" aria-label="Owner filter">
     <button aria-pressed="true" data-owner="all">All</button>
-    <button aria-pressed="false" data-owner="xpd">xpd code (9)</button>
-    <button aria-pressed="false" data-owner="fleet">Fleet repos (9)</button>
-    <button aria-pressed="false" data-owner="forge">GitCafe (1)</button>
+    <button aria-pressed="false" data-owner="xpd">xpd code (10)</button>
+    <button aria-pressed="false" data-owner="fleet">Fleet repos (8)</button>
+    <button aria-pressed="false" data-owner="mise">mise ops (1)</button>
   </div>
   <div class="wrap"><table>
     <thead><tr><th>ID</th><th>Owner</th><th>Defect</th><th>Fix</th></tr></thead>
@@ -64,12 +64,11 @@
   </details>
   <details><summary>Unused dependency: CLI, config, string, plugin (X2)</summary>
     <pre><span class="bad">11.3.0</span>  dynd-platform  dagster-dg-cli, dagster-webserver, dagster-postgres  flagged
-        mashupio       nutpie, nnaudio                                     flagged
 <span class="ok">11.4.0</span>  dagster-dg-cli    used: console script `dg` in mise.toml + [tool.dg]
         dagster-webserver used: console script `dagster-webserver` in process-compose.yaml
-        nutpie            used: string literal nuts_sampler="nutpie"
+        nutpie            used: string literal nuts_sampler="nutpie"  (fixture row)
         dagster-postgres  <span class="warn">still flagged if no trace anywhere → sweep classifies TP/FP</span>
-        nnaudio           <span class="warn">still flagged (no trace) → TP, removed in mashupio</span></pre>
+</pre>
   </details>
   <details><summary>Rust child → parent (X3)</summary>
     <pre><span class="bad">11.3.0</span>  xpo src/mcp/mod.rs ↔ surfaces.rs   import-cycle   (surfaces.rs: use super::STATIC_CACHE_TTL_MS)
@@ -84,7 +83,6 @@
   </details>
   <details><summary>xpd pins (F1–F3, E5)</summary>
     <pre><span class="bad">now</span>     skills/mise.toml:2           "pipx:xpd" = "11.3.0"
-        promptor/mise.toml:8         "pipx:xpd" = "11.3.0"
         dynd-warehouse/mise.toml:6   "pipx:xpd" = "11.3.0"
         dynd-platform/mise.toml:3    "pipx:xpd" = "10.5.0"
         xpo/pyproject.toml:12        xpd>=10.0.0
@@ -95,8 +93,6 @@
   <details><summary>tach leftovers (F4, F5)</summary>
     <pre>mise           conf.d/tools.toml pypi:tach · ci.yml tach check · tach.toml · maintenance.toml · fleet-audit lists (+complexipy)
 dynd-platform  hk tach_check/tach_external · 11 [tool.tach] blocks
-mashupio       pypi:tach 0.35.3 · hk step · tach.toml
-semo           pypi:tach 0.35.3 · hk step · tach.toml
 <span class="ok">after</span>          none; fleet-audit tach-retired fails if one returns</pre>
   </details>
 </section>
@@ -124,16 +120,16 @@ const defects = [
   ["X7","xpd","Missing frozen rows","plotly, no dist-info, foreign VIRTUAL_ENV, editable, CLI/config/string/plugin, Rust ancestor"],
   ["X8","xpd","ty_conflicts breaks under foreign VIRTUAL_ENV","Task stops reading caller's env"],
   ["X9","xpd","Skill docs miss 3 rules + remove-project-dependency","Update SKILL.md, check-and-audit.md, vectors"],
-  ["F1","fleet","pipx:xpd pins in skills, promptor, dynd-warehouse, dynd-platform","uvx xpd@latest everywhere"],
+  ["X10","xpd","Hoisting fixes name locals cached_val / mask_val / invariant_val","Name the local after its expression"],
+  ["F1","fleet","pipx:xpd pins in skills, dynd-warehouse, dynd-platform","uvx xpd@latest everywhere"],
   ["F2","fleet","xpo xpd>=10.0.0 floor; bare xpd in xpo/xpv hk","bare xpd dep; uvx xpd@latest audit"],
   ["F3","fleet","python-env skill advises pinning xpd","xpd is the one unpinned exception"],
   ["F4","fleet","mise: no pin guard; tach + complexipy leftovers","fleet-audit xpd-unpinned + tach-retired"],
-  ["F5","fleet","tach in dynd-platform, mashupio, semo","Remove; ty + xpd untangle"],
+  ["F5","fleet","tach in dynd-platform","Remove; ty + xpd untangle"],
   ["F6","fleet","3 skpower near-duplicates","Prove equal, keep public name, delete twin"],
-  ["F8","fleet","promptor python-env snapshot predates F3","Regenerate after F3"],
-  ["S1","fleet","Sweep TPs (e.g. mashupio nnaudio)","Fixed in each repo before tag"],
+  ["S1","fleet","Sweep TPs","Fixed in each repo before tag"],
   ["S2","fleet","dynd-platform dagster-postgres unknown","Classify in sweep"],
-  ["F7","forge","Phantom Release run on the tag after publish","Confirm dispatcher, file GitCafe issue"],
+  ["F7","mise","Phantom Release run on the tag after publish","Deploy gitcafe-ops at mise HEAD (tag allowlist)"],
 ];
 const rows = document.getElementById("rows"), none = document.getElementById("none");
 function renderRows(owner) {
@@ -160,10 +156,9 @@ const gates = {
   running: `<div class="row"><span class="state warn">Running</span> 11 of 19 repos checked · <code>dynd-platform</code> in progress</div>`,
   blocked: `<div class="row"><span class="state bad">Blocked</span> 2 findings unclassified, so no tag</div>
     <div class="wrap"><table><tr><th>Repo</th><th>Finding</th><th>Class</th></tr>
-    <tr><td>mashupio</td><td>unused-dependency nnaudio</td><td class="ok">TP → removed</td></tr>
     <tr><td>dynd-platform</td><td>unused-dependency dagster-postgres</td><td class="bad">unclassified</td></tr>
     <tr><td>xpv</td><td>import-cycle src/mcp/mod.rs ↔ surfaces.rs</td><td class="bad">unclassified</td></tr></table></div>`,
-  error: `<div class="row"><span class="state bad">Repo error</span> <code>semo</code>: xpd exit 2 (pyproject.toml unreadable). The sweep is not complete and blocks the tag.</div>`,
+  error: `<div class="row"><span class="state bad">Repo error</span> <code>dynd-warehouse</code>: xpd exit 2 (pyproject.toml unreadable). The sweep is not complete and blocks the tag.</div>`,
   ready: `<div class="row"><span class="state ok">Ready</span> 19 repos · 7 findings · 7 classified (4 TP fixed, 3 FP fixed in xpd with frozen rows) · CI on main green</div>
     <pre>bump Cargo.toml + Cargo.lock → 11.4.0 → green CI → cafe runner list → cafe ci dispatch release.yml --ref main</pre>`,
 };

@@ -26,7 +26,7 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 | E1 | Unpinned form is `uvx xpd@latest`. D5 (pinned xpd in skills CI) is overridden. |
 | E2 | A version floor is a pin too. xpo and xpv depend on bare `xpd`. |
 | E3 | unused-dependency counts every non-import use listed in flow 2. Only a dependency with no trace anywhere is flagged. |
-| E4 | Retire tach fleet-wide (mise, dynd-platform, mashupio, semo, global `pypi:tach`) plus complexipy leftovers in the fleet audit. |
+| E4 | Retire tach fleet-wide (mise, dynd-platform, global `pypi:tach`) plus complexipy leftovers in the fleet audit. |
 | E5 | Add a fleet-audit static check that fails on xpd pins. |
 | E6 | Pre-release gate: run the candidate binary over every Python and Rust repo in `repos.toml`. Classify every finding as a true positive (fixed in the repo) or a false positive (fixed in xpd) before tagging. |
 | E7 | Merge the 3 scikit-power near-duplicate helpers. |
@@ -45,14 +45,13 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 | X7 | xpd tests | No frozen rows for the plotly exemption, a missing dist-info, a foreign VIRTUAL_ENV, editable installs, or CLI, config, string and plugin dependencies | Freeze the rows first |
 | X8 | xpd local checks | ty_conflicts breaks under a foreign `VIRTUAL_ENV` | The task unsets the foreign env; the check stops depending on the caller's shell |
 | X9 | xpd skill docs | The 3 rules and the `remove-project-dependency` plan are undocumented | Update `skills/xpd/SKILL.md` and `references/check-and-audit.md`; regenerate vectors (invariant 10) |
-| X10 | xpd `rewrite/native_fixes.rs` | The repeated-call, repeated-mask and loop-invariant-call fixes name the hoisted value `cached_val`, `mask_val` or `invariant_val` (found in semo: `cached_val_1 = sum(results)`) | Name it after the expression: a call takes its callee (`get_x()` → `x`, else `<callee>_result`), a mask takes its compared column or name (`<name>_mask`). Frozen boundary rows first |
-| F1 | skills, promptor, dynd-warehouse, dynd-platform | `pipx:xpd` pins (11.3.0 ×3, 10.5.0). The full `rg` sweep over every homelab repo in repos.toml found no others | Remove the pins **and** replace each bare `xpd` invocation: skills `ci` task, promptor/dynd-warehouse/dynd-platform hk `argv = List("xpd", ...)`, and promptor `pycheck.xpd_check_issues` (`shutil.which("xpd")`). All become `uvx xpd@latest` |
+| X10 | xpd `rewrite/native_fixes.rs` | The repeated-call, repeated-mask and loop-invariant-call fixes name the hoisted value `cached_val`, `mask_val` or `invariant_val` (found in a fleet repo: `cached_val_1 = sum(results)`) | Name it after the expression: a call takes its callee (`get_x()` → `x`, else `<callee>_result`), a mask takes its compared column or name (`<name>_mask`). Frozen boundary rows first |
+| F1 | skills, dynd-warehouse, dynd-platform | `pipx:xpd` pins (11.3.0 ×2, 10.5.0). The full `rg` sweep over every homelab repo in repos.toml found no others | Remove the pins **and** replace each bare `xpd` invocation: skills `ci` task and dynd-warehouse/dynd-platform hk `argv = List("xpd", ...)`. All become `uvx xpd@latest` |
 | F2 | xpo | `xpd>=10.0.0` floor (xpv has no xpd dependency) | Depend on bare `xpd`. The change lands on xpo main and rides xpo's next release; this spec cuts no extra xpo release. xpo and xpv hk `xpd audit ...` steps also become `uvx xpd@latest audit ...` |
 | F3 | skills python-env | Advises pinning `pipx:xpd` | Make xpd the one exception to the pin-checkers line (edit that line in place) |
 | F4 | mise | No guard against xpd pins; tach and complexipy leftovers | New fleet-audit check; remove tach from tools, CI, `tach.toml`, the maintenance task and the audit lists |
-| F5 | dynd-platform, mashupio, semo | Still use tach | Remove tach; ty plus the xpd untangle rules replace it |
+| F5 | dynd-platform | Still uses tach | Remove tach; ty plus the xpd untangle rules replace it |
 | F6 | scikit-power | 3 near-duplicate helpers. `cluster_score_covariance` is public (`nonparametric.__all__`) | First prove each pair equivalent with a Hypothesis property. Keep the public or module-level name, delete the private twin and update its callers (no aliases). A pair that is not equivalent is renamed so the names state the difference, not merged |
-| F8 | promptor | The python-env snapshot thread captured skill text that still advises pinning xpd | Superseded: the user had every python-env program removed from promptor (5c59194), so no snapshot remains to regenerate |
 | F7 | mise `ops/gitcafe-ops` Worker | Each release gets a second `workflow_dispatch` Release run on `refs/tags/vX` (xpd #306/#307, xpo #76/#77, xpv #82/#83). Cause: the org webhook (`git.ref_created` → ops.dynd.ai) reaches a Worker deployed 2026-12-11, before the 2026-12-12 commit 807e35a that limits tag dispatch to aakb and manigo | Deploy gitcafe-ops at mise HEAD (approved); verify the `TAG_RELEASE_REPOS` binding, both secrets and a signed ping. No GitCafe issue: the forge behaves as configured |
 
 ## Non-goals
@@ -73,7 +72,6 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 - **Stub ufunc without upstream docstring:** still indexed, with an empty summary. The index build fails only if the stub annotation can't be parsed.
 - **Fleet audit:** `uvx xpd@latest` is allowed. A `pipx:xpd` entry with any version, `xpd==`, `xpd>=`, `xpd~=` or `xpd@<semver>` fails, and the error names the repo and line.
 - **CI runner without `uvx`:** found during the pin-revert slice and fixed in that runner's mise tools. No pin as a workaround.
-- **Network-less jail (promptor bubblewrap):** a read-only uv cache makes `uvx xpd@latest` fail (seen on 2026-12-14). promptor's graders already bind the uv cache writable. Any new `uvx xpd@latest` call inside the jail must use the same `writable=[uv_cache]` binding.
 - **Fleet-audit scope:** `uv.lock` and other lockfiles are ignored (a lock is not a pin). So are xpd's own release and smoke workflows (`xpd==${release_version}` checks the artifact being shipped) and the archived `docs/specs/`. The global `~/src/mise/conf.d/tools.toml` entry `"pipx:xpd" = "latest"` is allowed because `latest` is not a version; it supplies the xpd MCP server binary.
 - **Rust `crate::<ancestor>::<sibling>::X`:** this resolves to the sibling file, not the ancestor's `mod.rs`, so a real sibling edge survives the ancestor-edge drop (frozen row, from xpo `surfaces.rs` → `root.rs`).
 
