@@ -6,6 +6,7 @@ mod go_symbols;
 mod javascript_graph;
 mod javascript_symbols;
 mod module_graph;
+mod package_cycles;
 mod python_facts;
 mod redundancy;
 pub(crate) mod reexport;
@@ -37,6 +38,7 @@ pub(super) struct Finding {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) enum UntangleKind {
     ImportCycle,
+    PackageCycle,
     Unreferenced,
     DefaultArgument,
     OrphanedModule,
@@ -255,6 +257,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
             let rule = match finding.kind {
                 UntangleKind::Unreferenced => "unreferenced",
                 UntangleKind::ImportCycle => "import-cycle",
+                UntangleKind::PackageCycle => "package-cycle",
                 UntangleKind::DefaultArgument => "default-argument",
                 UntangleKind::OrphanedModule => "orphaned-module",
                 UntangleKind::SingleUseModule => "single-use-module",

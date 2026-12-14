@@ -1,0 +1,8 @@
+id: package-cycle
+language: python
+severity: warning
+message: These sibling packages import each other in a cycle. Move the shared code into a leaf sibling, or reverse one import.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true

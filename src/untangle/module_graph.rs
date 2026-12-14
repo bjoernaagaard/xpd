@@ -85,6 +85,16 @@ impl<'m> ModuleImportGraph<'m> {
             .count()
     }
 
+    /// The surveyed modules this graph links, by index.
+    pub(super) fn modules(&self) -> &'m [SurveyedModule] {
+        self.modules
+    }
+
+    /// The modules that `module` imports in any scope, each with the line of its first import.
+    pub(super) fn import_lines(&self, module: usize) -> &BTreeMap<usize, usize> {
+        &self.imports[module]
+    }
+
     /// Indices of surveyed modules imported by `module`.
     pub(super) fn imported_indices(&self, module: usize) -> Vec<usize> {
         self.imports[module].keys().copied().collect()

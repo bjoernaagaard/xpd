@@ -6,6 +6,7 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 
 - unreferenced
 - import-cycle
+- package-cycle
 - default-argument
 - orphaned-module
 - single-use-module
