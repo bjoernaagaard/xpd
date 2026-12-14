@@ -253,6 +253,166 @@ impl<'m> ProjectSymbolIndex<'m> {
         }
         findings
     }
+
+    /// Public top-level functions or classes defined with the same name in two or more distinct
+    /// production modules, excluding conventional entry points, migrations, and route/overload defs.
+    pub(super) fn colliding_exports(&self) -> Vec<Finding> {
+        const CONVENTIONAL: &[&str] = &[
+            "Input",
+            "Output",
+            "app",
+            "cli",
+            "downgrade",
+            "lifespan",
+            "main",
+            "register",
+            "setup",
+            "upgrade",
+        ];
+        let mut by_name: std::collections::BTreeMap<&str, Vec<(&SurveyedModule, usize)>> =
+            std::collections::BTreeMap::new();
+        for module in self.modules {
+            let is_main = module
+                .file
+                .file_name()
+                .is_some_and(|name| name == "__main__.py");
+            if module.facts.zone != Zone::Production
+                || is_init_py(&module.file)
+                || is_main
+                || is_migration_path(&module.shown)
+            {
+                continue;
+            }
+            let mut seen_here: HashSet<&str> = HashSet::new();
+            for def in &module.facts.definitions {
+                let name = def.name.as_str();
+                if name.starts_with('_')
+                    || def.route_or_overload_decorated
+                    || CONVENTIONAL.contains(&name)
+                {
+                    continue;
+                }
+                if seen_here.insert(name) {
+                    by_name.entry(name).or_default().push((module, def.line));
+                }
+            }
+        }
+        let mut findings = Vec::new();
+        for (name, mut locs) in by_name {
+            if locs.len() < 2 {
+                continue;
+            }
+            locs.sort_by(|(a, la), (b, lb)| (&a.shown, la).cmp(&(&b.shown, lb)));
+            let where_list: Vec<String> = locs
+                .iter()
+                .map(|(m, line)| format!("{}:{line}", m.shown))
+                .collect();
+            let places = locs
+                .iter()
+                .map(|(m, line)| FindingPlace::line(&m.shown, *line))
+                .collect();
+            findings.push(Finding {
+                kind: UntangleKind::CollidingExport,
+                places,
+                evidence: format!(
+                    "Public symbol `{name}` is defined in {} production modules ({}). Rename or consolidate to one canonical module.",
+                    locs.len(),
+                    where_list.join(", ")
+                ),
+                symbol: Some(name.to_owned()),
+            });
+        }
+        findings
+    }
+
+    /// `__init__` parameters stored on `self.<attr>` and never read inside the class hierarchy
+    /// or anywhere in the surveyed workspace.
+    pub(super) fn unread_init_params(&self, entry_points: &EntryPoints) -> Vec<Finding> {
+        let mut external_reads: HashSet<&str> = HashSet::new();
+        let mut direct_reads: HashMap<&str, HashSet<&str>> = HashMap::new();
+        let mut neighbors: HashMap<&str, Vec<&str>> = HashMap::new();
+        for module in self.modules {
+            external_reads.extend(module.facts.external_attr_reads.iter().map(String::as_str));
+            for (cls, reads) in &module.facts.class_self_reads {
+                direct_reads
+                    .entry(cls.as_str())
+                    .or_default()
+                    .extend(reads.iter().map(String::as_str));
+            }
+            for (cls, bases) in &module.facts.class_bases {
+                for base in bases {
+                    neighbors
+                        .entry(cls.as_str())
+                        .or_default()
+                        .push(base.as_str());
+                    neighbors
+                        .entry(base.as_str())
+                        .or_default()
+                        .push(cls.as_str());
+                }
+            }
+        }
+        let mut findings = Vec::new();
+        for module in self.modules {
+            if module.facts.zone != Zone::Production {
+                continue;
+            }
+            for cand in &module.facts.unread_init_candidates {
+                let attr = cand.attr.as_str();
+                if external_reads.contains(attr)
+                    || self.quoted.contains(attr)
+                    || entry_points.is_named_outside(attr)
+                    || hierarchy_reads_attr(&cand.class_name, attr, &neighbors, &direct_reads)
+                {
+                    continue;
+                }
+                findings.push(Finding {
+                    kind: UntangleKind::UnreadInitParam,
+                    places: vec![FindingPlace::line(&module.shown, cand.line)],
+                    evidence: format!(
+                        "`{}.__init__` stores parameter `{}` on `self.{attr}`, but `{attr}` is never read in the class hierarchy or surveyed workspace.",
+                        cand.class_name, cand.param
+                    ),
+                    symbol: Some(cand.attr.clone()),
+                });
+            }
+        }
+        findings
+    }
+}
+
+fn is_migration_path(shown: &str) -> bool {
+    let norm = shown.replace('\\', "/");
+    norm.split('/')
+        .any(|seg| matches!(seg, "migrations" | "versions" | "alembic"))
+}
+
+fn hierarchy_reads_attr(
+    start: &str,
+    attr: &str,
+    neighbors: &HashMap<&str, Vec<&str>>,
+    direct_reads: &HashMap<&str, HashSet<&str>>,
+) -> bool {
+    let mut visited: HashSet<&str> = HashSet::new();
+    let mut queue = VecDeque::new();
+    visited.insert(start);
+    queue.push_back(start);
+    while let Some(cls) = queue.pop_front() {
+        if direct_reads
+            .get(cls)
+            .is_some_and(|reads| reads.contains(attr))
+        {
+            return true;
+        }
+        if let Some(adj) = neighbors.get(cls) {
+            for &next in adj {
+                if visited.insert(next) {
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    false
 }
 
 /// Appends a single-symbol line finding (`Unreferenced`).

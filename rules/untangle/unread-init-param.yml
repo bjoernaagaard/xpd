@@ -1,0 +1,12 @@
+id: unread-init-param
+language: python
+severity: warning
+message: This __init__ parameter is stored on self and never read by any method or surveyed caller. Remove the unused parameter and attribute.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "self.alpha = alpha"

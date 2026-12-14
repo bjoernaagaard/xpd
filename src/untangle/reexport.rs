@@ -136,6 +136,78 @@ pub(super) fn private_import_reexport_findings(
     findings
 }
 
+/// Finds production non-`__init__.py` modules importing a single-underscore `_helper` from a
+/// public-named sibling module in the same top-level package.
+pub(super) fn intra_package_private_import_findings(modules: &[SurveyedModule]) -> Vec<Finding> {
+    let index: HashMap<&Path, usize> = modules
+        .iter()
+        .enumerate()
+        .map(|(idx, m)| (m.file.as_path(), idx))
+        .collect();
+    let mut findings = Vec::new();
+    for (caller_idx, caller) in modules.iter().enumerate() {
+        if caller.facts.zone != crate::zones::Zone::Production
+            || super::python_facts::is_init_py(&caller.file)
+        {
+            continue;
+        }
+        let Some(own_dotted) = caller.facts.module_name.as_deref() else {
+            continue;
+        };
+        let mut by_line: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
+        for imp in &caller.facts.imports {
+            let Some(imp_name) = imp.name.as_deref() else {
+                continue;
+            };
+            if !imp_name.starts_with('_') || imp_name.starts_with("__") {
+                continue;
+            }
+            let Some(&target_idx) = index.get(imp.module.as_path()) else {
+                continue;
+            };
+            if target_idx == caller_idx {
+                continue;
+            }
+            let target = &modules[target_idx];
+            if super::python_facts::is_init_py(&target.file)
+                || target
+                    .file
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|stem| stem.starts_with('_'))
+            {
+                continue;
+            }
+            let Some(target_dotted) = target.facts.module_name.as_deref() else {
+                continue;
+            };
+            if top_package(own_dotted) != top_package(target_dotted) {
+                continue;
+            }
+            by_line
+                .entry(imp.line)
+                .or_default()
+                .push((target_dotted.to_owned(), imp_name.to_owned()));
+        }
+        for (line, items) in by_line {
+            let names: Vec<String> = items
+                .iter()
+                .map(|(target, name)| format!("`{target}.{name}`"))
+                .collect();
+            findings.push(Finding {
+                kind: UntangleKind::IntraPackagePrivateImport,
+                places: vec![FindingPlace::line(&caller.shown, line)],
+                evidence: format!(
+                    "Imports module-private helper {} from a public sibling module. Promote the helper to a public name or move it to a shared `_internal` module.",
+                    names.join(", ")
+                ),
+                symbol: items.first().map(|(_, name)| name.clone()),
+            });
+        }
+    }
+    findings
+}
+
 fn public_paths(
     modules: &[SurveyedModule],
     index: &HashMap<&Path, usize>,

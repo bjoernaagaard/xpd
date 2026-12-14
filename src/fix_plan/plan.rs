@@ -224,26 +224,25 @@ pub(crate) fn build_workspace_plan_items(
         let column = issue.position.map_or(1, |p| p.column);
         let range = match kind {
             crate::fix_spec::FixPlanKind::DeleteOrphanedModule => 0..src.len(),
-            crate::fix_spec::FixPlanKind::DeleteUnreferencedDef => {
-                let target_line = line.saturating_sub(1);
-                let mut offset = 0usize;
-                let mut found = 0..0;
-                for (idx, part) in src.split_inclusive('\n').enumerate() {
-                    if idx == target_line {
-                        let trimmed = part.trim_end_matches(['\r', '\n']);
-                        found = offset..offset + trimmed.len();
-                        break;
-                    }
-                    offset += part.len();
-                }
-                found
-            }
+            crate::fix_spec::FixPlanKind::DeleteUnreferencedDef => line_byte_range(src, line),
             crate::fix_spec::FixPlanKind::ReplaceNode
                 if issue.id.name() == "private-import-reexport" =>
             {
-                if let Some(plan) = workspace_reexport_plan(issue, &tree, file_hash, line, column) {
-                    out.push(plan);
-                }
+                out.extend(workspace_reexport_plan(
+                    issue, &tree, file_hash, line, column,
+                ));
+                continue;
+            }
+            crate::fix_spec::FixPlanKind::ReplaceNode => {
+                out.extend(workspace_replace_node_plan(
+                    workspace, issue, &tree, file_hash, line, column,
+                ));
+                continue;
+            }
+            crate::fix_spec::FixPlanKind::RenameSymbol => {
+                out.extend(workspace_rename_symbol_plan(
+                    issue, &tree, file_hash, line, column,
+                ));
                 continue;
             }
             crate::fix_spec::FixPlanKind::RefactorBrief => {
@@ -293,6 +292,19 @@ pub(crate) fn build_workspace_plan_items(
     out
 }
 
+fn line_byte_range(src: &str, line: usize) -> Range<usize> {
+    let target_line = line.saturating_sub(1);
+    let mut offset = 0usize;
+    for (idx, part) in src.split_inclusive('\n').enumerate() {
+        if idx == target_line {
+            let trimmed = part.trim_end_matches(['\r', '\n']);
+            return offset..offset + trimmed.len();
+        }
+        offset += part.len();
+    }
+    0..0
+}
+
 /// A `replace-node` import-path plan for a proven `untangle/private-import-reexport` finding.
 fn workspace_reexport_plan(
     issue: crate::report::Issue,
@@ -336,6 +348,110 @@ fn workspace_reexport_plan(
         evidence,
         candidates,
     })
+}
+
+/// A `replace-node` plan for a workspace finding backed by a declared `FixPlanSpec::ReplaceNode`.
+fn workspace_replace_node_plan(
+    workspace: &Workspace,
+    issue: crate::report::Issue,
+    tree: &Root,
+    file_sha256: String,
+    line: usize,
+    column: usize,
+) -> Option<PlanItem> {
+    let node = statement_at_line(tree, line)?;
+    let declared = declared_fix_plan_spec(workspace, &issue.id);
+    let (choices, default_value, example, target) = match declared {
+        Some(FixPlanSpec::ReplaceNode {
+            choices,
+            default_value,
+            example,
+            target,
+        }) => (choices, default_value, example, target),
+        _ => (Vec::new(), None, None, ReplaceTarget::Statement),
+    };
+    let resolved = resolve_replace_target(&node, target).unwrap_or(node);
+    let (holes, mut evidence, candidates) = replace_node_details(
+        &resolved,
+        &choices,
+        default_value.as_deref(),
+        example.as_deref(),
+        target,
+    );
+    if !issue.related.is_empty() {
+        evidence["places"] = json!(format_related_places(&issue.related));
+    }
+    let rule = issue.id.to_string();
+    let range = resolved.range();
+    Some(PlanItem {
+        plan_id: plan_id_for(&rule, &issue.file, &range),
+        kind: crate::fix_spec::FixPlanKind::ReplaceNode.as_str(),
+        rule,
+        file: issue.file,
+        file_sha256,
+        line,
+        column,
+        range,
+        message: issue.message,
+        holes,
+        evidence,
+        candidates,
+    })
+}
+
+/// A `rename-symbol` plan for a workspace finding aimed at a top-level definition.
+fn workspace_rename_symbol_plan(
+    issue: crate::report::Issue,
+    tree: &Root,
+    file_sha256: String,
+    line: usize,
+    column: usize,
+) -> Option<PlanItem> {
+    let node = statement_at_line(tree, line)?;
+    let (holes, mut evidence, candidates) = rename_symbol_details(&node);
+    if !issue.related.is_empty() {
+        evidence["places"] = json!(format_related_places(&issue.related));
+    }
+    let rule = issue.id.to_string();
+    let range = node.range();
+    Some(PlanItem {
+        plan_id: plan_id_for(&rule, &issue.file, &range),
+        kind: crate::fix_spec::FixPlanKind::RenameSymbol.as_str(),
+        rule,
+        file: issue.file,
+        file_sha256,
+        line,
+        column,
+        range,
+        message: issue.message,
+        holes,
+        evidence,
+        candidates,
+    })
+}
+
+fn declared_fix_plan_spec(
+    workspace: &Workspace,
+    id: &crate::rule_id::RuleId,
+) -> Option<FixPlanSpec> {
+    workspace
+        .catalog
+        .packs
+        .iter()
+        .filter(|pack| pack.module == id.package())
+        .flat_map(|pack| workspace.catalog.active_rules(pack))
+        .find(|rule| rule.id == *id)
+        .and_then(|rule| rule.fix_plan.clone())
+}
+
+fn format_related_places(related: &[crate::report::RelatedLocation]) -> Vec<String> {
+    related
+        .iter()
+        .map(|place| match place.position {
+            Some(pos) => format!("{}:{}", place.file.display(), pos.line),
+            None => place.file.display().to_string(),
+        })
+        .collect()
 }
 
 /// A refactor-brief plan for a workspace finding, aimed at the definition on its line.

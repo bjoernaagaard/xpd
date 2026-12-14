@@ -1,0 +1,12 @@
+id: intra-package-private-import
+language: python
+severity: warning
+message: This import pulls a private symbol from a public sibling module in the same package. Promote the helper to a public name or move shared helpers into a dedicated private module.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: import
+    example: "from pkg._shared import _helper"

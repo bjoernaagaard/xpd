@@ -68,6 +68,27 @@ pub(super) struct ModuleFacts {
     /// The name of every `def`, also of a method and of a nested function.
     pub(super) function_names: Vec<String>,
     pub(super) calls: Vec<ParsedCall>,
+    /// Attribute names read on non-`self` objects across this module.
+    #[serde(default)]
+    pub(super) external_attr_reads: HashSet<String>,
+    /// Unread `__init__` parameter candidates assigned once to `self.<attr>`.
+    #[serde(default)]
+    pub(super) unread_init_candidates: Vec<UnreadInitCandidate>,
+    /// Attribute names read on `self` inside each top-level class.
+    #[serde(default)]
+    pub(super) class_self_reads: HashMap<String, HashSet<String>>,
+    /// Direct superclass leaf names declared by each top-level class.
+    #[serde(default)]
+    pub(super) class_bases: Vec<(String, Vec<String>)>,
+}
+
+/// One `__init__` parameter stored on `self.<attr>` and never read inside its class.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct UnreadInitCandidate {
+    pub(super) class_name: String,
+    pub(super) param: String,
+    pub(super) attr: String,
+    pub(super) line: usize,
 }
 
 /// A function or class at the top of a Python module.
@@ -84,6 +105,9 @@ pub(super) struct TopLevelDefinition {
     /// Target callee name when this top-level function is a single-statement call wrapper.
     #[serde(default)]
     pub(super) thin_wrapper_callee: Option<String>,
+    /// Whether this top-level definition carries `@overload` or a route/CLI/tool decorator.
+    #[serde(default)]
+    pub(super) route_or_overload_decorated: bool,
 }
 
 /// One formal parameter of a top-level Python function.
@@ -214,7 +238,15 @@ pub(super) fn extract_module_facts(
         definitions: definitions(root),
         function_names: Vec::new(),
         calls: Vec::new(),
+        external_attr_reads: HashSet::new(),
+        unread_init_candidates: Vec::new(),
+        class_self_reads: HashMap::new(),
+        class_bases: Vec::new(),
     };
+    let class_init = extract_class_init_facts(&module_root, zone);
+    facts.unread_init_candidates = class_init.candidates;
+    facts.class_self_reads = class_init.self_reads;
+    facts.class_bases = class_init.bases;
     for node in module_root.dfs() {
         match node.kind().as_ref() {
             "identifier" => {
@@ -260,6 +292,14 @@ pub(super) fn extract_module_facts(
                 }
             }
             "call" => facts.calls.extend(parse_call(&node)),
+            "attribute" => {
+                if let (Some(obj), Some(attr)) = (node.field("object"), node.field("attribute"))
+                    && !(obj.kind() == "identifier" && obj.text() == "self")
+                    && !is_assignment_lhs(&node)
+                {
+                    facts.external_attr_reads.insert(attr.text().into_owned());
+                }
+            }
             _ => {}
         }
     }
@@ -282,6 +322,11 @@ pub(super) fn cross_module_findings(
     findings.extend(super::reexport::private_import_reexport_findings(
         modules, &graph,
     ));
+    findings.extend(super::reexport::intra_package_private_import_findings(
+        modules,
+    ));
+    findings.extend(project.colliding_exports());
+    findings.extend(project.unread_init_params(entry_points));
     findings
 }
 
@@ -469,6 +514,7 @@ pub(super) fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
             } else {
                 thin_wrapper_target(&definition, &name, parsed_params.as_deref())
             };
+            let route_or_overload_decorated = decorated && has_route_or_overload_decorator(&item);
             Some(TopLevelDefinition {
                 name,
                 line: node_line(&definition),
@@ -476,6 +522,7 @@ pub(super) fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
                 parameters: parsed_params,
                 references,
                 thin_wrapper_callee,
+                route_or_overload_decorated,
             })
         })
         .collect()
@@ -623,4 +670,377 @@ fn parse_call(node: &Node<'_>) -> Option<ParsedCall> {
         }
     }
     Some(call)
+}
+
+const EXCLUDED_INIT_BASES: &[&str] = &[
+    "ABC",
+    "ABCMeta",
+    "BaseEstimator",
+    "BaseException",
+    "BaseModel",
+    "BaseSettings",
+    "ClassifierMixin",
+    "ClusterMixin",
+    "Enum",
+    "Exception",
+    "Flag",
+    "Generic",
+    "IntEnum",
+    "IntFlag",
+    "IsolatedAsyncioTestCase",
+    "Meta",
+    "NamedTuple",
+    "Namespace",
+    "Protocol",
+    "RegressorMixin",
+    "RootModel",
+    "Signature",
+    "SimpleNamespace",
+    "StrEnum",
+    "TestCase",
+    "TransformerMixin",
+    "TypedDict",
+    "UserDict",
+    "UserList",
+    "UserString",
+    "Warning",
+    "bytes",
+    "dict",
+    "float",
+    "int",
+    "list",
+    "object",
+    "set",
+    "str",
+    "tuple",
+];
+
+const ROUTE_DECORATOR_ATTRS: &[&str] = &[
+    "api_route",
+    "callback",
+    "command",
+    "delete",
+    "exception_handler",
+    "field_validator",
+    "fixture",
+    "get",
+    "head",
+    "hookimpl",
+    "job",
+    "listener",
+    "middleware",
+    "model_validator",
+    "on_event",
+    "options",
+    "patch",
+    "post",
+    "prompt",
+    "put",
+    "register",
+    "resource",
+    "route",
+    "singledispatch",
+    "task",
+    "tool",
+    "validator",
+    "websocket",
+];
+
+/// Whether `decorated` carries `@overload` or a route, CLI, tool, or registration decorator.
+fn has_route_or_overload_decorator(decorated: &Node<'_>) -> bool {
+    for child in decorated.children() {
+        if child.kind() != "decorator" {
+            continue;
+        }
+        let Some(expr) = child.named_children().next() else {
+            continue;
+        };
+        let target = if expr.kind() == "call" {
+            let Some(func) = expr.field("function") else {
+                continue;
+            };
+            func
+        } else {
+            expr
+        };
+        let leaf = match target.kind().as_ref() {
+            "identifier" => target.text(),
+            "attribute" => match target.field("attribute") {
+                Some(attr) => attr.text(),
+                None => continue,
+            },
+            _ => continue,
+        };
+        if leaf == "overload" || ROUTE_DECORATOR_ATTRS.contains(&leaf.as_ref()) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `node` is an attribute name (`obj.<node>`) or keyword argument label (`f(<node>=...)`).
+fn is_attr_or_kwarg_label(node: &Node<'_>) -> bool {
+    node.parent()
+        .is_some_and(|parent| match parent.kind().as_ref() {
+            "attribute" => parent
+                .field("attribute")
+                .is_some_and(|attr| attr.range() == node.range()),
+            "keyword_argument" => parent
+                .field("name")
+                .is_some_and(|name| name.range() == node.range()),
+            _ => false,
+        })
+}
+
+/// Whether `node` sits on the write target side of an assignment statement.
+fn is_assignment_lhs(node: &Node<'_>) -> bool {
+    let mut current = node.clone();
+    while let Some(parent) = current.parent() {
+        match parent.kind().as_ref() {
+            "assignment" | "augmented_assignment" => {
+                return parent
+                    .field("left")
+                    .is_some_and(|left| left.range() == current.range());
+            }
+            "pattern_list" | "tuple_pattern" | "list_pattern" | "parenthesized_expression" => {
+                current = parent;
+            }
+            _ => return false,
+        }
+    }
+    false
+}
+
+/// Extracts direct superclass leaf names from a `class_definition` node.
+fn class_base_names(class_node: &Node<'_>) -> Vec<String> {
+    let Some(supers) = class_node.field("superclasses") else {
+        return Vec::new();
+    };
+    let mut bases = Vec::new();
+    for child in supers.named_children() {
+        let base_expr = if child.kind() == "subscript" {
+            match child.field("value") {
+                Some(v) => v,
+                None => continue,
+            }
+        } else {
+            child
+        };
+        let leaf = match base_expr.kind().as_ref() {
+            "identifier" => base_expr.text().into_owned(),
+            "attribute" => match base_expr.field("attribute") {
+                Some(attr) => attr.text().into_owned(),
+                None => continue,
+            },
+            _ => continue,
+        };
+        bases.push(leaf);
+    }
+    bases
+}
+
+/// Whether `class_node` reads attributes reflectively or implements estimator parameter reflection.
+fn class_uses_reflection(class_node: &Node<'_>, body: &Node<'_>) -> bool {
+    for member in body.named_children() {
+        let def = if member.kind() == "decorated_definition" {
+            match member.field("definition") {
+                Some(inner) => inner,
+                None => continue,
+            }
+        } else {
+            member
+        };
+        if def.kind() == "function_definition"
+            && def.field("name").is_some_and(|n| {
+                matches!(
+                    n.text().as_ref(),
+                    "get_params" | "set_params" | "__getattr__" | "__getattribute__" | "__dir__"
+                )
+            })
+        {
+            return true;
+        }
+    }
+    for node in class_node.dfs() {
+        match node.kind().as_ref() {
+            "identifier"
+                if matches!(
+                    node.text().as_ref(),
+                    "vars" | "getattr" | "setattr" | "hasattr" | "asdict" | "fields"
+                ) =>
+            {
+                return true;
+            }
+            "attribute"
+                if node
+                    .field("attribute")
+                    .is_some_and(|a| matches!(a.text().as_ref(), "__dict__" | "__slots__")) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Extracted per-class `__init__` unread-param candidates, `self` attribute reads, and base names.
+struct ClassInitFacts {
+    candidates: Vec<UnreadInitCandidate>,
+    self_reads: HashMap<String, HashSet<String>>,
+    bases: Vec<(String, Vec<String>)>,
+}
+
+/// Extracts per-class `__init__` candidates, `self` attribute reads, and base names in `module`.
+fn extract_class_init_facts(module: &Node<'_>, zone: Zone) -> ClassInitFacts {
+    let mut candidates = Vec::new();
+    let mut self_reads_by_class = HashMap::new();
+    let mut class_bases = Vec::new();
+
+    for child in module.children() {
+        let decorated = child.kind() == "decorated_definition";
+        let class_node = if decorated {
+            let Some(def) = child.field("definition") else {
+                continue;
+            };
+            def
+        } else {
+            child
+        };
+        if class_node.kind() != "class_definition" {
+            continue;
+        }
+        let Some(class_name) = class_node.field("name").map(|n| n.text().into_owned()) else {
+            continue;
+        };
+        let bases = class_base_names(&class_node);
+        class_bases.push((class_name.clone(), bases.clone()));
+
+        let mut self_reads = HashSet::new();
+        for node in class_node.dfs() {
+            if node.kind() == "attribute"
+                && let (Some(obj), Some(attr)) = (node.field("object"), node.field("attribute"))
+                && obj.kind() == "identifier"
+                && obj.text() == "self"
+                && !is_assignment_lhs(&node)
+            {
+                self_reads.insert(attr.text().into_owned());
+            }
+        }
+        if zone == Zone::Production
+            && !decorated
+            && !bases
+                .iter()
+                .any(|base| EXCLUDED_INIT_BASES.contains(&base.as_str()))
+            && let Some(body) = class_node.field("body")
+            && !class_uses_reflection(&class_node, &body)
+        {
+            collect_unread_init_for_class(&class_name, &body, &self_reads, &mut candidates);
+        }
+        self_reads_by_class.insert(class_name, self_reads);
+    }
+
+    ClassInitFacts {
+        candidates,
+        self_reads: self_reads_by_class,
+        bases: class_bases,
+    }
+}
+
+/// Collects `__init__` parameters assigned once to `self.<attr>` and never read in the class.
+fn collect_unread_init_for_class(
+    class_name: &str,
+    body: &Node<'_>,
+    self_reads: &HashSet<String>,
+    out: &mut Vec<UnreadInitCandidate>,
+) {
+    let mut init_fn: Option<Node<'_>> = None;
+    let mut has_other_method = false;
+    for member in body.named_children() {
+        let def = if member.kind() == "decorated_definition" {
+            let Some(inner) = member.field("definition") else {
+                continue;
+            };
+            inner
+        } else {
+            member
+        };
+        if def.kind() != "function_definition" {
+            continue;
+        }
+        let Some(name) = def.field("name").map(|n| n.text().into_owned()) else {
+            continue;
+        };
+        if name == "__init__" {
+            init_fn = Some(def);
+        } else if !(name.starts_with("__") && name.ends_with("__")) {
+            has_other_method = true;
+        }
+    }
+    let Some(init_node) = init_fn else {
+        return;
+    };
+    if !has_other_method {
+        return;
+    }
+    let Some(parsed_params) = parse_parameters(&init_node) else {
+        return;
+    };
+    let init_params: HashSet<String> = parsed_params
+        .into_iter()
+        .map(|p| p.name)
+        .filter(|name| name != "self" && !name.starts_with('_'))
+        .collect();
+    if init_params.is_empty() {
+        return;
+    }
+    let Some(init_body) = init_node.field("body") else {
+        return;
+    };
+    let mut param_reads: HashMap<String, usize> = HashMap::new();
+    for node in init_body.dfs() {
+        if node.kind() == "identifier"
+            && init_params.contains(node.text().as_ref())
+            && !is_assignment_lhs(&node)
+            && !is_attr_or_kwarg_label(&node)
+        {
+            *param_reads.entry(node.text().into_owned()).or_default() += 1;
+        }
+    }
+    for stmt in init_body.named_children() {
+        if stmt.kind() != "expression_statement" {
+            continue;
+        }
+        let Some(assign) = stmt.named_children().next() else {
+            continue;
+        };
+        if assign.kind() != "assignment" {
+            continue;
+        }
+        let (Some(left), Some(right)) = (assign.field("left"), assign.field("right")) else {
+            continue;
+        };
+        if left.kind() != "attribute" || right.kind() != "identifier" {
+            continue;
+        }
+        let (Some(obj), Some(attr)) = (left.field("object"), left.field("attribute")) else {
+            continue;
+        };
+        if obj.kind() != "identifier" || obj.text() != "self" {
+            continue;
+        }
+        let param = right.text();
+        let attr_name = attr.text();
+        if init_params.contains(param.as_ref())
+            && param_reads.get(param.as_ref()).copied() == Some(1)
+            && !self_reads.contains(attr_name.as_ref())
+        {
+            out.push(UnreadInitCandidate {
+                class_name: class_name.to_owned(),
+                param: param.into_owned(),
+                attr: attr_name.into_owned(),
+                line: node_line(&assign),
+            });
+        }
+    }
 }

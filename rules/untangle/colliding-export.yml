@@ -1,0 +1,11 @@
+id: colliding-export
+language: python
+severity: info
+message: Another production module in this workspace exports a top-level symbol with the same name. Qualify one name with its domain so plain-text search finds one home.
+rule:
+  kind: module
+metadata:
+  style: house
+  rustAnalyzer: true
+  fixPlan:
+    kind: renameSymbol
