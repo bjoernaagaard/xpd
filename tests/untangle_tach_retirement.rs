@@ -284,8 +284,8 @@ fn package_cycle_boundary_table() {
     );
     let plans = plan_kinds(&issues, "package-cycle");
     assert!(
-        plans.iter().all(|plan| plan == "refactor-brief"),
-        "package-cycle boundary table mismatch: every finding needs a refactor-brief plan, got {plans:?}"
+        plans.iter().all(|plan| plan == "replace-node"),
+        "package-cycle boundary table mismatch: every finding needs a replace-node plan, got {plans:?}"
     );
 }
 
