@@ -74,6 +74,17 @@ pub(crate) fn apply_answers(
             .get(answer.plan_id.as_str())
             .with_context(|| format!("unknown or stale plan_id `{}`", answer.plan_id))?;
         let (disk, source) = load_verified_source(root, item, answer, &mut batch.originals)?;
+        if item.kind == "remove-project-dependency" {
+            let current = manifest_updates
+                .get(&disk)
+                .map_or(source.as_str(), String::as_str);
+            let updated = apply_remove_project_dependency(current, answer).with_context(|| {
+                format!("failed executing plan `{}` ({})", item.plan_id, item.rule)
+            })?;
+            manifest_updates.insert(disk, updated);
+            applied += 1;
+            continue;
+        }
         if item.kind == "add-project-dependency" {
             let current = manifest_updates
                 .get(&disk)
@@ -558,6 +569,9 @@ fn execute_single_file_plan(
         FixPlanSpec::DeleteUnreferencedDef => apply_delete_unreferenced_def(tree, node, answer),
         FixPlanSpec::DeleteOrphanedModule => {
             bail!("delete-orphaned-module executes at workspace level, not single-file level")
+        }
+        FixPlanSpec::RemoveProjectDependency => {
+            bail!("remove-project-dependency edits pyproject.toml, not a Python file")
         }
         FixPlanSpec::RenameModule => {
             bail!("rename-module executes at workspace level, not single-file level")
@@ -1104,6 +1118,66 @@ fn normalized_dist_name(spec: &str) -> String {
 }
 
 /// Inserts a dependency into `[project].dependencies` or `[dependency-groups].dev` in `pyproject.toml`.
+/// Removes every requirement for `package` from `[project].dependencies` and each
+/// `[project.optional-dependencies]` extra, dropping an extra that ends up empty.
+pub(crate) fn apply_remove_project_dependency(
+    toml_src: &str,
+    answer: &PlanAnswer,
+) -> Result<String> {
+    let package = required_str(answer, "package")?.trim();
+    ensure!(!package.is_empty(), "empty package name");
+    let target = normalized_dist_name(package);
+    let mut doc: toml_edit::DocumentMut = toml_src
+        .parse()
+        .context("cannot parse pyproject.toml as TOML")?;
+    let project = doc
+        .get_mut("project")
+        .and_then(toml_edit::Item::as_table_like_mut)
+        .context("pyproject.toml has no [project] table")?;
+    let mut removed = 0usize;
+    let mut retain = |array: &mut toml_edit::Array| {
+        let before = array.len();
+        array.retain(|value| {
+            value
+                .as_str()
+                .is_none_or(|spec| normalized_dist_name(spec) != target)
+        });
+        removed += before - array.len();
+    };
+    if let Some(deps) = project
+        .get_mut("dependencies")
+        .and_then(toml_edit::Item::as_array_mut)
+    {
+        retain(deps);
+    }
+    if let Some(extras) = project
+        .get_mut("optional-dependencies")
+        .and_then(toml_edit::Item::as_table_like_mut)
+    {
+        let mut emptied = Vec::new();
+        for (extra, item) in extras.iter_mut() {
+            if let Some(deps) = item.as_array_mut() {
+                retain(deps);
+                if deps.is_empty() {
+                    emptied.push(extra.get().to_owned());
+                }
+            }
+        }
+        for extra in emptied {
+            extras.remove(&extra);
+        }
+        if extras.is_empty() {
+            project.remove("optional-dependencies");
+        }
+    }
+    ensure!(removed > 0, "pyproject.toml does not declare `{package}`");
+    let out = doc.to_string();
+    let _: toml_edit::DocumentMut = out
+        .parse()
+        .context("updated pyproject.toml failed TOML validation")?;
+    Ok(out)
+}
+
 pub(crate) fn apply_add_project_dependency(toml_src: &str, answer: &PlanAnswer) -> Result<String> {
     let package = required_str(answer, "package")?.trim();
     let group = required_str(answer, "group")?.trim();

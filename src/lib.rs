@@ -49,6 +49,7 @@ pub mod pack_admission {
     };
     pub use crate::pack_tools::scan_sample_for_rule;
 }
+mod dependency_use;
 mod package_check;
 mod preprocessing_coverage;
 mod private;

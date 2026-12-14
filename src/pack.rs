@@ -1088,6 +1088,22 @@ pub(crate) fn embedded_pack(module: &str) -> Result<Arc<Pack>> {
     compile_cached_source(index)
 }
 
+/// The packages that the package checks of every embedded pack whose library `installed` has
+/// ask the project to have, whatever `--rule` selects.
+pub(crate) fn package_check_packages(installed: &Distributions) -> Vec<String> {
+    SOURCES
+        .iter()
+        .filter(|source| installed.version(source.module).is_some())
+        .filter_map(|source| embedded_pack(source.module).ok())
+        .flat_map(|pack| {
+            pack.package_checks
+                .iter()
+                .map(|check| check.package.clone())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The `installed` version of each embedded pack's library, in the order of the packs. Two
 /// venvs with the same answer get the same embedded rules.
 pub(crate) fn installed_versions(installed: Option<&Distributions>) -> Vec<Option<Version>> {

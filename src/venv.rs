@@ -122,6 +122,19 @@ impl Distributions {
             .or_else(|| self.found.iter().find(|dist| dist.installs(&name)))
             .map(|dist| &dist.version)
     }
+
+    /// The importable names that the distribution `name` installs, `None` when the venv lacks it.
+    pub(crate) fn modules_of(&self, name: &str) -> Option<&[String]> {
+        let name = normalized(name);
+        self.found
+            .iter()
+            .find(|dist| dist.name == name)
+            .map(|dist| {
+                dist.modules
+                    .get_or_init(|| top_level_modules(&dist.dist_info))
+                    .as_slice()
+            })
+    }
 }
 
 impl Distribution {

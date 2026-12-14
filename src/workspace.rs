@@ -346,6 +346,14 @@ impl Workspace {
         scan::fix_source(file, source, &self.catalog, allowed)
     }
 
+    /// `untangle/unused-dependency` warnings for the nearest `pyproject.toml`, silent without a venv.
+    pub(crate) fn dependency_issues(&self) -> Result<Vec<Issue>> {
+        self.environment.as_ref().map_or_else(
+            || Ok(Vec::new()),
+            |(_, installed)| crate::dependency_use::unused(&self.catalog, installed, &self.root),
+        )
+    }
+
     pub(crate) fn package_issues(&self, calls: &Calls) -> Result<Vec<Issue>> {
         self.environment.as_ref().map_or_else(
             || Ok(Vec::new()),

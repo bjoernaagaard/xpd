@@ -135,6 +135,7 @@ pub(crate) fn collect_plans_with_workspace(
         sources.push(source);
     }
     plans.extend(collect_package_check_plans(&workspace, &merged_calls)?);
+    plans.extend(collect_unused_dependency_plans(&workspace)?);
     plans.extend(collect_workspace_plans(
         &workspace, paths, &files, &sources,
     )?);
@@ -603,6 +604,50 @@ fn collect_package_check_plans(
     Ok(out)
 }
 
+/// One `remove-project-dependency` plan per `untangle/unused-dependency` warning: a local text
+/// edit to `pyproject.toml` that never runs uv.
+fn collect_unused_dependency_plans(workspace: &Workspace) -> Result<Vec<PlanItem>> {
+    let issues = workspace.dependency_issues()?;
+    let Some(issue) = issues.first() else {
+        return Ok(Vec::new());
+    };
+    let pyproject_path = workspace.root.join(&issue.file);
+    let toml_src = fs::read_to_string(&pyproject_path)
+        .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", pyproject_path.display()))?;
+    let file_hash = sha256_hex(toml_src.as_bytes());
+    Ok(issues
+        .into_iter()
+        .filter_map(|issue| {
+            let package = issue.symbol.clone()?;
+            let line = issue.position.map_or(1, |position| position.line);
+            let rule_name = issue.id.to_string();
+            Some(PlanItem {
+                plan_id: plan_id_for(&rule_name, &issue.file, &(line..line)),
+                kind: "remove-project-dependency",
+                rule: rule_name,
+                file: issue.file.clone(),
+                file_sha256: file_hash.clone(),
+                line,
+                column: 1,
+                range: 0..0,
+                message: issue.message,
+                holes: vec![HoleSpec {
+                    name: "package".to_owned(),
+                    kind: "string".to_owned(),
+                    choices: Vec::new(),
+                    default: Some(json!(package)),
+                }],
+                evidence: json!({
+                    "manifest": issue.file.display().to_string(),
+                    "package": package,
+                    "next": "run `uv lock` to refresh uv.lock",
+                }),
+                candidates: vec![json!({ "package": package })],
+            })
+        })
+        .collect())
+}
+
 /// Extracts all [`PlanItem`] entries for one scanned source file.
 pub(crate) fn extract_file_plans(
     workspace_root: &Path,
@@ -769,6 +814,7 @@ fn build_plan_details(
             example.as_deref(),
             *target,
         ),
+        FixPlanSpec::RemoveProjectDependency => remove_dependency_details(),
         FixPlanSpec::DeleteOrphanedModule => confirm_delete_details(json!({
             "file": file.path.display().to_string(),
             "top_level_definitions": top_level_definitions(tree),
@@ -780,6 +826,20 @@ fn build_plan_details(
             refactor_brief_details(node, contract, verify.as_deref())
         }
     }
+}
+
+/// A `remove-project-dependency` plan edits `pyproject.toml`, so a Python site only names the hole.
+fn remove_dependency_details() -> (Vec<HoleSpec>, Value, Vec<Value>) {
+    (
+        vec![HoleSpec {
+            name: "package".to_owned(),
+            kind: "string".to_owned(),
+            choices: Vec::new(),
+            default: None,
+        }],
+        json!({}),
+        Vec::new(),
+    )
 }
 
 fn confirm_delete_details(evidence: Value) -> (Vec<HoleSpec>, Value, Vec<Value>) {
