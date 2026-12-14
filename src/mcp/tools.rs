@@ -916,9 +916,14 @@ async fn run_check(
         context,
         tasks,
         move || {
-            let (_ws, report) =
-                run_lint_mode(root_path, None, &filters, &path_bufs, FixMode::Apply(None))?;
-            Ok(report.to_structured(allowed))
+            let (_ws, report) = run_lint_mode(
+                root_path.clone(),
+                None,
+                &filters,
+                &path_bufs,
+                FixMode::Apply(None),
+            )?;
+            Ok(report.to_structured(allowed, &root_path))
         },
     )
     .await
@@ -957,13 +962,13 @@ async fn run_fix(
         tasks,
         move || {
             let (_ws, report) = run_lint_mode(
-                root_path,
+                root_path.clone(),
                 None,
                 &filters,
                 &path_bufs,
                 FixMode::Apply(Some(allowed)),
             )?;
-            Ok(report.to_structured(allowed))
+            Ok(report.to_structured(allowed, &root_path))
         },
     )
     .await

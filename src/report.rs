@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::severity::Severity;
 use annotate_snippets::renderer::DecorStyle;
@@ -300,15 +300,24 @@ impl Report {
         json!({"fixed": self.fixed, "fixable": fixable, "issues": issues})
     }
 
-    /// Returns a typed JSON-schema-backed report for MCP `check` and `fix` tools.
-    pub(crate) fn to_structured(&self, allowed: Applicability) -> CheckReportJson {
+    /// Returns a typed JSON-schema-backed report for MCP `check` and `fix` tools, with every
+    /// file shown relative to the project `root`, as the messages show it.
+    pub(crate) fn to_structured(&self, allowed: Applicability, root: &Path) -> CheckReportJson {
+        let shown = |file: &Path| {
+            let relative = file.strip_prefix(root).unwrap_or(file);
+            relative
+                .strip_prefix(".")
+                .unwrap_or(relative)
+                .display()
+                .to_string()
+        };
         let issues = self
             .issues
             .iter()
             .map(|issue| IssueJson {
                 package: issue.id.package().to_owned(),
                 rule: issue.id.name().to_owned(),
-                file: issue.file.display().to_string(),
+                file: shown(&issue.file),
                 line: issue.position.map(|at| at.line),
                 column: issue.position.map(|at| at.column),
                 severity: issue.severity.as_str().to_owned(),
@@ -319,7 +328,7 @@ impl Report {
                     .related
                     .iter()
                     .map(|loc| RelatedDiagnosticJson {
-                        file: loc.file.display().to_string(),
+                        file: shown(&loc.file),
                         line: loc.position.map(|at| at.line),
                         column: loc.position.map(|at| at.column),
                         message: loc.message.clone(),
