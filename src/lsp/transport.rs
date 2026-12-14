@@ -7,6 +7,7 @@ use std::io::{self, BufRead, Read};
 use std::thread::{self, JoinHandle};
 
 use lsp_server::{Connection, Message};
+use lsp_types::notification::{Exit, Notification as _};
 
 /// The longest body the server reads. A message holds at most one document, and a document
 /// of this size takes longer to lint than anyone waits.
@@ -29,7 +30,8 @@ pub(crate) fn connect() -> io::Result<(Connection, Stdio)> {
         .spawn(move || {
             let mut stdin = io::stdin().lock();
             while let Some(message) = read_message(&mut stdin)? {
-                let is_exit = matches!(&message, Message::Notification(n) if n.method == "exit");
+                let is_exit =
+                    matches!(&message, Message::Notification(n) if n.method == Exit::METHOD);
                 if sender.send(message).is_err() || is_exit {
                     break;
                 }

@@ -34,40 +34,41 @@ pub(crate) struct Source<'a> {
     pub(crate) license: &'a Path,
 }
 
-fn paths(root: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    for item in std::fs::read_dir(root)? {
-        let item = item?;
-        if item.file_type()?.is_symlink() {
-            continue;
-        }
-        let path = item.path();
-        let name = item.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with('.')
-            || matches!(
-                name.as_ref(),
-                "tests"
-                    | "test"
-                    | "testing"
-                    | "vendor"
-                    | "vendored"
-                    | "externals"
-                    | "__pycache__"
-                    | "node_modules"
-            )
+/// The code and prose files below `root` that a harvest reads, sorted. Symlinks, hidden
+/// entries and test, vendored and cache folders are left out.
+fn paths(root: &Path) -> Result<Vec<PathBuf>> {
+    let walk = ignore::WalkBuilder::new(root)
+        .standard_filters(false)
+        .filter_entry(|entry| {
+            let name = entry.file_name().to_string_lossy();
+            entry.depth() == 0
+                || !(entry.path_is_symlink()
+                    || name.starts_with('.')
+                    || matches!(
+                        name.as_ref(),
+                        "tests"
+                            | "test"
+                            | "testing"
+                            | "vendor"
+                            | "vendored"
+                            | "externals"
+                            | "__pycache__"
+                            | "node_modules"
+                    ))
+        })
+        .build();
+    let mut files = Vec::new();
+    for entry in walk {
+        let entry = entry.with_context(|| format!("cannot walk {}", root.display()))?;
+        if entry.file_type().is_some_and(|kind| kind.is_file())
+            && (entry.path().extension())
+                .is_some_and(|e| matches!(e.to_str(), Some("py" | "md" | "rst" | "ipynb")))
         {
-            continue;
-        }
-        if path.is_dir() {
-            paths(&path, out)?;
-        } else if path
-            .extension()
-            .is_some_and(|e| matches!(e.to_str(), Some("py" | "md" | "rst" | "ipynb")))
-        {
-            out.push(path);
+            files.push(entry.into_path());
         }
     }
-    Ok(())
+    files.sort();
+    Ok(files)
 }
 
 fn dedent(code: &str) -> String {
@@ -498,9 +499,7 @@ pub(crate) fn harvest(
 ) -> Result<Stats> {
     let license = license_name(source)?;
     let workspace = Workspace::bundled(Style::Default)?;
-    let mut files = Vec::new();
-    paths(source.root, &mut files)?;
-    files.sort();
+    let files = paths(source.root)?;
     let mut stats = Stats::default();
     let mut seen = BTreeSet::new();
     let first = entries.len();

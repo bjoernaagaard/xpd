@@ -50,9 +50,9 @@ const GPU_BATCH_SEQS: usize = 16;
 const GPU_UBATCH_TOKENS: u32 = 1024;
 /// A partial download that has not grown for this long belongs to a run that stopped.
 const STALE: Duration = Duration::from_secs(600);
-/// Writes the response body of `argv[1]` to the new file `argv[2]`.
+/// Writes the response body of `argv[1]` over `argv[2]`, the empty download file.
 const DOWNLOAD_PY: &str = "import shutil, sys, urllib.request
-with urllib.request.urlopen(sys.argv[1], timeout=60) as response, open(sys.argv[2], 'xb') as out:
+with urllib.request.urlopen(sys.argv[1], timeout=60) as response, open(sys.argv[2], 'wb') as out:
     shutil.copyfileobj(response, out, 1 << 20)";
 
 #[derive(Debug)]
@@ -386,7 +386,7 @@ pub(crate) fn data_folder() -> Result<PathBuf> {
     } else if cfg!(windows) {
         PathBuf::from(var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
     } else {
-        let home = PathBuf::from(var("HOME").context("HOME is not set")?);
+        let home = env::home_dir().context("this user has no home folder")?;
         if cfg!(target_os = "macos") {
             home.join("Library").join("Application Support")
         } else {
@@ -405,7 +405,7 @@ pub(crate) fn cache_folder() -> Result<PathBuf> {
     } else if cfg!(windows) {
         PathBuf::from(var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
     } else {
-        let home = PathBuf::from(var("HOME").context("HOME is not set")?);
+        let home = env::home_dir().context("this user has no home folder")?;
         if cfg!(target_os = "macos") {
             home.join("Library").join("Caches")
         } else {
@@ -422,9 +422,14 @@ fn download(path: &Path) -> Result<()> {
     fs::create_dir_all(folder)
         .with_context(|| format!("cannot create {} for the embedding model", folder.display()))?;
     remove_stale_parts(folder);
-    let part = folder.join(format!("{FILE}.{}.part", std::process::id()));
+    let part = tempfile::Builder::new()
+        .prefix(&format!("{FILE}."))
+        .suffix(".part")
+        .tempfile_in(folder)
+        .with_context(|| format!("cannot create a download file in {}", folder.display()))?
+        .into_temp_path();
     let python = venv::project_python();
-    let result = Command::new(&python)
+    Command::new(&python)
         .args(["-I", "-c", DOWNLOAD_PY, URL])
         .arg(&part)
         .stdin(Stdio::null())
@@ -457,13 +462,11 @@ fn download(path: &Path) -> Result<()> {
                 size == SIZE,
                 "the embedding model download has {size} bytes, not {SIZE}"
             );
-            fs::rename(&part, path)
-                .with_context(|| format!("cannot move the embedding model to {}", path.display()))
-        });
-    if result.is_err() {
-        let _ = fs::remove_file(&part);
-    }
-    result
+            Ok(())
+        })?;
+    part.persist(path)
+        .map_err(|error| error.error)
+        .with_context(|| format!("cannot move the embedding model to {}", path.display()))
 }
 
 /// Removes the partial downloads of runs that stopped before they finished.

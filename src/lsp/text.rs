@@ -20,11 +20,10 @@ impl Encoding {
         offered
             .into_iter()
             .flatten()
-            .find_map(|kind| match kind.as_str() {
-                "utf-8" => Some(Self::Utf8),
-                "utf-16" => Some(Self::Utf16),
-                "utf-32" => Some(Self::Utf32),
-                _ => None,
+            .find_map(|kind| {
+                [Self::Utf8, Self::Utf16, Self::Utf32]
+                    .into_iter()
+                    .find(|known| known.kind() == *kind)
             })
             .unwrap_or(Self::Utf16)
     }

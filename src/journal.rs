@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -32,19 +32,30 @@ pub(crate) fn replace(file: &Path, text: &str) -> Result<()> {
         .file_name()
         .context("a file has a name")?
         .to_string_lossy();
-    let temporary = file.with_file_name(format!(".{name}.xpd-{}", std::process::id()));
-    let _ = fs::remove_file(&temporary);
-    crate::private::write_new(&temporary, text)
-        .with_context(|| format!("cannot write {}", temporary.display()))?;
+    let folder = match file.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let mut temporary = tempfile::Builder::new()
+        .prefix(&format!(".{name}.xpd-"))
+        .tempfile_in(folder)
+        .with_context(|| format!("cannot write a new {}", file.display()))?;
+    temporary
+        .write_all(text.as_bytes())
+        .with_context(|| format!("cannot write {}", temporary.path().display()))?;
     if let Ok(metadata) = fs::metadata(file) {
-        fs::set_permissions(&temporary, metadata.permissions())
-            .with_context(|| format!("cannot set the permissions of {}", temporary.display()))?;
+        fs::set_permissions(temporary.path(), metadata.permissions()).with_context(|| {
+            format!(
+                "cannot set the permissions of {}",
+                temporary.path().display()
+            )
+        })?;
     }
-    let result = fs::rename(&temporary, file);
-    if result.is_err() {
-        let _ = fs::remove_file(&temporary);
-    }
-    result.with_context(|| format!("cannot replace {}", file.display()))
+    temporary
+        .persist(file)
+        .map_err(|error| error.error)
+        .with_context(|| format!("cannot replace {}", file.display()))?;
+    Ok(())
 }
 
 /// The prior content of each file an apply touches. `None` for a file that did not exist.

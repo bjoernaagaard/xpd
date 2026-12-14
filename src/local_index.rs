@@ -269,40 +269,37 @@ fn collect_python_files(root: &Path) -> Result<Vec<PathBuf>> {
     if root.is_file() {
         return Ok(vec![root.to_path_buf()]);
     }
+    let walk = ignore::WalkBuilder::new(root)
+        .standard_filters(false)
+        .follow_links(true)
+        .filter_entry(|entry| {
+            let Some(name) = entry.file_name().to_str() else {
+                return false;
+            };
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            entry.depth() == 0
+                || !is_dir
+                || !(matches!(
+                    name,
+                    "__pycache__" | ".git" | ".venv" | "tests" | "test" | "build" | "dist"
+                ) || name.ends_with(".egg-info")
+                    || name.ends_with(".dist-info"))
+        })
+        .build();
     let mut files = Vec::new();
-    walk_python_dir(root, &mut files)?;
-    files.sort();
-    Ok(files)
-}
-
-fn walk_python_dir(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    let entries =
-        fs::read_dir(dir).with_context(|| format!("cannot read directory {}", dir.display()))?;
-    for entry in entries {
-        let entry = entry?;
-        let path = entry.path();
-        let name = entry.file_name();
-        let Some(name_str) = name.to_str() else {
-            continue;
-        };
-        if path.is_dir() {
-            if matches!(
-                name_str,
-                "__pycache__" | ".git" | ".venv" | "tests" | "test" | "build" | "dist"
-            ) || name_str.ends_with(".egg-info")
-                || name_str.ends_with(".dist-info")
-            {
-                continue;
-            }
-            walk_python_dir(&path, out)?;
-        } else if path.extension().is_some_and(|ext| ext == "py")
-            && !name_str.starts_with("test_")
-            && !name_str.ends_with("_test.py")
+    for entry in walk {
+        let entry = entry.with_context(|| format!("cannot walk {}", root.display()))?;
+        let name = entry.file_name().to_string_lossy();
+        if entry.file_type().is_some_and(|kind| !kind.is_dir())
+            && entry.path().extension().is_some_and(|ext| ext == "py")
+            && !name.starts_with("test_")
+            && !name.ends_with("_test.py")
         {
-            out.push(path);
+            files.push(entry.into_path());
         }
     }
-    Ok(())
+    files.sort();
+    Ok(files)
 }
 
 fn module_path_for(root: &Path, file: &Path, package: &str) -> String {

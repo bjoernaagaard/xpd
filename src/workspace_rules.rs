@@ -5,8 +5,6 @@
 //! `$XDG_CACHE_HOME/xpd/workspace-facts-v2/`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::env;
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -18,6 +16,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::catalog::Catalog;
 use crate::category::RuleCategory;
+use crate::check_cache::{atomic_write, cache_disabled};
 use crate::embed::cache_folder;
 use crate::fix_safety::Applicability;
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
@@ -115,38 +114,6 @@ struct StoredFactsCache {
     file_facts: HashMap<String, WorkspaceFileFacts>,
 }
 
-fn cache_disabled() -> bool {
-    env::var_os("XPD_NO_CACHE").is_some_and(|val| !val.is_empty() && val != "0")
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
-}
-
-fn atomic_write(path: &Path, bytes: &[u8]) {
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if fs::create_dir_all(parent).is_err() {
-        return;
-    }
-    let tmp = parent.join(format!(
-        ".{}.{}.tmp",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("cache"),
-        std::process::id()
-    ));
-    if fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, path).is_err() {
-        let _ = fs::remove_file(&tmp);
-    }
-}
-
 /// Whether the catalog has any active `untangle/*` rules.
 pub(crate) fn has_active_rules(catalog: &Catalog) -> bool {
     active_untangle_rules(catalog).is_some()
@@ -166,12 +133,7 @@ fn file_fact_key(shown: &str, text: &str) -> String {
     hasher.update(shown.as_bytes());
     hasher.update([0]);
     hasher.update(text.as_bytes());
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    faster_hex::hex_string(&hasher.finalize())
 }
 
 fn compute_rules_fingerprint(
@@ -197,7 +159,7 @@ fn compute_rules_fingerprint(
         names.join(","),
         allowed.join(";")
     );
-    sha256_hex(raw.as_bytes())
+    crate::fix_plan::plan::sha256_hex(raw.as_bytes())
 }
 
 fn compute_corpus_key(rules_fp: &str, keyed_files: &[(&str, &str)]) -> String {
@@ -212,12 +174,7 @@ fn compute_corpus_key(rules_fp: &str, keyed_files: &[(&str, &str)]) -> String {
         hasher.update(key.as_bytes());
         hasher.update([0]);
     }
-    let digest = hasher.finalize();
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
+    faster_hex::hex_string(&hasher.finalize())
 }
 
 /// One non-generated source file participating in Stage B workspace evaluation.
@@ -649,7 +606,8 @@ fn workspace_cache_paths(root: &Path) -> Option<(PathBuf, PathBuf)> {
     }
     cache_folder().ok().map(|base| {
         let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-        let project_key = sha256_hex(canonical.as_os_str().as_encoded_bytes());
+        let project_key =
+            crate::fix_plan::plan::sha256_hex(canonical.as_os_str().as_encoded_bytes());
         let dir = base.join(CACHE_SUBDIR);
         (
             dir.join(format!("{project_key}.corpus.json")),

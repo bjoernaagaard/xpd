@@ -3173,6 +3173,7 @@ dependencies = [
  "ast-grep-language",
  "clap",
  "clap_complete",
+ "faster-hex",
  "gix",
  "globset",
  "http",

@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
-use percent_encoding::percent_decode_str;
 use rmcp::RoleServer;
 #[expect(
     deprecated,
@@ -172,22 +171,11 @@ fn uses_mrtr(context: &RequestContext<RoleServer>) -> bool {
 )]
 fn first_local_root(listed: &ListRootsResult) -> Result<ProjectRoot> {
     for entry in &listed.roots {
-        if let Some(dir) = file_uri_to_dir(&entry.uri) {
+        if let Some(dir) = crate::lsp::uri::parse_path(&entry.uri).filter(|dir| dir.is_dir()) {
             return ProjectRoot::at(&dir);
         }
     }
     bail!("{NO_ROOTS_MSG}")
-}
-
-fn file_uri_to_dir(uri: &str) -> Option<PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let raw_path = rest.strip_prefix("localhost").unwrap_or(rest);
-    if !raw_path.starts_with('/') {
-        return None;
-    }
-    let decoded = percent_decode_str(raw_path).decode_utf8().ok()?;
-    let path = PathBuf::from(decoded.as_ref());
-    path.is_dir().then_some(path)
 }
 
 fn canonicalize_allowing_missing(path: &Path) -> Result<PathBuf> {

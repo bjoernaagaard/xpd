@@ -204,7 +204,7 @@ fn user_file() -> Option<PathBuf> {
     } else if cfg!(windows) {
         PathBuf::from(var("APPDATA")?)
     } else {
-        PathBuf::from(var("HOME")?).join(".config")
+        env::home_dir()?.join(".config")
     };
     Some(config.join("xpd").join("config.toml"))
 }

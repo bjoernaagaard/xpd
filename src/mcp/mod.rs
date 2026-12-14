@@ -14,7 +14,7 @@ use std::env;
 use std::fmt;
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, bail};
@@ -68,13 +68,13 @@ pub(crate) struct McpOptions {
 }
 
 impl McpOptions {
-    /// Resolves effective options using `XPD_MCP_ROOT`, `XPD_MCP_USE_CLIENT_ROOTS`, `XPD_MCP_AUTH_TOKEN`, `XPD_MCP_ALLOWED_HOSTS`, and `XPD_MCP_ALLOWED_ORIGINS`.
+    /// Resolves effective options using `--root` (or `XPD_MCP_ROOT`, which clap reads), `XPD_MCP_USE_CLIENT_ROOTS`, `XPD_MCP_AUTH_TOKEN`, `XPD_MCP_ALLOWED_HOSTS`, and `XPD_MCP_ALLOWED_ORIGINS`.
     ///
     /// # Errors
     ///
     /// Returns an error if the root directory is invalid or HTTP security invariants are violated.
     pub(crate) fn resolve(
-        root_flag: Option<PathBuf>,
+        root: Option<&Path>,
         transport: McpTransport,
         host: String,
         port: u16,
@@ -84,15 +84,10 @@ impl McpOptions {
             .filter(|s| !s.trim().is_empty());
         let allowed_hosts = parse_csv_env(env::var("XPD_MCP_ALLOWED_HOSTS").ok().as_deref());
         let allowed_origins = parse_csv_env(env::var("XPD_MCP_ALLOWED_ORIGINS").ok().as_deref());
-        let env_root = env::var("XPD_MCP_ROOT")
-            .ok()
-            .filter(|s| !s.trim().is_empty())
-            .map(PathBuf::from);
         let use_client_roots =
             env::var("XPD_MCP_USE_CLIENT_ROOTS").is_ok_and(|v| !v.trim().is_empty() && v != "0");
 
-        let chosen_root = root_flag.or(env_root);
-        let policy = if let Some(dir) = &chosen_root {
+        let policy = if let Some(dir) = root {
             ProjectPolicy::Fixed(ProjectRoot::at(dir)?)
         } else if use_client_roots {
             if transport == McpTransport::Http {

@@ -4,7 +4,7 @@
 mod project;
 mod text;
 mod transport;
-mod uri;
+pub(crate) mod uri;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::ops::Range;
@@ -22,23 +22,25 @@ use lsp_types::notification::{
     Exit, Notification as _, PublishDiagnostics, ShowMessage,
 };
 use lsp_types::request::{
-    CodeActionRequest, DocumentDiagnosticRequest, HoverRequest, Request as _, Shutdown,
-    WorkspaceDiagnosticRefresh,
+    CodeActionRequest, DocumentDiagnosticRequest, HoverRequest, RegisterCapability, Request as _,
+    Shutdown, WorkspaceDiagnosticRefresh,
 };
 use lsp_types::{
     CancelParams, CodeAction, CodeActionKind, CodeActionOptions, CodeActionOrCommand,
     CodeActionParams, CodeActionProviderCapability, CodeDescription, Diagnostic, DiagnosticOptions,
     DiagnosticServerCapabilities, DiagnosticSeverity, DidChangeConfigurationParams,
-    DidChangeTextDocumentParams, DidChangeWatchedFilesParams, DidChangeWorkspaceFoldersParams,
+    DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
+    DidChangeWatchedFilesRegistrationOptions, DidChangeWorkspaceFoldersParams,
     DidCloseTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
-    DocumentChanges, DocumentDiagnosticParams, DocumentDiagnosticReport,
-    FullDocumentDiagnosticReport, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    InitializeParams, InitializeResult, MarkupContent, MarkupKind, MessageType, NumberOrString,
-    OneOf, OptionalVersionedTextDocumentIdentifier, PublishDiagnosticsParams,
+    DocumentChanges, DocumentDiagnosticParams, DocumentDiagnosticReport, FileSystemWatcher,
+    FullDocumentDiagnosticReport, GlobPattern, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, InitializeParams, InitializeResult, MarkupContent, MarkupKind,
+    MessageType, NumberOrString, OneOf, OptionalVersionedTextDocumentIdentifier,
+    PublishDiagnosticsParams, Registration, RegistrationParams,
     RelatedFullDocumentDiagnosticReport, SaveOptions, ServerCapabilities, ServerInfo,
     ShowMessageParams, TextDocumentEdit, TextDocumentSyncCapability, TextDocumentSyncKind,
-    TextDocumentSyncOptions, TextEdit, Uri, WorkspaceEdit, WorkspaceFoldersServerCapabilities,
-    WorkspaceServerCapabilities,
+    TextDocumentSyncOptions, TextEdit, Uri, WatchKind, WorkspaceEdit,
+    WorkspaceFoldersServerCapabilities, WorkspaceServerCapabilities,
 };
 use serde::Deserialize;
 use serde::Serialize;
@@ -133,18 +135,24 @@ fn serve(connection: &Connection) -> Result<ExitCode> {
         .initialize_finish(id, serde_json::to_value(result)?)
         .context("the client did not confirm the initialize result")?;
     if watches {
+        let rule_files = DidChangeWatchedFilesRegistrationOptions {
+            watchers: vec![FileSystemWatcher {
+                glob_pattern: GlobPattern::String("**/*.{yml,yaml}".to_owned()),
+                kind: Some(WatchKind::all()),
+            }],
+        };
+        let params = RegistrationParams {
+            registrations: vec![Registration {
+                id: "xpd-rule-watchers".to_owned(),
+                method: DidChangeWatchedFiles::METHOD.to_owned(),
+                register_options: Some(serde_json::to_value(rule_files)?),
+            }],
+        };
         server.send(
             Request::new(
                 RequestId::from("xpd-rule-watchers".to_owned()),
-                "client/registerCapability".to_owned(),
-                serde_json::json!({"registrations": [{
-                    "id": "xpd-rule-watchers",
-                    "method": "workspace/didChangeWatchedFiles",
-                    "registerOptions": {"watchers": [{
-                        "globPattern": "**/*.{yml,yaml}",
-                        "kind": 7,
-                    }]},
-                }]}),
+                RegisterCapability::METHOD.to_owned(),
+                params,
             )
             .into(),
         );

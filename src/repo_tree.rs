@@ -10,8 +10,6 @@ use ast_grep_core::Language;
 use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
 
-use crate::git;
-
 /// One place of a finding. Lines count from 1.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) struct FindingPlace {
@@ -66,8 +64,8 @@ pub(crate) fn git_repository(path: &Path) -> Option<PathBuf> {
             .filter(|folder| !folder.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."))
     };
-    let top = git::output(folder, &["rev-parse", "--show-toplevel"]).ok()?;
-    fs::canonicalize(top.trim_end_matches(['\r', '\n'])).ok()
+    let repo = gix::discover_with_environment_overrides(folder).ok()?;
+    fs::canonicalize(repo.workdir()?).ok()
 }
 
 /// The folders that the files of a survey are in.

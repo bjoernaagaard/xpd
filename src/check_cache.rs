@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -30,35 +31,25 @@ use crate::venv::Distributions;
 const CACHE_SUBDIR: &str = "check-v3";
 const MAX_CHECK_ENTRIES: usize = 8192;
 
-fn cache_disabled() -> bool {
+/// Whether `XPD_NO_CACHE` turns the persistent caches off.
+pub(crate) fn cache_disabled() -> bool {
     env::var_os("XPD_NO_CACHE").is_some_and(|val| !val.is_empty() && val != "0")
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = Sha256::digest(bytes);
-    let mut hex = String::with_capacity(64);
-    for byte in digest {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    hex
-}
-
-fn atomic_write(path: &Path, bytes: &[u8]) {
+/// Writes `bytes` to a private temporary file beside `path` and renames it over `path`, so a
+/// reader sees the old or the new entry. A cache that cannot be written is a later miss.
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) {
     let Some(parent) = path.parent() else {
         return;
     };
     if fs::create_dir_all(parent).is_err() {
         return;
     }
-    let tmp = parent.join(format!(
-        ".{}.{}.tmp",
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("cache"),
-        std::process::id()
-    ));
-    if fs::write(&tmp, bytes).is_ok() && fs::rename(&tmp, path).is_err() {
-        let _ = fs::remove_file(&tmp);
+    let Ok(mut file) = tempfile::NamedTempFile::new_in(parent) else {
+        return;
+    };
+    if file.write_all(bytes).is_ok() {
+        let _ = file.persist(path);
     }
 }
 
@@ -197,7 +188,8 @@ impl CheckCache {
             return Self::disabled();
         };
         let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-        let project_key = sha256_hex(canonical.as_os_str().as_encoded_bytes());
+        let project_key =
+            crate::fix_plan::plan::sha256_hex(canonical.as_os_str().as_encoded_bytes());
         let rules_fingerprint = compute_fingerprint(settings, filters, installed);
         let path = base.join(CACHE_SUBDIR).join(format!("{project_key}.json"));
         let entries = fs::read(&path)
@@ -229,12 +221,7 @@ impl CheckCache {
         hasher.update(path.as_os_str().as_encoded_bytes());
         hasher.update([0]);
         hasher.update(source.as_bytes());
-        let digest = hasher.finalize();
-        let mut hex = String::with_capacity(64);
-        for byte in digest {
-            let _ = write!(hex, "{byte:02x}");
-        }
-        hex
+        faster_hex::hex_string(&hasher.finalize())
     }
 
     pub(crate) fn get(&self, key: &str) -> Option<Linted> {
@@ -324,5 +311,5 @@ fn compute_fingerprint(
             pack::write_package_check_env_fingerprint(dist, &mut fp);
         }
     }
-    sha256_hex(fp.as_bytes())
+    crate::fix_plan::plan::sha256_hex(fp.as_bytes())
 }

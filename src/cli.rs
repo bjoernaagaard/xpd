@@ -1,8 +1,7 @@
 //! The command line: its arguments, and what each command prints and exits with.
 
 use std::ffi::OsString;
-use std::fs;
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write as _};
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -444,7 +443,7 @@ struct IndexCmdArgs {
 #[derive(Debug, clap::Args)]
 struct McpArgs {
     /// Project root directory bounding all local file reads and writes.
-    #[arg(long)]
+    #[arg(long, env = "XPD_MCP_ROOT")]
     root: Option<PathBuf>,
     /// Wire transport (`stdio` or `http` Streamable HTTP).
     #[arg(long, value_enum, default_value_t = McpTransport::Stdio)]
@@ -458,7 +457,8 @@ struct McpArgs {
 }
 
 fn run_mcp_cmd(args: McpArgs) -> Result<()> {
-    let (policy, options) = McpOptions::resolve(args.root, args.transport, args.host, args.port)?;
+    let (policy, options) =
+        McpOptions::resolve(args.root.as_deref(), args.transport, args.host, args.port)?;
     run_mcp_server(policy, options)
 }
 
@@ -1231,8 +1231,11 @@ fn equiv(scripts: &[PathBuf], since: Option<&str>, contract: Option<PathBuf>) ->
     let (mut paths, committed) = match (scripts, since) {
         ([old, new], None) => (vec![old.clone(), new.clone()], None),
         ([script], Some(commit)) => {
-            let committed = Committed::write(script, commit)?;
-            (vec![committed.0.clone(), script.clone()], Some(committed))
+            let committed = committed(script, commit)?;
+            (
+                vec![committed.to_path_buf(), script.clone()],
+                Some(committed),
+            )
         }
         ([_], None) => anyhow::bail!(
             "name the script before the change and the script after it, or one script with --since <commit>"
@@ -1256,8 +1259,11 @@ pub(crate) fn run_equiv_json(
     let (mut paths, committed) = match (scripts, since) {
         ([old, new], None) => (vec![old.clone(), new.clone()], None),
         ([script], Some(commit)) => {
-            let committed = Committed::write(script, commit)?;
-            (vec![committed.0.clone(), script.clone()], Some(committed))
+            let committed = committed(script, commit)?;
+            (
+                vec![committed.to_path_buf(), script.clone()],
+                Some(committed),
+            )
         }
         ([_], None) => {
             anyhow::bail!("name two scripts (before and after), or one script with `since` commit")
@@ -1293,43 +1299,37 @@ pub(crate) fn run_equiv_json(
     )
 }
 
-/// The version of a script in a git commit, in a file that is removed when this is dropped.
-struct Committed(PathBuf);
-
-impl Committed {
-    fn write(script: &Path, commit: &str) -> Result<Self> {
-        let name = script
-            .file_name()
-            .and_then(|name| name.to_str())
-            .with_context(|| format!("{} names no file", script.display()))?;
-        let folder = match script.parent() {
-            Some(folder) if !folder.as_os_str().is_empty() => folder,
-            _ => Path::new("."),
-        };
-        let shown = Command::new("git")
-            .arg("-C")
-            .arg(folder)
-            .args(["show", &format!("{commit}:./{name}")])
-            .output()
-            .context("cannot start git")?;
-        anyhow::ensure!(
-            shown.status.success(),
-            "git has no {} in {commit}: {}",
-            script.display(),
-            String::from_utf8_lossy(&shown.stderr).trim()
-        );
-        let path = folder.join(format!(".xpd-equiv-{}-{name}", std::process::id()));
-        fs::write(&path, shown.stdout)
-            .with_context(|| format!("cannot write {}", path.display()))?;
-        Ok(Self(path))
-    }
-}
-
-/// Removes the file. It may be gone already, and the comparison is printed either way.
-impl Drop for Committed {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
+/// The version of a script in a git commit, in a file beside it that is removed when the
+/// returned path is dropped.
+fn committed(script: &Path, commit: &str) -> Result<tempfile::TempPath> {
+    let name = script
+        .file_name()
+        .and_then(|name| name.to_str())
+        .with_context(|| format!("{} names no file", script.display()))?;
+    let folder = match script.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let shown = Command::new("git")
+        .arg("-C")
+        .arg(folder)
+        .args(["show", &format!("{commit}:./{name}")])
+        .output()
+        .context("cannot start git")?;
+    anyhow::ensure!(
+        shown.status.success(),
+        "git has no {} in {commit}: {}",
+        script.display(),
+        String::from_utf8_lossy(&shown.stderr).trim()
+    );
+    let mut file = tempfile::Builder::new()
+        .prefix(".xpd-equiv-")
+        .suffix(&format!("-{name}"))
+        .tempfile_in(folder)
+        .with_context(|| format!("cannot write a copy of {} in {}", name, folder.display()))?;
+    file.write_all(&shown.stdout)
+        .with_context(|| format!("cannot write {}", file.path().display()))?;
+    Ok(file.into_temp_path())
 }
 
 /// Runs `script` with the project's Python and passes on its exit code.

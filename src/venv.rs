@@ -231,11 +231,7 @@ fn editable_source(dist_info: &Path) -> Option<PathBuf> {
     if direct["dir_info"]["editable"].as_bool() != Some(true) {
         return None;
     }
-    let path = direct["url"].as_str()?.strip_prefix("file://")?;
-    let decoded = percent_encoding::percent_decode_str(path)
-        .decode_utf8()
-        .ok()?;
-    Some(PathBuf::from(decoded.as_ref()))
+    crate::lsp::uri::parse_path(direct["url"].as_str()?)
 }
 
 /// The top-level import packages of a source tree: the folders with an `__init__.py` (and the
