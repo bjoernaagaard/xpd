@@ -10,6 +10,7 @@ import importlib.metadata
 import json
 import logging
 import os
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -568,13 +569,48 @@ DISCOVERY_SUMMARIES = {
 }
 
 
-def native_ufunc_definition(name: str, ufunc: NativeUfunc) -> Built:
-    """Record the NumPy call contract for a reviewed non-generalized, single-output ufunc."""
+STUB_UFUNC = re.compile(r"_UFunc_Nin(\d+)_Nout(\d+)\b")
+GENERIC_UFUNC = frozenset({"ufunc", "np.ufunc", "numpy.ufunc"})
+
+
+def stub_ufunc_arity(target: griffe.Object) -> tuple[int | None, int | None] | None:
+    """Read `(inputs, outputs)` from a stub annotation such as `_UFunc_Nin1_Nout1[...]`.
+
+    NumPy's stubs state both counts. A plain `np.ufunc` annotation, as in SciPy's
+    `special/_ufuncs.pyi`, states neither, so both are `None`. Other attributes are not ufuncs.
+    """
+    if not isinstance(target, griffe.Attribute):
+        return None
+    annotation = str(target.annotation)
+    if match := STUB_UFUNC.match(annotation):
+        return int(match[1]), int(match[2])
+    return (None, None) if annotation in GENERIC_UFUNC else None
+
+
+def ufunc_definition(
+    name: str, arity: tuple[int | None, int | None], reviewed: NativeUfunc | None
+) -> Built:
+    """Record the NumPy ufunc call contract: positional inputs, `out`, and the ufunc keywords.
+
+    Input names follow NumPy's docs (`x` for one input, `x1`, `x2` for more). A reviewed entry
+    in `indexes/coverage/native-callables.json` names them instead. An annotation without counts
+    takes any number of positional inputs.
+    """
+    inputs, outputs = arity
+    if reviewed is not None:
+        positional = [Parameter(name=arg, written=arg) for arg in reviewed["inputs"]]
+    elif inputs is None:
+        positional = [Parameter(name="args", written="*args")]
+    elif inputs == 1:
+        positional = [Parameter(name="x", written="x")]
+    else:
+        positional = [Parameter(name=f"x{i}", written=f"x{i}") for i in range(1, inputs + 1)]
+    out = "out=None" if outputs in (None, 1) else f"out=({', '.join(['None'] * outputs)})"
     parameters = [
-        *(Parameter(name=arg, written=arg) for arg in ufunc["inputs"]),
-        Parameter(name=None, written="/"),
-        Parameter(name="out", written="out=None"),
-        Parameter(name=None, written="*"),
+        *positional,
+        *([Parameter(name=None, written="/")] if inputs is not None or reviewed else []),
+        Parameter(name="out", written=out),
+        *([Parameter(name=None, written="*")] if inputs is not None or reviewed else []),
         Parameter(name="where", written="where=True"),
         Parameter(name="casting", written="casting='same_kind'"),
         Parameter(name="order", written="order='K'"),
@@ -593,6 +629,41 @@ def matches_native_ufunc(target: griffe.Attribute, ufunc: NativeUfunc | None) ->
     )
 
 
+def symbol_entry(
+    package: str,
+    path: str,
+    target: griffe.Object,
+    callables: Callables,
+    reviewed: NativeUfunc | None,
+) -> Entry:
+    """Describe one public callable: a ufunc from its stub arity, or a class or function."""
+    arity = stub_ufunc_arity(target)
+    if not matches_native_ufunc(target, reviewed):
+        reviewed = None
+    return Entry(
+        kind="symbol",
+        package=package,
+        name=path,
+        defined_in=target.module.path,
+        callable="ufunc" if arity else ("class" if target.is_class else "function"),
+        definitions=(
+            [ufunc_definition(target.name, arity, reviewed)]
+            if arity
+            else callables.definitions(target)
+        ),
+        summary=(
+            reviewed["summary"]
+            if reviewed
+            else DISCOVERY_SUMMARIES.get(path) or ("" if arity else summary(target))
+        ),
+        keywords=(
+            [] if arity else [" ".join(documentation(target).split("\nExamples\n", 1)[0].split())]
+        ),
+        members=members(target, callables) if target.is_class else [],
+        rules=[],
+    )
+
+
 def entries(
     module: griffe.Module, callables: Callables, native_ufuncs: dict[str, NativeUfunc]
 ) -> list[Entry]:
@@ -601,7 +672,7 @@ def entries(
     aliases: dict[str, str] = {}
     package = module.name
     for path, target in public_paths(module, package, callables.imports, frozenset({module.path})):
-        if target.is_attribute and not matches_native_ufunc(target, native_ufuncs.get(path)):
+        if target.is_attribute and stub_ufunc_arity(target) is None:
             continue
         key = (target.path, path.rsplit(".", 1)[1])
         best = names.get(key)
@@ -618,27 +689,7 @@ def entries(
         names[key] = (path, target)
     found = []
     for path, target in sorted(names.values(), key=lambda item: item[0]):
-        ufunc = native_ufuncs[path] if target.is_attribute else None
-        entry = Entry(
-            kind="symbol",
-            package=package,
-            name=path,
-            defined_in=target.module.path,
-            callable="ufunc" if ufunc else ("class" if target.is_class else "function"),
-            definitions=(
-                [native_ufunc_definition(target.name, ufunc)]
-                if ufunc
-                else callables.definitions(target)
-            ),
-            summary=ufunc["summary"] if ufunc else DISCOVERY_SUMMARIES.get(path) or summary(target),
-            keywords=(
-                []
-                if ufunc
-                else [" ".join(documentation(target).split("\nExamples\n", 1)[0].split())]
-            ),
-            members=members(target, callables) if target.is_class else [],
-            rules=[],
-        )
+        entry = symbol_entry(package, path, target, callables, native_ufuncs.get(path))
         lookup_paths = {aliases[path]} if path in aliases else set()
         defined_path = target.path
         if (
