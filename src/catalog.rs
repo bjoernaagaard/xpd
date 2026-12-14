@@ -361,10 +361,34 @@ impl Catalog {
             && self.active_rules(pack).next().is_some()
     }
 
-    /// Clones embedded packs with a narrower rule filter for targeted workflow verification.
+    /// Clones embedded packs matching `rules` with a narrower rule filter for targeted verification.
     pub(crate) fn with_rules_filter(&self, rules: Vec<String>) -> Self {
+        let mut wanted_packs: Option<HashSet<&str>> = Some(HashSet::new());
+        for selector in &rules {
+            if let Some((pkg, _)) = selector.split_once('/') {
+                if let Some(set) = wanted_packs.as_mut() {
+                    set.insert(pkg);
+                }
+            } else if self.packs.iter().any(|p| p.module == selector.as_str()) {
+                if let Some(set) = wanted_packs.as_mut() {
+                    set.insert(selector.as_str());
+                }
+            } else {
+                wanted_packs = None;
+                break;
+            }
+        }
+        let packs = match wanted_packs {
+            Some(set) => self
+                .packs
+                .iter()
+                .filter(|pack| set.contains(pack.module.as_str()))
+                .cloned()
+                .collect(),
+            None => self.packs.clone(),
+        };
         Self {
-            packs: self.packs.clone(),
+            packs,
             project: None,
             style: self.style,
             versions: self.versions.clone(),

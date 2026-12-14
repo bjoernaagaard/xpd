@@ -13,6 +13,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from _gate_lib import drop_git_environment
 
@@ -1187,8 +1188,8 @@ def check_mcp_catalog_mtime(binary: str, errors: list[str]) -> None:
             client.close()
 
 
-def check_mcp(binary: str, errors: list[str]) -> None:
-    binary_path = str(pathlib.Path(binary).resolve())
+def _run_mcp_subcheck(binary_path: str, fn) -> list[str]:
+    sub_errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="xpd-mcp-gate-") as tmp:
         root = pathlib.Path(tmp)
         sample = root / "sample.py"
@@ -1196,11 +1197,14 @@ def check_mcp(binary: str, errors: list[str]) -> None:
             "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2]})\ntotal = df['a'].sum()\n",
             encoding="utf-8",
         )
-        check_mcp_stdio(binary_path, root, errors)
-        check_mcp_legacy_compat(binary_path, root, errors)
-        check_mcp_mrtr_roots(binary_path, root, errors)
-        check_mcp_catalog_mtime(binary_path, errors)
-        check_mcp_http(binary_path, root, errors)
+        fn(binary_path, root, sub_errors)
+    return sub_errors
+
+
+def _run_standalone_subcheck(binary_path: str, fn) -> list[str]:
+    sub_errors: list[str] = []
+    fn(binary_path, sub_errors)
+    return sub_errors
 
 
 def main() -> int:
@@ -1210,8 +1214,17 @@ def main() -> int:
     )
     binary = str(pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else default_xpd).resolve())
     errors: list[str] = []
-    check_lsp(binary, errors)
-    check_mcp(binary, errors)
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futures = [
+            pool.submit(_run_standalone_subcheck, binary, check_lsp),
+            pool.submit(_run_mcp_subcheck, binary, check_mcp_stdio),
+            pool.submit(_run_mcp_subcheck, binary, check_mcp_legacy_compat),
+            pool.submit(_run_mcp_subcheck, binary, check_mcp_mrtr_roots),
+            pool.submit(_run_standalone_subcheck, binary, check_mcp_catalog_mtime),
+            pool.submit(_run_mcp_subcheck, binary, check_mcp_http),
+        ]
+        for fut in futures:
+            errors.extend(fut.result())
     for error in errors:
         print(f"protocol surfaces: {error}", file=sys.stderr)
     print(f"protocol surfaces: LSP + MCP ({len(EXPECTED_MCP_TOOLS)} tools), {len(errors)} failures")

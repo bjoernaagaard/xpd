@@ -1171,16 +1171,67 @@ impl ScanCache<'_> {
     pub(crate) fn fix(
         &self,
         file: File<'_>,
-        mut source: String,
+        source: String,
         allowed: Applicability,
         report: Option<&Settings>,
+        loaded: impl FnMut(&str) -> bool,
+        record: impl FnMut(&RuleId),
+    ) -> Option<(Fixed, Linted)> {
+        let default_settings = Settings::default();
+        let active_settings = report.unwrap_or(&default_settings);
+        let report_mode = if report.is_some() {
+            FixReport::Emit
+        } else {
+            FixReport::Skip
+        };
+        self.fix_inner(
+            file,
+            source,
+            allowed,
+            active_settings,
+            report_mode,
+            loaded,
+            record,
+        )
+    }
+
+    pub(crate) fn fix_without_report(
+        &self,
+        file: File<'_>,
+        source: String,
+        allowed: Applicability,
+        settings: &Settings,
+        loaded: impl FnMut(&str) -> bool,
+        record: impl FnMut(&RuleId),
+    ) -> Option<Fixed> {
+        self.fix_inner(
+            file,
+            source,
+            allowed,
+            settings,
+            FixReport::Skip,
+            loaded,
+            record,
+        )
+        .map(|(fixed, _)| fixed)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "fix loop coordinates file, source, applicability, settings, report mode and callbacks"
+    )]
+    fn fix_inner(
+        &self,
+        file: File<'_>,
+        mut source: String,
+        allowed: Applicability,
+        active_settings: &Settings,
+        emit_report: FixReport,
         mut loaded: impl FnMut(&str) -> bool,
         mut record: impl FnMut(&RuleId),
     ) -> Option<(Fixed, Linted)> {
         let language = language_of(file.path);
         let mut count = 0;
-        let default_settings = Settings::default();
-        let active_settings = report.unwrap_or(&default_settings);
         for _ in 0..MAX_FIX_PASSES {
             if !self.catalog.packs.iter().any(|pack| {
                 pack.may_apply(&source, language)
@@ -1214,18 +1265,20 @@ impl ScanCache<'_> {
                     }
                 });
             let Some((next, applied)) = batch else {
-                let linted = match report {
-                    None => Linted::default(),
-                    Some(_) if mode == Edits::Report => analysis.in_source_order(),
-                    Some(requested) => analyze_parsed(
+                let linted = if emit_report == FixReport::Skip {
+                    Linted::default()
+                } else if mode == Edits::Report {
+                    analysis.in_source_order()
+                } else {
+                    analyze_parsed(
                         file,
                         &parsed,
                         self,
-                        requested,
+                        active_settings,
                         Edits::Report,
                         ReportMode::Full,
                     )
-                    .in_source_order(),
+                    .in_source_order()
                 };
                 return Some((Fixed::Converged { source, count }, linted));
             };
@@ -1235,9 +1288,11 @@ impl ScanCache<'_> {
             count += applied;
             source = next;
         }
-        let linted = report.map_or_else(Linted::default, |settings| {
-            self.report(file, &source, settings)
-        });
+        let linted = if emit_report == FixReport::Emit {
+            self.report(file, &source, active_settings)
+        } else {
+            Linted::default()
+        };
         Some((Fixed::PassLimit { source, count }, linted))
     }
 
@@ -1310,6 +1365,12 @@ impl ScanCache<'_> {
         )
         .in_source_order()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixReport {
+    Skip,
+    Emit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -887,71 +887,109 @@ fn discovery_source(
             "rules/{module}: indexes/{module}.json contains no public symbols"
         );
     }
-    write(&out.join("rule_modules.rs"), &rule_modules(&entries)?)?;
+    fs::write(out.join("rule_modules.bin"), rule_modules(&entries)?)?;
     entries.extend(playbooks(docs)?);
     for (package, sections) in docs {
         for (id, doc) in sections {
             entries.push(serde_json::json!({"kind":"rule","package":package,"name":format!("{package}/{id}"),"callable":null,"parameters":[],"summary":doc.trim(),"members":[],"rules":[]}));
         }
     }
-    let mut records = String::from("&[\n");
+    let mut records = Vec::new();
+    records.extend(u32::try_from(entries.len())?.to_le_bytes());
     let mut strings = BTreeMap::new();
     let mut data = Vec::new();
     for entry in &entries {
-        let name = entry["name"].as_str().context("entry name")?;
-        let package = entry["package"].as_str().context("entry package")?;
-        let kind = match entry["kind"].as_str() {
-            Some("rule") => "Rule",
-            Some("recipe") => "Recipe",
-            _ => "Symbol",
-        };
-        let summary = entry["summary"].as_str().unwrap_or_default();
-        let aliases: Vec<_> = entry["aliases"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(serde_json::Value::as_str)
-            .collect();
-        let transformer = indexed_transformer(entry);
-        let role = entry_workflow_role(entry, &role_map);
-        let role_expr = role.map_or_else(
-            || "None".to_owned(),
-            |r| format!("Some(WorkflowRole::{r:?})"),
-        );
-        let text = text_hash(name, summary);
-        let mut output = entry.clone();
-        let obj = output.as_object_mut().context("entry object")?;
-        obj.remove("keywords");
-        if let Some(r) = role {
-            obj.insert(
-                "workflow_role".to_owned(),
-                serde_json::Value::String(r.as_slug().to_owned()),
-            );
-        }
-        let start = data.len();
-        encode(&output, &mut strings, &mut data)?;
-        let len = u32::try_from(data.len() - start)?;
-        writeln!(
-            records,
-            "Stored {{name:{name:?},aliases:&{aliases:?},package:{package:?},kind:Kind::{kind},summary:{summary:?},transformer:TransformerMethods::{transformer:?},workflow_role:{role_expr},text:0x{:04x}_{:04x}_{:04x}_{:04x},start:0x{:04x}_{:04x},len:{len}}},",
-            text >> 48,
-            (text >> 32) & 0xffff,
-            (text >> 16) & 0xffff,
-            text & 0xffff,
-            start >> 16,
-            start & 0xffff
-        )?;
+        encode_record(entry, &role_map, &mut strings, &mut data, &mut records)?;
     }
-    records.push(']');
     fs::write(out.join("entries.bin"), data)?;
-    let mut ordered = vec![""; strings.len()];
-    for (text, id) in &strings {
-        ordered[usize::try_from(*id)?] = text;
-    }
-    write(&out.join("strings.rs"), &format!("&{ordered:?}"))?;
-    write(&out.join("records.rs"), &records)?;
+    fs::write(out.join("strings.bin"), encode_string_table(&strings)?)?;
+    fs::write(out.join("records.bin"), records)?;
     vectors_source(out, &entries)?;
     search_source(out, &entries, &role_map)
+}
+
+fn encode_record(
+    entry: &serde_json::Value,
+    role_map: &BTreeMap<String, workflow_role::WorkflowRole>,
+    strings: &mut BTreeMap<String, u32>,
+    data: &mut Vec<u8>,
+    records: &mut Vec<u8>,
+) -> Result<()> {
+    let name = entry["name"].as_str().context("entry name")?;
+    let package = entry["package"].as_str().context("entry package")?;
+    let kind: u8 = match entry["kind"].as_str() {
+        Some("rule") => 1,
+        Some("recipe") => 2,
+        _ => 0,
+    };
+    let summary = entry["summary"].as_str().unwrap_or_default();
+    let aliases: Vec<_> = entry["aliases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    let transformer_byte: u8 = u8::from(indexed_transformer(entry) == TransformerMethods::Present);
+    let role = entry_workflow_role(entry, role_map);
+    let role_byte: u8 = match role {
+        None => 0,
+        Some(r) => u8::try_from(
+            workflow_role::WorkflowRole::ALL
+                .iter()
+                .position(|candidate| *candidate == r)
+                .context("workflow role present in WorkflowRole::ALL")?
+                + 1,
+        )?,
+    };
+    let text = text_hash(name, summary);
+    let mut output = entry.clone();
+    let obj = output.as_object_mut().context("entry object")?;
+    obj.remove("keywords");
+    if let Some(r) = role {
+        obj.insert(
+            "workflow_role".to_owned(),
+            serde_json::Value::String(r.as_slug().to_owned()),
+        );
+    }
+    let start = u32::try_from(data.len())?;
+    encode(&output, strings, data)?;
+    let len = u32::try_from(data.len())? - start;
+    records.extend(intern_id(name, strings)?.to_le_bytes());
+    records.extend(intern_id(package, strings)?.to_le_bytes());
+    records.extend(intern_id(summary, strings)?.to_le_bytes());
+    records.push(kind);
+    records.push(transformer_byte);
+    records.push(role_byte);
+    records.extend(u16::try_from(aliases.len())?.to_le_bytes());
+    for alias in aliases {
+        records.extend(intern_id(alias, strings)?.to_le_bytes());
+    }
+    records.extend(text.to_le_bytes());
+    records.extend(start.to_le_bytes());
+    records.extend(len.to_le_bytes());
+    Ok(())
+}
+
+fn encode_string_table(strings: &BTreeMap<String, u32>) -> Result<Vec<u8>> {
+    let mut ordered = vec![""; strings.len()];
+    for (text, id) in strings {
+        ordered[usize::try_from(*id)?] = text;
+    }
+    let total_bytes: usize = ordered.iter().map(|s| s.len()).sum();
+    let mut out = Vec::with_capacity(4 + (ordered.len() + 1) * 4 + total_bytes);
+    out.extend(u32::try_from(ordered.len())?.to_le_bytes());
+    let mut offset: u32 = 0;
+    out.extend(offset.to_le_bytes());
+    for text in &ordered {
+        offset = offset
+            .checked_add(u32::try_from(text.len())?)
+            .context("string table exceeds u32::MAX bytes")?;
+        out.extend(offset.to_le_bytes());
+    }
+    for text in &ordered {
+        out.extend_from_slice(text.as_bytes());
+    }
+    Ok(out)
 }
 
 fn indexed_transformer(entry: &serde_json::Value) -> TransformerMethods {
@@ -969,7 +1007,7 @@ fn indexed_transformer(entry: &serde_json::Value) -> TransformerMethods {
 }
 
 /// Keep the reverse links available to rule commands without decoding the API catalog.
-fn rule_modules(entries: &[serde_json::Value]) -> Result<String> {
+fn rule_modules(entries: &[serde_json::Value]) -> Result<Vec<u8>> {
     let mut links = BTreeMap::<&str, BTreeSet<RuleSymbol<'_>>>::new();
     for entry in entries.iter().filter(|entry| entry["kind"] == "symbol") {
         let package = entry["package"].as_str().context("entry package")?;
@@ -984,19 +1022,22 @@ fn rule_modules(entries: &[serde_json::Value]) -> Result<String> {
                 .insert((package, symbol, module, transformer));
         }
     }
-    let mut source = String::from("&[\n");
+    let mut strings = BTreeMap::new();
+    let mut body = Vec::new();
+    body.extend(u32::try_from(links.len())?.to_le_bytes());
     for (id, modules) in links {
-        writeln!(source, "({id:?}, &[")?;
+        body.extend(intern_id(id, &mut strings)?.to_le_bytes());
+        body.extend(u16::try_from(modules.len())?.to_le_bytes());
         for (package, symbol, module, transformer) in modules {
-            writeln!(
-                source,
-                "({package:?}, {symbol:?}, {module:?}, TransformerMethods::{transformer:?}),"
-            )?;
+            body.extend(intern_id(package, &mut strings)?.to_le_bytes());
+            body.extend(intern_id(symbol, &mut strings)?.to_le_bytes());
+            body.extend(intern_id(module, &mut strings)?.to_le_bytes());
+            body.push(u8::from(transformer == TransformerMethods::Present));
         }
-        writeln!(source, "]),")?;
     }
-    source.push(']');
-    Ok(source)
+    let mut out = encode_string_table(&strings)?;
+    out.extend_from_slice(&body);
+    Ok(out)
 }
 
 /// The playbooks under `rules/xpd/playbooks`, each as a recipe of the `xpd` package named
@@ -1162,33 +1203,43 @@ fn search_source(
         })
         .collect::<Vec<_>>();
     let table = search::weights(&documents);
-    let mut source = String::from("&[\n");
+    let mut slots = Vec::with_capacity(4 + table.len() * 16);
+    slots.extend(u32::try_from(table.len())?.to_le_bytes());
+    let mut words = Vec::new();
     let mut bytes = Vec::new();
     for (word, postings) in table {
-        let start = bytes.len();
+        let start = u32::try_from(bytes.len())?;
         for (i, score) in postings {
             bytes.extend(u16::try_from(i)?.to_le_bytes());
             let quantized = format!("{:.0}", score * 256.0).parse::<u16>()?;
             bytes.extend(quantized.to_le_bytes());
         }
-        let end = bytes.len();
-        writeln!(
-            source,
-            "({word:?}, 0x{:04x}_{:04x}, 0x{:04x}_{:04x}),",
-            start >> 16,
-            start & 0xffff,
-            end >> 16,
-            end & 0xffff
-        )?;
+        let end = u32::try_from(bytes.len())?;
+        let word_start = u32::try_from(words.len())?;
+        let word_len = u32::try_from(word.len())?;
+        words.extend_from_slice(word.as_bytes());
+        slots.extend(word_start.to_le_bytes());
+        slots.extend(word_len.to_le_bytes());
+        slots.extend(start.to_le_bytes());
+        slots.extend(end.to_le_bytes());
     }
-    source.push(']');
+    slots.extend_from_slice(&words);
     fs::write(out.join("postings.bin"), bytes)?;
-    write(&out.join("search.rs"), &source)
+    fs::write(out.join("search.bin"), slots)?;
+    Ok(())
+}
+
+fn intern_id(text: &str, strings: &mut BTreeMap<String, u32>) -> Result<u32> {
+    if let Some(&existing) = strings.get(text) {
+        return Ok(existing);
+    }
+    let next = u32::try_from(strings.len())?;
+    strings.insert(text.to_owned(), next);
+    Ok(next)
 }
 
 fn intern(text: &str, strings: &mut BTreeMap<String, u32>, data: &mut Vec<u8>) -> Result<()> {
-    let next = u32::try_from(strings.len())?;
-    data.extend(strings.entry(text.to_owned()).or_insert(next).to_le_bytes());
+    data.extend(intern_id(text, strings)?.to_le_bytes());
     Ok(())
 }
 

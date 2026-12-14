@@ -79,11 +79,11 @@ fn verify_file(
     loaded: &mut dyn FnMut(&str) -> bool,
 ) -> Result<Option<FileResult>> {
     let mut result = FileResult::default();
-    let Some((first, _)) = cache.fix(
+    let Some(first) = cache.fix_without_report(
         file,
         original.to_owned(),
         allowed,
-        Some(settings),
+        settings,
         &mut *loaded,
         |id| {
             *result.by_rule.entry(id.to_string()).or_default() += 1;
@@ -115,14 +115,9 @@ fn verify_file(
             "rewritten source failed syntax validation".to_owned(),
         );
     }
-    let Some((second, _)) = cache.fix(
-        file,
-        source.clone(),
-        allowed,
-        Some(settings),
-        loaded,
-        |_| {},
-    ) else {
+    let Some(second) =
+        cache.fix_without_report(file, source.clone(), allowed, settings, loaded, |_| {})
+    else {
         return Ok(None);
     };
     let (Fixed::Converged {
@@ -214,21 +209,33 @@ fn check_file_exclusivity(
     }
 }
 
-struct PlanVerifyCtx<'a, 'c> {
+struct PlanVerifyCtx<'a> {
     file: File<'a>,
     original: &'a str,
-    cache: &'a ScanCache<'c>,
+    original_parses: bool,
+    original_repeats: usize,
+    is_python: bool,
     settings: &'a crate::settings::Settings,
 }
 
+struct SingleRuleEntry<'a> {
+    after_mode: crate::scan::ReportMode,
+    cache: ScanCache<'a>,
+}
+
+struct SinglePlanOutcome {
+    plans_verified: usize,
+    failure: Option<Failure>,
+}
+
 fn verify_single_plan(
-    ctx: &PlanVerifyCtx<'_, '_>,
+    ctx: &PlanVerifyCtx<'_>,
+    rule_entry: &SingleRuleEntry<'_>,
     spec: &crate::fix_spec::FixPlanSpec,
     item: &crate::fix_plan::plan::PlanItem,
     candidate: &serde_json::Map<String, serde_json::Value>,
     before_count: usize,
-    result: &mut FileResult,
-) {
+) -> SinglePlanOutcome {
     let params: BTreeMap<String, serde_json::Value> = candidate
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
@@ -246,35 +253,34 @@ fn verify_single_plan(
         &answer,
     ) {
         Ok((after, target)) => {
-            if !accepts_rewrite(ctx.file.path, ctx.original, &after) {
-                result.failures.push(Failure {
-                    file: ctx.file.path.to_owned(),
-                    kind: Kind::PlanApply,
-                    detail: format!(
-                        "plan {} ({}) produced invalid syntax",
-                        item.plan_id, item.rule
-                    ),
-                });
-                return;
-            }
-            let is_rust_analyzer = ctx.cache.catalog().packs.iter().any(|pack| {
-                pack.rules
-                    .iter()
-                    .any(|rule| rule.rust_analyzer && rule.id.to_string() == item.rule)
-            });
-            let after_mode = if is_rust_analyzer {
-                crate::scan::ReportMode::Full
-            } else {
-                crate::scan::ReportMode::FindingsOnly
-            };
-            let after_catalog = ctx
-                .cache
-                .catalog()
-                .with_rules_filter(vec![item.rule.clone()]);
-            let after_cache = ScanCache::new(&after_catalog);
             let after_tree = crate::syntax::parse(&after);
-            let after_linted =
-                after_cache.report_parsed(ctx.file, &after, &after_tree, ctx.settings, after_mode);
+            let valid_syntax = if ctx.is_python {
+                ctx.original_parses
+                    && crate::syntax::parses_python_cells(&after)
+                    && crate::syntax::repeated_imports(&after_tree) <= ctx.original_repeats
+            } else {
+                accepts_rewrite(ctx.file.path, ctx.original, &after)
+            };
+            if !valid_syntax {
+                return SinglePlanOutcome {
+                    plans_verified: 0,
+                    failure: Some(Failure {
+                        file: ctx.file.path.to_owned(),
+                        kind: Kind::PlanApply,
+                        detail: format!(
+                            "plan {} ({}) produced invalid syntax",
+                            item.plan_id, item.rule
+                        ),
+                    }),
+                };
+            }
+            let after_linted = rule_entry.cache.report_parsed(
+                ctx.file,
+                &after,
+                &after_tree,
+                ctx.settings,
+                rule_entry.after_mode,
+            );
             let after_count = after_linted
                 .found
                 .iter()
@@ -300,65 +306,90 @@ fn verify_single_plan(
                 occurrence_cleared && after_count < before_count
             };
             if cleared {
-                result.plans_verified += 1;
+                SinglePlanOutcome {
+                    plans_verified: 1,
+                    failure: None,
+                }
             } else {
-                result.failures.push(Failure {
-                    file: ctx.file.path.to_owned(),
-                    kind: Kind::PlanNotCleared,
-                    detail: format!(
-                        "plan {} ({}) applied cleanly but occurrence at line {} (bytes {:?}) did not clear (after={after_count}, was {before_count})",
-                        item.plan_id, item.rule, item.line, target
-                    ),
-                });
+                SinglePlanOutcome {
+                    plans_verified: 0,
+                    failure: Some(Failure {
+                        file: ctx.file.path.to_owned(),
+                        kind: Kind::PlanNotCleared,
+                        detail: format!(
+                            "plan {} ({}) applied cleanly but occurrence at line {} (bytes {:?}) did not clear (after={after_count}, was {before_count})",
+                            item.plan_id, item.rule, item.line, target
+                        ),
+                    }),
+                }
             }
         }
-        Err(error) => {
-            result.failures.push(Failure {
+        Err(error) => SinglePlanOutcome {
+            plans_verified: 0,
+            failure: Some(Failure {
                 file: ctx.file.path.to_owned(),
                 kind: Kind::PlanApply,
                 detail: format!("plan {} ({}) failed: {error:#}", item.plan_id, item.rule),
-            });
-        }
+            }),
+        },
     }
 }
 
-fn verify_file_plans(
+struct SinglePlanWork<'a> {
+    rule_entry: &'a SingleRuleEntry<'a>,
+    spec: &'a crate::fix_spec::FixPlanSpec,
+    item: &'a crate::fix_plan::plan::PlanItem,
+    candidate: &'a serde_json::Map<String, serde_json::Value>,
+    before_count: usize,
+}
+
+fn build_single_rule_catalogs(
+    cache: &ScanCache<'_>,
+    plans: &[crate::fix_plan::plan::PlanItem],
+    specs: &BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec>,
+) -> BTreeMap<String, (crate::scan::ReportMode, crate::catalog::Catalog)> {
+    let mut rule_catalogs: BTreeMap<String, (crate::scan::ReportMode, crate::catalog::Catalog)> =
+        BTreeMap::new();
+    for item in plans {
+        if rule_catalogs.contains_key(&item.rule) {
+            continue;
+        }
+        let Some(spec) = specs.get(&(item.rule.clone(), item.range.start, item.range.end)) else {
+            continue;
+        };
+        if matches!(
+            spec,
+            crate::fix_spec::FixPlanSpec::RefactorBrief { .. }
+                | crate::fix_spec::FixPlanSpec::RenameModule
+        ) {
+            continue;
+        }
+        let is_rust_analyzer = cache.catalog().packs.iter().any(|pack| {
+            pack.rules
+                .iter()
+                .any(|rule| rule.rust_analyzer && rule.id.to_string() == item.rule)
+        });
+        let after_mode = if is_rust_analyzer {
+            crate::scan::ReportMode::Full
+        } else {
+            crate::scan::ReportMode::FindingsOnly
+        };
+        let after_catalog = cache.catalog().with_rules_filter(vec![item.rule.clone()]);
+        rule_catalogs.insert(item.rule.clone(), (after_mode, after_catalog));
+    }
+    rule_catalogs
+}
+
+fn collect_single_plan_work<'a>(
     root: &std::path::Path,
     file: File<'_>,
-    original: &str,
-    cache: &ScanCache<'_>,
-    settings: &crate::settings::Settings,
-    allowed: Applicability,
+    plans: &'a [crate::fix_plan::plan::PlanItem],
+    specs: &'a BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec>,
+    before_counts: &BTreeMap<String, usize>,
+    rule_caches: &'a BTreeMap<&str, SingleRuleEntry<'a>>,
     result: &mut FileResult,
-) {
-    let tree = crate::syntax::parse(original);
-    let linted = cache.report_parsed(
-        file,
-        original,
-        &tree,
-        settings,
-        crate::scan::ReportMode::Full,
-    );
-    check_file_exclusivity(file, &linted, allowed, result);
-    let plans = crate::fix_plan::plan::extract_file_plans(root, file, original, cache, settings);
-    if plans.is_empty() {
-        return;
-    }
-    let mut before_counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut specs: BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec> = BTreeMap::new();
-    for f in linted.found {
-        let rule_name = f.id().to_string();
-        *before_counts.entry(rule_name.clone()).or_default() += 1;
-        if let Some(spec) = f.fix_plan {
-            specs.insert((rule_name, f.range.start, f.range.end), spec);
-        }
-    }
-    let plan_ctx = PlanVerifyCtx {
-        file,
-        original,
-        cache,
-        settings,
-    };
+) -> Vec<SinglePlanWork<'a>> {
+    let mut single_work: Vec<SinglePlanWork<'a>> = Vec::new();
     for item in plans {
         let Some(spec) = specs.get(&(item.rule.clone(), item.range.start, item.range.end)) else {
             continue;
@@ -395,10 +426,114 @@ fn verify_file_plans(
         let before_count = before_counts.get(&item.rule).copied().unwrap_or(0);
         for candidate in candidates {
             if matches!(spec, crate::fix_spec::FixPlanSpec::RenameModule) {
-                verify_rename_module_plan(root, file, &item, candidate, result);
+                verify_rename_module_plan(root, file, item, candidate, result);
                 continue;
             }
-            verify_single_plan(&plan_ctx, spec, &item, candidate, before_count, result);
+            let Some(rule_entry) = rule_caches.get(item.rule.as_str()) else {
+                continue;
+            };
+            single_work.push(SinglePlanWork {
+                rule_entry,
+                spec,
+                item,
+                candidate,
+                before_count,
+            });
+        }
+    }
+    single_work
+}
+
+fn verify_file_plans(
+    root: &std::path::Path,
+    file: File<'_>,
+    original: &str,
+    cache: &ScanCache<'_>,
+    settings: &crate::settings::Settings,
+    allowed: Applicability,
+    result: &mut FileResult,
+) {
+    use rayon::prelude::*;
+
+    let tree = crate::syntax::parse(original);
+    let linted = cache.report_parsed(
+        file,
+        original,
+        &tree,
+        settings,
+        crate::scan::ReportMode::Full,
+    );
+    check_file_exclusivity(file, &linted, allowed, result);
+    let plans =
+        crate::fix_plan::plan::extract_file_plans_from_linted(root, file, original, &tree, &linted);
+    if plans.is_empty() {
+        return;
+    }
+    let mut before_counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut specs: BTreeMap<(String, usize, usize), crate::fix_spec::FixPlanSpec> = BTreeMap::new();
+    for f in linted.found {
+        let rule_name = f.id().to_string();
+        *before_counts.entry(rule_name.clone()).or_default() += 1;
+        if let Some(spec) = f.fix_plan {
+            specs.insert((rule_name, f.range.start, f.range.end), spec);
+        }
+    }
+    let rule_catalogs = build_single_rule_catalogs(cache, &plans, &specs);
+    let rule_caches: BTreeMap<&str, SingleRuleEntry<'_>> = rule_catalogs
+        .iter()
+        .map(|(rule, (after_mode, catalog))| {
+            (
+                rule.as_str(),
+                SingleRuleEntry {
+                    after_mode: *after_mode,
+                    cache: ScanCache::new(catalog),
+                },
+            )
+        })
+        .collect();
+    let is_python = crate::source::language_of(file.path) == ast_grep_language::SupportLang::Python;
+    let (original_parses, original_repeats) = if is_python {
+        (
+            crate::syntax::parses_python_cells(original),
+            crate::syntax::repeated_imports(&tree),
+        )
+    } else {
+        (true, 0)
+    };
+    let plan_ctx = PlanVerifyCtx {
+        file,
+        original,
+        original_parses,
+        original_repeats,
+        is_python,
+        settings,
+    };
+    let single_work = collect_single_plan_work(
+        root,
+        file,
+        &plans,
+        &specs,
+        &before_counts,
+        &rule_caches,
+        result,
+    );
+    let outcomes: Vec<SinglePlanOutcome> = single_work
+        .par_iter()
+        .map(|work| {
+            verify_single_plan(
+                &plan_ctx,
+                work.rule_entry,
+                work.spec,
+                work.item,
+                work.candidate,
+                work.before_count,
+            )
+        })
+        .collect();
+    for outcome in outcomes {
+        result.plans_verified += outcome.plans_verified;
+        if let Some(failure) = outcome.failure {
+            result.failures.push(failure);
         }
     }
 }
@@ -611,12 +746,21 @@ fn verify_workspace_targets(
     Ok(())
 }
 
+#[derive(Default)]
+struct WorkspacePlanOutcome {
+    workspace_plans_verified: usize,
+    plans_verified: usize,
+    failures: Vec<Failure>,
+}
+
 fn verify_workspace_plans_in_memory(
     workspace: &Workspace,
     canon_dir: &std::path::Path,
     selected: &[PathBuf],
     report: &mut Report,
 ) -> Result<()> {
+    use rayon::prelude::*;
+
     let originals: BTreeMap<PathBuf, String> = selected
         .iter()
         .filter_map(|rel| {
@@ -629,7 +773,11 @@ fn verify_workspace_plans_in_memory(
     let plans = crate::fix_plan::plan::collect_workspace_plans_in_memory(
         workspace, canon_dir, &files, &sources,
     )?;
-    for item in plans {
+    let mut work: Vec<(
+        &crate::fix_plan::plan::PlanItem,
+        &serde_json::Map<String, serde_json::Value>,
+    )> = Vec::new();
+    for item in &plans {
         if item.kind == "refactor-brief" {
             report.brief_plans += 1;
             continue;
@@ -639,9 +787,31 @@ fn verify_workspace_plans_in_memory(
             .iter()
             .filter_map(serde_json::Value::as_object)
         {
-            replay_workspace_plan_candidate(
-                workspace, canon_dir, &originals, &item, candidate, report,
-            )?;
+            work.push((item, candidate));
+        }
+    }
+    let session = crate::workspace_rules::InMemoryWorkspaceSession::new(canon_dir)?;
+    let outcomes: Vec<WorkspacePlanOutcome> = work
+        .par_iter()
+        .map(|&(item, candidate)| {
+            replay_workspace_plan_candidate(workspace, &session, &originals, item, candidate)
+        })
+        .collect::<Result<_>>()?;
+    for outcome in outcomes {
+        report.workspace_plans_verified += outcome.workspace_plans_verified;
+        report.plans_verified += outcome.plans_verified;
+        for failure in outcome.failures {
+            match failure.kind {
+                Kind::PassLimit => report.pass_limit_failures += 1,
+                Kind::Parse => report.parse_failures += 1,
+                Kind::Idempotence => report.idempotence_failures += 1,
+                Kind::PlanApply => report.plan_failures += 1,
+                Kind::PlanNotCleared => report.plan_not_cleared_failures += 1,
+                Kind::UnfixedRule => report.unfixed_rule_failures += 1,
+                Kind::DeadZone => report.dead_zone_failures += 1,
+                Kind::DualMode => report.dual_mode_failures += 1,
+            }
+            report.failures.push(failure);
         }
     }
     Ok(())
@@ -685,12 +855,12 @@ fn workspace_rewrite(
 
 fn replay_workspace_plan_candidate(
     workspace: &Workspace,
-    canon_dir: &std::path::Path,
+    session: &crate::workspace_rules::InMemoryWorkspaceSession,
     originals: &BTreeMap<PathBuf, String>,
     item: &crate::fix_plan::plan::PlanItem,
     candidate: &serde_json::Map<String, serde_json::Value>,
-    report: &mut Report,
-) -> Result<()> {
+) -> Result<WorkspacePlanOutcome> {
+    let mut outcome = WorkspacePlanOutcome::default();
     let params: BTreeMap<String, serde_json::Value> = candidate
         .iter()
         .map(|(k, v)| (k.clone(), v.clone()))
@@ -706,8 +876,7 @@ fn replay_workspace_plan_candidate(
     let after = match workspace_rewrite(item, &answer, before) {
         Ok(Some(after)) if accepts_rewrite(&item.file, before, &after) => after,
         Ok(Some(_)) => {
-            report.parse_failures += 1;
-            report.failures.push(Failure {
+            outcome.failures.push(Failure {
                 file: item.file.clone(),
                 kind: Kind::Parse,
                 detail: format!(
@@ -715,25 +884,24 @@ fn replay_workspace_plan_candidate(
                     item.plan_id, item.rule
                 ),
             });
-            return Ok(());
+            return Ok(outcome);
         }
         Ok(None) => {
             ensure!(
                 item.kind == "delete-orphaned-module",
                 "unexpected module deletion"
             );
-            report.workspace_plans_verified += 1;
-            report.plans_verified += 1;
-            return Ok(());
+            outcome.workspace_plans_verified += 1;
+            outcome.plans_verified += 1;
+            return Ok(outcome);
         }
         Err(error) => {
-            report.plan_failures += 1;
-            report.failures.push(Failure {
+            outcome.failures.push(Failure {
                 file: item.file.clone(),
                 kind: Kind::PlanApply,
                 detail: format!("workspace plan {} ({}): {error:#}", item.plan_id, item.rule),
             });
-            return Ok(());
+            return Ok(outcome);
         }
     };
     let cleared = if item.kind == "delete-unreferenced-def" {
@@ -741,11 +909,10 @@ fn replay_workspace_plan_candidate(
     } else {
         let mut replay = originals.clone();
         replay.insert(item.file.clone(), after);
-        verify_import_clearance(workspace, canon_dir, &replay, item, report)?
+        verify_import_clearance(workspace, session, &replay, item, &mut outcome)?
     };
     if !cleared {
-        report.plan_not_cleared_failures += 1;
-        report.failures.push(Failure {
+        outcome.failures.push(Failure {
             file: item.file.clone(),
             kind: Kind::PlanNotCleared,
             detail: format!(
@@ -753,24 +920,23 @@ fn replay_workspace_plan_candidate(
                 item.plan_id, item.rule, item.line
             ),
         });
-        return Ok(());
+        return Ok(outcome);
     }
-    report.workspace_plans_verified += 1;
-    report.plans_verified += 1;
-    Ok(())
+    outcome.workspace_plans_verified += 1;
+    outcome.plans_verified += 1;
+    Ok(outcome)
 }
 
 fn verify_import_clearance(
     workspace: &Workspace,
-    canon_dir: &std::path::Path,
+    session: &crate::workspace_rules::InMemoryWorkspaceSession,
     replay: &BTreeMap<PathBuf, String>,
     item: &crate::fix_plan::plan::PlanItem,
-    report: &mut Report,
+    outcome: &mut WorkspacePlanOutcome,
 ) -> Result<bool> {
     let files: Vec<_> = replay.keys().cloned().collect();
     let sources: Vec<_> = replay.values().cloned().map(Some).collect();
-    let pass = crate::workspace_rules::run_in_memory(
-        canon_dir,
+    let pass = session.run(
         &workspace.catalog,
         &files,
         &sources,
@@ -788,8 +954,7 @@ fn verify_import_clearance(
         .iter()
         .any(|p| p.rule == item.rule && p.file == item.file && p.line == item.line)
     {
-        report.idempotence_failures += 1;
-        report.failures.push(Failure {
+        outcome.failures.push(Failure {
             file: item.file.clone(),
             kind: Kind::Idempotence,
             detail: format!(

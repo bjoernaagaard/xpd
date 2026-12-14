@@ -659,31 +659,29 @@ pub(crate) fn extract_file_plans(
     extract_file_plans_with_calls(workspace_root, file, source, cache, settings).0
 }
 
-fn extract_file_plans_with_calls(
+/// Extracts all [`PlanItem`] entries from an already-parsed and linted file without re-scanning.
+pub(crate) fn extract_file_plans_from_linted(
     workspace_root: &Path,
     file: File<'_>,
     source: &str,
-    cache: &crate::scan::ScanCache<'_>,
-    settings: &crate::settings::Settings,
-) -> (Vec<PlanItem>, crate::package_check::Calls) {
+    tree: &Root,
+    linted: &crate::scan::Linted,
+) -> Vec<PlanItem> {
     let language = crate::source::language_of(file.path);
     if language != ast_grep_language::SupportLang::Python {
-        return (Vec::new(), crate::package_check::Calls::default());
+        return Vec::new();
     }
-    let tree = syntax::parse(source);
-    let linted = cache.report_parsed(file, source, &tree, settings, crate::scan::ReportMode::Full);
-    let calls = linted.calls;
     let file_hash = sha256_hex(source.as_bytes());
     let mut out = Vec::new();
     let mut seen_scopes: BTreeSet<(String, usize)> = BTreeSet::new();
-    for found in linted.found {
+    for found in &linted.found {
         if found.fix.is_some() || found.raw_issue().fix.is_some() {
             continue;
         }
         let Some(spec) = found.fix_plan.as_ref() else {
             continue;
         };
-        let Some(node) = node_at_range(&tree, &found.range) else {
+        let Some(node) = node_at_range(tree, &found.range) else {
             continue;
         };
         if matches!(spec, FixPlanSpec::MigrateScopeRng) {
@@ -698,7 +696,7 @@ fn extract_file_plans_with_calls(
             .position
             .unwrap_or(crate::report::Position { line: 1, column: 1 });
         let (holes, evidence, candidates) =
-            build_plan_details(spec, workspace_root, file, &tree, source, &node);
+            build_plan_details(spec, workspace_root, file, tree, source, &node);
         let rule_name = found.id().to_string();
         let pid = plan_id_for(&rule_name, file.path, &found.range);
         out.push(PlanItem {
@@ -709,14 +707,31 @@ fn extract_file_plans_with_calls(
             file_sha256: file_hash.clone(),
             line: pos.line,
             column: pos.column,
-            range: found.range,
+            range: found.range.clone(),
             message: issue.message,
             holes,
             evidence,
             candidates,
         });
     }
-    (out, calls)
+    out
+}
+
+fn extract_file_plans_with_calls(
+    workspace_root: &Path,
+    file: File<'_>,
+    source: &str,
+    cache: &crate::scan::ScanCache<'_>,
+    settings: &crate::settings::Settings,
+) -> (Vec<PlanItem>, crate::package_check::Calls) {
+    let language = crate::source::language_of(file.path);
+    if language != ast_grep_language::SupportLang::Python {
+        return (Vec::new(), crate::package_check::Calls::default());
+    }
+    let tree = syntax::parse(source);
+    let linted = cache.report_parsed(file, source, &tree, settings, crate::scan::ReportMode::Full);
+    let out = extract_file_plans_from_linted(workspace_root, file, source, &tree, &linted);
+    (out, linted.calls)
 }
 
 /// Finds the innermost AST node in `tree` matching exact byte range `range`.

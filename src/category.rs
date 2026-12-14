@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::sync::OnceLock;
 
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
@@ -208,11 +209,12 @@ impl Categories {
 
     /// The shipped graph stays available when an alternate index replaces symbols.
     pub(crate) fn bundled_rule(&self, package: &str, name: &str) -> BTreeSet<Category> {
-        let mut categories = RULE_MODULES
+        let modules = rule_modules();
+        let mut categories = modules
             .binary_search_by_key(&name, |(id, _)| *id)
             .ok()
             .into_iter()
-            .flat_map(|index| RULE_MODULES[index].1)
+            .flat_map(|index| &modules[index].1)
             .flat_map(|(package, symbol, module, transformer)| {
                 self.module(package, module)
                     .category
@@ -231,9 +233,72 @@ impl Categories {
     }
 }
 
-type RuleModules = (&'static str, &'static [RuleSymbol<'static>]);
+type RuleModulesEntry = (&'static str, Vec<RuleSymbol<'static>>);
 
-const RULE_MODULES: &[RuleModules] = include!(concat!(env!("OUT_DIR"), "/rule_modules.rs"));
+static RULE_MODULES_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/rule_modules.bin"));
+
+fn read_u32(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(
+        bytes[offset..offset + 4]
+            .try_into()
+            .expect("build writes u32 values"),
+    )
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes(
+        bytes[offset..offset + 2]
+            .try_into()
+            .expect("build writes u16 values"),
+    )
+}
+
+fn rule_modules() -> &'static [RuleModulesEntry] {
+    static CACHE: OnceLock<Vec<RuleModulesEntry>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let string_count =
+            usize::try_from(read_u32(RULE_MODULES_BIN, 0)).expect("string count fits usize");
+        let data_start = 4 + (string_count + 1) * 4;
+        let data_len = usize::try_from(read_u32(RULE_MODULES_BIN, 4 + string_count * 4))
+            .expect("string data len fits usize");
+        let str_at = |id: u32| -> &'static str {
+            let idx = usize::try_from(id).expect("string id fits usize");
+            let start = data_start
+                + usize::try_from(read_u32(RULE_MODULES_BIN, 4 + idx * 4))
+                    .expect("offset fits usize");
+            let end = data_start
+                + usize::try_from(read_u32(RULE_MODULES_BIN, 4 + (idx + 1) * 4))
+                    .expect("offset fits usize");
+            std::str::from_utf8(&RULE_MODULES_BIN[start..end]).expect("build writes UTF-8")
+        };
+        let mut cursor = data_start + data_len;
+        let rule_count =
+            usize::try_from(read_u32(RULE_MODULES_BIN, cursor)).expect("rule count fits usize");
+        cursor += 4;
+        let mut entries = Vec::with_capacity(rule_count);
+        for _ in 0..rule_count {
+            let id = str_at(read_u32(RULE_MODULES_BIN, cursor));
+            cursor += 4;
+            let sym_count = usize::from(read_u16(RULE_MODULES_BIN, cursor));
+            cursor += 2;
+            let mut syms = Vec::with_capacity(sym_count);
+            for _ in 0..sym_count {
+                let package = str_at(read_u32(RULE_MODULES_BIN, cursor));
+                let symbol = str_at(read_u32(RULE_MODULES_BIN, cursor + 4));
+                let module = str_at(read_u32(RULE_MODULES_BIN, cursor + 8));
+                let transformer = if RULE_MODULES_BIN[cursor + 12] == 1 {
+                    TransformerMethods::Present
+                } else {
+                    TransformerMethods::Absent
+                };
+                cursor += 13;
+                syms.push((package, symbol, module, transformer));
+            }
+            entries.push((id, syms));
+        }
+        entries
+    })
+}
 
 /// Only bundled rules have a shared symbol graph. Local rules and package checks use their owner.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

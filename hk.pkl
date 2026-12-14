@@ -3,6 +3,21 @@ import "hk:/Builtins.pkl"
 
 local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
 local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+local comment_inputs = List(
+  ".gitignore",
+  "**/*.rs",
+  "**/*.py",
+  "**/*.mjs",
+  "**/*.js",
+  "**/*.jsx",
+  "**/*.cjs",
+  "**/*.ts",
+  "**/*.tsx",
+  "**/*.toml",
+  "**/*.yaml",
+  "**/*.yml",
+  "**/*.svg",
+)
 local conflict_inputs = List(
   "**/*.rs",
   "src/**",
@@ -21,12 +36,20 @@ local conflict_inputs = List(
 
 steps {
   ["ci_budget"] {
+    glob = List(
+      ".github/workflows/*.yml",
+      ".github/actions/**/*.yml",
+      ".github/scripts/check_ci_budget.py",
+      "Cargo.toml",
+      "hk.pkl",
+    )
     check = new CommandSpec {
       command = new Command { argv = List("python3", ".github/scripts/check_ci_budget.py", "--static") }
       effect = "read"
     }
   }
   ["dependency_ceiling"] {
+    glob = List("Cargo.lock", ".github/scripts/check_dependency_ceiling.py")
     check = new CommandSpec {
       command = new Command { argv = List("python3", ".github/scripts/check_dependency_ceiling.py") }
       effect = "read"
@@ -40,18 +63,32 @@ steps {
     }
   }
   ["hook_isolation"] {
+    glob = List(".github/scripts/*.py", "tools/*.py")
     check = new CommandSpec {
       command = new Command { argv = List("python3", ".github/scripts/check_hook_isolation.py") }
       effect = "read"
     }
   }
   ["comments"] {
+    glob = comment_inputs
+    batch = true
     check = new CommandSpec {
-      command = new Command { argv = List("uv", "run", "tools/comments.py", "lint") }
+      command = new Command { argv = List("uv", "run", "tools/comments.py", "lint", "{{files}}") }
       effect = "read"
     }
   }
-  ["cargo_fmt"] = Builtins.cargo_fmt
+  ["cargo_fmt"] {
+    glob = "**/*.rs"
+    batch = true
+    check = new CommandSpec {
+      command = new Command { argv = List("rustfmt", "--edition", "2024", "--check", "{{files}}") }
+      effect = "read"
+    }
+    fix = new CommandSpec {
+      command = new Command { argv = List("rustfmt", "--edition", "2024", "{{files}}") }
+      effect = "write"
+    }
+  }
   ["ruff_check"] = (Builtins.ruff) {
     glob = py_sources
   }
@@ -271,7 +308,7 @@ hooks {
       ["build"] {
         glob = conflict_inputs
         check = new CommandSpec {
-          command = "cargo build --quiet --bin xpd --example xtask"
+          command = "cargo build --quiet --bin xpd"
           effect = "write"
         }
       }

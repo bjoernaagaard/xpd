@@ -9,12 +9,15 @@
 # ///
 import argparse
 import json
+import os
 import re
 import subprocess
+import threading
 import tokenize
 import tomllib
 from bisect import bisect_left
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from importlib import import_module
 from io import BytesIO
@@ -41,15 +44,40 @@ LANGUAGES = {
 }
 
 
+_THREAD_PARSERS = threading.local()
+
+
 @cache
-def parser(language: str) -> Parser:
+def language_grammar(language: str) -> Language:
     module = import_module("tree_sitter_" + ("typescript" if language == "tsx" else language))
     factory = {
         "tsx": "language_tsx",
         "typescript": "language_typescript",
         "xml": "language_xml",
     }.get(language, "language")
-    return Parser(Language(getattr(module, factory)()))
+    return Language(getattr(module, factory)())
+
+
+def parser(language: str) -> Parser:
+    cache_map: dict[str, Parser] | None = getattr(_THREAD_PARSERS, "parsers", None)
+    if cache_map is None:
+        cache_map = {}
+        _THREAD_PARSERS.parsers = cache_map
+    existing = cache_map.get(language)
+    if existing is None:
+        existing = Parser(language_grammar(language))
+        cache_map[language] = existing
+    return existing
+
+
+def has_comment_marker(path: Path, data: bytes) -> bool:
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return True
+    if path.name == ".gitignore" or path.suffix in {".py", ".toml", ".yaml", ".yml"}:
+        return b"#" in data
+    if path.suffix == ".svg":
+        return b"<!--" in data
+    return b"//" in data or b"/*" in data or data.startswith(b"#!")
 
 
 def safety_reason(node: Node) -> bool:
@@ -189,6 +217,8 @@ def metadata_lines(data: bytes, offsets: set[int]) -> set[int]:
 
 
 def inventory(path: Path, data: bytes) -> Iterator[dict[str, Any]]:
+    if not has_comment_marker(path, data):
+        return
     if path.suffix == ".py":
         encoding, _ = tokenize.detect_encoding(BytesIO(data).readline)
         data = data.decode(encoding).encode("utf-8")
@@ -245,20 +275,60 @@ def sources() -> Iterator[Path]:
             yield path
 
 
-def audit() -> tuple[list[str], int]:
+def resolve_targets(paths: list[Path]) -> list[Path]:
+    if not paths:
+        return list(sources())
+    selected: list[Path] = []
+    seen: set[Path] = set()
+    for raw in paths:
+        candidate = (raw if raw.is_absolute() else ROOT / raw).resolve()
+        try:
+            rel = candidate.relative_to(ROOT)
+        except ValueError:
+            continue
+        if (
+            rel not in seen
+            and candidate.is_file()
+            and (rel.name == ".gitignore" or rel.suffix in LANGUAGES)
+        ):
+            seen.add(rel)
+            selected.append(rel)
+    selected.sort()
+    return selected
+
+
+def _audit_one(path: Path) -> tuple[list[str], int]:
+    data = (ROOT / path).read_bytes()
+    if not has_comment_marker(path, data):
+        return [], 0
     errors: list[str] = []
     total = 0
-    for path in sources():
-        for row in inventory(path, (ROOT / path).read_bytes()):
-            total += 1
-            if row["protected"]:
-                continue
-            fix = (
-                f"keep {row['directive']} and remove or migrate its rationale"
-                if "directive" in row
-                else "remove it or document its required consumer"
-            )
-            errors.append(f"{path}:{row['line']}: ordinary comment: {fix}")
+    for row in inventory(path, data):
+        total += 1
+        if row["protected"]:
+            continue
+        fix = (
+            f"keep {row['directive']} and remove or migrate its rationale"
+            if "directive" in row
+            else "remove it or document its required consumer"
+        )
+        errors.append(f"{path}:{row['line']}: ordinary comment: {fix}")
+    return errors, total
+
+
+def audit(paths: list[Path] | None = None) -> tuple[list[str], int]:
+    targets = resolve_targets(paths or [])
+    if len(targets) <= 4:
+        results = [_audit_one(path) for path in targets]
+    else:
+        workers = min(8, os.cpu_count() or 4)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(_audit_one, targets))
+    errors: list[str] = []
+    total = 0
+    for file_errors, file_total in results:
+        errors.extend(file_errors)
+        total += file_total
     return errors, total
 
 
@@ -319,7 +389,7 @@ def main() -> int:
         )
     )
     args.add_argument("command", choices=["scan", "files", "lint", "queue", "strip"])
-    args.add_argument("paths", nargs="*", type=Path, help="files for strip")
+    args.add_argument("paths", nargs="*", type=Path, help="files for lint or strip")
     parsed = args.parse_args()
     command = parsed.command
     if command == "queue":
@@ -330,7 +400,7 @@ def main() -> int:
         strip(parsed.paths)
         return 0
     if command == "lint":
-        errors, total = audit()
+        errors, total = audit(parsed.paths)
         if errors:
             print("\n".join(errors))
             return 1

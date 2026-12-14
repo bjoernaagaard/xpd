@@ -14,7 +14,7 @@ use std::num::NonZeroU32;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -168,7 +168,7 @@ fn spawn_embed_worker() -> Option<Mutex<mpsc::Sender<EmbedJob>>> {
 
 #[derive(Debug, Clone)]
 pub(crate) struct Model {
-    tx: mpsc::Sender<EmbedJob>,
+    tx: Arc<Mutex<mpsc::Sender<EmbedJob>>>,
 }
 
 impl Model {
@@ -178,7 +178,9 @@ impl Model {
         static SHARED_WORKER: OnceLock<Option<Mutex<mpsc::Sender<EmbedJob>>>> = OnceLock::new();
         let locked = SHARED_WORKER.get_or_init(spawn_embed_worker).as_ref()?;
         let tx = locked.lock().ok()?.clone();
-        Some(Self { tx })
+        Some(Self {
+            tx: Arc::new(Mutex::new(tx)),
+        })
     }
 
     pub(crate) fn queries(&self, queries: &[&str]) -> Result<Vec<Vec<f32>>> {
@@ -223,6 +225,8 @@ impl Model {
     fn embed(&self, texts: Vec<String>, dims: usize) -> Result<Vec<Vec<f32>>> {
         let (reply_tx, reply_rx) = mpsc::sync_channel(1);
         self.tx
+            .lock()
+            .map_err(|_| anyhow::anyhow!("embedding sender lock poisoned"))?
             .send(EmbedJob {
                 texts,
                 dims,

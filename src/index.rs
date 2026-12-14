@@ -1,11 +1,10 @@
 //! Source-only library discovery, and search by keywords and by meaning.
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use anyhow::{Context, Result, ensure};
-use rayon::prelude::{IntoParallelIterator, ParallelIterator};
+use rayon::prelude::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -548,15 +547,17 @@ pub(crate) struct Library {
     layers: Vec<LibraryLayer>,
     embed_mode: EmbedMode,
     /// Loaded on the first search, so `api` never loads it. `None` inside when it is absent.
-    model: OnceCell<Option<Model>>,
+    model: OnceLock<Option<Model>>,
 }
 
 impl Library {
     /// The same library, searched by keywords only.
     pub(crate) fn keywords_only(self) -> Self {
+        let model = OnceLock::new();
+        let _ = model.set(None);
         Self {
             embed_mode: EmbedMode::KeywordsOnly,
-            model: OnceCell::from(None),
+            model,
             ..self
         }
     }
@@ -641,7 +642,7 @@ impl Library {
             Kind::Symbol => self.symbol_categories(categories, entry).collect(),
             Kind::Rule => {
                 if let Some(layer) = self.layer_for_package(&entry.package)
-                    && !RECORDS
+                    && !records()
                         .iter()
                         .any(|record| record.kind == Kind::Rule && record.name == entry.name)
                 {
@@ -762,7 +763,11 @@ pub(crate) fn coverage_layer(candidate: &Index) -> Library {
             code_vectors: vec![Vec::new(); vector_count],
         }],
         embed_mode: EmbedMode::KeywordsOnly,
-        model: OnceCell::from(None),
+        model: {
+            let cell = OnceLock::new();
+            let _ = cell.set(None);
+            cell
+        },
     }
 }
 
@@ -864,7 +869,7 @@ pub(crate) fn load(extras: &[PathBuf]) -> Result<Library> {
         include_bundled: true,
         layers,
         embed_mode: EmbedMode::Auto,
-        model: OnceCell::new(),
+        model: OnceLock::new(),
     })
 }
 
@@ -941,12 +946,13 @@ static RECORD_INDEX: OnceLock<RecordIndex> = OnceLock::new();
 
 fn record_index() -> &'static RecordIndex {
     RECORD_INDEX.get_or_init(|| {
-        let mut by_name: HashMap<&'static str, Vec<usize>> = HashMap::with_capacity(RECORDS.len());
+        let all = records();
+        let mut by_name: HashMap<&'static str, Vec<usize>> = HashMap::with_capacity(all.len());
         let mut by_alias: HashMap<&'static str, Vec<usize>> = HashMap::new();
         let mut symbols_by_package: HashMap<&'static str, Vec<usize>> = HashMap::new();
-        for (idx, record) in RECORDS.iter().enumerate() {
+        for (idx, record) in all.iter().enumerate() {
             by_name.entry(record.name).or_default().push(idx);
-            for &alias in record.aliases {
+            for &alias in &record.aliases {
                 by_alias.entry(alias).or_default().push(idx);
             }
             if record.kind == Kind::Symbol {
@@ -988,19 +994,20 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
         if !library.include_bundled {
             return Ok(None);
         }
+        let all = records();
         idx.by_name
             .get(name)
             .and_then(|indices| {
                 indices
                     .iter()
-                    .map(|&i| &RECORDS[i])
+                    .map(|&i| &all[i])
                     .find(|record| record.kind == Kind::Rule || !shadowed.contains(record.package))
             })
             .or_else(|| {
                 idx.by_alias.get(name).and_then(|indices| {
                     indices
                         .iter()
-                        .map(|&i| &RECORDS[i])
+                        .map(|&i| &all[i])
                         .find(|record| !shadowed.contains(record.package))
                 })
             })
@@ -1046,6 +1053,7 @@ pub(crate) fn methods(
         }
     }
     if library.include_bundled {
+        let all = records();
         let idx = record_index();
         for pkg in packages {
             if shadowed.contains(pkg.as_str()) {
@@ -1053,7 +1061,7 @@ pub(crate) fn methods(
             }
             if let Some(indices) = idx.symbols_by_package.get(pkg.as_str()) {
                 for &i in indices {
-                    add(RECORDS[i].entry().context("embedded entry")?);
+                    add(all[i].entry().context("embedded entry")?);
                 }
             }
         }
@@ -1064,7 +1072,7 @@ pub(crate) fn methods(
 #[derive(Debug)]
 struct Stored {
     name: &'static str,
-    aliases: &'static [&'static str],
+    aliases: Vec<&'static str>,
     package: &'static str,
     kind: Kind,
     summary: &'static str,
@@ -1075,8 +1083,107 @@ struct Stored {
     start: u32,
     len: u32,
 }
-const DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entries.bin"));
-const STRINGS: &[&str] = include!(concat!(env!("OUT_DIR"), "/strings.rs"));
+static DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/entries.bin"));
+static STRINGS_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/strings.bin"));
+static RECORDS_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/records.bin"));
+
+fn read_u16_le(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes(
+        bytes[offset..offset + 2]
+            .try_into()
+            .expect("build writes u16 values"),
+    )
+}
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(
+        bytes[offset..offset + 4]
+            .try_into()
+            .expect("build writes u32 values"),
+    )
+}
+
+fn read_u64_le(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes(
+        bytes[offset..offset + 8]
+            .try_into()
+            .expect("build writes u64 values"),
+    )
+}
+
+fn interned_string(id: usize) -> &'static str {
+    let count = usize::try_from(read_u32_le(STRINGS_BIN, 0)).expect("string count fits usize");
+    let data_start = 4 + (count + 1) * 4;
+    let start = data_start
+        + usize::try_from(read_u32_le(STRINGS_BIN, 4 + id * 4)).expect("offset fits usize");
+    let end = data_start
+        + usize::try_from(read_u32_le(STRINGS_BIN, 4 + (id + 1) * 4)).expect("offset fits usize");
+    std::str::from_utf8(&STRINGS_BIN[start..end]).expect("build writes UTF-8 strings")
+}
+
+fn records() -> &'static [Stored] {
+    static CACHE: OnceLock<Vec<Stored>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let count = usize::try_from(read_u32_le(RECORDS_BIN, 0)).expect("record count fits usize");
+        let mut out = Vec::with_capacity(count);
+        let mut cursor = 4;
+        for _ in 0..count {
+            let name = interned_string(
+                usize::try_from(read_u32_le(RECORDS_BIN, cursor)).expect("name id fits usize"),
+            );
+            let package = interned_string(
+                usize::try_from(read_u32_le(RECORDS_BIN, cursor + 4))
+                    .expect("package id fits usize"),
+            );
+            let summary = interned_string(
+                usize::try_from(read_u32_le(RECORDS_BIN, cursor + 8))
+                    .expect("summary id fits usize"),
+            );
+            let kind = match RECORDS_BIN[cursor + 12] {
+                1 => Kind::Rule,
+                2 => Kind::Recipe,
+                _ => Kind::Symbol,
+            };
+            let transformer = if RECORDS_BIN[cursor + 13] == 1 {
+                TransformerMethods::Present
+            } else {
+                TransformerMethods::Absent
+            };
+            let role_byte = RECORDS_BIN[cursor + 14];
+            let workflow_role = if role_byte == 0 {
+                None
+            } else {
+                Some(WorkflowRole::ALL[usize::from(role_byte - 1)])
+            };
+            let alias_count = usize::from(read_u16_le(RECORDS_BIN, cursor + 15));
+            cursor += 17;
+            let mut aliases = Vec::with_capacity(alias_count);
+            for _ in 0..alias_count {
+                let alias_id =
+                    usize::try_from(read_u32_le(RECORDS_BIN, cursor)).expect("alias id fits usize");
+                cursor += 4;
+                aliases.push(interned_string(alias_id));
+            }
+            let text = read_u64_le(RECORDS_BIN, cursor);
+            let start = read_u32_le(RECORDS_BIN, cursor + 8);
+            let len = read_u32_le(RECORDS_BIN, cursor + 12);
+            cursor += 16;
+            out.push(Stored {
+                name,
+                aliases,
+                package,
+                kind,
+                summary,
+                transformer,
+                workflow_role,
+                text,
+                start,
+                len,
+            });
+        }
+        out
+    })
+}
 
 impl Stored {
     /// Whether the record is one of xpd's own recipes. build.rs gives no other record the
@@ -1117,12 +1224,12 @@ fn decode(data: &mut &[u8]) -> serde_json::Value {
         TAG_NULL => Value::Null,
         TAG_FALSE => Value::Bool(false),
         TAG_TRUE => Value::Bool(true),
-        TAG_STRING => Value::String(STRINGS[string_id(data)].to_owned()),
+        TAG_STRING => Value::String(interned_string(string_id(data)).to_owned()),
         TAG_ARRAY => Value::Array((0..integer(data)).map(|_| decode(data)).collect()),
         TAG_OBJECT => Value::Object(
             (0..integer(data))
                 .map(|_| {
-                    let key = STRINGS[string_id(data)].to_owned();
+                    let key = interned_string(string_id(data)).to_owned();
                     (key, decode(data))
                 })
                 .collect(),
@@ -1131,12 +1238,40 @@ fn decode(data: &mut &[u8]) -> serde_json::Value {
     }
 }
 
-const POSTINGS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/postings.bin"));
-const TABLE: &[(&str, u32, u32)] = include!(concat!(env!("OUT_DIR"), "/search.rs"));
-const RECORDS: &[Stored] = include!(concat!(env!("OUT_DIR"), "/records.rs"));
-/// `DIMENSIONS` signed bytes for each of `RECORDS`, all zero for a record that has no vector
+static POSTINGS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/postings.bin"));
+static SEARCH_BIN: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/search.bin"));
+/// `DIMENSIONS` signed bytes for each of `records()`, all zero for a record that has no vector
 /// of its current text.
-const VECTORS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vectors.bin"));
+static VECTORS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vectors.bin"));
+
+fn lookup_postings(word: &str) -> Option<(usize, usize)> {
+    let count = usize::try_from(read_u32_le(SEARCH_BIN, 0)).expect("search count fits usize");
+    let words_base = 4 + count * 16;
+    let mut lo = 0;
+    let mut hi = count;
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        let slot = 4 + mid * 16;
+        let w_start = words_base
+            + usize::try_from(read_u32_le(SEARCH_BIN, slot)).expect("word offset fits usize");
+        let w_len =
+            usize::try_from(read_u32_le(SEARCH_BIN, slot + 4)).expect("word len fits usize");
+        let candidate = std::str::from_utf8(&SEARCH_BIN[w_start..w_start + w_len])
+            .expect("build writes UTF-8 search terms");
+        match candidate.cmp(word) {
+            std::cmp::Ordering::Less => lo = mid + 1,
+            std::cmp::Ordering::Greater => hi = mid,
+            std::cmp::Ordering::Equal => {
+                let p_start = usize::try_from(read_u32_le(SEARCH_BIN, slot + 8))
+                    .expect("posting start fits usize");
+                let p_end = usize::try_from(read_u32_le(SEARCH_BIN, slot + 12))
+                    .expect("posting end fits usize");
+                return Some((p_start, p_end));
+            }
+        }
+    }
+    None
+}
 /// Reciprocal rank fusion adds `weight / (FUSION_K + rank)` from each ranking.
 const FUSION_K: f64 = 60.0;
 
@@ -1167,16 +1302,6 @@ impl Matches {
     }
 }
 
-pub(crate) fn find(
-    library: &Library,
-    query: &str,
-    package: Option<&str>,
-    kind: Option<Kind>,
-    limit: Option<usize>,
-) -> Matches {
-    find_in_category(library, query, package, kind, limit, None)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Candidate {
     Bundled(usize),
@@ -1186,28 +1311,30 @@ enum Candidate {
 impl Candidate {
     fn kind(self, library: &Library) -> Kind {
         match self {
-            Self::Bundled(index) => RECORDS[index].kind,
+            Self::Bundled(index) => records()[index].kind,
             Self::Layer(layer, index) => library.layers[layer].entries[index].kind,
         }
     }
 
     fn name(self, library: &Library) -> &str {
         match self {
-            Self::Bundled(index) => RECORDS[index].name,
+            Self::Bundled(index) => records()[index].name,
             Self::Layer(layer, index) => &library.layers[layer].entries[index].name,
         }
     }
 
     fn is_playbook(self, library: &Library) -> bool {
         match self {
-            Self::Bundled(index) => RECORDS[index].is_playbook(),
+            Self::Bundled(index) => records()[index].is_playbook(),
             Self::Layer(layer, index) => library.layers[layer].entries[index].is_playbook(),
         }
     }
 
     fn to_entry(self, library: &Library) -> Entry {
         match self {
-            Self::Bundled(index) => RECORDS[index].entry().expect("build validated index entry"),
+            Self::Bundled(index) => records()[index]
+                .entry()
+                .expect("build validated index entry"),
             Self::Layer(layer, index) => library.layers[layer].entries[index].clone(),
         }
     }
@@ -1233,7 +1360,7 @@ pub(crate) fn list_by_role(
     let shadowed = library.shadowed_packages();
     let mut entries = Vec::new();
     if library.include_bundled {
-        for record in RECORDS {
+        for record in records() {
             if record.kind == Kind::Symbol
                 && record.workflow_role == Some(role)
                 && !shadowed.contains(record.package)
@@ -1265,6 +1392,65 @@ pub(crate) fn list_by_role(
     }
 }
 
+/// Whether [`find_batch`] runs keyword-only search or also scores with the embedding model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BatchSearchMode {
+    KeywordsOnly,
+    WithModel,
+}
+
+/// Evaluates many `(query, kind)` searches in one batched embedding pass and parallel scoring.
+pub(crate) fn find_batch(
+    library: &Library,
+    requests: &[(&str, Kind)],
+    limit: usize,
+    mode: BatchSearchMode,
+) -> Vec<Matches> {
+    let precomputed: Option<HashMap<String, Vec<f32>>> = if mode == BatchSearchMode::WithModel {
+        library.model().and_then(|model| {
+            let mut unique: Vec<String> = Vec::new();
+            let mut seen: BTreeSet<String> = BTreeSet::new();
+            for &(query, kind) in requests {
+                if seen.insert(query.to_owned()) {
+                    unique.push(query.to_owned());
+                }
+                if kind == Kind::Rule && limit != 0 {
+                    for part in rule_query_parts(query) {
+                        if seen.insert(part.to_owned()) {
+                            unique.push(part.to_owned());
+                        }
+                    }
+                }
+            }
+            let refs: Vec<&str> = unique.iter().map(String::as_str).collect();
+            match model.queries(&refs) {
+                Ok(vectors) => Some(unique.into_iter().zip(vectors).collect()),
+                Err(error) => {
+                    eprintln!("xpd: cannot embed the query: {error:#}. Search uses keywords only.");
+                    None
+                }
+            }
+        })
+    } else {
+        None
+    };
+    requests
+        .par_iter()
+        .map(|&(query, kind)| {
+            find_with_optional_vectors(
+                library,
+                query,
+                None,
+                Some(kind),
+                Some(limit),
+                None,
+                None,
+                precomputed.as_ref(),
+            )
+        })
+        .collect()
+}
+
 pub(crate) fn find_with_filters(
     library: &Library,
     query: &str,
@@ -1273,6 +1459,23 @@ pub(crate) fn find_with_filters(
     limit: Option<usize>,
     category: Option<(&Categories, Category)>,
     role: Option<WorkflowRole>,
+) -> Matches {
+    find_with_optional_vectors(library, query, package, kind, limit, category, role, None)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "search helper forwards filter parameters plus optional precomputed batch query vectors"
+)]
+fn find_with_optional_vectors(
+    library: &Library,
+    query: &str,
+    package: Option<&str>,
+    kind: Option<Kind>,
+    limit: Option<usize>,
+    category: Option<(&Categories, Category)>,
+    role: Option<WorkflowRole>,
+    precomputed: Option<&HashMap<String, Vec<f32>>>,
 ) -> Matches {
     let shadowed = library.shadowed_packages();
     let active_layers: Vec<usize> = library
@@ -1312,45 +1515,55 @@ pub(crate) fn find_with_filters(
     }
     sort_candidates(library, &mut ranked);
 
-    if let Some(model) = library.model() {
-        let mut queries = vec![query];
-        if kind.is_none_or(|wanted| wanted == Kind::Rule) && limit != Some(0) {
-            queries.extend(rule_query_parts(query));
-        }
+    let mut queries = vec![query];
+    if kind.is_none_or(|wanted| wanted == Kind::Rule) && limit != Some(0) {
+        queries.extend(rule_query_parts(query));
+    }
+    let query_vectors: Option<Vec<Vec<f32>>> = if let Some(map) = precomputed {
+        queries
+            .iter()
+            .map(|q| map.get(*q).cloned())
+            .collect::<Option<Vec<_>>>()
+    } else if let Some(model) = library.model() {
         match model.queries(&queries) {
-            Ok(query_vectors) => {
-                let mut meaning = Vec::new();
-                if library.include_bundled {
-                    meaning.extend(
-                        meaning_ranking(&query_vectors[0], passes)
-                            .into_iter()
-                            .map(|(index, score)| (Candidate::Bundled(index), score)),
-                    );
-                }
-                for &layer_idx in &active_layers {
-                    meaning.extend(layer_meaning_ranking(
-                        &library.layers[layer_idx],
-                        layer_idx,
-                        &query_vectors[0],
-                        package,
-                        kind,
-                        role,
-                    ));
-                }
-                sort_candidates(library, &mut meaning);
-                ranked = fuse_candidates(library, &ranked, &meaning);
-                prioritize_rule_candidates(
-                    library,
-                    &mut ranked,
-                    &queries[1..],
-                    &query_vectors[1..],
-                    package,
-                );
-            }
+            Ok(vectors) => Some(vectors),
             Err(error) => {
                 eprintln!("xpd: cannot embed the query: {error:#}. Search uses keywords only.");
+                None
             }
         }
+    } else {
+        None
+    };
+
+    if let Some(query_vectors) = query_vectors {
+        let mut meaning = Vec::new();
+        if library.include_bundled {
+            meaning.extend(
+                meaning_ranking(&query_vectors[0], passes)
+                    .into_iter()
+                    .map(|(index, score)| (Candidate::Bundled(index), score)),
+            );
+        }
+        for &layer_idx in &active_layers {
+            meaning.extend(layer_meaning_ranking(
+                &library.layers[layer_idx],
+                layer_idx,
+                &query_vectors[0],
+                package,
+                kind,
+                role,
+            ));
+        }
+        sort_candidates(library, &mut meaning);
+        ranked = fuse_candidates(library, &ranked, &meaning);
+        prioritize_rule_candidates(
+            library,
+            &mut ranked,
+            &queries[1..],
+            &query_vectors[1..],
+            package,
+        );
     }
 
     collect_candidates(library, ranked, limit, category, role)
@@ -1376,7 +1589,7 @@ fn collect_candidates(
                 if let Some(wanted_role) = role {
                     let matches_role = match candidate {
                         Candidate::Bundled(index) => {
-                            RECORDS[index].workflow_role == Some(wanted_role)
+                            records()[index].workflow_role == Some(wanted_role)
                         }
                         Candidate::Layer(layer_idx, entry_idx) => {
                             library.layers[layer_idx].entries[entry_idx].workflow_role
@@ -1390,7 +1603,7 @@ fn collect_candidates(
                 if let Some((policy, wanted)) = category {
                     let matches = match candidate {
                         Candidate::Bundled(index) => {
-                            bundled_matches_category(library, &RECORDS[index], policy, wanted)
+                            bundled_matches_category(library, &records()[index], policy, wanted)
                         }
                         Candidate::Layer(layer_idx, entry_idx) => library
                             .entry_categories(policy, &library.layers[layer_idx].entries[entry_idx])
@@ -1494,12 +1707,13 @@ fn prioritize_rule_candidates(
         .iter()
         .filter_map(|ranking| ranking.first().map(|&(index, _)| Candidate::Bundled(index)))
         .collect();
+    let all = records();
     if let ([Candidate::Bundled(first), Candidate::Bundled(second)], [one, two]) =
         (&leads[..], queries)
         && one.ends_with('?') != two.ends_with('?')
-        && RECORDS[*first].package == RECORDS[*second].package
+        && all[*first].package == all[*second].package
     {
-        let pkg = RECORDS[*first].package;
+        let pkg = all[*first].package;
         let focus = usize::from(two.ends_with('?'));
         leads.swap(0, 1 - focus);
         let keywords: Vec<_> = keyword_ranking(queries[focus], |entry| {
@@ -1511,7 +1725,7 @@ fn prioritize_rule_candidates(
         let meaning: Vec<_> = rankings[focus]
             .iter()
             .copied()
-            .filter(|&(index, _)| RECORDS[index].package == pkg)
+            .filter(|&(index, _)| all[index].package == pkg)
             .map(|(index, score)| (Candidate::Bundled(index), score))
             .collect();
         leads.extend(
@@ -1636,8 +1850,9 @@ fn rule_query_parts(query: &str) -> Vec<&str> {
 /// Sorts `(record, score)` pairs by score, best first. Between equal scores a playbook comes
 /// before a recipe taken from a library, and then the name decides.
 fn sort_ranking(ranked: &mut [(usize, f64)]) {
+    let all = records();
     ranked.sort_by(|(a, sa), (b, sb)| {
-        let (a, b) = (&RECORDS[*a], &RECORDS[*b]);
+        let (a, b) = (&all[*a], &all[*b]);
         sb.total_cmp(sa)
             .then_with(|| b.is_playbook().cmp(&a.is_playbook()))
             .then_with(|| a.name.cmp(b.name))
@@ -1646,7 +1861,7 @@ fn sort_ranking(ranked: &mut [(usize, f64)]) {
 
 /// The playbooks, which are the recipes of xpd's own package.
 pub(crate) fn playbooks() -> Result<Vec<Entry>> {
-    (RECORDS.iter())
+    (records().iter())
         .filter(|record| record.is_playbook())
         .map(|record| record.entry().context("embedded playbook"))
         .collect()
@@ -1654,16 +1869,15 @@ pub(crate) fn playbooks() -> Result<Vec<Entry>> {
 
 /// The records that share a keyword with the query, best first.
 fn keyword_ranking(query: &str, passes: impl Fn(&Stored) -> bool) -> Vec<(usize, f64)> {
+    let all = records();
     let words: BTreeSet<_> = tokens(query).into_iter().collect();
     let role_intents: BTreeSet<_> = words
         .iter()
         .filter_map(|word| WorkflowRole::from_query_token(word))
         .collect();
-    let mut scores = vec![0.0; RECORDS.len()];
+    let mut scores = vec![0.0; all.len()];
     for word in &words {
-        if let Ok(i) = TABLE.binary_search_by_key(&word.as_str(), |(w, _, _)| *w) {
-            let start = usize::try_from(TABLE[i].1).expect("posting offset fits usize");
-            let end = usize::try_from(TABLE[i].2).expect("posting offset fits usize");
+        if let Some((start, end)) = lookup_postings(word) {
             for posting in POSTINGS[start..end].as_chunks::<4>().0 {
                 let entry = usize::from(u16::from_le_bytes(
                     posting[..2]
@@ -1682,9 +1896,9 @@ fn keyword_ranking(query: &str, passes: impl Fn(&Stored) -> bool) -> Vec<(usize,
     let mut ranked: Vec<_> = scores
         .into_iter()
         .enumerate()
-        .filter(|(i, score)| *score > 0.0 && passes(&RECORDS[*i]))
+        .filter(|(i, score)| *score > 0.0 && passes(&all[*i]))
         .map(|(i, score)| {
-            let e = &RECORDS[i];
+            let e = &all[i];
             let role_bonus = if e
                 .workflow_role
                 .is_some_and(|role| role_intents.contains(&role))
@@ -1742,23 +1956,46 @@ fn layer_meaning_ranking(
 }
 
 /// Every record with a vector, by its cosine similarity to the query's vector, best first.
+fn normalized_vectors() -> &'static [(usize, [f32; DIMENSIONS])] {
+    static CACHE: OnceLock<Vec<(usize, [f32; DIMENSIONS])>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        VECTORS
+            .as_chunks::<DIMENSIONS>()
+            .0
+            .iter()
+            .enumerate()
+            .filter_map(|(i, raw)| {
+                let mut norm_sq = 0.0_f32;
+                let mut vec = [0.0_f32; DIMENSIONS];
+                for (slot, &byte) in vec.iter_mut().zip(raw.iter()) {
+                    let v = f32::from(byte.cast_signed());
+                    *slot = v;
+                    norm_sq += v * v;
+                }
+                if norm_sq <= 0.0 {
+                    return None;
+                }
+                let inv_norm = norm_sq.sqrt().recip();
+                for slot in &mut vec {
+                    *slot *= inv_norm;
+                }
+                Some((i, vec))
+            })
+            .collect()
+    })
+}
+
 fn meaning_ranking(meaning: &[f32], passes: impl Fn(&Stored) -> bool) -> Vec<(usize, f64)> {
-    let mut ranked: Vec<_> = VECTORS
-        .as_chunks::<DIMENSIONS>()
-        .0
+    let all = records();
+    let mut ranked: Vec<_> = normalized_vectors()
         .iter()
-        .enumerate()
-        .filter(|(i, _)| passes(&RECORDS[*i]))
-        .filter_map(|(i, vector)| {
-            let (dot, norm) =
-                vector
-                    .iter()
-                    .zip(meaning)
-                    .fold((0.0, 0.0), |(dot, norm), (&v, &m)| {
-                        let v = f32::from(v.cast_signed());
-                        (dot + v * m, norm + v * v)
-                    });
-            (norm > 0.0).then(|| (i, f64::from(dot / norm.sqrt())))
+        .filter(|(i, _)| passes(&all[*i]))
+        .map(|(i, vector)| {
+            let mut dot = 0.0_f32;
+            for (v, m) in vector.iter().zip(meaning) {
+                dot += v * m;
+            }
+            (*i, f64::from(dot))
         })
         .collect();
     sort_ranking(&mut ranked);
@@ -1767,7 +2004,7 @@ fn meaning_ranking(meaning: &[f32], passes: impl Fn(&Stored) -> bool) -> Vec<(us
 
 /// The names of the embedded records that have no vector.
 pub(crate) fn records_without_vector() -> Vec<&'static str> {
-    RECORDS
+    records()
         .iter()
         .zip(VECTORS.as_chunks::<DIMENSIONS>().0)
         .filter(|(_, vector)| vector.iter().all(|&v| v == 0))
@@ -1796,8 +2033,9 @@ fn quantize_vector(vector: &[f32]) -> [u8; DIMENSIONS] {
 /// changed, so only new and changed records are embedded, and a new rule costs one text. Each vector is scaled so its largest value is 127. Search
 /// compares directions, so the scale drops out.
 pub(crate) fn write_vectors(path: &Path) -> Result<()> {
+    let all = records();
     let stored = VECTORS.as_chunks::<DIMENSIONS>().0;
-    let missing: Vec<_> = (RECORDS.iter().zip(stored))
+    let missing: Vec<_> = (all.iter().zip(stored))
         .filter(|(_, vector)| vector.iter().all(|&v| v == 0))
         .map(|(e, _)| (e.name, e.summary))
         .collect();
@@ -1809,7 +2047,7 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
     }
     .into_iter();
     let mut data = VECTORS_HEADER.to_vec();
-    for (record, vector) in RECORDS.iter().zip(stored) {
+    for (record, vector) in all.iter().zip(stored) {
         data.extend(u16::try_from(record.name.len())?.to_le_bytes());
         data.extend(record.name.as_bytes());
         data.extend(record.text.to_le_bytes());
@@ -1825,7 +2063,7 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
     eprintln!(
         "xpd: embedded {} records and kept {}",
         missing.len(),
-        RECORDS.len() - missing.len()
+        all.len() - missing.len()
     );
     std::fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
 }

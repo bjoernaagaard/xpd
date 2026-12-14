@@ -33,10 +33,13 @@ pub(crate) fn apply(
             ))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
-    let mut sources: Sources = original
-        .iter()
-        .map(|(p, s)| (p.clone(), syntax::parse(s)))
-        .collect();
+    let mut sources: Sources = {
+        use rayon::prelude::*;
+        original
+            .par_iter()
+            .map(|(p, s)| (p.clone(), syntax::parse(s)))
+            .collect()
+    };
     let selected_abs: BTreeSet<PathBuf> = selected
         .iter()
         .filter_map(|p| fs::canonicalize(workspace.root.join(p)).ok())
@@ -86,10 +89,13 @@ pub(crate) fn verify_in_memory(
             ))
         })
         .collect::<Result<BTreeMap<_, _>>>()?;
-    let mut sources: Sources = original
-        .iter()
-        .map(|(p, s)| (p.clone(), syntax::parse(s)))
-        .collect();
+    let mut sources: Sources = {
+        use rayon::prelude::*;
+        original
+            .par_iter()
+            .map(|(p, s)| (p.clone(), syntax::parse(s)))
+            .collect()
+    };
     let selected_abs: BTreeSet<PathBuf> = selected
         .iter()
         .filter_map(|p| fs::canonicalize(root.join(p)).ok())
@@ -168,6 +174,122 @@ pub(crate) fn verify_in_memory(
     Ok(report)
 }
 
+fn find_initial_python_workspace_files(
+    resolved: &[(&PathBuf, PathBuf)],
+    sources: &Sources,
+    cache: &crate::scan::ScanCache<'_>,
+    settings: &crate::settings::Settings,
+) -> BTreeSet<PathBuf> {
+    use rayon::prelude::*;
+
+    resolved
+        .par_iter()
+        .filter_map(|(path, disk)| {
+            let tree = sources.get(disk)?;
+            let found = cache.report(
+                File {
+                    path,
+                    disk: Some(disk),
+                },
+                tree.source(),
+                settings,
+            );
+            let has_py = found.found.iter().any(|f| f.id().package() == "python");
+            has_py.then(|| disk.clone())
+        })
+        .collect()
+}
+
+fn run_python_workspace_passes(
+    workspace: &Workspace,
+    root: &Path,
+    selected: &[PathBuf],
+    sources: &mut Sources,
+    record: &mut impl FnMut(&str),
+) -> Result<()> {
+    let py_catalog = workspace.catalog.with_rules_filter(
+        crate::fix_spec::PYTHON_WORKSPACE_FIX_RULES
+            .into_iter()
+            .map(|name| format!("python/{name}"))
+            .collect(),
+    );
+    let cache = crate::scan::ScanCache::new(&py_catalog);
+    let resolved: Vec<(&PathBuf, PathBuf)> = selected
+        .iter()
+        .filter_map(|path| {
+            let disk = fs::canonicalize(workspace.root.join(path))
+                .or_else(|_| fs::canonicalize(root.join(path)))
+                .ok()?;
+            Some((path, disk))
+        })
+        .collect();
+    let mut active_files =
+        find_initial_python_workspace_files(&resolved, sources, &cache, &workspace.settings);
+    if active_files.is_empty() {
+        return Ok(());
+    }
+    let mut index = WorkspaceIndex::build(sources);
+    for _ in 0..10 {
+        let mut progressed = false;
+        let mut next_active: BTreeSet<PathBuf> = BTreeSet::new();
+        for &(path, ref disk) in &resolved {
+            if !active_files.contains(disk) {
+                continue;
+            }
+            while let Some(tree) = sources.get(disk) {
+                let found = cache.report(
+                    File {
+                        path,
+                        disk: Some(disk),
+                    },
+                    tree.source(),
+                    &workspace.settings,
+                );
+                let Some((rule_id, edits)) = found
+                    .found
+                    .iter()
+                    .filter(|f| f.id().package() == "python")
+                    .find_map(|f| {
+                        let matched = tree.root().dfs().find(|n| {
+                            n.range() == f.range
+                                && matches!(
+                                    n.kind().as_ref(),
+                                    "aliased_import"
+                                        | "assignment"
+                                        | "type_alias_statement"
+                                        | "function_definition"
+                                        | "class_definition"
+                                        | "import_from_statement"
+                                )
+                        })?;
+                        plan_with_index(sources, Some(&index), disk, tree, f.id().name(), &matched)
+                            .map(|e| (f.id().to_string(), e))
+                    })
+                else {
+                    break;
+                };
+                let mut touched = Vec::with_capacity(edits.len());
+                for (file, changes) in edits {
+                    let before = sources.get_mut(&file).context("missing workspace source")?;
+                    *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                    touched.push(file);
+                }
+                for file in touched {
+                    index.reindex_file(&file, sources);
+                    next_active.insert(file);
+                }
+                record(&rule_id);
+                progressed = true;
+            }
+        }
+        if !progressed {
+            break;
+        }
+        active_files = next_active;
+    }
+    Ok(())
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "workspace fix pass coordinates roots, selection, applicability, scope and mutable sources"
@@ -183,78 +305,7 @@ fn run_workspace_passes(
     record: &mut impl FnMut(&str),
 ) -> Result<BTreeSet<PathBuf>> {
     if allowed >= Applicability::Unsafe {
-        let py_catalog = workspace.catalog.with_rules_filter(
-            crate::fix_spec::PYTHON_WORKSPACE_FIX_RULES
-                .into_iter()
-                .map(|name| format!("python/{name}"))
-                .collect(),
-        );
-        let cache = crate::scan::ScanCache::new(&py_catalog);
-        let mut index = WorkspaceIndex::build(sources);
-        for _ in 0..10 {
-            let mut progressed = false;
-            for path in selected {
-                let Ok(disk) = fs::canonicalize(workspace.root.join(path))
-                    .or_else(|_| fs::canonicalize(root.join(path)))
-                else {
-                    continue;
-                };
-                while let Some(tree) = sources.get(&disk) {
-                    let found = cache.report(
-                        File {
-                            path,
-                            disk: Some(&disk),
-                        },
-                        tree.source(),
-                        &workspace.settings,
-                    );
-                    let Some((rule_id, edits)) = found
-                        .found
-                        .iter()
-                        .filter(|f| f.id().package() == "python")
-                        .find_map(|f| {
-                            let matched = tree.root().dfs().find(|n| {
-                                n.range() == f.range
-                                    && matches!(
-                                        n.kind().as_ref(),
-                                        "aliased_import"
-                                            | "assignment"
-                                            | "type_alias_statement"
-                                            | "function_definition"
-                                            | "class_definition"
-                                            | "import_from_statement"
-                                    )
-                            })?;
-                            plan_with_index(
-                                sources,
-                                Some(&index),
-                                &disk,
-                                tree,
-                                f.id().name(),
-                                &matched,
-                            )
-                            .map(|e| (f.id().to_string(), e))
-                        })
-                    else {
-                        break;
-                    };
-                    let mut touched = Vec::with_capacity(edits.len());
-                    for (file, changes) in edits {
-                        let before = sources.get_mut(&file).context("missing workspace source")?;
-                        *before = syntax::parse(&apply_byte_edits(before.source(), changes));
-                        touched.push(file);
-                    }
-                    for file in touched {
-                        index.reindex_file(&file, sources);
-                    }
-                    record(&rule_id);
-                    progressed = true;
-                }
-            }
-            if !progressed {
-                break;
-            }
-        }
+        run_python_workspace_passes(workspace, root, selected, sources, record)?;
     }
     let deleted = apply_untangle_workspace(
         workspace,
@@ -278,6 +329,9 @@ fn apply_untangle_workspace(
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
     let mut deleted: BTreeSet<PathBuf> = BTreeSet::new();
+    let Ok(session) = crate::workspace_rules::InMemoryWorkspaceSession::new(root) else {
+        return deleted;
+    };
     for _ in 0..32 {
         let ws_files: Vec<PathBuf> = sources
             .keys()
@@ -293,8 +347,7 @@ fn apply_untangle_workspace(
             })
             .map(|(_, t)| Some(t.source().to_owned()))
             .collect();
-        let Ok(pass) = crate::workspace_rules::run_in_memory(
-            root,
+        let Ok(pass) = session.run(
             &workspace.catalog,
             &ws_files,
             &ws_sources,
@@ -327,6 +380,13 @@ fn apply_untangle_workspace(
                             break;
                         }
                         staged_edits.push((path, syntax::parse(&next)));
+                    }
+                    UntangleMutation::ValidatedEdit { path, parsed } => {
+                        if !sources.contains_key(&path) {
+                            all_valid = false;
+                            break;
+                        }
+                        staged_edits.push((path, parsed));
                     }
                     UntangleMutation::DeleteFile { path } => {
                         if !sources.contains_key(&path) {

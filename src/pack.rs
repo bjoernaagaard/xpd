@@ -95,14 +95,14 @@ impl RuleSource {
 }
 
 /// Every pack under `rules/`, in name order.
-const SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
+static SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 
 /// Compile-time digest over all embedded rule packs, used to key persistent survey caches.
 pub(crate) const EMBEDDED_RULES_DIGEST: &str =
     include!(concat!(env!("OUT_DIR"), "/rules_digest.rs"));
 
 /// The Markdown of xpd's own rules, from `rules/xpd/<id>.md`.
-const OWN_DOCS: &[DocSource] = include!(concat!(env!("OUT_DIR"), "/own_docs.rs"));
+static OWN_DOCS: &[DocSource] = include!(concat!(env!("OUT_DIR"), "/own_docs.rs"));
 
 /// What belongs to a library as a whole and not to one rule: a `pack.yml` of an embedded pack,
 /// or one entry under `packs` in a project's `xpd.yml`.
@@ -1267,20 +1267,40 @@ pub fn embedded_package_check_ids() -> Result<Vec<String>> {
 /// Returns an error if any embedded rule or utility YAML fails to compile.
 pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
     use ast_grep_core::Matcher as _;
+    use rayon::prelude::*;
 
-    let mut facts = Vec::new();
-    for source in SOURCES {
-        let globals = global_utils(
+    let pack_utils: Vec<ast_grep_config::GlobalRules> = SOURCES
+        .par_iter()
+        .map(|source| {
+            global_utils(
+                source
+                    .utils
+                    .iter()
+                    .map(|file| (Path::new(file.path), file.yaml)),
+            )
+        })
+        .collect::<Result<_>>()?;
+
+    let work: Vec<(usize, &PackSource, &RuleSource)> = SOURCES
+        .iter()
+        .enumerate()
+        .flat_map(|(pack_idx, source)| {
             source
-                .utils
+                .rules
                 .iter()
-                .map(|file| (Path::new(file.path), file.yaml)),
-        )?;
-        for file in source.rules {
+                .map(move |file| (pack_idx, source, file))
+        })
+        .collect();
+
+    let per_file: Vec<Vec<EmbeddedRuleDocFact>> = work
+        .par_iter()
+        .map(|&(pack_idx, source, file)| {
+            let globals = &pack_utils[pack_idx];
             let path = Path::new(file.path);
-            let configs = ast_grep_config::from_yaml_string::<SupportLang>(file.yaml, &globals)
+            let configs = ast_grep_config::from_yaml_string::<SupportLang>(file.yaml, globals)
                 .with_context(|| format!("compiling {}", file.path))?;
             let count = configs.len();
+            let mut file_facts = Vec::with_capacity(count);
             for (index, mut config) in configs.into_iter().enumerate() {
                 config.id = RuleId::document_name(&config.id, path, index, count)?;
                 if config.severity == Severity::Off {
@@ -1303,7 +1323,7 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
                             .iter()
                             .all(|token| crate::pack_names::is_generic_token(token))
                     });
-                facts.push(EmbeddedRuleDocFact {
+                file_facts.push(EmbeddedRuleDocFact {
                     doc_id: format!("{}#{index}", file.path),
                     rule_path: file.path.to_owned(),
                     rule_id: format!("{}/{}", rule.id.package(), rule.id.name()),
@@ -1323,9 +1343,11 @@ pub fn embedded_rule_doc_facts() -> Result<Vec<EmbeddedRuleDocFact>> {
                     has_empty_or_generic_tokens,
                 });
             }
-        }
-    }
-    Ok(facts)
+            Ok(file_facts)
+        })
+        .collect::<Result<_>>()?;
+
+    Ok(per_file.into_iter().flatten().collect())
 }
 
 /// Whether a rule selector (`pandas`, `chained-assignment`, or `pandas/chained-assignment`)

@@ -376,14 +376,14 @@ def main() -> None:
         root = Path(scratch).resolve()
         (root / "pyproject.toml").write_text(config)
         base = project(root, "base", config, samples)
-        before_samples = xpd_counts(base, ["samples"])
         with ThreadPoolExecutor(max_workers=6) as pool:
-            f_fix = pool.submit(fix_pairs, root, config, samples, base, before_samples)
-            f_format = pool.submit(format_pairs, root, config, samples, before_samples)
+            f_broken = pool.submit(broken_pairs, root, config, samples)
             f_page = pool.submit(page_pairs, root, config, rules)
             f_example = pool.submit(example_pairs, root, config, spec)
-            f_broken = pool.submit(broken_pairs, root, config, samples)
             f_priority = pool.submit(priority_failures, root, config, rules)
+            before_samples = xpd_counts(base, ["samples"])
+            f_fix = pool.submit(fix_pairs, root, config, samples, base, before_samples)
+            f_format = pool.submit(format_pairs, root, config, samples, before_samples)
             pairs = (
                 f_fix.result()
                 + f_format.result()

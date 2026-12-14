@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 from _gate_lib import ROOT, drop_git_environment
 
@@ -2925,6 +2926,21 @@ def check_wayfinder_map_71_hardening(binary: str, env: dict[str, str], errors: l
     row_wf71_rename_guards_and_repeat(binary, env, errors)
 
 
+def _run_check_fn(fn, binary: str, env: dict[str, str]) -> list[str]:
+    sub_errors: list[str] = []
+    fn(binary, env, sub_errors)
+    return sub_errors
+
+
+def _run_checks_parallel(checks: list, binary: str, env: dict[str, str]) -> list[str]:
+    errors: list[str] = []
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
+        futures = [pool.submit(_run_check_fn, fn, binary, env) for fn in checks]
+        for fut in futures:
+            errors.extend(fut.result())
+    return errors
+
+
 def main() -> int:
     drop_git_environment()
     raw_args = sys.argv[1:]
@@ -2935,31 +2951,47 @@ def main() -> int:
     )
     binary = str(pathlib.Path(positional[0] if positional else default_xpd).resolve())
     env = {**os.environ, "XPD_NO_CACHE": "1"}
-    errors: list[str] = []
-    check_wayfinder_map_71(binary, env, errors)
-    check_wayfinder_map_71_hardening(binary, env, errors)
+    wf71_checks = [
+        row_single_use_wrapper_proven_redirect_and_consent,
+        row_single_use_wrapper_negative_boundaries,
+        row_duplicate_distinct_globals_stays_advisory,
+        row_mock_return_echo_and_mutation_proof,
+        row_behavioral_review_replay_preserved,
+        row_generic_name_workspace_ambiguity_and_rename,
+        row_public_reexport_import_plan_vs_private_state,
+        row_verify_fixes_all_candidates_and_workspace_replay,
+        row_wf71_wrapper_evaluation_order_and_scope,
+        row_wf71_mock_echo_false_positives,
+        row_wf71_reexport_same_object_and_binding,
+        row_wf71_rename_guards_and_repeat,
+    ]
     if wayfinder_only:
+        errors = _run_checks_parallel(wf71_checks, binary, env)
         for error in errors:
             print(f"wayfinder-71 gate: {error}", file=sys.stderr)
         print(f"wayfinder-71 gate: named acceptance and hardening cases, {len(errors)} failures")
         return 1 if errors else 0
-    check_cli_modes(binary, env, errors)
-    check_ansi_reset(binary, env, errors)
-    check_launch_guidance(binary, env, errors)
-    check_audit_next_launches(binary, env, errors)
-    check_convergence(binary, env, errors)
-    check_workspace_modes(binary, env, errors)
-    check_default_argument_nested_call(binary, env, errors)
-    check_plan_mode(binary, env, errors)
-    check_plan_for_every_finding(binary, env, errors)
-    check_zero_dead_zone(binary, env, errors)
-    check_config_ref_preservation(binary, env, errors)
-    check_source_derived_name_matching(binary, env, errors)
-    check_untangle_file_mode(binary, env, errors)
-    check_workbench_regression_guards(binary, env, errors)
-    check_duplicate_definition_e_and_f(binary, env, errors)
-    check_duplicate_definition_g_and_h(binary, env, errors)
-    check_duplicate_definition_qualified_allowed(binary, env, errors)
+    all_checks = [
+        *wf71_checks,
+        check_cli_modes,
+        check_ansi_reset,
+        check_launch_guidance,
+        check_audit_next_launches,
+        check_convergence,
+        check_workspace_modes,
+        check_default_argument_nested_call,
+        check_plan_mode,
+        check_plan_for_every_finding,
+        check_zero_dead_zone,
+        check_config_ref_preservation,
+        check_source_derived_name_matching,
+        check_untangle_file_mode,
+        check_workbench_regression_guards,
+        check_duplicate_definition_e_and_f,
+        check_duplicate_definition_g_and_h,
+        check_duplicate_definition_qualified_allowed,
+    ]
+    errors = _run_checks_parallel(all_checks, binary, env)
     for error in errors:
         print(f"check gate: {error}", file=sys.stderr)
     print(f"check gate: 3-mode + workspace/plan + config-refs + dead-zone, {len(errors)} failures")

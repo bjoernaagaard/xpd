@@ -14,7 +14,7 @@ export const run = (command, args, options = {}) =>
 export function buildXpd(repository) {
   const messages = run(
     'cargo',
-    ['build', '--quiet', '--bin', 'xpd', '--example', 'xtask', '--message-format=json-render-diagnostics'],
+    ['build', '--quiet', '--bin', 'xpd', '--message-format=json-render-diagnostics'],
     { cwd: repository }
   );
   for (const line of messages.split('\n')) {

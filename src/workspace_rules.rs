@@ -9,6 +9,7 @@ use std::env;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use anyhow::Result;
 use rayon::prelude::*;
@@ -412,6 +413,105 @@ fn save_workspace_cache(
     }
 }
 
+/// Reusable in-memory workspace state (filesystem listing + parsed file facts) shared across
+/// repeated Stage B passes on the same project root.
+#[derive(Debug)]
+pub(crate) struct InMemoryWorkspaceSession {
+    root: PathBuf,
+    listing: Listing,
+    facts: RwLock<StoredFactsCache>,
+}
+
+impl InMemoryWorkspaceSession {
+    /// Builds a reusable in-memory Stage B session for `root`.
+    pub(crate) fn new(root: &Path) -> Result<Self> {
+        let tree = Tree {
+            top: None,
+            shown_from: Some(root),
+        };
+        let resolved_paths = vec![root.to_path_buf()];
+        let listing = Listing::of(&resolved_paths, tree, None, "HEAD")?;
+        Ok(Self {
+            root: root.to_path_buf(),
+            listing,
+            facts: RwLock::new(StoredFactsCache::default()),
+        })
+    }
+
+    /// Evaluates Stage B workspace rules in memory, reusing cached `WorkspaceFileFacts` for
+    /// unchanged files and the cached filesystem listing.
+    pub(crate) fn run(
+        &self,
+        catalog: &Catalog,
+        files: &[PathBuf],
+        sources: &[Option<String>],
+        scope: untangle::WorkspaceScope,
+        allowed_duplicates: &[AllowedDuplicate],
+    ) -> Result<WorkspacePass> {
+        if files.is_empty() {
+            return Ok(WorkspacePass::default());
+        }
+        let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
+            return Ok(WorkspacePass::default());
+        };
+        let (entries, by_shown) = collect_workspace_entries(&self.root, files, sources);
+        if entries.is_empty() {
+            return Ok(WorkspacePass::default());
+        }
+        if scope == untangle::WorkspaceScope::FilesOnly {
+            if !active_rules.contains_key("default-argument")
+                && !active_rules.contains_key("duplicate-definition")
+            {
+                return Ok(WorkspacePass::default());
+            }
+            return run_file_local_entries(
+                &self.root,
+                pack,
+                catalog,
+                &active_rules,
+                files,
+                sources,
+                &entries,
+                &by_shown,
+                allowed_duplicates,
+            );
+        }
+        let tree = Tree {
+            top: None,
+            shown_from: Some(&self.root),
+        };
+        let all_facts =
+            resolve_workspace_facts_shared(&self.root, &entries, tree, &self.listing, &self.facts);
+        let defaults_mode = if active_rules.contains_key("default-argument") {
+            untangle::DefaultArgsMode::Include
+        } else {
+            untangle::DefaultArgsMode::Skip
+        };
+        let diagnostics = untangle::evaluate_workspace_graph(
+            all_facts,
+            tree,
+            &self.listing,
+            defaults_mode,
+            allowed_duplicates,
+        )?;
+        let issue_ctx = WorkspaceIssueCtx {
+            root: &self.root,
+            pack,
+            catalog,
+            active_rules: &active_rules,
+            files,
+            sources,
+            by_shown: &by_shown,
+        };
+        let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
+        sort_workspace_issues(&mut issues);
+        Ok(WorkspacePass {
+            issues,
+            consumed_suppressions,
+        })
+    }
+}
+
 /// Evaluates Stage B workspace rules purely in memory relative to `root` (without disk cache or
 /// walking up to a parent Git root). Used by workspace codemods and `verify-fixes`.
 pub(crate) fn run_in_memory(
@@ -422,70 +522,7 @@ pub(crate) fn run_in_memory(
     scope: untangle::WorkspaceScope,
     allowed_duplicates: &[AllowedDuplicate],
 ) -> Result<WorkspacePass> {
-    if files.is_empty() {
-        return Ok(WorkspacePass::default());
-    }
-    let Some((pack, active_rules)) = active_untangle_rules(catalog) else {
-        return Ok(WorkspacePass::default());
-    };
-    let (entries, by_shown) = collect_workspace_entries(root, files, sources);
-    if entries.is_empty() {
-        return Ok(WorkspacePass::default());
-    }
-    if scope == untangle::WorkspaceScope::FilesOnly {
-        if !active_rules.contains_key("default-argument")
-            && !active_rules.contains_key("duplicate-definition")
-        {
-            return Ok(WorkspacePass::default());
-        }
-        return run_file_local_entries(
-            root,
-            pack,
-            catalog,
-            &active_rules,
-            files,
-            sources,
-            &entries,
-            &by_shown,
-            allowed_duplicates,
-        );
-    }
-    let tree = Tree {
-        top: None,
-        shown_from: Some(root),
-    };
-    let resolved_paths = vec![root.to_path_buf()];
-    let listing = Listing::of(&resolved_paths, tree, None, "HEAD")?;
-    let mut stored_facts = StoredFactsCache::default();
-    let (all_facts, _) =
-        resolve_workspace_facts(root, &entries, tree, &listing, &mut stored_facts, None);
-    let defaults_mode = if active_rules.contains_key("default-argument") {
-        untangle::DefaultArgsMode::Include
-    } else {
-        untangle::DefaultArgsMode::Skip
-    };
-    let diagnostics = untangle::evaluate_workspace_graph(
-        all_facts,
-        tree,
-        &listing,
-        defaults_mode,
-        allowed_duplicates,
-    )?;
-    let issue_ctx = WorkspaceIssueCtx {
-        root,
-        pack,
-        catalog,
-        active_rules: &active_rules,
-        files,
-        sources,
-        by_shown: &by_shown,
-    };
-    let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
-    sort_workspace_issues(&mut issues);
-    Ok(WorkspacePass {
-        issues,
-        consumed_suppressions,
-    })
+    InMemoryWorkspaceSession::new(root)?.run(catalog, files, sources, scope, allowed_duplicates)
 }
 
 #[expect(
@@ -635,6 +672,61 @@ fn load_facts_cache(path: Option<&Path>, rules_fp: &str) -> StoredFactsCache {
             rules_fingerprint: rules_fp.to_owned(),
             ..StoredFactsCache::default()
         })
+}
+
+fn resolve_workspace_facts_shared(
+    root: &Path,
+    entries: &[WorkspaceEntry<'_>],
+    tree: Tree<'_>,
+    listing: &Listing,
+    stored: &RwLock<StoredFactsCache>,
+) -> Vec<WorkspaceFileFacts> {
+    let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
+    let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
+    {
+        let guard = stored.read().expect("workspace facts read lock");
+        for (slot, entry) in entries.iter().enumerate() {
+            if let Some(hit) = guard.file_facts.get(&entry.key) {
+                facts_slots[slot] = Some(hit.clone());
+            } else {
+                misses.push((slot, entry));
+            }
+        }
+    }
+    if !misses.is_empty() {
+        let computed: Vec<(usize, String, WorkspaceFileFacts)> = crate::scan::par_map_lpt(
+            &misses,
+            |(_, entry)| entry.text.len(),
+            |&(slot, entry)| {
+                let disk = root.join(entry.path);
+                let absolute = fs::canonicalize(&disk)
+                    .or_else(|_| std::path::absolute(&disk))
+                    .unwrap_or(disk);
+                let tracked = tree.tracked(&absolute);
+                let language = source::language_of(entry.path);
+                let facts = untangle::extract_workspace_file_with_root(
+                    entry.shown.clone(),
+                    tracked,
+                    absolute,
+                    language,
+                    entry.text,
+                    None,
+                    tree,
+                    listing,
+                );
+                (slot, entry.key.clone(), facts)
+            },
+        );
+        let mut guard = stored.write().expect("workspace facts write lock");
+        if guard.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
+            guard.file_facts.clear();
+        }
+        for (slot, key, facts) in computed {
+            guard.file_facts.insert(key, facts.clone());
+            facts_slots[slot] = Some(facts);
+        }
+    }
+    facts_slots.into_iter().flatten().collect()
 }
 
 fn resolve_workspace_facts(

@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from _gate_lib import drop_git_environment, git, write
@@ -70,76 +71,78 @@ RENAME_BOUNDARIES = {
 }
 
 
-def check_workspace_answers(binary: Path, errors: list[str]) -> None:
-    for label, body in RENAME_BOUNDARIES.items():
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            files = {
-                "pyproject.toml": '[project]\nname="example"\nversion="1"\n',
-                "pkg/__init__.py": "",
-                "pkg/orders.py": "def load(x):\n    return x + 1\n",
-                "pkg/client.py": f"from pkg.orders import load\n{body}\n",
-            }
-            if label == "batch collision":
-                files["pkg/orders.py"] += "\ndef save(x):\n    return x - 1\n"
-            if label == "plain prose":
-                files["README.md"] = "Use this package to load orders.\n"
-            if label == "config target":
-                files["conf/train.yaml"] = "_target_: pkg.orders.load\n"
-            if label == "notebook":
-                files["notes/demo.ipynb"] = json.dumps(
-                    {"cells": [{"cell_type": "code", "source": ["from pkg.orders import load"]}]}
-                )
-            for path, text in files.items():
-                write(root / path, text)
-            subprocess.run([sys.executable, "-B", "-m", "pkg.client"], cwd=root, check=True)
-            rule = "python/generic-verb-name"
-            plans = json.loads(
-                subprocess.check_output(
-                    [binary, "plan", ".", "--rule", rule, "--format", "json"], cwd=root
-                )
-            )["plans"]
-            if len(plans) != (2 if label == "batch collision" else 1):
-                errors.append(f"{label}: missing rename plans")
-                continue
-            target = "open" if label == "builtin read" else "load_orders"
-            answers = [
-                {
-                    "plan_id": p["plan_id"],
-                    "file_sha256": p["file_sha256"],
-                    "params": {"new_name": target},
-                }
-                for p in plans
-            ]
-            result = subprocess.run(
-                [binary, "check", ".", "--apply-plan", "-", "--rule", rule, "--format", "json"],
-                check=False,
-                cwd=root,
-                input=json.dumps({"answers": answers}),
-                text=True,
-                capture_output=True,
+def _check_rename_boundary(binary: Path, label: str, body: str) -> list[str]:
+    errors: list[str] = []
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        files = {
+            "pyproject.toml": '[project]\nname="example"\nversion="1"\n',
+            "pkg/__init__.py": "",
+            "pkg/orders.py": "def load(x):\n    return x + 1\n",
+            "pkg/client.py": f"from pkg.orders import load\n{body}\n",
+        }
+        if label == "batch collision":
+            files["pkg/orders.py"] += "\ndef save(x):\n    return x - 1\n"
+        if label == "plain prose":
+            files["README.md"] = "Use this package to load orders.\n"
+        if label == "config target":
+            files["conf/train.yaml"] = "_target_: pkg.orders.load\n"
+        if label == "notebook":
+            files["notes/demo.ipynb"] = json.dumps(
+                {"cells": [{"cell_type": "code", "source": ["from pkg.orders import load"]}]}
             )
-            if result.returncode:
-                if label == "plain prose" or any(
-                    (root / p).read_text() != t for p, t in files.items()
-                ):
-                    errors.append(f"{label}: unexpected refusal or partial writes: {result.stderr}")
-            elif label in {
-                "batch collision",
-                "config target",
-                "notebook",
-                "builtin read",
-                "conditional binding",
-            }:
-                errors.append(f"{label}: unsafe rename accepted")
-            elif subprocess.run(
-                [sys.executable, "-B", "-m", "pkg.client"],
-                cwd=root,
-                capture_output=True,
-                check=False,
-            ).returncode:
-                errors.append(f"{label}: caller behavior changed")
+        for path, text in files.items():
+            write(root / path, text)
+        subprocess.run([sys.executable, "-B", "-m", "pkg.client"], cwd=root, check=True)
+        rule = "python/generic-verb-name"
+        plans = json.loads(
+            subprocess.check_output(
+                [binary, "plan", ".", "--rule", rule, "--format", "json"], cwd=root
+            )
+        )["plans"]
+        if len(plans) != (2 if label == "batch collision" else 1):
+            errors.append(f"{label}: missing rename plans")
+            return errors
+        target = "open" if label == "builtin read" else "load_orders"
+        answers = [
+            {
+                "plan_id": p["plan_id"],
+                "file_sha256": p["file_sha256"],
+                "params": {"new_name": target},
+            }
+            for p in plans
+        ]
+        result = subprocess.run(
+            [binary, "check", ".", "--apply-plan", "-", "--rule", rule, "--format", "json"],
+            check=False,
+            cwd=root,
+            input=json.dumps({"answers": answers}),
+            text=True,
+            capture_output=True,
+        )
+        if result.returncode:
+            if label == "plain prose" or any((root / p).read_text() != t for p, t in files.items()):
+                errors.append(f"{label}: unexpected refusal or partial writes: {result.stderr}")
+        elif label in {
+            "batch collision",
+            "config target",
+            "notebook",
+            "builtin read",
+            "conditional binding",
+        }:
+            errors.append(f"{label}: unsafe rename accepted")
+        elif subprocess.run(
+            [sys.executable, "-B", "-m", "pkg.client"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        ).returncode:
+            errors.append(f"{label}: caller behavior changed")
+    return errors
 
+
+def _check_shared_import(binary: Path) -> list[str]:
+    errors: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         write(root / "pkg/_impl.py", "def total(): return 100\ndef price(): return 3\n")
@@ -159,7 +162,7 @@ def check_workspace_answers(binary: Path, errors: list[str]) -> None:
         )["plans"]
         if len(plans) != 1 or not plans[0]["candidates"]:
             errors.append("shared import: expected one executable plan for the statement")
-            return
+            return errors
         plan = plans[0]
         answer = {
             "plan_id": plan["plan_id"],
@@ -176,14 +179,22 @@ def check_workspace_answers(binary: Path, errors: list[str]) -> None:
         subprocess.run([sys.executable, "-B", "app.py"], cwd=root, check=True)
         if "pkg._impl" in (root / "app.py").read_text():
             errors.append("shared import: private import remains")
+    return errors
 
 
-def main():
-    drop_git_environment()
-    binary = Path(sys.argv[1]).resolve()
-    errors = []
-    if "--workspace-answers" in sys.argv:
-        check_workspace_answers(binary, errors)
+def check_workspace_answers(binary: Path, errors: list[str]) -> None:
+    with ThreadPoolExecutor(max_workers=min(8, len(RENAME_BOUNDARIES) + 1)) as pool:
+        futures = [
+            pool.submit(_check_rename_boundary, binary, label, body)
+            for label, body in RENAME_BOUNDARIES.items()
+        ]
+        futures.append(pool.submit(_check_shared_import, binary))
+        for fut in futures:
+            errors.extend(fut.result())
+
+
+def _check_main_fixtures(binary: Path) -> list[str]:
+    errors: list[str] = []
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
 
@@ -290,6 +301,18 @@ assert filtered([[1, -1], [], [2]]) == [1, 2]
         ]
         if len(packages) != 4 or any(r["remediation"] != "plan" for r in packages):
             errors.append("missing package plans")
+    return errors
+
+
+def main():
+    drop_git_environment()
+    binary = Path(sys.argv[1]).resolve()
+    errors: list[str] = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_main = pool.submit(_check_main_fixtures, binary)
+        if "--workspace-answers" in sys.argv:
+            check_workspace_answers(binary, errors)
+        errors.extend(f_main.result())
     if errors:
         sys.exit("field cases: " + ", ".join(errors))
 

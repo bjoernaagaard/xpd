@@ -372,8 +372,11 @@ def check_pages(root: Path, config: str, rules: list[dict[str, str]]) -> list[st
             names[file] = f"{rule['package']}/{rule['rule']}"
             (old_dir / file).write_text(old, encoding="utf-8")
             (new_dir / file).write_text(new, encoding="utf-8")
-    _, old_diags = ty_diagnostics(old_dir, ["."])
-    _, new_diags = ty_diagnostics(new_dir, ["."])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_old = pool.submit(ty_diagnostics, old_dir, ["."])
+        f_new = pool.submit(ty_diagnostics, new_dir, ["."])
+        _, old_diags = f_old.result()
+        _, new_diags = f_new.result()
     seen = Counter((f, rule) for f, sev, rule, _ in old_diags if sev == "error")
     found = Counter((f, rule) for f, sev, rule, _ in new_diags if sev == "error")
     errors: list[str] = []
@@ -392,8 +395,11 @@ def check_python_fixes(root: Path, config: str) -> list[str]:
         shutil.copytree(SAMPLES_PYTHON, folder / "python")
         (folder / "pyproject.toml").write_text(config, encoding="utf-8")
     run_command([*XPD, "check", "python", "--fix", "--unsafe-fixes"], after)
-    _, before_diags = ty_diagnostics(before, ["python"])
-    _, after_diags = ty_diagnostics(after, ["python"])
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_before = pool.submit(ty_diagnostics, before, ["python"])
+        f_after = pool.submit(ty_diagnostics, after, ["python"])
+        _, before_diags = f_before.result()
+        _, after_diags = f_after.result()
     before_counts = Counter((f, rule) for f, sev, rule, _ in before_diags if sev == "error")
     after_counts = Counter((f, rule) for f, sev, rule, _ in after_diags if sev == "error")
     errors: list[str] = []
@@ -459,17 +465,22 @@ def main() -> None:
         root = Path(scratch).resolve()
         (root / "empty-xdg").mkdir()
         configs = profile_configs()
-        config_errors = check_profile_config(root, configs)
-        catalog_errors = check_catalog_sync(root)
         config = configs["core"]
-        errors = [
-            *config_errors,
-            *check_profile_negative_control(root, configs),
-            *catalog_errors,
-            *check_pages(root, config, rules),
-            *check_python_fixes(root, config),
-            *check_contract(root, config, args.python),
-        ]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            f_config = pool.submit(check_profile_config, root, configs)
+            f_neg = pool.submit(check_profile_negative_control, root, configs)
+            f_catalog = pool.submit(check_catalog_sync, root)
+            f_pages = pool.submit(check_pages, root, config, rules)
+            f_fixes = pool.submit(check_python_fixes, root, config)
+            f_contract = pool.submit(check_contract, root, config, args.python)
+            errors = [
+                *f_config.result(),
+                *f_neg.result(),
+                *f_catalog.result(),
+                *f_pages.result(),
+                *f_fixes.result(),
+                *f_contract.result(),
+            ]
     for error in errors:
         sys.stdout.write(f"FAIL {error}\n")
     sys.stdout.write(f"ty conflict gate: {len(errors)} failures\n")
