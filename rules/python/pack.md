@@ -9,7 +9,7 @@ and the read-only Python review workflow.
 | --- | --- |
 | Names | `module-private-name`, `vague-module-name`, `generic-verb-name`, `import-alias`, `wildcard-import` |
 | Search | `error-message-prefix`, `deprecated-without-decorator`, `interpolated-key`, `hasattr-probe` |
-| Shims and aliases | `pass-through-function`, `symbol-alias`, `default-only-subclass`, `staticmethod-namespace-class`, `parameter-alias`, `dual-key-fallback`, `fallback-on-exception` |
+| Shims and aliases | `pass-through-function`, `symbol-alias`, `default-only-subclass`, `staticmethod-namespace-class`, `module-getattr-shim`, `parameter-alias`, `dual-key-fallback`, `fallback-on-exception` |
 | Types | `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
 | Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
@@ -42,6 +42,7 @@ Keep one name, one import path, and one key per concept. Delete pass-through wra
 - symbol-alias
 - default-only-subclass
 - staticmethod-namespace-class
+- module-getattr-shim
 - parameter-alias
 - dual-key-fallback
 - fallback-on-exception

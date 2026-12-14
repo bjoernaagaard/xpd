@@ -1,0 +1,58 @@
+id: module-getattr-shim
+language: python
+severity: warning
+message: Module-level __getattr__ hides dynamic aliases from static imports and search. Export canonical symbols directly and delete this shim.
+ignores:
+  - "**/__init__.py"
+  - "**/tests/**"
+  - "**/test/**"
+  - "**/test_*.py"
+  - "**/*_test.py"
+  - "**/conftest.py"
+rule:
+  kind: function_definition
+  inside: { kind: module }
+  has:
+    field: name
+    kind: identifier
+    regex: ^__getattr__$
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from .target import canonical_name"
+---
+id: module-getattr-shim
+language: python
+severity: warning
+message: This package __init__.py __getattr__ emits a deprecation warning for a legacy attribute alias. Migrate callers to the canonical import path and delete this shim.
+files:
+  - "**/__init__.py"
+ignores:
+  - "**/tests/**"
+  - "**/test/**"
+  - "**/conftest.py"
+rule:
+  kind: function_definition
+  inside: { kind: module }
+  all:
+    - has:
+        field: name
+        kind: identifier
+        regex: ^__getattr__$
+    - has:
+        field: body
+        has:
+          stopBy: end
+          any:
+            - kind: identifier
+              regex: ^(Pending)?DeprecationWarning$
+            - kind: call
+              has:
+                field: function
+                regex: (^|\.)warn$
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from .target import canonical_name"
