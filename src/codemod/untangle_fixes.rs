@@ -1,5 +1,6 @@
 //! Workspace-level codemods for `untangle/*` findings (`default-argument`, `unreferenced`,
-//! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`).
+//! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`,
+//! `bypassed-package-facade`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,39 @@ fn edits_accepted(src: &str, edits: Vec<ByteEdit>) -> bool {
 pub(crate) fn can_plan_default_argument(src: &str, line: usize, kw_name: &str) -> bool {
     let tree = crate::syntax::parse(src);
     fix_default_argument(&tree, line, kw_name).is_some_and(|edits| edits_accepted(src, edits))
+}
+
+/// Whether `untangle/bypassed-package-facade` can point the import on `line` at `facade`.
+pub(crate) fn can_plan_facade_import(src: &str, line: usize, facade: &str) -> bool {
+    let tree = crate::syntax::parse(src);
+    fix_facade_import(&tree, line, facade).is_some_and(|edits| edits_accepted(src, edits))
+}
+
+/// The edit that cuts the absolute module of the `from ... import` statement on `line` back to
+/// `facade`, which exports every name the statement imports. `facade` is a module name below the
+/// import root, so the written prefix before it stays.
+fn fix_facade_import(tree: &Root, line: usize, facade: &str) -> Option<Vec<ByteEdit>> {
+    let span = line_range(tree.source(), line)?;
+    let statement = tree.root().dfs().find(|node| {
+        node.kind() == "import_from_statement" && span.contains(&node.range().start)
+    })?;
+    let module = statement.field("module_name")?;
+    if module.kind() != "dotted_name" {
+        return None;
+    }
+    let written = module.text();
+    let segments: Vec<&str> = written.split('.').collect();
+    let wanted: Vec<&str> = facade.split('.').collect();
+    let end = (0..segments.len().checked_sub(wanted.len())?)
+        .rev()
+        .find(|&at| segments[at..at + wanted.len()] == wanted[..])?
+        + wanted.len();
+    let range = module.range();
+    Some(vec![ByteEdit {
+        start: range.start,
+        end: range.end,
+        replacement: segments[..end].join("."),
+    }])
 }
 
 /// Whether `untangle/import-cycle` has a `TYPE_CHECKING`-eligible edge among `candidates`.
@@ -170,6 +204,14 @@ pub(crate) fn plan_untangle_mutations(
             "default-argument" => {
                 if let Some(kw_name) = issue.symbol.as_deref()
                     && let Some(edits) = fix_default_argument(tree, line, kw_name)
+                    && edits_accepted(tree.source(), edits.clone())
+                {
+                    push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);
+                }
+            }
+            "bypassed-package-facade" if allowed >= Applicability::Unsafe => {
+                if let Some(facade) = issue.symbol.as_deref()
+                    && let Some(edits) = fix_facade_import(tree, line, facade)
                     && edits_accepted(tree.source(), edits.clone())
                 {
                     push_non_overlapping(&mut batched_edits, &abs, &rule_id, edits);

@@ -1,6 +1,7 @@
 //! Workspace graph and library-default analyzers backing the `untangle` rule pack.
 
 mod dependency_cycles;
+mod facade_bypass;
 mod go_graph;
 mod go_symbols;
 mod javascript_graph;
@@ -39,6 +40,7 @@ pub(super) struct Finding {
 pub(super) enum UntangleKind {
     ImportCycle,
     PackageCycle,
+    BypassedPackageFacade,
     Unreferenced,
     DefaultArgument,
     OrphanedModule,
@@ -258,6 +260,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::Unreferenced => "unreferenced",
                 UntangleKind::ImportCycle => "import-cycle",
                 UntangleKind::PackageCycle => "package-cycle",
+                UntangleKind::BypassedPackageFacade => "bypassed-package-facade",
                 UntangleKind::DefaultArgument => "default-argument",
                 UntangleKind::OrphanedModule => "orphaned-module",
                 UntangleKind::SingleUseModule => "single-use-module",

@@ -313,6 +313,7 @@ pub(super) fn cross_module_findings(
     let project = ProjectSymbolIndex::new(modules);
     findings.extend(graph.cycles());
     findings.extend(super::package_cycles::package_cycles(&graph));
+    findings.extend(super::facade_bypass::bypassed_package_facades(modules));
     findings.extend(graph.orphaned(entry_points, &project));
     findings.extend(graph.single_use(entry_points));
     findings.extend(project.unreferenced(entry_points));

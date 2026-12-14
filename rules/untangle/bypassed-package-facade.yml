@@ -1,0 +1,14 @@
+id: bypassed-package-facade
+language: python
+severity: warning
+message: This import reaches past a package's __init__.py, which declares a static __all__. Import the name from the package facade instead.
+rule:
+  kind: module
+metadata:
+  fix: unsafe
+  workspaceFix: true
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "from pkg.curves import Steps"

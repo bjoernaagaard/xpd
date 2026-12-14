@@ -696,6 +696,20 @@ fn untangle_fix_feasible(
                 .unwrap_or(1);
             crate::codemod::untangle_fixes::can_plan_default_argument(src, line, kw_name)
         }
+        "bypassed-package-facade" => {
+            let (Some(src), Some(facade)) = (
+                ctx.sources[primary_idx].as_deref(),
+                diagnostic.symbol.as_deref(),
+            ) else {
+                return false;
+            };
+            let line = diagnostic
+                .places
+                .first()
+                .and_then(|(_, line)| *line)
+                .unwrap_or(1);
+            crate::codemod::untangle_fixes::can_plan_facade_import(src, line, facade)
+        }
         "import-cycle" => {
             let candidates: Vec<(&str, Option<usize>)> = diagnostic
                 .places
