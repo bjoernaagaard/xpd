@@ -23,7 +23,7 @@ use crate::mcp::root::{ProjectPolicy, RootResolution};
 use crate::settings::Settings;
 use crate::style::Style;
 
-const STATIC_CACHE_TTL_MS: u64 = 3_600_000;
+use super::STATIC_CACHE_TTL_MS;
 const DYNAMIC_CACHE_TTL_MS: u64 = 0;
 
 const VERSION_URI: &str = "xpd://version";

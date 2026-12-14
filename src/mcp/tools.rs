@@ -4,15 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::Result;
 use rmcp::ErrorData as McpError;
 use rmcp::RoleServer;
-use rmcp::handler::server::tool::schema_for_type;
+use rmcp::handler::server::tool::schema_for_input;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, CreateTaskResult, InputRequiredResult,
-    InputResponses, ListToolsResult, Tool, ToolAnnotations,
+    CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, CreateTaskResult,
+    InputRequiredResult, InputResponses, JsonObject, ListToolsResult, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
 use rmcp::task_manager::{TaskExit, TaskManager, TaskOptions};
@@ -549,11 +549,30 @@ fn edits_files_annotations() -> ToolAnnotations {
     edits_files_annotations_with_title("Apply Parameterized Fix Plans")
 }
 
+fn input_schema<T: JsonSchema + 'static>() -> Arc<JsonObject> {
+    schema_for_input::<T>().expect("valid MCP tool input schema")
+}
+
+fn all_tools() -> &'static [Tool] {
+    static TOOLS: OnceLock<Vec<Tool>> = OnceLock::new();
+    TOOLS.get_or_init(|| {
+        let mut tools = lint_and_edit_tools();
+        tools.extend(discovery_and_verify_tools());
+        tools
+    })
+}
+
 /// Builds the `tools/list` catalog with JSON Schema 2020-12 input and output schemas.
 pub(crate) fn list_tools() -> ListToolsResult {
-    let mut tools = lint_and_edit_tools();
-    tools.extend(discovery_and_verify_tools());
-    ListToolsResult::with_all_items(tools)
+    let mut result = ListToolsResult::with_all_items(all_tools().to_vec());
+    result.ttl_ms = Some(super::STATIC_CACHE_TTL_MS);
+    result.cache_scope = Some(CacheScope::Public);
+    result
+}
+
+/// Looks up one static tool definition by name for `ServerHandler::get_tool`.
+pub(crate) fn get_tool(name: &str) -> Option<Tool> {
+    all_tools().iter().find(|tool| tool.name == name).cloned()
 }
 
 fn lint_and_edit_tools() -> Vec<Tool> {
@@ -564,7 +583,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
              antipatterns (`optimize`), test-hardening issues (`harden`), and workspace bloat \
              (`untangle`) without editing files. Returns structured diagnostics with fixability \
              and plan-kind metadata.",
-            schema_for_type::<CheckInput>(),
+            input_schema::<CheckInput>(),
         )
         .with_title("Lint Code")
         .with_output_schema::<CheckReportJson>()
@@ -575,7 +594,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
              configured non-Python files inside the project root. Never deletes files or \
              definitions (`untangle/orphaned-module` and `untangle/unreferenced` require \
              `fix_plan` plus `fix_apply_plan` with `confirm_delete: true`).",
-            schema_for_type::<FixInput>(),
+            input_schema::<FixInput>(),
         )
         .with_title("Apply Automatic Fixes")
         .with_output_schema::<CheckReportJson>()
@@ -584,7 +603,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
             "fix_plan",
             "Extract typed-hole fix plans and RefactorBriefs with static AST and workspace \
              evidence without editing files.",
-            schema_for_type::<FixPlanInput>(),
+            input_schema::<FixPlanInput>(),
         )
         .with_title("Extract Parameterized Fix Plans")
         .with_output_schema::<PlanBundle>()
@@ -594,7 +613,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
             "Apply answered fix plans atomically through xpd's libcst validator and rollback \
              journal. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require \
              explicit `confirm_delete: true`.",
-            schema_for_type::<FixApplyPlanInput>(),
+            input_schema::<FixApplyPlanInput>(),
         )
         .with_title("Apply Parameterized Fix Plans")
         .with_output_schema::<ApplyPlanReport>()
@@ -605,7 +624,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
              git regression deltas. Returns `strict_clean`, severity totals, regressions, and \
              structured `next` (`tool`, `arguments`, `then`) driving the full cleanup loop until \
              `next` is null.",
-            schema_for_type::<AuditInput>(),
+            input_schema::<AuditInput>(),
         )
         .with_title("Audit Code Health and Regressions")
         .with_output_schema::<AuditReport>()
@@ -620,7 +639,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "Build a deterministic structural map of Python modules, resolved imports/importers, \
              entrypoints, oversized modules, orphaned modules, cycles, and duplicate clones \
              without importing Python.",
-            schema_for_type::<MapInput>(),
+            input_schema::<MapInput>(),
         )
         .with_title("Map Python Codebase Structure")
         .with_output_schema::<CodebaseMap>()
@@ -630,7 +649,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "Index a local Python package/file or an installed `.venv` package into a schema-v2 \
              sidecar under `.xpd/indexes/` so `find` and `untangle/default-argument` discover its \
              API without importing target code.",
-            schema_for_type::<IndexInput>(),
+            input_schema::<IndexInput>(),
         )
         .with_title("Index Python Package API")
         .with_output_schema::<IndexSummary>()
@@ -642,7 +661,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style \
              recipes by plain-language task or workflow role, or look up an exact dotted symbol \
              signature, members, and guarding rules without importing Python.",
-            schema_for_type::<FindInput>(),
+            input_schema::<FindInput>(),
         )
         .with_title("Find Library APIs, Rules, and Recipes")
         .with_output_schema::<FindResponse>()
@@ -651,7 +670,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "catalog",
             "List and filter bundled and project lint rules by package, rule selector, severity, \
              or category, optionally including full Markdown rule documentation.",
-            schema_for_type::<CatalogInput>(),
+            input_schema::<CatalogInput>(),
         )
         .with_title("List and Filter Lint Rules")
         .with_output_schema::<CatalogResponse>()
@@ -661,7 +680,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "Run two Python scripts (or one script against a `--since` git commit) in isolated \
              Python processes using the project's venv and prove their `result` DataFrame, Series, \
              array, or Polars contract output is equivalent.",
-            schema_for_type::<EquivInput>(),
+            input_schema::<EquivInput>(),
         )
         .with_title("Prove Refactor Equivalence")
         .with_output_schema::<EquivResponse>()
@@ -674,7 +693,7 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
              index's parameter list. Fail on unknown names and ** arguments. Reject a keyword \
              matching a positional-only parameter if the signature has no **kwargs. Run before \
              `equiv`. Runs no project code and imports no library.",
-            schema_for_type::<DiscoveryGateInput>(),
+            input_schema::<DiscoveryGateInput>(),
         )
         .with_title("Check Discovery API Calls")
         .with_output_schema::<DiscoveryProof>()
