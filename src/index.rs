@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use rayon::prelude::{IntoParallelIterator, ParallelIterator};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -1936,6 +1937,131 @@ pub(crate) fn find_similar_symbol(
     }
     sort_candidates(library, &mut ranked);
     Ok(collect_candidates(library, ranked, limit, None, None))
+}
+
+/// Default minimum cosine similarity for pairwise semantic duplicate search.
+pub(crate) const DEFAULT_MIN_SIMILARITY: f32 = 0.85;
+/// Default maximum duplicate pairs returned when `--limit` is omitted.
+const DEFAULT_DUPLICATE_LIMIT: usize = 25;
+
+/// Scope of candidate pairs considered by [`find_duplicate_symbols`].
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum DuplicateScope {
+    /// Compare every pair of distinct indexed symbols, including same-module siblings.
+    All,
+    /// Compare only symbol pairs whose parent module paths differ.
+    CrossModule,
+}
+
+/// One pair of semantically similar indexed symbols ranked by code-vector cosine similarity.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct SimilarPair {
+    pub(crate) left: Entry,
+    pub(crate) right: Entry,
+    pub(crate) similarity: f32,
+}
+
+fn symbol_module(name: &str) -> &str {
+    name.rsplit_once('.').map_or("", |(module, _)| module)
+}
+
+/// Ranks nearest pairs of distinct indexed symbols across loaded sidecar `.code.vectors.bin`
+/// files whose cosine similarity meets `min_similarity` (default [`DEFAULT_MIN_SIMILARITY`]).
+pub(crate) fn find_duplicate_symbols(
+    library: &Library,
+    package: Option<&str>,
+    scope: DuplicateScope,
+    min_similarity: Option<f32>,
+    limit: Option<usize>,
+) -> Result<Vec<SimilarPair>> {
+    let threshold = min_similarity.unwrap_or(DEFAULT_MIN_SIMILARITY);
+    ensure!(
+        threshold.is_finite() && threshold > 0.0 && threshold <= 1.0,
+        "min_similarity must be a finite number in (0.0, 1.0], got {threshold}"
+    );
+    let active_layers: Vec<usize> = library
+        .effective_layers()
+        .into_iter()
+        .filter(|&layer_idx| {
+            let layer = &library.layers[layer_idx];
+            package.is_none_or(|pkg| layer.package == pkg)
+                && layer.code_dims > 0
+                && layer.code_vectors.iter().any(|vec| !vec.is_empty())
+        })
+        .collect();
+    ensure!(
+        !active_layers.is_empty(),
+        "no sidecar code vectors loaded; run `uvx xpd@latest index <target> --write-vectors` (or MCP `index` with `write_vectors: true`) first"
+    );
+    let mut seen_names: BTreeSet<String> = BTreeSet::new();
+    let mut items: Vec<(usize, usize, String, usize, Vec<f32>)> = Vec::new();
+    for &layer_idx in active_layers.iter().rev() {
+        let layer = &library.layers[layer_idx];
+        for (entry_idx, (entry, vec)) in layer.entries.iter().zip(&layer.code_vectors).enumerate() {
+            if entry.kind != Kind::Symbol || seen_names.contains(&entry.name) {
+                continue;
+            }
+            if let Some(unit) = dequantize_unit(vec) {
+                seen_names.insert(entry.name.clone());
+                items.push((
+                    layer_idx,
+                    entry_idx,
+                    entry.name.clone(),
+                    layer.code_dims,
+                    unit,
+                ));
+            }
+        }
+    }
+    let count = items.len();
+    let slice = items.as_slice();
+    let mut scored: Vec<(usize, usize, f32)> = (0..count)
+        .into_par_iter()
+        .flat_map_iter(|i| {
+            let dims_i = slice[i].3;
+            let mod_i = symbol_module(&slice[i].2);
+            let vec_i = slice[i].4.as_slice();
+            ((i + 1)..count).filter_map(move |j| {
+                if dims_i != slice[j].3 {
+                    return None;
+                }
+                if scope == DuplicateScope::CrossModule && mod_i == symbol_module(&slice[j].2) {
+                    return None;
+                }
+                let similarity: f32 = vec_i.iter().zip(&slice[j].4).map(|(a, b)| a * b).sum();
+                (similarity >= threshold).then_some((i, j, similarity))
+            })
+        })
+        .collect();
+    scored.sort_by(|&(i1, j1, s1), &(i2, j2, s2)| {
+        s2.total_cmp(&s1)
+            .then_with(|| items[i1].2.cmp(&items[i2].2))
+            .then_with(|| items[j1].2.cmp(&items[j2].2))
+    });
+    scored.truncate(limit.unwrap_or(DEFAULT_DUPLICATE_LIMIT));
+    let pairs = scored
+        .into_iter()
+        .map(|(i, j, similarity)| {
+            let (li, ei, _, _, _) = &items[i];
+            let (lj, ej, _, _, _) = &items[j];
+            let left = library.layers[*li].entries[*ei].clone();
+            let right = library.layers[*lj].entries[*ej].clone();
+            let (left, right) = if left.name <= right.name {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            SimilarPair {
+                left,
+                right,
+                similarity,
+            }
+        })
+        .collect();
+    Ok(pairs)
 }
 
 /// Embeds source definitions into a sidecar `.code.vectors.bin` table using `EmbeddingGemma`'s

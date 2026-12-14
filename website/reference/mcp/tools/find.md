@@ -1,8 +1,8 @@
 Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style recipes
 by natural-language task (`query`) or workflow role (`role`), find nearest definitions by code
-similarity (`code` snippet or `similar_to` symbol name using sidecar code vectors), or inspect an
-exact dotted symbol signature, members, and guarding rules (`exact: true`) without importing
-Python.
+similarity (`code` snippet, `similar_to` symbol name, or `duplicates` (`"all"` / `"cross-module"`)
+pairwise sweep over sidecar code vectors), or inspect an exact dotted symbol signature, members,
+(`exact: true`) without importing Python.
 
 ## Example
 

@@ -114,15 +114,27 @@ struct FindArgs {
     /// Search indexed definitions by code similarity to a Python snippet (requires sidecar code vectors).
     #[arg(
         long,
-        conflicts_with_all = ["query", "exact", "similar_to", "kind", "category", "role", "check", "write_vectors"]
+        conflicts_with_all = ["query", "exact", "similar_to", "duplicates", "kind", "category", "role", "check", "write_vectors"]
     )]
     code: Option<String>,
     /// Find indexed definitions nearest in implementation to this indexed symbol name.
     #[arg(
         long,
-        conflicts_with_all = ["query", "exact", "code", "kind", "category", "role", "check", "write_vectors"]
+        conflicts_with_all = ["query", "exact", "code", "duplicates", "kind", "category", "role", "check", "write_vectors"]
     )]
     similar_to: Option<String>,
+    /// Find nearest semantic near-duplicate symbol pairs across loaded sidecar code vectors (`all` or `cross-module`).
+    #[arg(
+        long,
+        value_enum,
+        num_args = 0..=1,
+        default_missing_value = "all",
+        conflicts_with_all = ["query", "exact", "code", "similar_to", "kind", "category", "role", "check", "write_vectors"]
+    )]
+    duplicates: Option<index::DuplicateScope>,
+    /// Minimum cosine similarity in (0.0, 1.0] for `--duplicates` (default: 0.85).
+    #[arg(long, requires = "duplicates")]
+    min_similarity: Option<f32>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules and 3 recipes).
     #[arg(long)]
     limit: Option<usize>,
@@ -665,6 +677,8 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
         role,
         code,
         similar_to,
+        duplicates,
+        min_similarity,
         limit,
         format,
         index,
@@ -689,6 +703,16 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
     if let Some(symbol) = similar_to {
         let found = index::find_similar_symbol(&entries, &symbol, package.as_deref(), limit)?;
         return print_matches(found, Some(Kind::Symbol), format);
+    }
+    if let Some(scope) = duplicates {
+        let pairs = index::find_duplicate_symbols(
+            &entries,
+            package.as_deref(),
+            scope,
+            min_similarity,
+            limit,
+        )?;
+        return print_similar_pairs(&pairs, format);
     }
     let try_exact = exact
         || (package.is_none()
@@ -1339,6 +1363,34 @@ fn category_list(categories: &std::collections::BTreeSet<Category>) -> String {
         .join(", ")
 }
 
+fn print_similar_pairs(pairs: &[index::SimilarPair], format: Format) -> Result<()> {
+    match format {
+        Format::Json => {
+            let payload = serde_json::json!({ "pairs": pairs });
+            println!("{}", serde_json::to_string_pretty(&payload)?);
+        }
+        Format::Text => {
+            if pairs.is_empty() {
+                println!("No semantic duplicate pairs matched.");
+                return Ok(());
+            }
+            for pair in pairs {
+                let format_side = |entry: &index::Entry| match entry.defined_in.as_deref() {
+                    Some(loc) if !loc.is_empty() => format!("{} ({loc})", entry.name),
+                    _ => entry.name.clone(),
+                };
+                println!(
+                    "{:.4}  {}  <->  {}",
+                    pair.similarity,
+                    format_side(&pair.left),
+                    format_side(&pair.right)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 fn print_entries(entries: &[index::Entry], format: Format, detail: Detail) -> Result<()> {
     match format {
         Format::Json => println!("{}", serde_json::to_string(entries)?),
@@ -1573,8 +1625,8 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Map(_)
         | Cmd::Catalog(_)
         | Cmd::Lsp => true,
-        Cmd::Find(_)
-        | Cmd::Index(_)
+        Cmd::Find(args) => args.duplicates.is_some(),
+        Cmd::Index(_)
         | Cmd::Present { .. }
         | Cmd::Charts { .. }
         | Cmd::Tables { .. }

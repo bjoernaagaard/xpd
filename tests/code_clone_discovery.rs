@@ -472,3 +472,105 @@ fn slice4_nearest_definition_find_cli_and_mcp() {
         &["pkg.nonparametric.local_polynomial._projection_leverage"],
     );
 }
+
+#[test]
+fn slice5_pairwise_duplicates_find_cli_and_mcp() {
+    let dir = TempDir::new().expect("temp dir");
+    let (out_str, _summary) = index_fixture(dir.path());
+
+    let cli_dups = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "--duplicates",
+            "--package",
+            "pkg",
+            "--index",
+            &out_str,
+            "--min-similarity",
+            "0.5",
+            "--limit",
+            "25",
+            "--format",
+            "json",
+        ],
+    );
+    let pairs = cli_dups["pairs"]
+        .as_array()
+        .expect("CLI --duplicates must return a pairs array");
+    assert!(
+        !pairs.is_empty(),
+        "expected at least one duplicate pair above 0.5, got {cli_dups}"
+    );
+    let mut prev_sim = f64::INFINITY;
+    for pair in pairs {
+        let left = pair["left"]["name"].as_str().expect("left symbol name");
+        let right = pair["right"]["name"].as_str().expect("right symbol name");
+        let sim = pair["similarity"].as_f64().expect("numeric similarity");
+        assert_ne!(
+            left, right,
+            "duplicate pair must not pair a symbol with itself"
+        );
+        assert!(
+            left < right,
+            "duplicate pair must be canonically ordered: {left} vs {right}"
+        );
+        assert!(
+            sim <= prev_sim + 1e-6,
+            "duplicate pairs must be sorted descending: {sim} after {prev_sim}"
+        );
+        prev_sim = sim;
+    }
+    let has_leverage_pair = pairs.iter().any(|pair| {
+        let left = pair["left"]["name"].as_str().unwrap_or("");
+        let right = pair["right"]["name"].as_str().unwrap_or("");
+        left == "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage"
+            && right == "pkg.nonparametric.local_polynomial._projection_leverage"
+    });
+    assert!(
+        has_leverage_pair,
+        "expected leverage clone pair in CLI --duplicates output, got {cli_dups}"
+    );
+
+    let mcp_dups = mcp_call(
+        dir.path(),
+        "find",
+        &json!({
+            "duplicates": "cross-module",
+            "package": "pkg",
+            "min_similarity": 0.5,
+            "limit": 25
+        }),
+    );
+    assert_eq!(
+        mcp_dups["mode"].as_str(),
+        Some("duplicates"),
+        "expected MCP find duplicates mode, got {mcp_dups}"
+    );
+    let mcp_pairs = mcp_dups["pairs"]
+        .as_array()
+        .expect("MCP duplicates must return a pairs array");
+    assert!(
+        !mcp_pairs.is_empty(),
+        "expected cross-module duplicate pairs, got {mcp_dups}"
+    );
+    for pair in mcp_pairs {
+        let left = pair["left"]["name"].as_str().expect("left symbol name");
+        let right = pair["right"]["name"].as_str().expect("right symbol name");
+        assert_ne!(
+            left.rsplit_once('.').map(|(m, _)| m),
+            right.rsplit_once('.').map(|(m, _)| m),
+            "cross-module mode must exclude same-module pairs: {left} vs {right}"
+        );
+    }
+    let mcp_has_leverage_pair = mcp_pairs.iter().any(|pair| {
+        let left = pair["left"]["name"].as_str().unwrap_or("");
+        let right = pair["right"]["name"].as_str().unwrap_or("");
+        left == "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage"
+            && right == "pkg.nonparametric.local_polynomial._projection_leverage"
+    });
+    assert!(
+        mcp_has_leverage_pair,
+        "expected leverage clone pair in MCP cross-module duplicates, got {mcp_dups}"
+    );
+}

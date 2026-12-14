@@ -139,6 +139,12 @@ struct FindInput {
     /// Find indexed definitions nearest in implementation to this indexed symbol name.
     #[serde(default)]
     similar_to: Option<String>,
+    /// Find nearest semantic near-duplicate symbol pairs across loaded sidecar code vectors (`all` or `cross-module`).
+    #[serde(default)]
+    duplicates: Option<index::DuplicateScope>,
+    /// Minimum cosine similarity in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`).
+    #[serde(default)]
+    min_similarity: Option<f32>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules, and 3 recipes).
     #[serde(default)]
     limit: Option<usize>,
@@ -491,6 +497,13 @@ impl FindEntryJson {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+struct SimilarPairJson {
+    left: FindEntryJson,
+    right: FindEntryJson,
+    similarity: f32,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 struct FindResponse {
     mode: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -501,6 +514,8 @@ struct FindResponse {
     rules: Vec<FindEntryJson>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     recipes: Vec<FindEntryJson>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pairs: Vec<SimilarPairJson>,
     #[serde(skip_serializing_if = "Option::is_none")]
     package_policy: Option<String>,
 }
@@ -666,9 +681,10 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
             "find",
             "Search bundled and project-local (`.xpd/indexes/`) Python APIs, rules, and house-style \
              recipes by plain-language task (`query`) or workflow role (`role`), find nearest \
-             definitions by code similarity (`code` snippet or `similar_to` symbol name over \
-             sidecar code vectors), or look up an exact dotted symbol signature, members, and \
-             guarding rules (`exact: true`) without importing Python.",
+             definitions by code similarity (`code` snippet, `similar_to` symbol name, or \
+             `duplicates` (`\"all\"` / `\"cross-module\"`) pairwise sweep over sidecar code \
+             vectors), or look up an exact dotted symbol signature, members, and guarding rules \
+             (`exact: true`) without importing Python.",
             input_schema::<FindInput>(),
         )
         .with_title("Find Library APIs, Rules, and Recipes")
@@ -1105,13 +1121,33 @@ async fn run_find(
         .similar_to
         .as_deref()
         .is_some_and(|s| !s.trim().is_empty());
-    if usize::from(has_query) + usize::from(has_code) + usize::from(has_similar) > 1 {
+    let has_duplicates = input.duplicates.is_some();
+    if usize::from(has_query)
+        + usize::from(has_code)
+        + usize::from(has_similar)
+        + usize::from(has_duplicates)
+        > 1
+    {
         return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: provide at most one of `query`, `code`, or `similar_to`",
+            "xpd-mcp: validation error: provide at most one of `query`, `code`, `similar_to`, or `duplicates`",
             None,
         ));
     }
-    if (has_code || has_similar)
+    if input.min_similarity.is_some() && !has_duplicates {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `min_similarity` requires `duplicates`",
+            None,
+        ));
+    }
+    if let Some(threshold) = input.min_similarity
+        && !(threshold.is_finite() && threshold > 0.0 && threshold <= 1.0)
+    {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: `min_similarity` must be a finite number in (0.0, 1.0]",
+            None,
+        ));
+    }
+    if (has_code || has_similar || has_duplicates)
         && (input.exact
             || input.kind.is_some()
             || input.category.is_some()
@@ -1119,7 +1155,7 @@ async fn run_find(
             || input.include_categories)
     {
         return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `code` and `similar_to` cannot be combined with `exact`, `kind`, `category`, `role`, or `include_categories`",
+            "xpd-mcp: validation error: `code`, `similar_to`, and `duplicates` cannot be combined with `exact`, `kind`, `category`, `role`, or `include_categories`",
             None,
         ));
     }
@@ -1141,9 +1177,9 @@ async fn run_find(
             None,
         ));
     }
-    if !has_query && !has_code && !has_similar && role.is_none() {
+    if !has_query && !has_code && !has_similar && !has_duplicates && role.is_none() {
         return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: provide `query`, `code`, `similar_to`, or `role`",
+            "xpd-mcp: validation error: provide `query`, `code`, `similar_to`, `duplicates`, or `role`",
             None,
         ));
     }
@@ -1175,8 +1211,36 @@ fn symbol_find_response(
             .collect(),
         rules: Vec::new(),
         recipes: Vec::new(),
+        pairs: Vec::new(),
         package_policy: found.package_policy.map(str::to_owned),
     }
+}
+
+fn duplicate_find_response(
+    entries: &index::Library,
+    package: Option<&str>,
+    scope: index::DuplicateScope,
+    min_similarity: Option<f32>,
+    limit: Option<usize>,
+) -> Result<FindResponse> {
+    let found = index::find_duplicate_symbols(entries, package, scope, min_similarity, limit)?;
+    let pairs = found
+        .into_iter()
+        .map(|pair| SimilarPairJson {
+            left: FindEntryJson::from_entry(pair.left, EntryDetail::Summary),
+            right: FindEntryJson::from_entry(pair.right, EntryDetail::Summary),
+            similarity: pair.similarity,
+        })
+        .collect();
+    Ok(FindResponse {
+        mode: "duplicates",
+        entry: None,
+        symbols: Vec::new(),
+        rules: Vec::new(),
+        recipes: Vec::new(),
+        pairs,
+        package_policy: None,
+    })
 }
 
 fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Result<FindResponse> {
@@ -1189,6 +1253,15 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         let found =
             index::find_similar_symbol(&entries, symbol, input.package.as_deref(), input.limit)?;
         return Ok(symbol_find_response(root, "similar", found));
+    }
+    if let Some(scope) = input.duplicates {
+        return duplicate_find_response(
+            &entries,
+            input.package.as_deref(),
+            scope,
+            input.min_similarity,
+            input.limit,
+        );
     }
     let try_exact = input.exact
         || (input.package.is_none()
@@ -1213,6 +1286,7 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
                 symbols: Vec::new(),
                 rules: Vec::new(),
                 recipes: Vec::new(),
+                pairs: Vec::new(),
                 package_policy: None,
             });
         }
@@ -1258,6 +1332,7 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         symbols: show(Kind::Symbol, found.symbols),
         rules: show(Kind::Rule, found.rules),
         recipes: show(Kind::Recipe, found.recipes),
+        pairs: Vec::new(),
         package_policy: found.package_policy.map(str::to_owned),
     })
 }
