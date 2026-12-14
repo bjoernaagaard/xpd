@@ -79,7 +79,7 @@ with `# ast-grep-ignore: <pack>/<rule>` (Python) or `// ast-grep-ignore: <pack>/
 | --- | --- | --- |
 | `optimize` | Single-file | `repeated-call` (`warning`), `repeated-mask` (`warning`), `materialized-for-one` (`warning`), `loop-invariant-call` (`info`), `linear-scan-in-loop` (`info`) |
 | `harden` | Single-file | `disabled-test` (`warning`, non-Python; Python uses `python/test-skip`), `sleep-or-retry` (`info`), `flaky-test-heuristic` (`hint`) |
-| `untangle` | Workspace pass (directories) | `unreferenced` (`warning`), `import-cycle` (`warning`), `duplicate-definition` (`warning`, `RefactorBrief` for >=80-token clones), `default-argument` (`info`, safe fix), `orphaned-module` (`hint`), `single-use-module` (`hint`), `single-use-wrapper` (`hint`, `RefactorBrief` for 1-caller thin wrappers) |
+| `untangle` | Workspace pass (directories) | `unreferenced` (`warning`), `import-cycle` (`warning`), `package-cycle` (`warning`, `replace-node` plan), `bypassed-package-facade` (`warning`, unsafe fix to the facade import), `unused-dependency` (`warning`, `remove-project-dependency` plan edits `pyproject.toml`; run `uv lock` after), `duplicate-definition` (`warning`, `RefactorBrief` for >=80-token clones), `default-argument` (`info`, safe fix), `orphaned-module` (`hint`), `single-use-module` (`hint`), `single-use-wrapper` (`hint`, `RefactorBrief` for 1-caller thin wrappers) |
 | `python` bloat | Single-file | `python/default-only-subclass` (`warning`, `RefactorBrief` for undecorated subclasses only setting defaults or forwarding `super().__init__`) |
 
 ## Rule conflict priority
