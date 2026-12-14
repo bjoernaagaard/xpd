@@ -120,7 +120,7 @@ impl Model {
             .iter()
             .map(|query| format!("task: search result | query: {query}"))
             .collect();
-        self.embed(&texts)
+        self.embed(&texts, DIMENSIONS)
     }
 
     /// The vectors of index records, each given by its name and summary.
@@ -129,18 +129,44 @@ impl Model {
             .iter()
             .map(|(name, summary)| format!("title: {name} | text: {summary}"))
             .collect();
-        self.embed(&texts)
+        self.embed(&texts, DIMENSIONS)
     }
 
-    fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+    /// Code-retrieval document vectors for source definitions (`title: {name} | text: {source}`).
+    pub(crate) fn code_documents(
+        &self,
+        records: &[(&str, &str)],
+        dims: usize,
+    ) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<String> = records
+            .iter()
+            .map(|(name, source)| format!("title: {name} | text: {source}"))
+            .collect();
+        self.embed(&texts, dims)
+    }
+
+    /// Code-retrieval query vectors (`task: code retrieval | query: {snippet}`).
+    pub(crate) fn code_queries(&self, queries: &[&str], dims: usize) -> Result<Vec<Vec<f32>>> {
+        let texts: Vec<String> = queries
+            .iter()
+            .map(|query| format!("task: code retrieval | query: {query}"))
+            .collect();
+        self.embed(&texts, dims)
+    }
+
+    fn embed(&self, texts: &[String], dims: usize) -> Result<Vec<Vec<f32>>> {
+        ensure!(
+            matches!(dims, 128 | 256 | 512 | 768),
+            "unsupported EmbeddingGemma Matryoshka dimension {dims}"
+        );
         match &self.inner {
             Backend::Builtin {
                 model,
                 backend,
                 threads,
-            } => embed_builtin(model, backend, *threads, texts),
+            } => embed_builtin(model, backend, *threads, texts, dims),
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
-            Backend::Dynamic(dynamic) => dynamic.embed(texts),
+            Backend::Dynamic(dynamic) => dynamic.embed(texts, dims),
         }
     }
 }
@@ -150,6 +176,7 @@ fn embed_builtin(
     backend: &LlamaBackend,
     threads: i32,
     texts: &[String],
+    dims: usize,
 ) -> Result<Vec<Vec<f32>>> {
     let params = LlamaContextParams::default()
         .with_embeddings(true)
@@ -171,7 +198,13 @@ fn embed_builtin(
             batch.add_sequence(&tokens, 0, false)?;
             context.clear_kv_cache();
             context.encode(&mut batch)?;
-            Ok(normalised(&context.embeddings_seq_ith(0)?[..DIMENSIONS]))
+            let full = context.embeddings_seq_ith(0)?;
+            ensure!(
+                full.len() >= dims,
+                "embedding model returned {} values, fewer than requested {dims}",
+                full.len()
+            );
+            Ok(normalised(&full[..dims]))
         })
         .collect()
 }

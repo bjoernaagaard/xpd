@@ -19,7 +19,6 @@ use libloading::os::unix::Library as UnixLibrary;
 use crate::embed::{
     GPU_BATCH_SEQS, GPU_UBATCH_TOKENS, TOKENS, normalised, pack_token_batches, truncate_tokens,
 };
-use crate::search::DIMENSIONS;
 
 /// `RTLD_NOW | RTLD_LOCAL` so dynamically loaded `libllama.so.1` stays isolated from static symbols.
 const RTLD_NOW_LOCAL: c_int = 0x0002;
@@ -349,7 +348,11 @@ impl DynamicModel {
     }
 
     /// Encodes `texts`, using multi-sequence batching on GPU and single-sequence encoding on CPU.
-    pub(super) fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+    pub(super) fn embed(&self, texts: &[String], dims: usize) -> Result<Vec<Vec<f32>>> {
+        ensure!(
+            dims <= 768,
+            "requested embedding dimension {dims} exceeds EmbeddingGemma output size 768"
+        );
         if texts.is_empty() {
             return Ok(Vec::new());
         }
@@ -455,8 +458,8 @@ impl DynamicModel {
                     !emb_ptr.is_null(),
                     "dynamic llama_get_embeddings_seq returned null for sequence {seq_id}"
                 );
-                // SAFETY: `EmbeddingGemma` outputs 768 >= `DIMENSIONS` (256) contiguous `f32` values valid until next encode/free.
-                let emb = unsafe { slice::from_raw_parts(emb_ptr, DIMENSIONS) };
+                // SAFETY: `EmbeddingGemma` outputs 768 >= `dims` contiguous `f32` values valid until next encode/free.
+                let emb = unsafe { slice::from_raw_parts(emb_ptr, dims) };
                 vectors.push(normalised(emb));
             }
         }

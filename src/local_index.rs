@@ -11,7 +11,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::category::IndexCategories;
-use crate::index::{CallableKind, Entry, Index, Kind, Member, write_sidecar_vectors};
+use crate::index::{
+    CODE_DIMENSIONS, CallableKind, Entry, Index, Kind, Member, sidecar_code_vectors_path,
+    write_sidecar_code_vectors, write_sidecar_vectors,
+};
 use crate::output::Format;
 use crate::python_outline::{ParameterText, function_parameters};
 use crate::syntax::{self, Node};
@@ -21,6 +24,43 @@ use crate::venv::Venv;
 /// Schema version matching `src/index.rs::INDEX_SCHEMA`.
 const SCHEMA_VERSION: u32 = 2;
 
+/// Controls whether single-underscore private definitions are retained during indexing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Visibility {
+    /// Include private definitions for local filesystem targets, exclude for installed `.venv` packages.
+    #[default]
+    Auto,
+    /// Always include single-underscore private definitions.
+    IncludePrivate,
+    /// Keep only public definitions.
+    PublicOnly,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TargetOrigin {
+    Local,
+    Installed,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SymbolScope {
+    IncludePrivate,
+    PublicOnly,
+}
+
+impl Visibility {
+    fn resolve(self, origin: TargetOrigin) -> SymbolScope {
+        match self {
+            Self::Auto => match origin {
+                TargetOrigin::Local => SymbolScope::IncludePrivate,
+                TargetOrigin::Installed => SymbolScope::PublicOnly,
+            },
+            Self::IncludePrivate => SymbolScope::IncludePrivate,
+            Self::PublicOnly => SymbolScope::PublicOnly,
+        }
+    }
+}
+
 /// Options controlling `xpd index`.
 #[derive(Debug)]
 pub(crate) struct IndexOptions {
@@ -29,6 +69,7 @@ pub(crate) struct IndexOptions {
     pub(crate) version: Option<String>,
     pub(crate) out: Option<PathBuf>,
     pub(crate) write_vectors: bool,
+    pub(crate) visibility: Visibility,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -40,12 +81,15 @@ pub(crate) struct IndexSummary {
     pub(crate) output: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) vectors: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code_vectors: Option<String>,
 }
 
 struct ResolvedTarget {
     source_path: PathBuf,
     package: String,
     version: String,
+    origin: TargetOrigin,
 }
 
 impl IndexOptions {
@@ -57,7 +101,8 @@ impl IndexOptions {
             self.package.as_deref(),
             self.version.as_deref(),
         )?;
-        let entries = index_source_tree(&resolved.source_path, &resolved.package)?;
+        let scope = self.visibility.resolve(resolved.origin);
+        let indexed = index_source_tree(&resolved.source_path, &resolved.package, scope)?;
 
         let out_dir = self.out.as_ref().map_or_else(
             || root.join(".xpd").join("indexes"),
@@ -77,7 +122,7 @@ impl IndexOptions {
             schema_version: SCHEMA_VERSION,
             package: resolved.package.clone(),
             version: resolved.version.clone(),
-            entries,
+            entries: indexed.entries,
             recipes: None,
             categories: IndexCategories::default(),
         };
@@ -85,12 +130,17 @@ impl IndexOptions {
         fs::write(&out_file, format!("{payload}\n"))
             .with_context(|| format!("cannot write {}", out_file.display()))?;
 
-        let vectors = if self.write_vectors {
+        let (vectors, code_vectors) = if self.write_vectors {
             let vec_path = out_file.with_extension("vectors.bin");
             write_sidecar_vectors(std::slice::from_ref(&out_file), &vec_path)?;
-            Some(vec_path.display().to_string())
+            let code_vec_path = sidecar_code_vectors_path(&out_file);
+            write_sidecar_code_vectors(&indexed.code_sources, &code_vec_path, CODE_DIMENSIONS)?;
+            (
+                Some(vec_path.display().to_string()),
+                Some(code_vec_path.display().to_string()),
+            )
         } else {
-            None
+            (None, None)
         };
 
         Ok(IndexSummary {
@@ -100,6 +150,7 @@ impl IndexOptions {
             entries: doc.entries.len(),
             output: out_file.display().to_string(),
             vectors,
+            code_vectors,
         })
     }
 
@@ -116,6 +167,9 @@ impl IndexOptions {
                 );
                 if let Some(vec_file) = &summary.vectors {
                     println!("xpd index: vectors -> {vec_file}");
+                }
+                if let Some(code_vec_file) = &summary.code_vectors {
+                    println!("xpd index: code vectors -> {code_vec_file}");
                 }
             }
         }
@@ -146,6 +200,7 @@ fn resolve_target(
             source_path: canonical,
             package,
             version,
+            origin: TargetOrigin::Local,
         });
     }
 
@@ -188,6 +243,7 @@ fn resolve_target(
         source_path,
         package,
         version,
+        origin: TargetOrigin::Installed,
     })
 }
 
@@ -270,9 +326,15 @@ fn module_path_for(root: &Path, file: &Path, package: &str) -> String {
     parts.join(".")
 }
 
-fn index_source_tree(source_path: &Path, package: &str) -> Result<Vec<Entry>> {
+struct IndexedTree {
+    entries: Vec<Entry>,
+    code_sources: BTreeMap<String, String>,
+}
+
+fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> Result<IndexedTree> {
     let py_files = collect_python_files(source_path)?;
     let mut entries_by_name: BTreeMap<String, Entry> = BTreeMap::new();
+    let mut code_sources: BTreeMap<String, String> = BTreeMap::new();
     let mut reexports: Vec<(String, String)> = Vec::new();
 
     for file in &py_files {
@@ -286,7 +348,15 @@ fn index_source_tree(source_path: &Path, package: &str) -> Result<Vec<Entry>> {
         if file.file_name().is_some_and(|name| name == "__init__.py") {
             collect_reexports(&root, &module_name, &mut reexports);
         }
-        extract_module_entries(&root, &src, package, &module_name, &mut entries_by_name);
+        extract_module_entries(
+            &root,
+            &src,
+            package,
+            &module_name,
+            scope,
+            &mut entries_by_name,
+            &mut code_sources,
+        );
     }
 
     for (target_name, alias_name) in reexports {
@@ -300,7 +370,10 @@ fn index_source_tree(source_path: &Path, package: &str) -> Result<Vec<Entry>> {
     for entry in entries_by_name.values_mut() {
         entry.aliases.sort();
     }
-    Ok(entries_by_name.into_values().collect())
+    Ok(IndexedTree {
+        entries: entries_by_name.into_values().collect(),
+        code_sources,
+    })
 }
 
 fn collect_reexports(root: &Node<'_>, module_name: &str, out: &mut Vec<(String, String)>) {
@@ -348,12 +421,22 @@ fn collect_reexports(root: &Node<'_>, module_name: &str, out: &mut Vec<(String, 
     }
 }
 
+fn is_dunder(name: &str) -> bool {
+    name.len() >= 4 && name.starts_with("__") && name.ends_with("__")
+}
+
+fn should_skip_symbol(name: &str, scope: SymbolScope) -> bool {
+    is_dunder(name) || (scope == SymbolScope::PublicOnly && name.starts_with('_'))
+}
+
 fn extract_module_entries(
     root: &Node<'_>,
     src: &str,
     package: &str,
     module_name: &str,
+    scope: SymbolScope,
     entries: &mut BTreeMap<String, Entry>,
+    code_sources: &mut BTreeMap<String, String>,
 ) {
     for child in root.named_children() {
         let definition = if child.kind() == "decorated_definition" {
@@ -366,14 +449,25 @@ fn extract_module_entries(
         };
         match definition.kind().as_ref() {
             "function_definition" => {
-                if let Some(entry) = extract_function_entry(&definition, src, package, module_name)
+                if let Some(entry) =
+                    extract_function_entry(&definition, src, package, module_name, scope)
                 {
-                    entries.entry(entry.name.clone()).or_insert(entry);
+                    let name = entry.name.clone();
+                    entries.entry(name.clone()).or_insert(entry);
+                    code_sources
+                        .entry(name)
+                        .or_insert_with(|| src[definition.range()].to_owned());
                 }
             }
             "class_definition" => {
-                if let Some(entry) = extract_class_entry(&definition, src, package, module_name) {
-                    entries.entry(entry.name.clone()).or_insert(entry);
+                if let Some(entry) =
+                    extract_class_entry(&definition, src, package, module_name, scope)
+                {
+                    let name = entry.name.clone();
+                    entries.entry(name.clone()).or_insert(entry);
+                    code_sources
+                        .entry(name)
+                        .or_insert_with(|| src[definition.range()].to_owned());
                 }
             }
             _ => {}
@@ -386,9 +480,10 @@ fn extract_function_entry(
     src: &str,
     package: &str,
     module_name: &str,
+    scope: SymbolScope,
 ) -> Option<Entry> {
     let fn_name = node.field("name")?.text().into_owned();
-    if fn_name.starts_with('_') {
+    if should_skip_symbol(&fn_name, scope) {
         return None;
     }
     let raw_params = function_parameters(src, node);
@@ -421,9 +516,10 @@ fn extract_class_entry(
     src: &str,
     package: &str,
     module_name: &str,
+    scope: SymbolScope,
 ) -> Option<Entry> {
     let class_name = node.field("name")?.text().into_owned();
-    if class_name.starts_with('_') {
+    if should_skip_symbol(&class_name, scope) {
         return None;
     }
     let summary = body_docstring_summary(node).unwrap_or_default();
@@ -459,7 +555,7 @@ fn extract_class_entry(
                 init_written = parameters_written;
                 continue;
             }
-            if m_name.starts_with('_') {
+            if should_skip_symbol(&m_name, scope) {
                 continue;
             }
             members.push(Member {

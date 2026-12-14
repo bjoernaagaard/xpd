@@ -407,21 +407,33 @@ enum EmbedMode {
     KeywordsOnly,
 }
 
+/// Default Matryoshka dimension for sidecar code-retrieval vectors.
+pub(crate) const CODE_DIMENSIONS: usize = 256;
+
 #[derive(Debug)]
 struct LibraryLayer {
     package: String,
     entries: Vec<Entry>,
     categories: IndexCategories,
     vectors: Vec<[u8; DIMENSIONS]>,
+    code_dims: usize,
+    code_vectors: Vec<Vec<u8>>,
 }
 
 impl LibraryLayer {
-    fn from_index(index: Index, vectors: Vec<[u8; DIMENSIONS]>) -> Self {
+    fn from_index(
+        index: Index,
+        vectors: Vec<[u8; DIMENSIONS]>,
+        code_dims: usize,
+        code_vectors: Vec<Vec<u8>>,
+    ) -> Self {
         Self {
             package: index.package,
             entries: index.entries,
             categories: index.categories,
             vectors,
+            code_dims,
+            code_vectors,
         }
     }
 }
@@ -429,6 +441,82 @@ impl LibraryLayer {
 /// Returns the companion `.vectors.bin` path beside a sidecar `.json` index file.
 pub(crate) fn sidecar_vectors_path(index_path: &Path) -> PathBuf {
     index_path.with_extension("vectors.bin")
+}
+
+/// Returns the companion `.code.vectors.bin` path beside a sidecar `.json` index file.
+pub(crate) fn sidecar_code_vectors_path(index_path: &Path) -> PathBuf {
+    index_path.with_extension("code.vectors.bin")
+}
+
+fn code_vectors_header(dims: usize) -> String {
+    format!("xpd code vectors {dims} v1\n")
+}
+
+type CodeVectorsTable<'a> = (usize, BTreeMap<&'a str, (u64, &'a [u8])>);
+
+fn parse_code_vectors_map<'a>(bytes: &'a [u8], label: &str) -> Result<CodeVectorsTable<'a>> {
+    let nl = bytes
+        .iter()
+        .position(|&b| b == b'\n')
+        .with_context(|| format!("{label} has no code-vectors header line"))?;
+    let header = std::str::from_utf8(&bytes[..nl])
+        .with_context(|| format!("{label} header is not UTF-8"))?;
+    let dims_str = header
+        .strip_prefix("xpd code vectors ")
+        .and_then(|rest| rest.strip_suffix(" v1"))
+        .with_context(|| format!("{label} has unrecognized header {header:?}"))?;
+    let dims: usize = dims_str
+        .parse()
+        .with_context(|| format!("{label} has invalid dimension {dims_str:?}"))?;
+    ensure!(
+        matches!(dims, 128 | 256 | 512 | 768),
+        "{label} has unsupported Matryoshka dimension {dims}"
+    );
+    let mut rest = &bytes[nl + 1..];
+    let mut found = BTreeMap::new();
+    while let Some((length, tail)) = rest.split_first_chunk::<2>() {
+        let (name, tail) = tail
+            .split_at_checked(usize::from(u16::from_le_bytes(*length)))
+            .with_context(|| format!("{label} ends inside a name"))?;
+        let (hash, tail) = tail
+            .split_first_chunk::<8>()
+            .with_context(|| format!("{label} ends inside a text hash"))?;
+        let (vector, tail) = tail
+            .split_at_checked(dims)
+            .with_context(|| format!("{label} ends inside a code vector"))?;
+        found.insert(
+            std::str::from_utf8(name)?,
+            (u64::from_le_bytes(*hash), vector),
+        );
+        rest = tail;
+    }
+    ensure!(rest.is_empty(), "{label} ends inside a name length");
+    Ok((dims, found))
+}
+
+fn read_sidecar_code_vectors(
+    index_path: &Path,
+    entries: &[Entry],
+) -> Result<(usize, Vec<Vec<u8>>)> {
+    let mut aligned = vec![Vec::new(); entries.len()];
+    let vectors_path = sidecar_code_vectors_path(index_path);
+    if !vectors_path.is_file() {
+        return Ok((0, aligned));
+    }
+    let bytes = std::fs::read(&vectors_path).with_context(|| {
+        format!(
+            "cannot read sidecar code vectors {}",
+            vectors_path.display()
+        )
+    })?;
+    let label = vectors_path.display().to_string();
+    let (dims, map) = parse_code_vectors_map(&bytes, &label)?;
+    for (entry, slot) in entries.iter().zip(&mut aligned) {
+        if let Some((_, vector)) = map.get(entry.name.as_str()) {
+            *slot = (*vector).to_vec();
+        }
+    }
+    Ok((dims, aligned))
 }
 
 /// Reads companion sidecar vectors aligned to `entries` by name and text hash, or all zeros when absent.
@@ -668,6 +756,8 @@ pub(crate) fn coverage_layer(candidate: &Index) -> Library {
             entries: candidate.entries.clone(),
             categories: candidate.categories.clone(),
             vectors: vec![[0_u8; DIMENSIONS]; vector_count],
+            code_dims: 0,
+            code_vectors: vec![Vec::new(); vector_count],
         }],
         embed_mode: EmbedMode::KeywordsOnly,
         model: OnceCell::from(None),
@@ -760,7 +850,13 @@ pub(crate) fn load(extras: &[PathBuf]) -> Result<Library> {
     for path in expand_index_paths(extras)? {
         let index = read_index_file(&path)?;
         let vectors = read_sidecar_vectors(&path, &index.entries)?;
-        layers.push(LibraryLayer::from_index(index, vectors));
+        let (code_dims, code_vectors) = read_sidecar_code_vectors(&path, &index.entries)?;
+        layers.push(LibraryLayer::from_index(
+            index,
+            vectors,
+            code_dims,
+            code_vectors,
+        ));
     }
     Ok(Library {
         include_bundled: true,
@@ -1686,6 +1782,228 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
         RECORDS.len() - missing.len()
     );
     std::fs::write(path, data).with_context(|| format!("cannot write {}", path.display()))
+}
+
+fn quantize_dynamic(vector: &[f32]) -> Vec<u8> {
+    let largest = vector.iter().fold(f32::EPSILON, |m, v| m.max(v.abs()));
+    let mut out = Vec::with_capacity(vector.len());
+    for v in vector {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::as_conversions,
+            reason = "clamped and rounded value within -127..=127"
+        )]
+        let byte = (v / largest * 127.0).round().clamp(-127.0, 127.0) as i8;
+        out.push(byte.cast_unsigned());
+    }
+    out
+}
+
+fn cosine_quantized(stored: &[u8], query: &[f32]) -> Option<f64> {
+    if stored.len() != query.len() || stored.is_empty() {
+        return None;
+    }
+    let (dot, norm) = stored
+        .iter()
+        .zip(query)
+        .fold((0.0_f32, 0.0_f32), |(dot, norm), (&v, &m)| {
+            let v = f32::from(v.cast_signed());
+            (dot + v * m, norm + v * v)
+        });
+    (norm > 0.0).then(|| f64::from(dot / norm.sqrt()))
+}
+
+fn dequantize_unit(stored: &[u8]) -> Option<Vec<f32>> {
+    if stored.is_empty() {
+        return None;
+    }
+    let norm_sq: f32 = stored
+        .iter()
+        .map(|&v| {
+            let x = f32::from(v.cast_signed());
+            x * x
+        })
+        .sum();
+    if norm_sq <= 0.0 {
+        return None;
+    }
+    let inv = norm_sq.sqrt().recip();
+    Some(
+        stored
+            .iter()
+            .map(|&v| f32::from(v.cast_signed()) * inv)
+            .collect(),
+    )
+}
+
+/// Ranks indexed definitions by code similarity to a Python snippet using `EmbeddingGemma`'s
+/// code-retrieval query prompt over loaded sidecar `.code.vectors.bin` files.
+pub(crate) fn find_by_code(
+    library: &Library,
+    code: &str,
+    package: Option<&str>,
+    limit: Option<usize>,
+) -> Result<Matches> {
+    let active_layers: Vec<usize> = library
+        .effective_layers()
+        .into_iter()
+        .filter(|&layer_idx| {
+            let layer = &library.layers[layer_idx];
+            package.is_none_or(|pkg| layer.package == pkg)
+                && layer.code_dims > 0
+                && layer.code_vectors.iter().any(|vec| !vec.is_empty())
+        })
+        .collect();
+    ensure!(
+        !active_layers.is_empty(),
+        "no sidecar code vectors loaded; run `xpd index <target> --write-vectors` first"
+    );
+    let model = library
+        .model()
+        .context("the embedding model is required for `--code` search")?;
+    let mut query_by_dims: BTreeMap<usize, Vec<f32>> = BTreeMap::new();
+    for &layer_idx in &active_layers {
+        let dims = library.layers[layer_idx].code_dims;
+        if let std::collections::btree_map::Entry::Vacant(slot) = query_by_dims.entry(dims) {
+            let mut embedded = model.code_queries(&[code], dims)?;
+            let vec = embedded
+                .pop()
+                .context("embedding model returned no code query vector")?;
+            slot.insert(vec);
+        }
+    }
+    let mut ranked = Vec::new();
+    for &layer_idx in &active_layers {
+        let layer = &library.layers[layer_idx];
+        let query_vec = &query_by_dims[&layer.code_dims];
+        for (entry_idx, (entry, vec)) in layer.entries.iter().zip(&layer.code_vectors).enumerate() {
+            if entry.kind != Kind::Symbol {
+                continue;
+            }
+            if let Some(score) = cosine_quantized(vec, query_vec) {
+                ranked.push((Candidate::Layer(layer_idx, entry_idx), score));
+            }
+        }
+    }
+    sort_candidates(library, &mut ranked);
+    Ok(collect_candidates(library, ranked, limit, None, None))
+}
+
+/// Ranks indexed definitions nearest in implementation to an existing indexed symbol (excluding
+/// the query symbol itself) using loaded sidecar `.code.vectors.bin` vectors.
+pub(crate) fn find_similar_symbol(
+    library: &Library,
+    symbol: &str,
+    package: Option<&str>,
+    limit: Option<usize>,
+) -> Result<Matches> {
+    let mut target: Option<(String, usize, Vec<f32>)> = None;
+    for layer_idx in library.effective_layers().into_iter().rev() {
+        let layer = &library.layers[layer_idx];
+        if layer.code_dims == 0 {
+            continue;
+        }
+        if let Some((entry_idx, entry)) = layer
+            .entries
+            .iter()
+            .enumerate()
+            .find(|(_, e)| e.name == symbol || e.aliases.iter().any(|alias| alias == symbol))
+            && let Some(unit) = dequantize_unit(&layer.code_vectors[entry_idx])
+        {
+            target = Some((entry.name.clone(), layer.code_dims, unit));
+            break;
+        }
+    }
+    let (canonical_name, target_dims, query_vec) = target.with_context(|| {
+        format!(
+            "no code vector found for `{symbol}`; run `xpd index <target> --write-vectors` first"
+        )
+    })?;
+    let mut ranked = Vec::new();
+    for layer_idx in library.effective_layers() {
+        let layer = &library.layers[layer_idx];
+        if layer.code_dims != target_dims || package.is_some_and(|pkg| layer.package != pkg) {
+            continue;
+        }
+        for (entry_idx, (entry, vec)) in layer.entries.iter().zip(&layer.code_vectors).enumerate() {
+            if entry.kind != Kind::Symbol || entry.name == canonical_name {
+                continue;
+            }
+            if let Some(score) = cosine_quantized(vec, &query_vec) {
+                ranked.push((Candidate::Layer(layer_idx, entry_idx), score));
+            }
+        }
+    }
+    sort_candidates(library, &mut ranked);
+    Ok(collect_candidates(library, ranked, limit, None, None))
+}
+
+/// Embeds source definitions into a sidecar `.code.vectors.bin` table using `EmbeddingGemma`'s
+/// document prompt (`title: {name} | text: {source}`).
+pub(crate) fn write_sidecar_code_vectors(
+    sources: &BTreeMap<String, String>,
+    output_path: &Path,
+    dims: usize,
+) -> Result<()> {
+    let existing_bytes = if output_path.is_file() {
+        Some(
+            std::fs::read(output_path)
+                .with_context(|| format!("cannot read {}", output_path.display()))?,
+        )
+    } else {
+        None
+    };
+    let label = output_path.display().to_string();
+    let existing = match existing_bytes.as_deref() {
+        Some(bytes) => match parse_code_vectors_map(bytes, &label) {
+            Ok((stored_dims, map)) if stored_dims == dims => map,
+            _ => BTreeMap::new(),
+        },
+        None => BTreeMap::new(),
+    };
+    let mut aligned: Vec<Option<Vec<u8>>> = Vec::with_capacity(sources.len());
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for (name, source) in sources {
+        let hash = text_hash(name, source);
+        if let Some((stored_hash, vector)) = existing.get(name.as_str())
+            && *stored_hash == hash
+            && vector.iter().any(|&v| v != 0)
+        {
+            aligned.push(Some((*vector).to_vec()));
+        } else {
+            aligned.push(None);
+            missing.push((name.as_str(), source.as_str()));
+        }
+    }
+    let mut embedded = if missing.is_empty() {
+        Vec::new()
+    } else {
+        let model = Model::open().context("the embedding model is needed to write code vectors")?;
+        model.code_documents(&missing, dims)?
+    }
+    .into_iter();
+    let mut data = code_vectors_header(dims).into_bytes();
+    for ((name, source), cached) in sources.iter().zip(aligned) {
+        let hash = text_hash(name, source);
+        data.extend(u16::try_from(name.len())?.to_le_bytes());
+        data.extend(name.as_bytes());
+        data.extend(hash.to_le_bytes());
+        if let Some(vector) = cached {
+            data.extend(vector);
+        } else {
+            let vector = embedded
+                .next()
+                .context("every missing code record was embedded")?;
+            data.extend(quantize_dynamic(&vector));
+        }
+    }
+    eprintln!(
+        "xpd: embedded {} code records and kept {}",
+        missing.len(),
+        sources.len() - missing.len()
+    );
+    std::fs::write(output_path, data)
+        .with_context(|| format!("cannot write {}", output_path.display()))
 }
 
 /// Embeds entries from sidecar index files into a `VECTORS_HEADER` binary table at `output_path`.

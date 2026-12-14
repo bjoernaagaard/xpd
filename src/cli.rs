@@ -111,6 +111,18 @@ struct FindArgs {
     /// Filter or list symbols by canonical workflow role (such as `splitters` or `linear-models`).
     #[arg(long, value_enum, conflicts_with_all = ["check", "write_vectors"])]
     role: Option<WorkflowRole>,
+    /// Search indexed definitions by code similarity to a Python snippet (requires sidecar code vectors).
+    #[arg(
+        long,
+        conflicts_with_all = ["query", "exact", "similar_to", "kind", "category", "role", "check", "write_vectors"]
+    )]
+    code: Option<String>,
+    /// Find indexed definitions nearest in implementation to this indexed symbol name.
+    #[arg(
+        long,
+        conflicts_with_all = ["query", "exact", "code", "kind", "category", "role", "check", "write_vectors"]
+    )]
+    similar_to: Option<String>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules and 3 recipes).
     #[arg(long)]
     limit: Option<usize>,
@@ -406,6 +418,12 @@ struct IndexCmdArgs {
     /// Also write companion `EmbeddingGemma` vectors next to the generated JSON index.
     #[arg(long)]
     write_vectors: bool,
+    /// Include single-underscore private definitions even when indexing an installed `.venv` package.
+    #[arg(long, conflicts_with = "no_private")]
+    include_private: bool,
+    /// Exclude single-underscore private definitions even when indexing a local source directory.
+    #[arg(long, conflicts_with = "include_private")]
+    no_private: bool,
     /// Output format. Default: text on a terminal, json otherwise.
     #[arg(long, value_enum)]
     format: Option<Format>,
@@ -645,6 +663,8 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
         kind,
         category,
         role,
+        code,
+        similar_to,
         limit,
         format,
         index,
@@ -662,6 +682,14 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
         return check_ranking(&index, &path);
     }
     let entries = index::load_with_discovered(&index)?;
+    if let Some(snippet) = code {
+        let found = index::find_by_code(&entries, &snippet, package.as_deref(), limit)?;
+        return print_matches(found, Some(Kind::Symbol), format);
+    }
+    if let Some(symbol) = similar_to {
+        let found = index::find_similar_symbol(&entries, &symbol, package.as_deref(), limit)?;
+        return print_matches(found, Some(Kind::Symbol), format);
+    }
     let try_exact = exact
         || (package.is_none()
             && kind.is_none()
@@ -951,12 +979,20 @@ fn run_map_cmd(args: MapCmdArgs, default_format: Format) -> Result<ExitCode> {
 }
 
 fn run_index_cmd(args: IndexCmdArgs, default_format: Format) -> Result<ExitCode> {
+    let visibility = if args.include_private {
+        crate::local_index::Visibility::IncludePrivate
+    } else if args.no_private {
+        crate::local_index::Visibility::PublicOnly
+    } else {
+        crate::local_index::Visibility::Auto
+    };
     crate::local_index::IndexOptions {
         target: args.target,
         package: args.package,
         version: args.version,
         out: args.out,
         write_vectors: args.write_vectors,
+        visibility,
     }
     .run(args.format.unwrap_or(default_format))
 }

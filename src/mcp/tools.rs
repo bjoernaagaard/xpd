@@ -29,7 +29,7 @@ use crate::fix_plan::plan::{AnswerBundle, PlanAnswer, PlanBundle, collect_plans}
 use crate::fix_plan::plan_apply::{ApplyPlanReport, apply_answers};
 use crate::fix_safety::Applicability;
 use crate::index::{self, CallableKind, Entry, Kind};
-use crate::local_index::{IndexOptions, IndexSummary};
+use crate::local_index::{IndexOptions, IndexSummary, Visibility};
 use crate::map::{CodebaseMap, MapOptions};
 use crate::mcp::root::{ProjectPolicy, ProjectRoot, RootResolution};
 use crate::python_ast::{dotted, imports_of};
@@ -133,6 +133,12 @@ struct FindInput {
     /// Filter or list symbols by canonical workflow role (e.g. `splitters`, `linear-models`, `scalers`, `forecasting`, `evaluation`).
     #[serde(default)]
     role: Option<String>,
+    /// Search indexed definitions by code similarity to a Python snippet (requires sidecar code vectors).
+    #[serde(default)]
+    code: Option<String>,
+    /// Find indexed definitions nearest in implementation to this indexed symbol name.
+    #[serde(default)]
+    similar_to: Option<String>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules, and 3 recipes).
     #[serde(default)]
     limit: Option<usize>,
@@ -210,6 +216,9 @@ struct IndexInput {
     /// When true, also write companion `EmbeddingGemma` vectors next to the generated JSON index.
     #[serde(default)]
     write_vectors: bool,
+    /// Override private-symbol indexing (defaults to `true` for local paths and `false` for `.venv` packages).
+    #[serde(default)]
+    include_private: Option<bool>,
     /// When true and the client supports SEP-2663 tasks, run asynchronously and return a task handle.
     #[serde(default)]
     background: bool,
@@ -951,12 +960,18 @@ async fn run_index(
         None => None,
     };
     let root_path = root.path().to_path_buf();
+    let visibility = match input.include_private {
+        Some(true) => Visibility::IncludePrivate,
+        Some(false) => Visibility::PublicOnly,
+        None => Visibility::Auto,
+    };
     let options = IndexOptions {
         target: sanitized_target,
         package: input.package,
         version: input.version,
         out: sanitized_out,
         write_vectors: input.write_vectors,
+        visibility,
     };
     run_blocking_or_task(
         if input.background {
@@ -1052,15 +1067,27 @@ async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolRespon
         }
         None => None,
     };
-    if input.exact && input.query.as_deref().is_none_or(str::is_empty) {
+    let has_query = input.query.as_deref().is_some_and(|q| !q.is_empty());
+    let has_code = input.code.as_deref().is_some_and(|c| !c.trim().is_empty());
+    let has_similar = input
+        .similar_to
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
+    if usize::from(has_query) + usize::from(has_code) + usize::from(has_similar) > 1 {
+        return Err(McpError::invalid_params(
+            "xpd-mcp: validation error: provide at most one of `query`, `code`, or `similar_to`",
+            None,
+        ));
+    }
+    if input.exact && !has_query {
         return Err(McpError::invalid_params(
             "xpd-mcp: validation error: `exact: true` requires a non-empty `query`",
             None,
         ));
     }
-    if input.query.as_deref().is_none_or(str::is_empty) && role.is_none() {
+    if !has_query && !has_code && !has_similar && role.is_none() {
         return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: provide `query` or `role`",
+            "xpd-mcp: validation error: provide `query`, `code`, `similar_to`, or `role`",
             None,
         ));
     }
@@ -1071,8 +1098,37 @@ async fn run_find(root: &ProjectRoot, input: FindInput) -> Result<CallToolRespon
     Ok(CallToolResponse::Complete(result_to_tool(res)?))
 }
 
+fn symbol_find_response(
+    root: &Path,
+    mode: &'static str,
+    mut found: index::Matches,
+) -> FindResponse {
+    annotate_installed_from(root, &mut found);
+    FindResponse {
+        mode,
+        entry: None,
+        symbols: found
+            .symbols
+            .into_iter()
+            .map(|entry| FindEntryJson::from_entry(entry, EntryDetail::Summary))
+            .collect(),
+        rules: Vec::new(),
+        recipes: Vec::new(),
+        package_policy: found.package_policy.map(str::to_owned),
+    }
+}
+
 fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Result<FindResponse> {
     let entries = index::load_with_discovered_at(root, &[])?;
+    if let Some(snippet) = input.code.as_deref().filter(|s| !s.trim().is_empty()) {
+        let found = index::find_by_code(&entries, snippet, input.package.as_deref(), input.limit)?;
+        return Ok(symbol_find_response(root, "code", found));
+    }
+    if let Some(symbol) = input.similar_to.as_deref().filter(|s| !s.trim().is_empty()) {
+        let found =
+            index::find_similar_symbol(&entries, symbol, input.package.as_deref(), input.limit)?;
+        return Ok(symbol_find_response(root, "similar", found));
+    }
     let try_exact = input.exact
         || (input.package.is_none()
             && input.kind.is_none()
