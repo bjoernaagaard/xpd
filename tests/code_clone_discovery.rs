@@ -1,0 +1,474 @@
+//! Frozen acceptance benchmark for private-symbol indexing and code-retrieval clone discovery
+//! (Slices 1-4). Must-pair concept copies must outrank syntactically similar negative controls
+//! (Mahalanobis distance, sandwich covariance, and graph Laplacian smoothness penalty).
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const CLONE_FIXTURE_FILES: &[(&str, &str)] = &[
+    (
+        "pkg/__init__.py",
+        "\"\"\"Fixture package mirroring scikit-power calculation homes.\"\"\"\n",
+    ),
+    (
+        "pkg/portfolio/__init__.py",
+        "from pkg.portfolio.construction import portfolio_variance\n\
+         __all__ = [\"portfolio_variance\"]\n",
+    ),
+    (
+        "pkg/portfolio/construction.py",
+        "import numpy as np\n\n\
+         def portfolio_variance(weights, covariance) -> float:\n\
+         \x20   \"\"\"Portfolio return variance ``w^T Sigma w``.\"\"\"\n\
+         \x20   w = np.asarray(weights, dtype=np.float64)\n\
+         \x20   sigma = np.asarray(covariance, dtype=np.float64)\n\
+         \x20   return (w @ sigma @ w).item()\n",
+    ),
+    (
+        "pkg/coupling/chance_fbmc.py",
+        "import numpy as np\n\n\
+         def total_error_std(cov) -> float:\n\
+         \x20   \"\"\"Aggregate forecast-error standard deviation ``sqrt(1^T Sigma 1)``.\"\"\"\n\
+         \x20   c = np.asarray(cov, dtype=np.float64)\n\
+         \x20   ones = np.ones(c.shape[0], dtype=np.float64)\n\
+         \x20   return np.sqrt(ones @ c @ ones).item()\n",
+    ),
+    (
+        "pkg/forecasting/weighting.py",
+        "import numpy as np\n\n\
+         def equal_weight_forecast_variance(covariance) -> float:\n\
+         \x20   \"\"\"Equal-weight combination forecast error variance ``w^T Sigma w``.\"\"\"\n\
+         \x20   cov = np.asarray(covariance, dtype=np.float64)\n\
+         \x20   k = cov.shape[0]\n\
+         \x20   equal_w = np.full(k, 1.0 / k, dtype=np.float64)\n\
+         \x20   return (equal_w @ cov @ equal_w).item()\n",
+    ),
+    (
+        "pkg/nonparametric/sandwich.py",
+        "import numpy as np\n\n\
+         def linear_prediction_se(eval_design, cov):\n\
+         \x20   \"\"\"Compute pointwise standard errors sqrt(e_i' V e_i) for rows of ``eval_design``.\"\"\"\n\
+         \x20   var = np.sum((eval_design @ cov) * eval_design, axis=1)\n\
+         \x20   return np.asarray(np.sqrt(np.maximum(var, 0.0)), dtype=np.float64)\n",
+    ),
+    (
+        "pkg/nonparametric/local_polynomial.py",
+        "import numpy as np\n\n\
+         def _projection_leverage(design, inverse):\n\
+         \x20   \"\"\"Return the diagonal of the local weighted least-squares smoother hat matrix.\"\"\"\n\
+         \x20   return np.einsum(\"ij,ji->i\", design, inverse)\n",
+    ),
+    (
+        "pkg/nonparametric/bandwidth.py",
+        "import numpy as np\n\n\
+         def bandwidth_smoother_leverage(design, inverse):\n\
+         \x20   \"\"\"Hat-matrix diagonal leverage used during local bandwidth selection.\"\"\"\n\
+         \x20   return np.einsum(\"ij,ji->i\", design, inverse)\n",
+    ),
+    (
+        "pkg/derivatives/interconnector.py",
+        "import numpy as np\n\n\
+         def interconnector_level_error(design, covariance):\n\
+         \x20   \"\"\"Pointwise standard error of the fitted spread level across periods.\"\"\"\n\
+         \x20   return np.sqrt(np.sum((design @ covariance) * design, axis=1).clip(min=0.0))\n",
+    ),
+    (
+        "pkg/curves/error_covariance.py",
+        "import numpy as np\n\n\
+         def contrast_variance_denominator(contrasts, variance):\n\
+         \x20   \"\"\"Row-wise quadratic variance denominator for linear Wald contrasts.\"\"\"\n\
+         \x20   return np.sum((contrasts @ variance) * contrasts, axis=1)\n",
+    ),
+    (
+        "pkg/seasonality/decomposition.py",
+        "import numpy as np\n\n\
+         def regression_hat_diagonal(top_dense, inv_gram):\n\
+         \x20   \"\"\"Diagonal of the regression smoother hat matrix ``diag(X G^-1 X^T)``.\"\"\"\n\
+         \x20   return np.sum((top_dense @ inv_gram) * top_dense, axis=1)\n",
+    ),
+    (
+        "pkg/metrics/distances.py",
+        "import numpy as np\n\n\
+         def mahalanobis_distance(point, mean, inv_cov) -> float:\n\
+         \x20   \"\"\"Multivariate Mahalanobis distance ``sqrt((x - mu)^T Sigma^-1 (x - mu))``.\"\"\"\n\
+         \x20   diff = np.asarray(point, dtype=np.float64) - np.asarray(mean, dtype=np.float64)\n\
+         \x20   return float(np.sqrt(diff @ inv_cov @ diff))\n",
+    ),
+    (
+        "pkg/stats/covariance.py",
+        "import numpy as np\n\n\
+         def sandwich_covariance(bread, meat):\n\
+         \x20   \"\"\"Huber-White matrix sandwich covariance estimator ``B M B``.\"\"\"\n\
+         \x20   return bread @ meat @ bread\n",
+    ),
+    (
+        "pkg/graph/spectral.py",
+        "import numpy as np\n\n\
+         def laplacian_smoothness_penalty(signal, laplacian) -> float:\n\
+         \x20   \"\"\"Graph signal Dirichlet smoothness energy ``f^T L f``.\"\"\"\n\
+         \x20   f = np.asarray(signal, dtype=np.float64)\n\
+         \x20   return float(f @ laplacian @ f)\n",
+    ),
+];
+
+const NEGATIVE_CONTROLS: &[&str] = &[
+    "pkg.metrics.distances.mahalanobis_distance",
+    "pkg.stats.covariance.sandwich_covariance",
+    "pkg.graph.spectral.laplacian_smoothness_penalty",
+];
+
+fn xpd_bin() -> &'static str {
+    env!("CARGO_BIN_EXE_xpd")
+}
+
+fn write_fixture(root: &Path) {
+    for (rel, content) in CLONE_FIXTURE_FILES {
+        let dest = root.join(rel);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).expect("create fixture parent dir");
+        }
+        fs::write(&dest, content).expect("write fixture file");
+    }
+}
+
+fn run_xpd(cwd: &Path, args: &[&str]) -> Value {
+    let out = Command::new(xpd_bin())
+        .current_dir(cwd)
+        .args(args)
+        .output()
+        .expect("spawn xpd");
+    assert!(
+        out.status.success(),
+        "xpd {:?} failed (status={:?}):\nstdout: {}\nstderr: {}",
+        args,
+        out.status,
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    );
+    serde_json::from_slice(&out.stdout).expect("valid JSON output from xpd")
+}
+
+fn symbol_names(report: &Value) -> Vec<String> {
+    report["symbols"]
+        .as_array()
+        .expect("symbols array in find output")
+        .iter()
+        .filter_map(|entry| entry["name"].as_str().map(ToOwned::to_owned))
+        .collect()
+}
+
+fn rank_of(names: &[String], target: &str) -> Option<usize> {
+    names.iter().position(|name| name == target)
+}
+
+fn assert_outranks_negatives(label: &str, names: &[String], expected_any: &[&str]) {
+    let best_expected = expected_any
+        .iter()
+        .filter_map(|candidate| rank_of(names, candidate).map(|pos| (pos, *candidate)))
+        .min_by_key(|(pos, _)| *pos);
+    let Some((best_pos, matched_name)) = best_expected else {
+        panic!(
+            "{label}: none of expected homes {expected_any:?} appeared in ranked symbols {names:?}"
+        );
+    };
+    for negative in NEGATIVE_CONTROLS {
+        if let Some(neg_pos) = rank_of(names, negative) {
+            assert!(
+                best_pos < neg_pos,
+                "{label}: expected {matched_name} (rank {best_pos}) to outrank negative {negative} (rank {neg_pos}); full ranking={names:?}",
+            );
+        }
+    }
+}
+
+fn mcp_call(root: &Path, tool_name: &str, arguments: &Value) -> Value {
+    let mut child = Command::new(xpd_bin())
+        .args(["mcp", "--root", root.to_str().expect("utf8 root")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn xpd mcp");
+
+    let mut stdin = child.stdin.take().expect("mcp stdin");
+    let stdout = child.stdout.take().expect("mcp stdout");
+    let mut reader = BufReader::new(stdout);
+
+    let init = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {"name": "clone-test", "version": "1.0"}
+        }
+    });
+    let initialized = json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/initialized"
+    });
+    let call = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": {
+            "name": tool_name,
+            "arguments": arguments
+        }
+    });
+
+    for msg in [&init, &initialized, &call] {
+        writeln!(stdin, "{msg}").expect("write mcp jsonrpc");
+    }
+    stdin.flush().expect("flush mcp stdin");
+    drop(stdin);
+
+    let mut line = String::new();
+    let mut found = None;
+    while reader.read_line(&mut line).expect("read mcp line") > 0 {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&line)
+            && parsed.get("id") == Some(&json!(2))
+        {
+            found = Some(parsed);
+            break;
+        }
+        line.clear();
+    }
+    let output = child.wait_with_output().expect("wait mcp");
+    let response = found.unwrap_or_else(|| {
+        panic!(
+            "no MCP response for {tool_name}; stderr={}",
+            String::from_utf8_lossy(&output.stderr)
+        )
+    });
+    assert!(
+        response.get("error").is_none(),
+        "MCP tool {tool_name} returned protocol error: {response}"
+    );
+    response["result"]["structuredContent"].clone()
+}
+
+#[test]
+fn slice2_private_symbols_indexed_and_ranked_for_hat_matrix_query() {
+    let dir = TempDir::new().expect("temp dir");
+    write_fixture(dir.path());
+    let out = dir.path().join(".xpd/indexes");
+    let out_str = out.to_str().expect("utf8 out");
+
+    let summary = run_xpd(
+        dir.path(),
+        &[
+            "index",
+            "pkg",
+            "--package",
+            "pkg",
+            "--write-vectors",
+            "-o",
+            out_str,
+            "--format",
+            "json",
+        ],
+    );
+    assert!(
+        summary["entries"].as_u64().unwrap_or(0) >= 12,
+        "expected private and public definitions in local index, got {summary}"
+    );
+
+    let found = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "diagonal of the hat matrix leverage",
+            "--package",
+            "pkg",
+            "--index",
+            out_str,
+            "--limit",
+            "8",
+            "--format",
+            "json",
+        ],
+    );
+    let names = symbol_names(&found);
+    let rank = rank_of(
+        &names,
+        "pkg.nonparametric.local_polynomial._projection_leverage",
+    );
+    assert!(
+        rank.is_some_and(|pos| pos < 3),
+        "expected _projection_leverage in top 3 for hat-matrix query, got {names:?}"
+    );
+}
+
+fn index_fixture(root: &Path) -> (String, Value) {
+    write_fixture(root);
+    let out = root.join(".xpd/indexes");
+    let out_str = out.to_str().expect("utf8 out").to_owned();
+    let summary = run_xpd(
+        root,
+        &[
+            "index",
+            "pkg",
+            "--package",
+            "pkg",
+            "--write-vectors",
+            "-o",
+            &out_str,
+            "--format",
+            "json",
+        ],
+    );
+    (out_str, summary)
+}
+
+#[test]
+fn slice3_code_retrieval_pairs_concept_copies_above_negatives() {
+    let dir = TempDir::new().expect("temp dir");
+    let (out_str, summary) = index_fixture(dir.path());
+    assert!(
+        summary["code_vectors"].as_str().is_some(),
+        "expected code_vectors sidecar path in index summary, got {summary}"
+    );
+
+    let code_cases: &[(&str, &str, &[&str])] = &[
+        (
+            "variance-equal-weight",
+            "equal_w = np.full(k, 1.0 / k, dtype=np.float64)\nreturn (equal_w @ cov @ equal_w).item()",
+            &["pkg.portfolio.construction.portfolio_variance"],
+        ),
+        (
+            "variance-total-error-std",
+            "c = np.asarray(cov, dtype=np.float64)\nones = np.ones(c.shape[0], dtype=np.float64)\nreturn np.sqrt(ones @ c @ ones).item()",
+            &[
+                "pkg.portfolio.construction.portfolio_variance",
+                "pkg.forecasting.weighting.equal_weight_forecast_variance",
+            ],
+        ),
+        (
+            "row-wise-prediction-se",
+            "level_error = np.sqrt(np.sum((design @ covariance) * design, axis=1).clip(min=0.0))",
+            &["pkg.nonparametric.sandwich.linear_prediction_se"],
+        ),
+        (
+            "hat-matrix-einsum",
+            "leverage = np.einsum(\"ij,ji->i\", design, inverse)",
+            &["pkg.nonparametric.local_polynomial._projection_leverage"],
+        ),
+        (
+            "hat-matrix-type4",
+            "hat_diag = np.sum((top_dense @ inv_gram) * top_dense, axis=1)",
+            &[
+                "pkg.nonparametric.local_polynomial._projection_leverage",
+                "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage",
+                "pkg.nonparametric.sandwich.linear_prediction_se",
+            ],
+        ),
+    ];
+
+    for (label, snippet, expected_homes) in code_cases {
+        let found = run_xpd(
+            dir.path(),
+            &[
+                "find",
+                "--code",
+                snippet,
+                "--package",
+                "pkg",
+                "--index",
+                &out_str,
+                "--limit",
+                "12",
+                "--format",
+                "json",
+            ],
+        );
+        let names = symbol_names(&found);
+        assert_outranks_negatives(label, &names, expected_homes);
+    }
+}
+
+#[test]
+fn slice4_nearest_definition_find_cli_and_mcp() {
+    let dir = TempDir::new().expect("temp dir");
+    let (out_str, summary) = index_fixture(dir.path());
+    assert!(
+        summary["code_vectors"].as_str().is_some(),
+        "expected code_vectors sidecar path in index summary, got {summary}"
+    );
+
+    let similar = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "--similar-to",
+            "pkg.coupling.chance_fbmc.total_error_std",
+            "--package",
+            "pkg",
+            "--index",
+            &out_str,
+            "--limit",
+            "12",
+            "--format",
+            "json",
+        ],
+    );
+    let sim_names = symbol_names(&similar);
+    assert!(
+        !sim_names
+            .iter()
+            .any(|name| name == "pkg.coupling.chance_fbmc.total_error_std"),
+        "expected --similar-to to exclude the query symbol itself, got {sim_names:?}"
+    );
+    assert_outranks_negatives(
+        "similar-to-total-error-std",
+        &sim_names,
+        &[
+            "pkg.portfolio.construction.portfolio_variance",
+            "pkg.forecasting.weighting.equal_weight_forecast_variance",
+        ],
+    );
+
+    let mcp_found = mcp_call(
+        dir.path(),
+        "find",
+        &json!({
+            "code": "level_error = np.sqrt(np.sum((design @ covariance) * design, axis=1).clip(min=0.0))",
+            "package": "pkg",
+            "limit": 12
+        }),
+    );
+    let mcp_names = symbol_names(&mcp_found);
+    assert_outranks_negatives(
+        "mcp-code-find",
+        &mcp_names,
+        &["pkg.nonparametric.sandwich.linear_prediction_se"],
+    );
+
+    let mcp_similar = mcp_call(
+        dir.path(),
+        "find",
+        &json!({
+            "similar_to": "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage",
+            "package": "pkg",
+            "limit": 12
+        }),
+    );
+    let mcp_sim_names = symbol_names(&mcp_similar);
+    assert!(
+        !mcp_sim_names
+            .iter()
+            .any(|name| name == "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage"),
+        "expected MCP similar_to to exclude itself, got {mcp_sim_names:?}"
+    );
+    assert_outranks_negatives(
+        "mcp-similar-to-leverage",
+        &mcp_sim_names,
+        &["pkg.nonparametric.local_polynomial._projection_leverage"],
+    );
+}
