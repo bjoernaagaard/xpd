@@ -30,6 +30,7 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 | E5 | Add a fleet-audit static check that fails on xpd pins. |
 | E6 | Pre-release gate: run the candidate binary over every Python and Rust repo in `repos.toml`. Classify every finding as a true positive (fixed in the repo) or a false positive (fixed in xpd) before tagging. |
 | E7 | Merge the 3 scikit-power near-duplicate helpers. |
+| E8 | dynd-platform owns its service commands (`serve:webserver`, `serve:daemon` mise tasks called by mise's units) and spells Postgres storage as `module: dagster_postgres`, so unused-dependency sees both uses (signed 2026-12-14). |
 
 ## Defect inventory (all fixed in this spec)
 
@@ -38,7 +39,7 @@ Ship **one** xpd release (11.4.0) that fixes every defect found after 11.3.0. Le
 | X1 | xpd `dependency_use.rs` | An editable install's RECORD lists only `_editable_*.pth/.py`, so its real modules look unused | Read `direct_url.json` (`dir_info.editable`) and take the top-level import packages from the source tree's `src/` or root |
 | X2 | xpd `dependency_use.rs` | CLI, config and plugin dependencies get flagged (dagster-dg-cli, dagster-webserver, nutpie) | Count `entry_points.txt` console scripts found in task files, `[tool.<name>]` tables, string literals and YAML/TOML values that name the module, and non-console entry-point groups |
 | X3 | xpd Rust module graph | A child module's `use super::X` creates a cycle with its parent's `mod child;` | Drop edges from a module to its own ancestors |
-| X4 | xpd `py/griffe_index.py` | Only `numpy.add` and `scipy.special.expit` are indexed as ufuncs (hand-curated list) | Derive ufuncs from stub annotations (`_UFunc_Nin{n}_Nout1`, `np.ufunc`) and take summaries from the upstream docstrings. Delete the curated list. Checks: the `discovery_ranking` hk step plus invariant 10 (`--write-vectors`, `find --check indexes/questions.json`) |
+| X4 | xpd `py/griffe_index.py` | Only `numpy.add` and `scipy.special.expit` are indexed as ufuncs (hand-curated list) | Derive ufuncs from stub annotations (`_UFunc_Nin{n}_Nout{m}`, `np.ufunc`). Ufunc docstrings are compiled into C, so the reviewed `native-callables.json` entries stay as a summary and input-name overlay (also used by the drift report); they no longer gate what is indexed. Checks: the `discovery_ranking` hk step plus invariant 10 (`--write-vectors`, `find --check indexes/questions.json`) |
 | X5 | xpd MCP `check`/`audit` | `file` fields are absolute | Make them relative to the project root, as the messages already are |
 | X6 | xpd `samples/untangle/` | verify-fixes never exercises the 3 new rules | Add samples so verify-fixes runs each fix and plan |
 | X7 | xpd tests | No frozen rows for the plotly exemption, a missing dist-info, a foreign VIRTUAL_ENV, editable installs, or CLI, config, string and plugin dependencies | Freeze the rows first |
