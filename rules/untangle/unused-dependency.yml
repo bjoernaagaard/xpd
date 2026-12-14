@@ -1,7 +1,7 @@
 id: unused-dependency
 language: python
 severity: warning
-message: The project declares this distribution, but no production or script file imports it. Remove it from pyproject.toml, or move it to a dependency group if only tests use it.
+message: The project declares this distribution, but nothing in the project imports, invokes, configures or names it. Remove it from pyproject.toml, or move it to a dependency group if only tests use it.
 rule:
   kind: module
 metadata:

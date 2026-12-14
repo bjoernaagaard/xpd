@@ -1,5 +1,6 @@
-//! `untangle/unused-dependency`: distributions a project declares and no production or script
-//! file imports, read from the venv's `.dist-info` metadata without starting Python.
+//! `untangle/unused-dependency`: distributions a project declares and nothing in it imports,
+//! invokes, configures or names, read from the venv's `.dist-info` metadata without starting
+//! Python.
 
 use std::collections::HashSet;
 use std::fs;
@@ -11,7 +12,7 @@ use crate::catalog::Catalog;
 use crate::fix_spec::FixPlanKind;
 use crate::report::{Issue, Position};
 use crate::syntax::Root;
-use crate::venv::{Distributions, normalized};
+use crate::venv::{Distributions, EntryPoints, normalized};
 use crate::zones::{Zone, classify_file_zone};
 
 /// The rule name inside the `untangle` pack.
@@ -24,10 +25,13 @@ struct Declared {
     line: usize,
 }
 
-/// One warning per declared distribution that the venv has and that no production or script
-/// file under the project imports or names as a dotted module string. A distribution the venv
-/// lacks, or a project without a venv, stays silent. A package that a package check of an
-/// installed library asks for, such as plotly for `pandas/missing-plotly`, counts as used.
+/// One warning per declared distribution that the venv has and that the project never uses. A
+/// distribution counts as used when a production or script file imports it or names it in a
+/// string, a config or task file names its module or runs one of its console scripts,
+/// `pyproject.toml` has a `[tool.<name>]` table for it, or it registers a plugin entry point. A
+/// distribution the venv lacks, or a project without a venv, stays silent. A package that a
+/// package check of an installed library asks for, such as plotly for `pandas/missing-plotly`,
+/// counts as used.
 pub(crate) fn unused(
     catalog: &Catalog,
     installed: &Distributions,
@@ -47,12 +51,13 @@ pub(crate) fn unused(
     };
     let text = fs::read_to_string(&pyproject)
         .with_context(|| format!("cannot read {}", pyproject.display()))?;
-    let declared = declared(&text)?;
+    let doc: toml_edit::DocumentMut = text.parse().context("cannot parse pyproject.toml")?;
+    let declared = declared(&doc, &text);
     if declared.is_empty() {
         return Ok(Vec::new());
     }
     let project = pyproject.parent().unwrap_or(root);
-    let used = used_names(project)?;
+    let evidence = Evidence::gather(project, &doc)?;
     let required = required_by_package_checks(installed);
     let file = pyproject
         .strip_prefix(root)
@@ -64,7 +69,8 @@ pub(crate) fn unused(
         .filter_map(|dep| {
             let modules = installed.modules_of(&dep.name)?;
             let importable: Vec<&String> = modules.iter().filter(|m| is_identifier(m)).collect();
-            if importable.is_empty() || importable.iter().any(|m| used.contains(m.as_str())) {
+            let entry_points = installed.entry_points_of(&dep.name).unwrap_or_default();
+            if importable.is_empty() || evidence.uses(&dep.name, &importable, &entry_points) {
                 return None;
             }
             Some(Issue {
@@ -78,7 +84,7 @@ pub(crate) fn unused(
                 primary_span: None,
                 severity: rule.severity_under(catalog.style),
                 message: format!(
-                    "{} is declared in {} but no production or script file imports {}.",
+                    "{} is declared in {} but nothing in the project imports, invokes, configures or names {}.",
                     dep.name,
                     dep.table,
                     importable
@@ -99,10 +105,9 @@ pub(crate) fn unused(
 
 /// The distributions `[project].dependencies` and `[project.optional-dependencies]` declare,
 /// each with the line its requirement string sits on.
-fn declared(text: &str) -> Result<Vec<Declared>> {
-    let doc: toml_edit::DocumentMut = text.parse().context("cannot parse pyproject.toml")?;
+fn declared(doc: &toml_edit::DocumentMut, text: &str) -> Vec<Declared> {
     let Some(project) = doc.get("project").and_then(toml_edit::Item::as_table_like) else {
-        return Ok(Vec::new());
+        return Vec::new();
     };
     let mut arrays: Vec<(String, &toml_edit::Array)> = Vec::new();
     if let Some(deps) = project
@@ -136,7 +141,7 @@ fn declared(text: &str) -> Result<Vec<Declared>> {
             });
         }
     }
-    Ok(out)
+    out
 }
 
 /// The one-based line of the first quoted `requirement` at or after byte `start`.
@@ -157,49 +162,119 @@ fn requirement_name(requirement: &str) -> &str {
     requirement[..end].trim()
 }
 
-/// Every top-level name that a production or script Python file under `project` imports or
-/// writes as a dotted module string such as `"plugin_pkg.loader"`.
-fn used_names(project: &Path) -> Result<HashSet<String>> {
-    let files =
-        crate::source::files_under(project, &[PathBuf::from(".")], crate::source::is_python)?;
-    let mut used = HashSet::new();
-    for file in files {
-        if !matches!(classify_file_zone(&file), Zone::Production | Zone::Script) {
-            continue;
-        }
-        let Ok(text) = fs::read_to_string(project.join(&file)) else {
-            continue;
-        };
-        collect_names(&crate::syntax::parse(&text), &mut used);
-    }
-    Ok(used)
+/// Everything in a project that can show a distribution is used.
+struct Evidence {
+    /// Top-level module names: imports and dotted or bare module names written in Python
+    /// strings or config and task files.
+    modules: HashSet<String>,
+    /// Whole Python strings and the words of config and task files, to match console scripts.
+    words: HashSet<String>,
+    /// The normalized `[tool.<name>]` table names of `pyproject.toml`.
+    tool_tables: HashSet<String>,
 }
 
-fn collect_names(root: &Root, used: &mut HashSet<String>) {
-    for node in root.root().dfs() {
-        match &*node.kind() {
-            "import_statement" => {
-                for name in node.field_children("name") {
-                    let dotted = name.field("name").unwrap_or(name);
-                    push_first(&dotted.text(), used);
-                }
+impl Evidence {
+    fn gather(project: &Path, doc: &toml_edit::DocumentMut) -> Result<Self> {
+        let mut evidence = Self {
+            modules: HashSet::new(),
+            words: HashSet::new(),
+            tool_tables: doc
+                .get("tool")
+                .and_then(toml_edit::Item::as_table_like)
+                .map_or_else(HashSet::new, |tool| {
+                    tool.iter().map(|(name, _)| normalized(name)).collect()
+                }),
+        };
+        let python =
+            crate::source::files_under(project, &[PathBuf::from(".")], crate::source::is_python)?;
+        for file in python {
+            if !matches!(classify_file_zone(&file), Zone::Production | Zone::Script) {
+                continue;
             }
-            "import_from_statement" => {
-                if let Some(module) = node.field("module_name")
-                    && module.kind() == "dotted_name"
-                {
-                    push_first(&module.text(), used);
-                }
+            if let Ok(text) = fs::read_to_string(project.join(&file)) {
+                evidence.collect_python(&crate::syntax::parse(&text));
             }
-            "string_content" => {
-                let text = node.text();
-                if text.contains('.') && text.split('.').all(is_identifier) {
-                    push_first(&text, used);
-                }
+        }
+        let mut config = crate::source::files_under(project, &[PathBuf::from(".")], is_config)?;
+        for hidden in [".github", ".gitea", ".mise", ".mise.toml", ".config/mise"] {
+            if project.join(hidden).exists() {
+                config.extend(crate::source::files_under(
+                    project,
+                    &[PathBuf::from(hidden)],
+                    |_| true,
+                )?);
             }
-            _ => {}
+        }
+        for file in config {
+            if let Ok(text) = fs::read_to_string(project.join(&file)) {
+                evidence.collect_words(&text);
+            }
+        }
+        Ok(evidence)
+    }
+
+    fn collect_python(&mut self, root: &Root) {
+        for node in root.root().dfs() {
+            match &*node.kind() {
+                "import_statement" => {
+                    for name in node.field_children("name") {
+                        let dotted = name.field("name").unwrap_or(name);
+                        push_first(&dotted.text(), &mut self.modules);
+                    }
+                }
+                "import_from_statement" => {
+                    if let Some(module) = node.field("module_name")
+                        && module.kind() == "dotted_name"
+                    {
+                        push_first(&module.text(), &mut self.modules);
+                    }
+                }
+                "string_content" => {
+                    let text = node.text();
+                    if text.split('.').all(is_identifier) {
+                        push_first(&text, &mut self.modules);
+                    }
+                    self.words.insert(text.trim().to_owned());
+                }
+                _ => {}
+            }
         }
     }
+
+    /// Splits a config or task file into words such as `cli-tool` and `yaml_plugin.storage`.
+    fn collect_words(&mut self, text: &str) {
+        for word in text
+            .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-')))
+            .map(|word| word.trim_end_matches('.'))
+            .filter(|word| !word.is_empty())
+        {
+            if word.split('.').all(is_identifier) {
+                push_first(word, &mut self.modules);
+            }
+            self.words.insert(word.to_owned());
+        }
+    }
+
+    fn uses(&self, name: &str, importable: &[&String], entry_points: &EntryPoints) -> bool {
+        entry_points.plugin
+            || importable.iter().any(|m| self.modules.contains(m.as_str()))
+            || entry_points.scripts.iter().any(|s| self.words.contains(s))
+            || std::iter::once(name)
+                .chain(importable.iter().map(|m| m.as_str()))
+                .chain(entry_points.scripts.iter().map(String::as_str))
+                .any(|table| self.tool_tables.contains(&normalized(table)))
+    }
+}
+
+/// Config and task files outside hidden folders: TOML other than `pyproject.toml`, YAML, Pkl,
+/// shell scripts, `Makefile`, `justfile` and the scripts in `mise-tasks/`.
+fn is_config(path: &Path) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let extension = path.extension().and_then(|x| x.to_str()).unwrap_or("");
+    name != "pyproject.toml"
+        && (matches!(extension, "toml" | "yaml" | "yml" | "pkl" | "sh")
+            || matches!(name, "Makefile" | "justfile" | "Justfile")
+            || path.components().any(|c| c.as_os_str() == "mise-tasks"))
 }
 
 fn push_first(dotted: &str, used: &mut HashSet<String>) {

@@ -15,15 +15,19 @@ pub(crate) struct Venv {
 }
 
 impl Venv {
-    /// The venv in `$VIRTUAL_ENV`, or else the nearest `.venv` above the working directory.
+    /// The nearest `.venv` above the working directory, or else the venv in `$VIRTUAL_ENV`. A
+    /// project's own `.venv` wins over an activated venv of another project, as in `uv run`.
     pub(crate) fn find() -> Option<Self> {
-        Self::active().or_else(|| Self::above(&env::current_dir().ok()?))
+        env::current_dir()
+            .ok()
+            .and_then(|dir| Self::above(&dir))
+            .or_else(Self::active)
     }
 
-    /// The venv in `$VIRTUAL_ENV`, or else the nearest `.venv` in or above `dir`. The language
+    /// The nearest `.venv` in or above `dir`, or else the venv in `$VIRTUAL_ENV`. The language
     /// server starts from the folder of the project and not from its own working directory.
     pub(crate) fn find_from(dir: &Path) -> Option<Self> {
-        Self::active().or_else(|| Self::above(dir))
+        Self::above(dir).or_else(Self::active)
     }
 
     fn active() -> Option<Self> {
@@ -123,6 +127,16 @@ impl Distributions {
             .map(|dist| &dist.version)
     }
 
+    /// The console scripts and plugin entry points that the distribution `name` registers,
+    /// `None` when the venv lacks it.
+    pub(crate) fn entry_points_of(&self, name: &str) -> Option<EntryPoints> {
+        let name = normalized(name);
+        self.found
+            .iter()
+            .find(|dist| dist.name == name)
+            .map(|dist| entry_points(&dist.dist_info))
+    }
+
     /// The importable names that the distribution `name` installs, `None` when the venv lacks it.
     pub(crate) fn modules_of(&self, name: &str) -> Option<&[String]> {
         let name = normalized(name);
@@ -146,10 +160,48 @@ impl Distribution {
     }
 }
 
-/// The importable names a distribution installs. `top_level.txt` lists them when the wheel has
-/// one. A wheel built without setuptools, such as scikit-learn's, has none, so the first part of
-/// each path in `RECORD` gives them.
+/// What a distribution's `entry_points.txt` registers.
+#[derive(Debug, Default)]
+pub(crate) struct EntryPoints {
+    /// The commands in `[console_scripts]` and `[gui_scripts]`, such as `dg`.
+    pub(crate) scripts: Vec<String>,
+    /// Whether any other group, such as `pytest11`, registers a plugin that a host loads.
+    pub(crate) plugin: bool,
+}
+
+fn entry_points(dist_info: &Path) -> EntryPoints {
+    let text = fs::read_to_string(dist_info.join("entry_points.txt")).unwrap_or_default();
+    let mut found = EntryPoints::default();
+    let mut group = "";
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with(['#', ';']) {
+            continue;
+        }
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            group = name.trim();
+        } else if matches!(group, "console_scripts" | "gui_scripts") {
+            if let Some((script, _)) = line.split_once('=') {
+                found.scripts.push(script.trim().to_owned());
+            }
+        } else {
+            found.plugin = true;
+        }
+    }
+    found
+}
+
+/// The importable names a distribution installs. An editable install (PEP 610 `direct_url.json`
+/// with `dir_info.editable`) installs the packages of its source tree. Otherwise `top_level.txt`
+/// lists them when the wheel has one. A wheel built without setuptools, such as scikit-learn's,
+/// has none, so the first part of each path in `RECORD` gives them, without the `_editable*`
+/// import hooks that build backends add.
 fn top_level_modules(dist_info: &Path) -> Vec<String> {
+    if let Some(source) = editable_source(dist_info) {
+        return source_packages(&source);
+    }
     if let Ok(text) = fs::read_to_string(dist_info.join("top_level.txt")) {
         return text.lines().map(|line| line.trim().to_owned()).collect();
     }
@@ -166,9 +218,55 @@ fn top_level_modules(dist_info: &Path) -> Vec<String> {
             }
         })
         .collect();
+    modules.retain(|module| !module.starts_with("_editable") && !module.starts_with("__editable"));
     modules.sort_unstable();
     modules.dedup();
     modules
+}
+
+/// The source folder of an editable install, from the `file://` URL in `direct_url.json`.
+fn editable_source(dist_info: &Path) -> Option<PathBuf> {
+    let text = fs::read_to_string(dist_info.join("direct_url.json")).ok()?;
+    let direct: serde_json::Value = serde_json::from_str(&text).ok()?;
+    if direct["dir_info"]["editable"].as_bool() != Some(true) {
+        return None;
+    }
+    let path = direct["url"].as_str()?.strip_prefix("file://")?;
+    let decoded = percent_encoding::percent_decode_str(path)
+        .decode_utf8()
+        .ok()?;
+    Some(PathBuf::from(decoded.as_ref()))
+}
+
+/// The top-level import packages of a source tree: the folders with an `__init__.py` (and the
+/// modules) in `src/`, or else the folders with an `__init__.py` at its root. A missing tree
+/// yields none, so the dependency is skipped rather than guessed.
+fn source_packages(source: &Path) -> Vec<String> {
+    let src = source.join("src");
+    let (base, modules_too) = if src.is_dir() {
+        (src, true)
+    } else {
+        (source.to_path_buf(), false)
+    };
+    let Ok(entries) = fs::read_dir(&base) else {
+        return Vec::new();
+    };
+    let mut packages: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let name = path.file_name()?.to_str()?;
+            if path.join("__init__.py").is_file() {
+                Some(name.to_owned())
+            } else if modules_too && path.is_file() {
+                name.strip_suffix(".py").map(str::to_owned)
+            } else {
+                None
+            }
+        })
+        .collect();
+    packages.sort_unstable();
+    packages
 }
 
 /// Distribution names compare without case, and `-`, `.` and `_` count as the same character.
