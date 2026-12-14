@@ -6,3 +6,6 @@ rule:
   kind: module
 metadata:
   rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Move the code both packages need into a leaf sibling that imports neither, or reverse one import, so every listed package stops importing the others.
