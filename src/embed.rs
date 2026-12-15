@@ -133,15 +133,15 @@ impl LoadedModel {
             matches!(dims, 128 | 256 | 512 | 768),
             "unsupported EmbeddingGemma Matryoshka dimension {dims}"
         );
-        let _held = self.cpu_lock.as_ref().map(CpuLock::acquire).transpose()?;
+        let cpu_lock = self.cpu_lock.as_ref();
         match &self.inner {
             Backend::Builtin {
                 model,
                 backend,
                 threads,
-            } => embed_builtin(model, backend, *threads, texts, dims),
+            } => embed_builtin(model, backend, *threads, cpu_lock, texts, dims),
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
-            Backend::Dynamic(dynamic) => dynamic.embed(texts, dims),
+            Backend::Dynamic(dynamic) => dynamic.embed(cpu_lock, texts, dims),
         }
     }
 }
@@ -158,14 +158,18 @@ fn open_cpu_lock(model_path: &Path) -> Result<File> {
         .with_context(|| format!("cannot open the embedding lock {}", lock_path.display()))
 }
 
-/// The host-wide CPU embedding lock, held until dropped.
+/// The host-wide CPU embedding lock, held for one `encode` call so a short job waits at most
+/// one batch of a long one.
 struct CpuLock<'a>(&'a File);
 
 impl<'a> CpuLock<'a> {
-    /// Blocks until no other process encodes on this host's CPU.
-    fn acquire(file: &'a File) -> Result<Self> {
-        file.lock().context("cannot take the CPU embedding lock")?;
-        Ok(Self(file))
+    /// Blocks until no other process encodes on this host's CPU. Takes nothing on a GPU.
+    fn acquire(file: Option<&'a File>) -> Result<Option<Self>> {
+        file.map(|file| {
+            file.lock().context("cannot take the CPU embedding lock")?;
+            Ok(Self(file))
+        })
+        .transpose()
     }
 }
 
@@ -286,6 +290,7 @@ fn embed_builtin(
     model: &LlamaModel,
     backend: &LlamaBackend,
     threads: i32,
+    cpu_lock: Option<&File>,
     texts: &[String],
     dims: usize,
 ) -> Result<Vec<Vec<f32>>> {
@@ -323,7 +328,10 @@ fn embed_builtin(
             batch.add_sequence(tokens, seq_id, false)?;
         }
         context.clear_kv_cache();
-        context.encode(&mut batch)?;
+        {
+            let _held = CpuLock::acquire(cpu_lock)?;
+            context.encode(&mut batch)?;
+        }
         for seq_id in (0_i32..).take(range.len()) {
             let full = context.embeddings_seq_ith(seq_id)?;
             ensure!(
