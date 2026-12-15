@@ -26,7 +26,7 @@ jobs:
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
-      - run: hk check --all --profile ci --no-fail-fast --github-annotations
+      - run: mise x -- hk check --all --profile ci --no-fail-fast --github-annotations
       - run: git diff --exit-code HEAD
       - name: Enforce CI performance budget
         run: |

@@ -1,6 +1,6 @@
 # Verify workflow inputs and published release artifacts
 
-Status. Accepted.
+Status. Superseded in part (2026-12-15): CI, Documentation, and Releases now run on GitCafe Actions self-hosted runners (`vps` for Linux/daily CI, `mini` for tagged macOS wheels), linted with `jactionlint`, staging release assets on GitCafe Draft Releases (`.github/actions/gitcafe-release`) instead of GitHub Pages/OIDC.
 
 CI runs the repository hooks across all files, including on pull requests. The formatting hooks can rewrite and stage files, so CI compares both the index and working tree with `HEAD` after the hooks. Dependabot groups updates to pinned action commits into a weekly pull request and waits seven days after each release. The delay gives maintainers time to discover faulty or compromised releases.
 
