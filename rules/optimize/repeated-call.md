@@ -5,7 +5,9 @@ Calling the same pure expression more than once in one function with no interven
 Reports repeated calls inside the same Python function when no variable read by the call is mutated between occurrences.
 
 The rule leaves alone a call that passes a random generator or calls one of its methods, a call
-that changes state, and a call to a function of the same file that changes state.
+that changes state, and a call to a function of the same file that changes state. A call
+that is not proven pure may read state outside the program, so a call that writes such state
+between two occurrences, such as `path.write_text(...)`, `mkdir` or `unlink`, ends the run.
 
 ## How to fix it
 

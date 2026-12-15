@@ -94,7 +94,10 @@ const BOOL_NUMPY_UFUNCS: &[&str] = &[
 pub(crate) enum Dtype {
     Bool,
     Int,
+    /// A real float of any width, such as `float32`.
     RealFloat,
+    /// A 64-bit float: a Python `float`, `np.float64`, or `NumPy`'s default float dtype.
+    Float64,
     Real,
 }
 
@@ -102,7 +105,11 @@ impl Dtype {
     /// Whether `self` satisfies the required dtype `req`.
     pub(crate) fn satisfies(self, req: Self) -> bool {
         match req {
-            Self::Real => matches!(self, Self::Int | Self::RealFloat | Self::Real),
+            Self::Real => matches!(
+                self,
+                Self::Int | Self::RealFloat | Self::Float64 | Self::Real
+            ),
+            Self::RealFloat => matches!(self, Self::RealFloat | Self::Float64),
             other => self == other,
         }
     }
@@ -131,6 +138,13 @@ pub(crate) struct ArrayReq {
     #[serde(default)]
     pub(crate) sequence: bool,
     pub(crate) dtype: Option<Dtype>,
+    /// The value must have one of these dtypes, as `[bool, int, float64]` for an input whose
+    /// mean is always an `np.float64`.
+    #[serde(default)]
+    pub(crate) any_dtype: Vec<Dtype>,
+    /// The value must be a scalar, not an array: `float()` of a one-element array is no no-op.
+    #[serde(default)]
+    pub(crate) scalar: bool,
     pub(crate) ndim: Option<u8>,
     #[serde(default)]
     pub(crate) finite: bool,
@@ -190,6 +204,16 @@ impl<'t> Arrays<'t> {
         if let Some(dtype) = req.dtype
             && !fact.dtype.is_some_and(|got| got.satisfies(dtype))
         {
+            return false;
+        }
+        if !req.any_dtype.is_empty()
+            && !fact
+                .dtype
+                .is_some_and(|got| req.any_dtype.iter().any(|want| got.satisfies(*want)))
+        {
+            return false;
+        }
+        if req.scalar && (fact.is_array || fact.ndim != Some(0)) {
             return false;
         }
         if let Some(ndim) = req.ndim
@@ -412,7 +436,7 @@ impl<'t> Arrays<'t> {
             "float" => ArrayFact {
                 is_array: false,
                 is_sequence: false,
-                dtype: Some(Dtype::RealFloat),
+                dtype: Some(Dtype::Float64),
                 ndim: Some(0),
                 finite: true,
             },
@@ -742,6 +766,28 @@ impl<'t> Arrays<'t> {
             };
         }
         let base = self.fact_of(&value, statement, depth + 1);
+        if base.is_array
+            && base.ndim == Some(1)
+            && let Some(index) = expr.field("subscript")
+            && index.kind() != "slice"
+            && matches!(
+                self.fact_of(&index, statement, depth + 1),
+                ArrayFact {
+                    is_array: false,
+                    dtype: Some(Dtype::Int),
+                    ndim: Some(0),
+                    ..
+                }
+            )
+        {
+            return ArrayFact {
+                is_array: false,
+                is_sequence: false,
+                dtype: base.dtype,
+                ndim: Some(0),
+                finite: base.finite,
+            };
+        }
         if base.is_array {
             return ArrayFact {
                 is_array: true,
@@ -797,7 +843,7 @@ impl<'t> Arrays<'t> {
                     return ArrayFact {
                         is_array: false,
                         is_sequence: false,
-                        dtype: Some(Dtype::RealFloat),
+                        dtype: Some(Dtype::Float64),
                         ndim: Some(0),
                         finite: false,
                     };
@@ -868,6 +914,7 @@ impl<'t> Arrays<'t> {
             let arg0 = first_positional_arg(call)
                 .map_or_default(|a| self.fact_of(&a, statement, depth + 1));
             let dtype = match arg0.dtype {
+                Some(Dtype::Float64) => Some(Dtype::Float64),
                 Some(Dtype::RealFloat | Dtype::Int | Dtype::Real) => Some(Dtype::RealFloat),
                 _ => None,
             };
@@ -899,7 +946,7 @@ impl<'t> Arrays<'t> {
                 ArrayFact {
                     is_array: true,
                     is_sequence: false,
-                    dtype: explicit_dtype.or(Some(Dtype::RealFloat)),
+                    dtype: explicit_dtype.or(Some(Dtype::Float64)),
                     ndim,
                     finite: matches!(name, "zeros" | "ones"),
                 }
@@ -921,7 +968,7 @@ impl<'t> Arrays<'t> {
             "eye" | "identity" => ArrayFact {
                 is_array: true,
                 is_sequence: false,
-                dtype: explicit_dtype.or(Some(Dtype::RealFloat)),
+                dtype: explicit_dtype.or(Some(Dtype::Float64)),
                 ndim: Some(2),
                 finite: true,
             },
@@ -940,7 +987,7 @@ impl<'t> Arrays<'t> {
                 is_array: true,
                 is_sequence: false,
                 dtype: explicit_dtype.or(Some(if name == "linspace" {
-                    Dtype::RealFloat
+                    Dtype::Float64
                 } else {
                     Dtype::Real
                 })),
@@ -1372,19 +1419,26 @@ fn dtype_from_token(raw: &str) -> Option<Dtype> {
         | "intp" | "uintp" | "integer" | "i1" | "i2" | "i4" | "i8" | "u1" | "u2" | "u4" | "u8" => {
             Some(Dtype::Int)
         }
-        "float" | "float16" | "float32" | "float64" | "double" | "single" | "floating" | "f2"
-        | "f4" | "f8" => Some(Dtype::RealFloat),
+        "float" | "float64" | "double" | "f8" => Some(Dtype::Float64),
+        "float16" | "float32" | "single" | "floating" | "f2" | "f4" => Some(Dtype::RealFloat),
         _ => None,
     }
 }
 
 fn combine_arith_dtype(left: Option<Dtype>, right: Option<Dtype>, op: &str) -> Option<Dtype> {
     match (left, right) {
-        (Some(Dtype::RealFloat), Some(Dtype::RealFloat | Dtype::Int | Dtype::Real))
-        | (Some(Dtype::Int | Dtype::Real), Some(Dtype::RealFloat)) => Some(Dtype::RealFloat),
+        (Some(Dtype::Float64), Some(Dtype::Float64 | Dtype::Int))
+        | (Some(Dtype::Int), Some(Dtype::Float64)) => Some(Dtype::Float64),
+        (
+            Some(Dtype::RealFloat | Dtype::Float64),
+            Some(Dtype::RealFloat | Dtype::Float64 | Dtype::Int | Dtype::Real),
+        )
+        | (Some(Dtype::Int | Dtype::Real), Some(Dtype::RealFloat | Dtype::Float64)) => {
+            Some(Dtype::RealFloat)
+        }
         (Some(Dtype::Int), Some(Dtype::Int)) => {
             if op == "/" {
-                Some(Dtype::RealFloat)
+                Some(Dtype::Float64)
             } else {
                 Some(Dtype::Int)
             }

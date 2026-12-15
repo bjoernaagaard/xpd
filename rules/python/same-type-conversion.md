@@ -2,13 +2,14 @@
 
 ```diff lang="python"
  def summary(prices: pd.Series, day: date) -> tuple[str, int, float, bool]:
+     grid = np.zeros(len(prices))
 -    return (
 -        str(day.isoformat()),
 -        int(prices.nunique()),
--        float(prices.std()),
+-        float(grid.std()),
 -        bool(prices.empty),
 -    )
-+    return day.isoformat(), prices.nunique(), prices.std(), prices.empty
++    return day.isoformat(), prices.nunique(), grid.std(), prices.empty
 ```
 
 ## What the rule reports
@@ -18,7 +19,7 @@ already. The table lists what it reports and what it leaves alone.
 
 | Call | Reported around | Left alone |
 | --- | --- | --- |
-| `float()` | `mean`, `median`, `std`, `var`, `corr` and `autocorr` without an axis, in a file that imports numpy or pandas. `np.sqrt`, `np.exp`, `np.log`, `np.hypot`, `np.mean`, `np.median`, `np.percentile`, `np.quantile`, `np.average`, `np.interp`, `np.trapezoid`, `np.linalg.norm` and the `nan` forms without an axis. A division with `/` | A call with `axis=`, `sem`/`skew`/`kurt` (which `pandas-stubs` types as `Scalar`), `return` inside a `-> float` function, an assignment annotated with `float`, and a file that imports torch, jax, tensorflow, xarray, cupy, dask, mlx, polars or sympy |
+| `float()` | In a file that imports numpy or pandas: `mean`, `median`, `std` and `var` without an axis, and `np.mean`, `np.median`, `np.std`, `np.var`, `np.percentile`, `np.quantile` and their `nan` forms, of an input the file proves float64, int or bool. `np.sqrt`, `np.exp`, `np.log` and `np.linalg.norm` of an input the file proves float64. A division with `/` of values the file proves float64 or int | A value whose dtype the caller chooses, such as a parameter annotated `np.ndarray` or `pd.Series`, which may hold float32. A call with `axis=` or `weights=`, `sem`/`skew`/`kurt` (which `pandas-stubs` types as `Scalar`), `return` inside a `-> float` function, an assignment annotated with `float`, and a file that imports torch, jax, tensorflow, xarray, cupy, dask, mlx, polars or sympy |
 | `int()` | `nunique()`, `.size`, `.ndim` and `.shape[0]` | `sum`, `count`, `argmax` and `np.count_nonzero`, which return `np.int64`. `len(x)` and `round(x)`, which ruff's `RUF046` reports |
 | `str()` | An f-string, and `isoformat`, `strftime`, `format`, `join`, `strip`, `lower`, `upper`, `title`, `removeprefix`, `removesuffix`, `read_text`, `decode`, `hexdigest` and `as_posix` | A plain string, which ruff's `UP018` reports |
 | `bool()` | `not x`, `x in y`, `x is y`, `isinstance`, `any`, `all`, `startswith`, `endswith`, `exists`, `is_file`, `is_dir`, `.empty` and `.is_unique` | A comparison such as `a < b`, which returns `np.bool` on NumPy values |
@@ -27,7 +28,13 @@ already. The table lists what it reports and what it leaves alone.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes the value without `int()`, `str()` or `bool()`. With the unsafe fix, the value without `float()`, because the mean of a float32 array is an `np.float32`, which is not a float. `float()` around a division has no fix.
+The safe fix writes the value without `int()`, `str()` or `bool()`. With the unsafe fix, the value without `float()`. `float()` around a division has no fix.
+
+The mean of a float32 array is an `np.float32`, which is not a float: `json.dumps` rejects it and
+arithmetic on it stays in float32. So the rule reports `float()` only around a value whose input
+the file proves float64, int or bool, as `NDArray[np.float64]`, `np.zeros(n)`, `x.astype(float)`
+or a comparison. Around `validation.median()` for a `validation: pd.Series` parameter it stays
+silent, because the caller picks the dtype.
 
 xpd applies the replacement with `--fix`, and the one for `float()` with `--fix --unsafe-fixes`.
 

@@ -105,7 +105,7 @@ def seed_keyword():
     dist = Normal(seed=rs)
     state = bs.state
     bs.state = state
-    return bs.apply(np.mean, 5).ravel().tolist(), block.apply(np.mean, 5).ravel().tolist(), float(dist.simulate([])(1)[0]), type(bs.generator).__name__  # xpd: float-around-number
+    return bs.apply(np.mean, 5).ravel().tolist(), block.apply(np.mean, 5).ravel().tolist(), float(dist.simulate([])(1)[0]), type(bs.generator).__name__
 
 
 @case

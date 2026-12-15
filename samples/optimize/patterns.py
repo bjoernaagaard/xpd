@@ -63,3 +63,22 @@ def loop_unhashable_list_literal(rows, first, second, third, fourth):
         if row in [first, second, third, fourth]:  # xpd: linear-scan-in-loop
             hits += 1
     return hits
+
+
+def fixture_listing(bin_dir):
+    return sorted(path.name for path in bin_dir.iterdir())
+
+
+def selftest_rogue_file(bin_dir):
+    clean = fixture_listing(bin_dir)
+    (bin_dir / "rogue").write_text("")
+    dirty = fixture_listing(bin_dir)
+    return clean, dirty
+
+
+def selftest_each_file(bin_dir, names):
+    listings = []
+    for name in names:
+        (bin_dir / name).write_text("")
+        listings.append(fixture_listing(bin_dir))
+    return listings

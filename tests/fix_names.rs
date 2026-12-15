@@ -101,3 +101,117 @@ fn hoisting_fix_names_boundary_table() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// Comprehension and call-argument rewrites name what they bind after what it holds, or decline
+/// (#83): no `collected`, `item_key`, `call_target`, `argument_1` or renamed loop variable such
+/// as `host_2`, and no module-level loop. `None` expects the source unchanged.
+const COMPREHENSION_ROWS: &[(&str, &str, &str, Option<&str>)] = &[
+    (
+        "assignment target collects the items",
+        "python/comprehension-multi-line",
+        "def names(hosts):\n    stripped = [\n        host.strip()\n        for host in hosts\n    ]\n    return stripped\n",
+        Some("    stripped = []\n    for host in hosts:\n        stripped.append(host.strip())\n"),
+    ),
+    (
+        "dict comprehension names its value by its key",
+        "python/comprehension-multi-line",
+        "def tally(runs):\n    return {\n        run[\"name\"]: run[\"count\"]\n        for run in runs\n    }\n",
+        Some(
+            "    count_by_name = {}\n    for run in runs:\n        count_by_name[run[\"name\"]] = run[\"count\"]\n    return count_by_name\n",
+        ),
+    ),
+    (
+        "argument takes the plural of its item",
+        "python/comprehension-among-arguments",
+        "def show(runs, sep):\n    print([run[\"name\"] for run in runs], sep=sep)\n",
+        Some("    names = [run[\"name\"] for run in runs]\n    print(names, sep=sep)\n"),
+    ),
+    (
+        "keyword argument takes the keyword",
+        "python/comprehension-among-arguments",
+        "def show(render, title, runs):\n    shown = render(title, labels=[run[\"name\"] for run in runs])\n    return shown\n",
+        Some("    labels = [run[\"name\"] for run in runs]\n"),
+    ),
+    (
+        "one-item for clause binds its names",
+        "python/comprehension-two-fors",
+        "def parse_env(text):\n    env = {\n        k: v\n        for line in text.splitlines()\n        for k, v in [line.split(\"=\", 1)]\n    }\n    return env\n",
+        Some(
+            "    env = {}\n    for line in text.splitlines():\n        k, v = line.split(\"=\", 1)\n        env[k] = v\n",
+        ),
+    ),
+    (
+        "multi-line call argument takes its callee",
+        "python/multi-line-call-argument",
+        "def labels(text):\n    found = []\n    found.append(\n        \"{name}:{price}\".format(\n            name=text,\n            price=text,\n        )\n    )\n    return found\n",
+        Some("    format_result = \"{name}:{price}\".format(\n"),
+    ),
+    (
+        "method of a parameter declines rather than bind call_target",
+        "python/comprehension-multi-line",
+        "def audit(hosts, findings):\n    findings.append([\n        host.upper()\n        for host in hosts\n    ])\n",
+        None,
+    ),
+    (
+        "loop variable used elsewhere declines rather than rename it",
+        "python/comprehension-multi-line",
+        "def tally(runs):\n    for run in runs:\n        print(run)\n    return {\n        run[\"name\"]: run[\"count\"]\n        for run in runs\n    }\n",
+        None,
+    ),
+    (
+        "item with no name declines",
+        "python/comprehension-multi-line",
+        "def report(runs):\n    return \"\\n\".join(\n        f\"{run}\"\n        for run in runs\n    )\n",
+        None,
+    ),
+    (
+        "comprehension in a module-level dict stays",
+        "python/comprehension-multi-line",
+        "TIER_FILES = {\n    \"cramped.html\": \"\".join(\n        f\"<tr>{i}</tr>\"\n        for i in range(6)\n    ),\n}\n",
+        None,
+    ),
+    (
+        "module-level list comprehension stays",
+        "python/comprehension-multi-line",
+        "RAW = [\" a \"]\nTRIMMED = [\n    raw.strip()\n    for raw in RAW\n]\n",
+        None,
+    ),
+];
+
+#[test]
+fn comprehension_fix_names_boundary_table() {
+    let placeholder = |fixed: &str| {
+        ["collected", "item_key", "call_target", "argument_", "_2"]
+            .into_iter()
+            .find(|name| fixed.contains(name))
+    };
+    let mut failures = Vec::new();
+    for (row, rule, source, expected) in COMPREHENSION_ROWS {
+        let dir = TempDir::new().expect("create temp workspace");
+        let root = dir.path();
+        fs::write(root.join("sample.py"), source).expect("write sample.py");
+        let out = xpd(
+            root,
+            &[
+                "check",
+                "sample.py",
+                "--rule",
+                rule,
+                "--fix",
+                "--unsafe-fixes",
+            ],
+        );
+        let fixed = fs::read_to_string(root.join("sample.py")).expect("read sample.py");
+        let wrong = match expected {
+            Some(expected) => !fixed.contains(expected),
+            None => fixed != *source,
+        };
+        if wrong || placeholder(&fixed).is_some() {
+            failures.push(format!(
+                "{row}: expected {expected:?}\n--- fixed source ---\n{fixed}--- xpd stdout ---\n{}",
+                String::from_utf8_lossy(&out.stdout)
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

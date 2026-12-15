@@ -18,7 +18,9 @@ Returning the result of `json.loads` gives the caller `Any`, so nothing names th
 ## What the rule reports
 
 The rule reports a function that returns the result of `json.loads` or `json.load`, or a key
-of that result. It leaves alone a result that the function reads into a typed value first.
+of that result. It leaves alone a result that the function reads into a typed value first, and
+a function whose return annotation is a `TypedDict` defined in the file, such as
+`def scan(body: str) -> Scan: return json.loads(body)`, because the `TypedDict` names the shape.
 
 ## How to fix it
 

@@ -1,7 +1,7 @@
 id: float-around-number
 language: python
 severity: warning
-message: A number from a float64 array or a Series is a float already, and so is arithmetic on it. Drop this float(), and keep it only for text, for an int that has to become a float, or for a float32.
+message: This number comes from a float64 array, so it is a float already, and so is arithmetic on it with ints or float64 numbers. Drop this float().
 rule:
   pattern: float($VALUE)
   not:
@@ -36,12 +36,15 @@ rule:
       - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
       - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
 fix: $VALUE
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  array:
+    VALUE: { dtype: float64, scalar: true }
 ---
 id: float-around-number
 language: python
 severity: warning
-message: A number from a float64 array or a Series is a float already, and so is arithmetic on it. Drop this float(), and keep it only for text, for an int that has to become a float, or for a float32.
+message: This number comes from a float64 array, so it is a float already, and so is arithmetic on it with ints or float64 numbers. Drop this float().
 rule:
   pattern: float($VALUE)
   not:
@@ -76,4 +79,7 @@ rule:
       - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
       - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
 fix: ($VALUE)
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  array:
+    VALUE: { dtype: float64, scalar: true }

@@ -1,18 +1,23 @@
-A number from a float64 array or a Series is a float already, and so is arithmetic on it. Drop the `float()`, and keep it only for text, an int, or a float32.
+A number from a float64 array is a float already, and so is arithmetic on it. Drop the `float()`, and keep it only for text, an int, or a float32.
 
 ```diff lang="python"
- def cheapest(prices: np.ndarray, sold: np.ndarray):
-     best = prices.argmin()
--    return float(prices[best]), float(sold[best] * 2)
-+    return prices[best], sold[best] * 2
+ def cheapest(n: int):
+     prices = np.linspace(0.0, 1.0, n)
+     best = int(prices.argmin())
+-    return float(prices[best]), float(prices[best] * 2)
++    return prices[best], prices[best] * 2
 ```
 
 ## What the rule reports
 
 The rule reports `float()` around a subscript, a name, an attribute or arithmetic, in a file
-that imports numpy or pandas. It leaves alone a string, a value whose name points at text
-(such as a regex group, a split, a header or the environment), a `return` inside a function
-annotated with `float`, and an assignment annotated with `float`.
+that imports numpy or pandas, when the file proves the value is a float64 scalar: an element
+of an array annotated `NDArray[np.float64]` or built by `np.zeros`, `np.ones`, `np.linspace` or
+with `dtype=float`, and arithmetic on such numbers and ints. It leaves alone a value whose dtype
+the caller chooses, such as an element of a parameter annotated `np.ndarray` or `pd.Series` or
+of a container from a dict, which may be float32, an int or text. It also leaves alone a string,
+a value whose name points at text (such as a regex group, a split, a header or the environment),
+a `return` inside a function annotated with `float`, and an assignment annotated with `float`.
 
 ## How to fix it
 

@@ -813,7 +813,7 @@ fn line_indent(src: &str, offset: usize) -> &str {
 }
 
 /// Builtins a `get_<name>()` getter must not shadow when it loses its prefix.
-const SHADOWED_BUILTINS: &[&str] = &[
+pub(super) const SHADOWED_BUILTINS: &[&str] = &[
     "abs",
     "all",
     "any",
@@ -925,7 +925,7 @@ fn hoisted_name(expr: &Node<'_>) -> String {
 }
 
 /// The word a name, attribute or string-keyed subscript contributes to a local's name.
-fn expression_word(node: &Node<'_>) -> Option<String> {
+pub(super) fn expression_word(node: &Node<'_>) -> Option<String> {
     let raw = match node.kind().as_ref() {
         "identifier" => node.text().into_owned(),
         "attribute" => node.field("attribute")?.text().into_owned(),
@@ -950,7 +950,7 @@ fn compared_word(node: &Node<'_>) -> Option<String> {
 }
 
 /// Turns arbitrary text into a lowercase identifier word, or `None` when nothing usable remains.
-fn identifier_word(raw: &str) -> Option<String> {
+pub(super) fn identifier_word(raw: &str) -> Option<String> {
     let snake = to_snake_case(raw);
     let mut word = String::with_capacity(snake.len());
     for ch in snake.chars() {

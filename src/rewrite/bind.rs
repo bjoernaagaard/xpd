@@ -49,14 +49,101 @@ fn direct_call_matches(value: &Node<'_>, call: &Node<'_>) -> Option<bool> {
     Some(receiver.range() == call.range())
 }
 
-fn needs_call_target_binding(callable: &Node<'_>, expr: &Node<'_>) -> bool {
-    if callable.kind() != "identifier" {
-        return true;
-    }
-    let name = callable.text();
-    expr.dfs().any(|n| {
-        n.kind() == "named_expression" && n.field("name").is_some_and(|id| id.text() == name)
+/// Whether evaluating `node` can run code, which could change what a name or attribute read
+/// before or after it gives.
+fn runs_code(node: &Node<'_>) -> bool {
+    node.dfs().any(|inner| {
+        matches!(
+            inner.kind().as_ref(),
+            "call" | "await" | "named_expression" | "yield" | "lambda"
+        )
     })
+}
+
+/// Whether `name` is bound in the function around `statement` only to a list, dict or set it
+/// builds itself. Built-in containers have read-only methods, so `name.append` is the same
+/// bound method before and after any code runs.
+fn builtin_container_local(name: &str, statement: &Node<'_>) -> bool {
+    let Some(def) = super::scope::enclosing_def_or_class(statement)
+        .filter(|def| def.kind() == "function_definition")
+    else {
+        return false;
+    };
+    if def.field("parameters").is_some_and(|parameters| {
+        parameters
+            .dfs()
+            .any(|inner| crate::names::is_identifier_named(&inner, name))
+    }) {
+        return false;
+    }
+    let mut bound = false;
+    for node in def.field("body").iter().flat_map(Node::dfs) {
+        if !crate::names::is_identifier_named(&node, name) {
+            continue;
+        }
+        let Some(parent) = node.parent() else {
+            return false;
+        };
+        let assigned = parent.kind() == "assignment"
+            && parent
+                .field("left")
+                .is_some_and(|left| left.range() == node.range());
+        if assigned {
+            let built = parent.field("right").is_some_and(|right| {
+                matches!(
+                    right.kind().as_ref(),
+                    "list"
+                        | "dictionary"
+                        | "set"
+                        | "list_comprehension"
+                        | "dictionary_comprehension"
+                        | "set_comprehension"
+                )
+            });
+            if !built {
+                return false;
+            }
+            bound = true;
+        } else if matches!(
+            parent.kind().as_ref(),
+            "for_statement" | "for_in_clause" | "with_item" | "as_pattern" | "augmented_assignment"
+        ) && parent
+            .field("left")
+            .is_some_and(|left| left.range() == node.range())
+        {
+            return false;
+        }
+    }
+    bound
+}
+
+/// Whether the callee of the call that `expr` is passed to can be read after `expr` runs
+/// instead of before, as Python does: a plain name that `expr` does not rebind, a method of a
+/// string literal or of a list, dict or set the function builds, or any attribute when `expr`
+/// runs no code. A rewrite that would have to bind the callee to a placeholder declines.
+fn callee_order_free(callable: &Node<'_>, expr: &Node<'_>, statement: &Node<'_>) -> bool {
+    match callable.kind().as_ref() {
+        "identifier" => {
+            let name = callable.text();
+            !expr.dfs().any(|n| {
+                n.kind() == "named_expression"
+                    && n.field("name").is_some_and(|id| id.text() == name)
+            })
+        }
+        "attribute" => {
+            let Some(object) = callable.field("object") else {
+                return false;
+            };
+            crate::syntax::python_string_literal(&object).is_some()
+                || (object.kind() == "identifier"
+                    && builtin_container_local(&object.text(), statement))
+                || (!runs_code(expr)
+                    && object.dfs().all(|inner| {
+                        matches!(inner.kind().as_ref(), "identifier" | "attribute" | ".")
+                    }))
+        }
+        _ => false,
+    }
 }
 
 fn is_simple_prior_arg(prior: &Node<'_>, expr: &Node<'_>) -> bool {
@@ -65,16 +152,15 @@ fn is_simple_prior_arg(prior: &Node<'_>, expr: &Node<'_>) -> bool {
             prior.kind().as_ref(),
             "integer" | "float" | "true" | "false" | "none"
         )
-        || (prior.kind() == "identifier" && !needs_call_target_binding(prior, expr))
+        || (prior.kind() == "identifier" && callee_order_free(prior, expr, prior))
+        || (!runs_code(prior) && !runs_code(expr))
 }
 
 pub(super) fn bind_call_arguments(
-    index: &FileIndex<'_>,
     expr: &Node<'_>,
     value: &Node<'_>,
     statement: &Node<'_>,
     collected: &str,
-    lines: &mut Vec<String>,
     replacements: &mut Vec<(std::ops::Range<usize>, String)>,
 ) -> Option<()> {
     let argument = match expr.parent()? {
@@ -90,15 +176,10 @@ pub(super) fn bind_call_arguments(
     {
         if direct_call_matches(value, &parent)? {
             let callable = parent.field("function")?;
-            if !matches!(callable.kind().as_ref(), "identifier" | "attribute")
-                || callable.text().contains(char::is_whitespace)
+            if callable.text().contains(char::is_whitespace)
+                || !callee_order_free(&callable, expr, statement)
             {
                 return None;
-            }
-            if needs_call_target_binding(&callable, expr) {
-                let target = fresh_name(index, "call_target");
-                lines.push(format!("{target} = {}", callable.text()));
-                replacements.push((callable.range(), target));
             }
         } else if !can_hoist_eager(expr, value) {
             return None;
@@ -134,20 +215,14 @@ pub(super) fn bind_call_arguments(
         return Some(());
     }
     let callable = call.field("function")?;
-    if !matches!(callable.kind().as_ref(), "identifier" | "attribute")
-        || callable.text().contains(char::is_whitespace)
+    if callable.text().contains(char::is_whitespace)
+        || !callee_order_free(&callable, expr, statement)
     {
         return None;
     }
-    if needs_call_target_binding(&callable, expr) {
-        let target = fresh_name(index, "call_target");
-        lines.push(format!("{target} = {}", callable.text()));
-        replacements.push((callable.range(), target));
-    }
-    for (position, earlier) in args
+    for earlier in args
         .named_children()
         .take_while(|node| node.range() != argument.range())
-        .enumerate()
     {
         if (statement.kind() == "return_statement" && expr.kind() != "call")
             || matches!(
@@ -162,12 +237,9 @@ pub(super) fn bind_call_arguments(
         } else {
             earlier
         };
-        if is_simple_prior_arg(&prior, expr) {
-            continue;
+        if !is_simple_prior_arg(&prior, expr) {
+            return None;
         }
-        let name = fresh_name(index, &format!("argument_{}", position + 1));
-        lines.push(format!("{name} = {}", prior.text()));
-        replacements.push((prior.range(), name));
     }
     if args.named_children().count() == 1 && argument.range() == expr.range() {
         replacements.push((args.range(), format!("({collected})")));

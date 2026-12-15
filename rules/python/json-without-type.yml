@@ -16,6 +16,23 @@ rule:
             - kind: return_statement
             - kind: subscript
               inside: { kind: return_statement }
+  not:
+    inside:
+      kind: return_statement
+      inside:
+        stopBy: end
+        kind: function_definition
+        all:
+          - has: { field: return_type, pattern: $SHAPE }
+          - inside:
+              stopBy: end
+              kind: module
+              has:
+                stopBy: end
+                kind: class_definition
+                all:
+                  - has: { field: name, pattern: $SHAPE }
+                  - has: { field: superclasses, regex: \bTypedDict\b }
 metadata:
   fixPlan:
     kind: extractTypedSchema

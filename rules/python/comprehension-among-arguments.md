@@ -14,7 +14,7 @@ call. It leaves a comprehension alone that is the only argument, as in `sum(x.co
 
 ## How to fix it
 
-Inside a function, xpd can bind a call argument above a return, assignment, or standalone call. It saves the callable first and captures earlier arguments when moving the comprehension could change their values. Calls with unpacked arguments and comprehensions inside conditional expressions require a manual rewrite.
+Inside a function, xpd can bind a call argument above a return, assignment, or standalone call. It names the local after the keyword it is passed under or the plural of its item. When moving the comprehension could change what the callable or an earlier argument evaluates to, as for `findings.append(...)` on a parameter, or no free name fits, xpd offers no fix instead of binding a placeholder. Calls with unpacked arguments and comprehensions inside conditional expressions require a manual rewrite.
 
 Apply the fix with `xpd check --fix --unsafe-fixes`. The additional locals and the lifetime of their values are observable.
 

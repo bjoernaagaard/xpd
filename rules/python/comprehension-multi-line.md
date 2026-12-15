@@ -20,7 +20,7 @@ The rule reports a comprehension or generator expression that runs over more tha
 
 ## How to fix it
 
-Inside a function, xpd can turn a list or dict comprehension into a loop in a return, an assignment, or a call argument. It can build into a fresh assignment target directly. When an exception could expose a partial result, it builds the collection separately before assigning it. The loop uses a fresh variable if its original name is used elsewhere in the function.
+Inside a function, xpd can turn a list or dict comprehension into a loop in a return, an assignment, or a call argument. It can build into a fresh assignment target directly. When an exception could expose a partial result, it builds the collection separately before assigning it. xpd names the new local after what it holds: the assignment target, the keyword or dict key the comprehension is passed under, the plural of its item (`names` for `row["name"]`), or `count_by_name` for a dict of `row["count"]` by `row["name"]`. When none of these gives a free name, or a loop variable is used elsewhere in the function, xpd offers no fix. A comprehension at module level stays, because a loop there would run at import and leave its variables as globals.
 
 Apply the fix with `xpd check --fix --unsafe-fixes`. The additional locals and the lifetime of their values are observable.
 

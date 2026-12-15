@@ -1,47 +1,7 @@
 id: same-type-conversion
 language: python
 severity: warning
-message: $VALUE is a float already, because np.float64 is a subclass of float. Drop the float() around it.
-rule:
-  pattern: float($VALUE)
-  not:
-    any:
-      - inside:
-          stopBy: end
-          kind: return_statement
-          inside:
-            stopBy: end
-            kind: function_definition
-            has: { field: return_type, regex: '\bfloat\b' }
-      - inside:
-          stopBy: end
-          kind: assignment
-          has: { field: type, regex: '\bfloat\b' }
-  has:
-    field: arguments
-    has:
-      kind: call
-      pattern: $VALUE
-      all:
-        - has: { field: function, kind: attribute, has: { field: attribute, regex: ^(mean|median|std|var|corr|autocorr)$ } }
-        - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|level|dtype|out|keepdims)$ } } } }
-        - not: { has: { field: arguments, has: { any: [{ kind: integer }, { kind: tuple }] } } }
-  inside:
-    stopBy: end
-    kind: module
-    matches: numeric-file
-utils:
-  numeric-file:
-    all:
-      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
-      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
-fix: $VALUE
-metadata: { fix: unsafe }
----
-id: same-type-conversion
-language: python
-severity: warning
-message: $VALUE is a float already, because np.float64 is a subclass of float. Drop the float() around it.
+message: $VALUE is a float already, because the mean, median, std or var of a float64, int or bool input is an np.float64, a subclass of float. Drop the float() around it.
 rule:
   pattern: float($VALUE)
   not:
@@ -66,15 +26,123 @@ rule:
         - has:
             field: function
             kind: attribute
-            regex: ^(np|numpy)\.(linalg\.norm|sqrt|exp|expm1|log|log1p|log2|log10|hypot|mean|median|std|var|nanmean|nanmedian|nanstd|nanvar|percentile|quantile|nanpercentile|nanquantile|average|interp|trapezoid)$
-        - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|dtype|out|keepdims)$ } } } }
+            all:
+              - has: { field: attribute, regex: ^(mean|median|std|var)$ }
+              - has: { field: object, pattern: $INPUT }
+              - not: { has: { field: object, regex: ^(np|numpy)$ } }
+        - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|level|dtype|out|keepdims)$ } } } }
+        - not: { has: { field: arguments, has: { any: [{ kind: integer }, { kind: tuple }] } } }
+  inside:
+    stopBy: end
+    kind: module
+    matches: numeric-file
+utils:
+  numeric-file:
+    all:
+      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
+      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
 fix: $VALUE
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  array:
+    INPUT: { anyDtype: [bool, int, float64] }
 ---
 id: same-type-conversion
 language: python
 severity: warning
-message: A division with / returns a float already. Drop the float() around it.
+message: $VALUE is a float already, because this statistic of a float64, int or bool input is an np.float64, a subclass of float. Drop the float() around it.
+rule:
+  pattern: float($VALUE)
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
+  has:
+    field: arguments
+    has:
+      kind: call
+      pattern: $VALUE
+      all:
+        - has:
+            field: function
+            kind: attribute
+            regex: ^(np|numpy)\.(mean|median|std|var|nanmean|nanmedian|nanstd|nanvar|percentile|quantile|nanpercentile|nanquantile)$
+        - has: { field: arguments, has: { nthChild: 1, not: { kind: keyword_argument }, pattern: $INPUT } }
+        - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|dtype|out|keepdims|weights)$ } } } }
+  inside:
+    stopBy: end
+    kind: module
+    matches: numeric-file
+utils:
+  numeric-file:
+    all:
+      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
+      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
+fix: $VALUE
+metadata:
+  fix: unsafe
+  array:
+    INPUT: { anyDtype: [bool, int, float64] }
+---
+id: same-type-conversion
+language: python
+severity: warning
+message: $VALUE is a float already, because this function of a float64 input is an np.float64, a subclass of float. Drop the float() around it.
+rule:
+  pattern: float($VALUE)
+  not:
+    any:
+      - inside:
+          stopBy: end
+          kind: return_statement
+          inside:
+            stopBy: end
+            kind: function_definition
+            has: { field: return_type, regex: '\bfloat\b' }
+      - inside:
+          stopBy: end
+          kind: assignment
+          has: { field: type, regex: '\bfloat\b' }
+  has:
+    field: arguments
+    has:
+      kind: call
+      pattern: $VALUE
+      all:
+        - has:
+            field: function
+            kind: attribute
+            regex: ^(np|numpy)\.(linalg\.norm|sqrt|exp|expm1|log|log1p|log2|log10)$
+        - has: { field: arguments, has: { nthChild: 1, not: { kind: keyword_argument }, pattern: $INPUT } }
+        - not: { has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^(axis|dtype|out|keepdims|weights)$ } } } }
+  inside:
+    stopBy: end
+    kind: module
+    matches: numeric-file
+utils:
+  numeric-file:
+    all:
+      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
+      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
+fix: $VALUE
+metadata:
+  fix: unsafe
+  array:
+    INPUT: { dtype: float64 }
+---
+id: same-type-conversion
+language: python
+severity: warning
+message: This division of float64 or int values returns a float already. Drop the float() around it.
 rule:
   pattern: float($A / $B)
   not:
@@ -90,7 +158,10 @@ rule:
           stopBy: end
           kind: assignment
           has: { field: type, regex: '\bfloat\b' }
+  has: { field: arguments, has: { kind: binary_operator, pattern: $VALUE } }
 metadata:
+  array:
+    VALUE: { dtype: float64, scalar: true }
   fixPlan:
     kind: replaceNode
     example: "a / b"

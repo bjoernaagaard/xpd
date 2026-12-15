@@ -22,8 +22,8 @@ use ast_grep_language::SupportLang;
 use serde::Deserialize;
 
 use bind::bind_call_arguments;
-use loop_expand::{accumulator_target, inline_loop, rebase_multiline_indent};
-use scope::{LambdaPolicy, enclosing_statement_with, fresh_name, replace_ranges};
+use loop_expand::{accumulator_target, inline_loop, rebase_multiline_indent, result_name};
+use scope::{LambdaPolicy, enclosing_statement_with, replace_ranges};
 
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -181,34 +181,28 @@ impl StructuralFix {
             LambdaPolicy::Forbid
         };
         let (statement, scope, indent) = enclosing_statement_with(expr, source, lambdas)?;
+        let loops = matches!(self, Self::SingleLoop | Self::NestedLoop | Self::MergeDicts);
+        if loops && scope.kind() == "module" {
+            return None;
+        }
         let returned = statement.named_children().next()?;
         let assignment = (returned.kind() == "assignment").then_some(&returned);
         let value = match assignment {
             Some(assign) => assign.field("right")?,
             None => returned.clone(),
         };
-        let collected = expr
-            .field("body")
-            .filter(|body| body.kind() == "identifier" && body.text().len() > 1)
-            .map(|body| format!("{}s", body.text()))
-            .filter(|name| {
-                crate::codemod::files::is_valid_python_identifier(name)
-                    && index.occurrences(name).is_empty()
-            })
-            .unwrap_or_else(|| fresh_name(index, "collected"));
         let mut lines = Vec::new();
         let direct = expr.range() == value.range();
+        let direct_target = assignment
+            .filter(|_| direct && loops)
+            .and_then(|assignment| accumulator_target(assignment, &statement, &scope));
+        let collected = match &direct_target {
+            Some(target) => target.text().into_owned(),
+            None => result_name(expr, index)?,
+        };
         let mut replacements = Vec::new();
         if !direct {
-            bind_call_arguments(
-                index,
-                expr,
-                &value,
-                &statement,
-                &collected,
-                &mut lines,
-                &mut replacements,
-            )?;
+            bind_call_arguments(expr, &value, &statement, &collected, &mut replacements)?;
         } else if statement.kind() == "expression_statement" && assignment.is_none() {
             return None;
         }
@@ -229,12 +223,7 @@ impl StructuralFix {
                 if !is_supported_loop_expr(self, expr) {
                     return None;
                 }
-                let direct_target = assignment
-                    .filter(|_| direct)
-                    .and_then(|assignment| accumulator_target(assignment, &statement, &scope));
-                let result = direct_target
-                    .as_ref()
-                    .map_or_else(|| collected.clone(), |n| n.text().into_owned());
+                let result = collected.clone();
                 let init = match expr.kind().as_ref() {
                     "dictionary_comprehension" => "{}",
                     "set_comprehension" => "set()",
@@ -358,18 +347,13 @@ fn expand_for_iterable(
     if for_stmt.field("right")?.range() != outer.range() {
         return None;
     }
-    let parent = for_stmt.parent()?;
-    let scope = if parent.kind() == "block" {
-        let s = scope::enclosing_def_or_class(&parent)?;
-        if s.kind() != "function_definition" {
-            return None;
-        }
-        s
-    } else if parent.kind() == "module" {
-        parent
-    } else {
+    let parent = for_stmt
+        .parent()
+        .filter(|parent| parent.kind() == "block")?;
+    let scope = scope::enclosing_def_or_class(&parent)?;
+    if scope.kind() != "function_definition" {
         return None;
-    };
+    }
     scope::scope_allows_rewrite(&scope)?;
     if expr.dfs().any(|node| {
         matches!(
@@ -380,7 +364,7 @@ fn expand_for_iterable(
         return None;
     }
     let indent = scope::indent_of(source, &for_stmt)?;
-    let collected = fresh_name(index, "collected");
+    let collected = result_name(expr, index)?;
     let init = if expr.kind() == "set_comprehension" {
         "set()"
     } else {

@@ -912,6 +912,40 @@ fn mutates_var(node: &Node<'_>, var: &str) -> bool {
     }
 }
 
+/// Local names bound only to a list, dict or set that the function builds itself. A method call
+/// on one, such as `seen.append(row)`, changes only that object, which the name writes already
+/// track, and no state outside the program.
+fn container_locals(nodes: &[Node<'_>]) -> HashSet<String> {
+    let mut containers = HashSet::new();
+    let mut other = HashSet::new();
+    for node in nodes {
+        let built = node.kind() == "assignment"
+            && node
+                .field("left")
+                .is_some_and(|left| left.kind() == "identifier")
+            && node.field("right").is_some_and(|right| {
+                matches!(
+                    right.kind().as_ref(),
+                    "list"
+                        | "dictionary"
+                        | "set"
+                        | "list_comprehension"
+                        | "dictionary_comprehension"
+                        | "set_comprehension"
+                )
+            });
+        for name in writes(node) {
+            if built {
+                containers.insert(name);
+            } else if !matches!(node.kind().as_ref(), "call" | "expression_statement") {
+                other.insert(name);
+            }
+        }
+    }
+    containers.retain(|name| !other.contains(name));
+    containers
+}
+
 /// One function, with the nodes of its own scope.
 struct Function<'t, 'x> {
     node: Node<'t>,
@@ -929,6 +963,9 @@ struct Function<'t, 'x> {
     mutated_bindings: HashSet<String>,
     /// The calls worth computing once that have no known effect, in source order.
     calls: Vec<Node<'t>>,
+    /// The lines of the calls that change state outside the program, such as a file write. A
+    /// call that is not proven pure may read that state, so its result can differ across them.
+    effectful_calls: Vec<Node<'t>>,
 }
 
 impl<'t, 'x> Function<'t, 'x> {
@@ -967,7 +1004,33 @@ impl<'t, 'x> Function<'t, 'x> {
             effects,
             mutated_bindings,
             calls: Vec::new(),
+            effectful_calls: Vec::new(),
         };
+        let mut containers = container_locals(&function.nodes);
+        if let Some(parameters) = function.node.field("parameters") {
+            for parameter in parameters
+                .dfs()
+                .filter(|inner| inner.kind() == "identifier")
+            {
+                containers.remove(parameter.text().as_ref());
+            }
+        }
+        function.effectful_calls = (function.nodes.iter())
+            .filter(|node| {
+                node.kind() == "call"
+                    && effects.call(node) == Effect::Effectful
+                    && !(effects.parts(node) != Effect::Effectful
+                        && node
+                            .field("function")
+                            .filter(|function| function.kind() == "attribute")
+                            .and_then(|function| function.field("object"))
+                            .is_some_and(|object| {
+                                object.kind() == "identifier"
+                                    && containers.contains(object.text().as_ref())
+                            }))
+            })
+            .cloned()
+            .collect();
         function.calls = (function.nodes.iter())
             .filter(|node| {
                 node.kind() == "call"
@@ -1034,10 +1097,13 @@ impl<'t, 'x> Function<'t, 'x> {
             return None;
         }
         let read = self.effects.reads(nodes[0]);
-        let changed: Vec<usize> = (self.writes.iter())
+        let mut changed: Vec<usize> = (self.writes.iter())
             .filter(|(name, _)| read.contains(name))
             .map(|(_, line)| *line)
             .collect();
+        if nodes[0].kind() == "call" && self.effects.call(nodes[0]) != Effect::Pure {
+            changed.extend(self.effectful_calls.iter().map(line));
+        }
         let mut runs: Vec<Vec<&Node<'t>>> = vec![Vec::new()];
         for node in nodes {
             let split = runs
@@ -1356,7 +1422,13 @@ impl<'t, 'x> Function<'t, 'x> {
             let Some(repeating) = self.loop_around(call) else {
                 continue;
             };
-            if result_mutated_in_loop(call, &repeating) {
+            if result_mutated_in_loop(call, &repeating)
+                || (self.effects.call(call) != Effect::Pure
+                    && self
+                        .effectful_calls
+                        .iter()
+                        .any(|effect| within(effect, &repeating)))
+            {
                 continue;
             }
             let changed = self.loop_writes(&repeating, loop_cache);

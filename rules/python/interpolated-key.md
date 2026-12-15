@@ -27,6 +27,8 @@ The rule leaves alone the cases in the list:
 
 - Text with a space, such as a message, which a search finds by its fixed words.
 - A path with a slash, such as `f"data/{name}.csv"`.
+- A file name, which ends in an extension such as `.toml`, `.json` or `.plist`, or is joined
+  with `/` or passed to `Path` or `open`, such as `base / f"config.{host}.toml"`.
 - A column name with a value first, such as `f"{zone}_mw"`.
 
 ## How to fix it

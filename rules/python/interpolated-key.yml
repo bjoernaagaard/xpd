@@ -15,6 +15,17 @@ rule:
           has:
             field: function
             regex: ^(getattr|setattr|hasattr|delattr|(importlib\.)?import_module|__import__)$
+  not:
+    any:
+      - regex: '\.(toml|json|jsonl|ya?ml|plist|py|csv|tsv|txt|md|log|ini|cfg|conf|service|timer|socket|html|png|svg|pdf|parquet|feather|sqlite|db|lock|sh|pkl|npy|npz|zip|gz|tar)["'']$'
+      - inside:
+          kind: binary_operator
+          has: { field: operator, regex: ^/$ }
+      - inside:
+          kind: argument_list
+          inside:
+            kind: call
+            has: { field: function, regex: (^|\.)(Path|PurePath|PosixPath|WindowsPath|open|joinpath|with_name)$ }
 metadata:
   fixPlan:
     kind: extractLookupTable

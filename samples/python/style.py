@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from functools import cache
 from pathlib import *  # xpd: wildcard-import
-from typing import Any, NamedTuple, NewType, TypeVar
+from typing import Any, NamedTuple, NewType, TypedDict, TypeVar
 from unittest.mock import patch
 
 import toml
@@ -133,6 +133,18 @@ def load(body: bytes) -> float:  # xpd: generic-verb-name
 
 def decode(body: bytes) -> Item:
     return Item(**json.loads(body))
+
+
+class ScanHeader(TypedDict):
+    title: str
+
+
+class ScanRows(TypedDict):
+    rows: list[str]
+
+
+def scan_rows(body: str) -> ScanRows:  # xpd: pass-through-function
+    return json.loads(body)
 
 
 def by_length(words: list[str]) -> dict[int, list[str]]:
@@ -307,7 +319,7 @@ class QuoteError(ValueError):
 
 
 def spread(values: np.ndarray):
-    return float(values.std())  # xpd: same-type-conversion
+    return float(values.std())
 
 
 def spread_without_float(values: np.ndarray) -> float:
@@ -333,7 +345,7 @@ def ratio_typed_assignment(values: np.ndarray, denom: float) -> float:
 
 
 def ratio_untyped(values: np.ndarray, denom: float):
-    return float(values[0] / denom)  # xpd: same-type-conversion
+    return float(values[0] / denom)
 
 
 def series_scalar_stats(values: Any) -> tuple[float, float, float]:
@@ -348,7 +360,7 @@ def by_column(values: np.ndarray) -> list[float]:
 
 
 def first_value(values: np.ndarray):
-    return float(values[0])  # xpd: float-around-number
+    return float(values[0])
 
 
 def first_value_for_ty(values: np.ndarray) -> float:
@@ -369,7 +381,7 @@ def shape(values: np.ndarray, name: str, day: object):
         int(values.size),  # xpd: same-type-conversion
         str(f"{name}:{day}"),  # xpd: same-type-conversion
         bool(name.startswith("a")),  # xpd: same-type-conversion
-        float(np.sqrt(values[0])),  # xpd: same-type-conversion
+        float(np.sqrt(values[0])),
     )
 
 
@@ -481,6 +493,14 @@ def loader_of(module: object, kind: str) -> object:
 
 def column_of(zone: str) -> str:
     return f"{zone}_mw"
+
+
+def host_config(base: Path, host: str) -> Path:
+    return base / f"config.{host}.toml"
+
+
+def launch_agent_file(name: str) -> str:
+    return f"dev.mise.{name}.plist"
 
 
 def fetch_orders(*args: object, **kwargs: object) -> str:  # xpd: pass-through-function
