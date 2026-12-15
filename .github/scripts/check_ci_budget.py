@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import sys
@@ -13,6 +14,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
+NEXTEST = ROOT / ".config" / "nextest.toml"
+PROTOCOL_SURFACES = ROOT / ".github" / "scripts" / "check_protocol_surfaces.py"
+HK_READ_AGGREGATORS = frozenset({"perf_budget"})
+MAX_PROTOCOL_DEFAULT_TIMEOUT = 15.0
+MAX_PROTOCOL_CALL_TIMEOUT = 20.0
 
 MAX_LIMITS = {
     "ci": {"self_hosted": 240, "hosted": 240, "timeout_minutes": 10},
@@ -33,6 +39,10 @@ def check_banned_patterns() -> list[str]:
             errors.append(f"{rel}: mr-boxington-action is banned on hosted runners (6 GB cache)")
         if re.search(r"^ {4}cache-mode\s*:", text, re.MULTILINE):
             errors.append(f"{rel}: job-level cache-mode is ignored by GitHub Actions; remove it")
+        if "XPD_EMBED_" in text:
+            errors.append(
+                f"{rel}: XPD_EMBED_* settings are banned in CI; fix embedding in src/embed.rs"
+            )
         if path == WORKFLOWS / "release.yml" and (
             "Swatinem/rust-cache" in text or "actions/cache" in text
         ):
@@ -177,6 +187,124 @@ def check_hk() -> list[str]:
     return errors
 
 
+def check_nextest_filters() -> list[str]:
+    """Every test binary runs in every nextest profile, so CI never skips a slow test."""
+    errors: list[str] = []
+    rel = NEXTEST.relative_to(ROOT).as_posix()
+    profiles = tomllib.loads(NEXTEST.read_text(encoding="utf-8")).get("profile", {})
+    errors.extend(
+        f"{rel}: [profile.{name}] sets default-filter, which leaves tests out"
+        for name, profile in profiles.items()
+        if "default-filter" in profile
+    )
+    nextest_filter = re.compile(
+        r"nextest\s+run\b[^\n]*(?:\s-E\b|--filterset|--filter-expr|--skip|--exclude|--ignore-default-filter)"
+    )
+    files = [ROOT / "hk.pkl", *sorted(WORKFLOWS.glob("*.yml")), *sorted(ACTIONS.rglob("*.yml"))]
+    for path in files:
+        if nextest_filter.search(path.read_text(encoding="utf-8")):
+            rel_path = path.relative_to(ROOT).as_posix()
+            errors.append(f"{rel_path}: `nextest run` must not filter out tests")
+    return errors
+
+
+def _brace_body(text: str, open_index: int) -> str:
+    """Return the text between the brace at `open_index` and its matching closing brace."""
+    depth = 0
+    for index in range(open_index, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_index + 1 : index]
+    return text[open_index + 1 :]
+
+
+def hk_step_scopes(text: str) -> list[dict[str, str]]:
+    """Split each `steps { ... }` block of hk.pkl into `{step name: step body}`."""
+    header = re.compile(r'\["([\w-]+)"\][^{}\n]*\{|[{}]')
+    scopes: list[dict[str, str]] = []
+    for block in re.finditer(r"\bsteps\s*\{", text):
+        body = _brace_body(text, block.end() - 1)
+        steps: dict[str, str] = {}
+        depth = 0
+        for match in header.finditer(body):
+            if match.group(1) is not None and depth == 0:
+                steps[match.group(1)] = _brace_body(body, match.end() - 1)
+            depth += -1 if match.group(0) == "}" else 1
+        scopes.append(steps)
+    return scopes
+
+
+def _hk_check_effect(body: str) -> str | None:
+    check = re.search(r"\bcheck\s*=\s*new\s+CommandSpec\s*\{", body)
+    if check is None:
+        return None
+    effect = re.search(r'\beffect\s*=\s*"(\w+)"', _brace_body(body, check.end() - 1))
+    return effect.group(1) if effect else None
+
+
+def _hk_depends(body: str) -> list[str]:
+    match = re.search(r"\bdepends\s*=\s*(List\([^)]*\)|\"[^\"]*\")", body)
+    return re.findall(r'"([^"]+)"', match.group(1)) if match else []
+
+
+def check_hk_read_ordering() -> list[str]:
+    """A read step that waits on another read step serializes checks instead of fixing them."""
+    errors: list[str] = []
+    for steps in hk_step_scopes((ROOT / "hk.pkl").read_text(encoding="utf-8")):
+        effects = {name: _hk_check_effect(body) for name, body in steps.items()}
+        for name, body in steps.items():
+            if effects[name] != "read" or name in HK_READ_AGGREGATORS:
+                continue
+            errors.extend(
+                f"hk.pkl: read step `{name}` depends on read step `{dependency}`"
+                for dependency in _hk_depends(body)
+                if effects.get(dependency) == "read"
+            )
+    return errors
+
+
+def check_protocol_timeouts() -> list[str]:
+    """Protocol clients fail fast instead of waiting out contention."""
+    errors: list[str] = []
+    rel = PROTOCOL_SURFACES.relative_to(ROOT).as_posix()
+    tree = ast.parse(PROTOCOL_SURFACES.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            arguments = node.args
+            positional = [*arguments.posonlyargs, *arguments.args]
+            pairs = [
+                *zip(
+                    positional[len(positional) - len(arguments.defaults) :],
+                    arguments.defaults,
+                    strict=True,
+                ),
+                *zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True),
+            ]
+            errors.extend(
+                f"{rel}:{default.lineno}: `{node.name}` waits {default.value}s by default, "
+                f"over {MAX_PROTOCOL_DEFAULT_TIMEOUT:g}s"
+                for argument, default in pairs
+                if argument.arg == "timeout"
+                and isinstance(default, ast.Constant)
+                and isinstance(default.value, int | float)
+                and default.value > MAX_PROTOCOL_DEFAULT_TIMEOUT
+            )
+        elif isinstance(node, ast.Call):
+            errors.extend(
+                f"{rel}:{keyword.value.lineno}: a call waits {keyword.value.value}s, "
+                f"over {MAX_PROTOCOL_CALL_TIMEOUT:g}s"
+                for keyword in node.keywords
+                if keyword.arg == "timeout"
+                and isinstance(keyword.value, ast.Constant)
+                and isinstance(keyword.value.value, int | float)
+                and keyword.value.value > MAX_PROTOCOL_CALL_TIMEOUT
+            )
+    return errors
+
+
 def run_static() -> int:
     errors = [
         *check_banned_patterns(),
@@ -184,6 +312,9 @@ def run_static() -> int:
         *check_cache_isolation(),
         *check_cargo_profile(),
         *check_hk(),
+        *check_nextest_filters(),
+        *check_hk_read_ordering(),
+        *check_protocol_timeouts(),
     ]
     if errors:
         for error in errors:

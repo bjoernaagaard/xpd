@@ -91,7 +91,7 @@ class LspClient:
     def notify(self, method: str, params: object) -> None:
         self.send({"jsonrpc": "2.0", "method": method, "params": params})
 
-    def read_message(self, timeout: float = 60.0) -> dict:
+    def read_message(self, timeout: float = 10.0) -> dict:
         assert self.proc.stdout is not None
         fd = self.proc.stdout.fileno()
         deadline = time.monotonic() + timeout
@@ -127,7 +127,7 @@ class LspClient:
                 raise EOFError(f"LSP stdout closed unexpectedly; stderr={stderr_text!r}")
             self.buf.extend(chunk)
 
-    def wait_for_response(self, req_id: int, timeout: float = 60.0) -> tuple[dict, list[dict]]:
+    def wait_for_response(self, req_id: int, timeout: float = 10.0) -> tuple[dict, list[dict]]:
         notifications: list[dict] = []
         deadline = time.monotonic() + timeout
         while True:
@@ -136,7 +136,7 @@ class LspClient:
                 return msg, notifications
             notifications.append(msg)
 
-    def wait_for_diagnostics(self, uri: str, timeout: float = 60.0) -> dict:
+    def wait_for_diagnostics(self, uri: str, timeout: float = 10.0) -> dict:
         deadline = time.monotonic() + timeout
         while True:
             msg = self.read_message(timeout=max(0.1, deadline - time.monotonic()))
@@ -316,7 +316,7 @@ class McpClient:
             msg["params"] = params
         self.send(msg)
 
-    def read_message(self, timeout: float = 60.0) -> dict:
+    def read_message(self, timeout: float = 15.0) -> dict:
         assert self.proc.stdout is not None
         fd = self.proc.stdout.fileno()
         deadline = time.monotonic() + timeout
@@ -345,7 +345,7 @@ class McpClient:
                 raise EOFError(f"MCP stdout closed unexpectedly; stderr={stderr_text!r}")
             self.buf.extend(chunk)
 
-    def wait_for_response(self, req_id: int, timeout: float = 60.0) -> dict:
+    def wait_for_response(self, req_id: int, timeout: float = 15.0) -> dict:
         deadline = time.monotonic() + timeout
         while True:
             msg = self.read_message(timeout=max(0.1, deadline - time.monotonic()))
@@ -353,7 +353,7 @@ class McpClient:
                 return msg
 
     def call(
-        self, method: str, params: dict | None = None, *, timeout: float = 60.0, v2026: bool = True
+        self, method: str, params: dict | None = None, *, timeout: float = 15.0, v2026: bool = True
     ) -> dict:
         req_id = self.request(method, params, v2026=v2026)
         return self.wait_for_response(req_id, timeout=timeout)
@@ -669,7 +669,7 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
         audit_seen = 0
         for tool_name, arguments in valid_calls:
             resp = client.call(
-                "tools/call", {"name": tool_name, "arguments": arguments}, timeout=60.0
+                "tools/call", {"name": tool_name, "arguments": arguments}, timeout=20.0
             )
             if is_mcp_error(resp):
                 errors.append(f"MCP valid call `{tool_name}` failed: {resp}")

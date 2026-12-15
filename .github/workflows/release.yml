@@ -333,7 +333,6 @@ jobs:
         run: mise run docs
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
-          XPD_EMBED_THREADS: "4"
       - name: Publish documentation for this release
         uses: ./.github/actions/promote-docs
         env:

@@ -17,7 +17,7 @@ use libloading::Library;
 use libloading::os::unix::Library as UnixLibrary;
 
 use crate::embed::{
-    GPU_BATCH_SEQS, GPU_UBATCH_TOKENS, TOKENS, normalised, pack_token_batches, truncate_tokens,
+    EMBED_BATCH_SEQS, EMBED_UBATCH_TOKENS, TOKENS, normalised, pack_token_batches, truncate_tokens,
 };
 
 /// `RTLD_NOW | RTLD_LOCAL` so dynamically loaded `libllama.so.1` stays isolated from static symbols.
@@ -301,6 +301,11 @@ impl DynamicModel {
         })
     }
 
+    /// Whether the loaded runtime offloads to a discrete or integrated GPU.
+    pub(super) const fn has_gpu(&self) -> bool {
+        self.has_gpu
+    }
+
     fn tokenize_text(&self, text: &str, limit: usize) -> Result<Vec<i32>> {
         let text_len = i32::try_from(text.len()).context("input text exceeds i32::MAX bytes")?;
         let mut cap = text.len().saturating_add(16).max(32);
@@ -363,7 +368,7 @@ impl DynamicModel {
             .collect::<Result<_>>()?;
 
         let (max_seqs, n_ctx) = if self.has_gpu {
-            (GPU_BATCH_SEQS, GPU_UBATCH_TOKENS)
+            (EMBED_BATCH_SEQS, EMBED_UBATCH_TOKENS)
         } else {
             (1, TOKENS)
         };

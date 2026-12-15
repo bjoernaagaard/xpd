@@ -25,7 +25,7 @@ jobs:
           mise env --dotenv >> "$GITHUB_ENV"
       - name: Audit Rust advisories, licenses, bans, and duplicates
         run: |
-          cargo deny check
+          mise exec -- cargo deny check
           python3 -c '
           import collections, json, subprocess
           meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1"], text=True))

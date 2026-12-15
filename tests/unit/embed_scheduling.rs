@@ -2,8 +2,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use super::{
-    candidate_backend_dirs, dynamic_backend_disabled, pack_token_batches, resolve_thread_count,
-    truncate_tokens,
+    EMBED_BATCH_SEQS, EMBED_UBATCH_TOKENS, TOKENS, candidate_backend_dirs,
+    dynamic_backend_disabled, pack_token_batches, resolve_thread_count, truncate_tokens,
 };
 
 #[test]
@@ -44,7 +44,36 @@ struct BatchCase<'a> {
 
 #[test]
 fn pack_token_batches_boundary_table() {
+    let full = usize::try_from(TOKENS).expect("TOKENS fits usize");
+    let budget = usize::try_from(EMBED_UBATCH_TOKENS).expect("EMBED_UBATCH_TOKENS fits usize");
+    let full_pair = [full, full, full];
+    let one_over_budget = [full, budget - full - 1, 2];
+    let seq_cap_plus_one = [40; EMBED_BATCH_SEQS + 1];
     let cases = [
+        BatchCase {
+            name: "embed_two_full_length_texts_fill_one_batch",
+            lengths: &full_pair,
+            max_seqs: EMBED_BATCH_SEQS,
+            max_tokens: budget,
+            expected: &[(0, 2), (2, 3)],
+        },
+        BatchCase {
+            name: "embed_one_token_over_budget_splits",
+            lengths: &one_over_budget,
+            max_seqs: EMBED_BATCH_SEQS,
+            max_tokens: budget,
+            expected: &[(0, 2), (2, 3)],
+        },
+        BatchCase {
+            name: "embed_seq_cap_plus_one_splits",
+            lengths: &seq_cap_plus_one,
+            max_seqs: EMBED_BATCH_SEQS,
+            max_tokens: budget,
+            expected: &[
+                (0, EMBED_BATCH_SEQS),
+                (EMBED_BATCH_SEQS, EMBED_BATCH_SEQS + 1),
+            ],
+        },
         BatchCase {
             name: "empty_input",
             lengths: &[],

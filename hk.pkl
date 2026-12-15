@@ -140,7 +140,7 @@ steps {
     depends = "cargo_doctest"
     clean_git_env = true
     check = new CommandSpec {
-      command = "mise exec -- cargo nextest run --profile ci --no-fail-fast"
+      command = "mise exec -- cargo nextest run --no-fail-fast"
       effect = "write"
     }
   }
@@ -161,7 +161,7 @@ steps {
   }
   ["discovery_ranking"] {
     profiles = List("ci")
-    depends = List("build", "protocol_surfaces")
+    depends = "build"
     check = new CommandSpec {
       command = "\"${CARGO_TARGET_DIR:-target}/debug/xpd\" find --check indexes/questions.json"
       effect = "read"
