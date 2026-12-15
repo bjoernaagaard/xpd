@@ -2,7 +2,7 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
-local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/config.toml")
 local comment_inputs = List(
   ".gitignore",
   "**/*.rs",
@@ -77,18 +77,8 @@ steps {
       effect = "read"
     }
   }
-  ["cargo_fmt"] {
-    glob = "**/*.rs"
-    batch = true
-    check = new CommandSpec {
-      command = new Command { argv = List("rustfmt", "--edition", "2024", "--check", "{{files}}") }
-      effect = "read"
-    }
-    fix = new CommandSpec {
-      command = new Command { argv = List("rustfmt", "--edition", "2024", "{{files}}") }
-      effect = "write"
-    }
-  }
+  ["cargo_fmt"] = Builtins.cargo_fmt
+  ["tombi"] = Builtins.tombi
   ["ruff_check"] = (Builtins.ruff) {
     glob = py_sources
   }
@@ -96,18 +86,14 @@ steps {
     glob = py_sources
     depends = "ruff_check"
   }
-  ["jactionlint"] {
+  ["jactionlint"] = (Builtins.jactionlint) {
     glob = ".github/**/*.yml"
-    check = new CommandSpec {
-      command = new Command { argv = List("jactionlint", "{{files}}") }
-      effect = "read"
-    }
   }
   ["cargo_clippy"] = (Builtins.cargo_clippy) {
     profiles = List("!ci")
     glob = rust_inputs
     check = new CommandSpec {
-      command = "cargo clippy --all-targets --all-features -- -D warnings"
+      command = "mise exec -- cargo clippy --all-targets --all-features -- -D warnings"
       effect = "write"
     }
     fix = null
@@ -116,24 +102,52 @@ steps {
   ["build"] {
     profiles = List("ci")
     check = new CommandSpec {
-      command = "cargo build --quiet --bin xpd --example xtask"
+      command = "mise exec -- cargo build --quiet --bin xpd --example xtask"
       effect = "write"
     }
   }
+  // Cargo stages run one after another (build -> clippy -> doc -> doctest -> nextest) so
+  // concurrent Cargo processes never wait on the target directory lock.
   ["ci_clippy"] = (Builtins.cargo_clippy) {
     profiles = List("ci")
     depends = "build"
     glob = rust_inputs
     check = new CommandSpec {
-      command = "cargo clippy --all-targets --all-features -- -D warnings"
+      command = "mise exec -- cargo clippy --all-targets --all-features -- -D warnings"
       effect = "write"
     }
     fix = null
   }
-  ["cargo_deny"] {
+  ["cargo_doc"] {
+    profiles = List("ci")
+    depends = "ci_clippy"
+    check = new CommandSpec {
+      command = "RUSTDOCFLAGS=\"-D warnings\" mise exec -- cargo doc --no-deps --quiet"
+      effect = "write"
+    }
+  }
+  ["cargo_doctest"] {
+    profiles = List("ci")
+    depends = "cargo_doc"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "mise exec -- cargo test --doc --quiet"
+      effect = "write"
+    }
+  }
+  ["cargo_nextest"] {
+    profiles = List("ci")
+    depends = "cargo_doctest"
+    clean_git_env = true
+    check = new CommandSpec {
+      command = "mise exec -- cargo nextest run --no-fail-fast"
+      effect = "write"
+    }
+  }
+  ["cargo_deny"] = (Builtins.cargo_deny) {
     profiles = List("ci")
     check = new CommandSpec {
-      command = "cargo deny check"
+      command = "mise exec -- cargo deny check"
       effect = "read"
     }
   }
@@ -285,7 +299,7 @@ steps {
       "optimize_fixtures",
       "rule_conflicts",
       "ty_conflicts",
-      "ci_clippy",
+      "cargo_nextest",
     )
     clean_git_env = true
     check = new CommandSpec {
@@ -298,17 +312,26 @@ steps {
 hooks {
   ["pre-push"] {
     steps {
-      ["cargo_deny"] {
+      ["cargo_deny"] = (Builtins.cargo_deny) {
         glob = List("Cargo.toml", "Cargo.lock", "deny.toml")
         check = new CommandSpec {
-          command = "cargo deny check"
+          command = "mise exec -- cargo deny check"
           effect = "read"
         }
       }
       ["build"] {
         glob = conflict_inputs
         check = new CommandSpec {
-          command = "cargo build --quiet --bin xpd"
+          command = "mise exec -- cargo build --quiet --bin xpd"
+          effect = "write"
+        }
+      }
+      ["cargo_nextest"] {
+        glob = rust_inputs
+        depends = "build"
+        clean_git_env = true
+        check = new CommandSpec {
+          command = "mise exec -- cargo nextest run --no-fail-fast"
           effect = "write"
         }
       }

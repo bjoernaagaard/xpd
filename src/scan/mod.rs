@@ -800,21 +800,7 @@ impl<'r> DirectDispatch<'r> {
                 true
             }
             crate::rule::NodeDispatchRef::AttrObjectModule(module) if kinds == [pk.attribute] => {
-                let imports = parsed.import_facts();
-                if let Some((_, leaf)) = module.rsplit_once('.') {
-                    self.attr_parent_by_name.entry(leaf).or_default().push(idx);
-                    for &binding in imports.bindings_of(module) {
-                        self.attr_obj_by_name.entry(binding).or_default().push(idx);
-                    }
-                } else {
-                    self.attr_obj_by_name.entry(module).or_default().push(idx);
-                    for &binding in imports.bindings_of(module) {
-                        if binding != module {
-                            self.attr_obj_by_name.entry(binding).or_default().push(idx);
-                        }
-                    }
-                }
-                self.any_active = true;
+                self.register_attr_object_module(parsed, module, idx);
                 true
             }
             crate::rule::NodeDispatchRef::AttrOrFromImport { names, module }
@@ -851,6 +837,29 @@ impl<'r> DirectDispatch<'r> {
             }
             _ => false,
         }
+    }
+
+    fn register_attr_object_module(
+        &mut self,
+        parsed: &Parsed<'r>,
+        module: &'static str,
+        idx: usize,
+    ) {
+        let imports = parsed.import_facts();
+        if let Some((_, leaf)) = module.rsplit_once('.') {
+            self.attr_parent_by_name.entry(leaf).or_default().push(idx);
+            for &binding in imports.bindings_of(module) {
+                self.attr_obj_by_name.entry(binding).or_default().push(idx);
+            }
+        } else {
+            self.attr_obj_by_name.entry(module).or_default().push(idx);
+            for &binding in imports.bindings_of(module) {
+                if binding != module {
+                    self.attr_obj_by_name.entry(binding).or_default().push(idx);
+                }
+            }
+        }
+        self.any_active = true;
     }
 
     fn scan_node(
