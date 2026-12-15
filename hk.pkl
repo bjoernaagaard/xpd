@@ -161,7 +161,7 @@ steps {
   }
   ["discovery_ranking"] {
     profiles = List("ci")
-    depends = "build"
+    depends = List("build", "protocol_surfaces")
     check = new CommandSpec {
       command = "\"${CARGO_TARGET_DIR:-target}/debug/xpd\" find --check indexes/questions.json"
       effect = "read"

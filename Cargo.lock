@@ -3162,7 +3162,7 @@ dependencies = [
 
 [[package]]
 name = "xpd"
-version = "11.5.0"
+version = "11.5.1"
 dependencies = [
  "annotate-snippets 0.12.18",
  "anstream",

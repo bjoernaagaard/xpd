@@ -54,6 +54,7 @@ jobs:
       - run: mise run docs
         env:
           MISE_TASK_RUN_AUTO_INSTALL: "false"
+          XPD_EMBED_THREADS: "4"
           XPD_NEWEST_LIBRARIES: ${{ github.event_name == 'schedule' && '1' || '' }}
       - name: Enforce Docs performance budget
         run: |
