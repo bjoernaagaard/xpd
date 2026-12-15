@@ -140,7 +140,7 @@ steps {
     depends = "cargo_doctest"
     clean_git_env = true
     check = new CommandSpec {
-      command = "mise exec -- cargo nextest run --no-fail-fast"
+      command = "mise exec -- cargo nextest run --profile ci --no-fail-fast"
       effect = "write"
     }
   }

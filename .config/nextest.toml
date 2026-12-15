@@ -1,0 +1,6 @@
+[[profile.default.overrides]]
+filter = "binary(code_clone_discovery)"
+threads-required = 8
+
+[profile.ci]
+default-filter = "not binary(code_clone_discovery)"
