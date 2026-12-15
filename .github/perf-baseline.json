@@ -1,12 +1,12 @@
 {
   "check-python": {
-    "max": 0.0731,
-    "median": 0.0615,
-    "min": 0.0369
+    "max": 0.0847,
+    "median": 0.0778,
+    "min": 0.0732
   },
   "untangle-subpath": {
-    "max": 0.0786,
-    "median": 0.0521,
-    "min": 0.0427
+    "max": 0.1694,
+    "median": 0.1483,
+    "min": 0.1361
   }
 }

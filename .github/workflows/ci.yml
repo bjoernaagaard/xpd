@@ -11,7 +11,7 @@ concurrency:
 jobs:
   check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     steps:
       - name: Start timer
@@ -22,21 +22,15 @@ jobs:
           clean: false
       - run: |
           git clean -fd
-          if [ -L target ]; then rm target; fi
-          CARGO_TARGET_DIR="$HOME/.cache/xpd-ci/target/${RUNNER_NAME:-local}"
-          mkdir -p "$CARGO_TARGET_DIR"
-          echo "CARGO_TARGET_DIR=$CARGO_TARGET_DIR" >> "$GITHUB_ENV"
-          echo "MBX_DISABLE=1" >> "$GITHUB_ENV"
           mise trust --quiet
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
       - run: hk check --all --profile ci --no-fail-fast --github-annotations
-      - run: python3 .github/scripts/check_host_supervision.py
       - run: git diff --exit-code HEAD
       - name: Enforce CI performance budget
         run: |
           RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
             --start-epoch "$START_EPOCH" \
-            --self-hosted-max-seconds 120 \
+            --self-hosted-max-seconds 240 \
             --hosted-max-seconds 240

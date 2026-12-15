@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   static:
-    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -23,7 +23,7 @@ jobs:
   behavioral:
     needs: static
     if: ${{ !cancelled() }}
-    runs-on: ${{ fromJSON('["self-hosted", "homelab"]') }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 90
     env:
       DSPY_REV: 57e3de32f2b2dd935cd17de46c7a0a721c681368

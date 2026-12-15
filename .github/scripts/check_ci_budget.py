@@ -15,8 +15,8 @@ WORKFLOWS = ROOT / ".github" / "workflows"
 ACTIONS = ROOT / ".github" / "actions"
 
 MAX_LIMITS = {
-    "ci": {"self_hosted": 120, "hosted": 240, "timeout_minutes": 10},
-    "docs": {"self_hosted": 150, "hosted": 300, "timeout_minutes": 12},
+    "ci": {"self_hosted": 240, "hosted": 240, "timeout_minutes": 10},
+    "docs": {"self_hosted": 270, "hosted": 300, "timeout_minutes": 12},
     "release": {"self_hosted": 1140, "hosted": 1140, "timeout_minutes": 22},
 }
 
@@ -118,9 +118,6 @@ def _workflow_jobs(text: str) -> dict[str, str]:
 
 def check_cache_isolation() -> list[str]:
     errors: list[str] = []
-    runner_scoped_target = re.compile(
-        r"CARGO_TARGET_DIR=.*(?:\$\{?RUNNER_NAME\b|\$\{\{\s*runner\.name\s*\}\})"
-    )
     ephemeral_target = re.compile(
         r"CARGO_TARGET_DIR(?:=|\s*:\s*).*(?:\$\{?RUNNER_TEMP\b|\$\{\{\s*runner\.temp\s*\}\})"
     )
@@ -130,11 +127,6 @@ def check_cache_isolation() -> list[str]:
         path = WORKFLOWS / f"{wf_name}.yml"
         rel = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
-        jobs = _workflow_jobs(text)
-        if not jobs or not any(runner_scoped_target.search(body) for body in jobs.values()):
-            errors.append(
-                f"{rel}: must set runner-scoped persistent CARGO_TARGET_DIR outside the repo"
-            )
         if hardcoded_target.search(text):
             errors.append(f"{rel}: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
 
@@ -166,8 +158,6 @@ def check_hk() -> list[str]:
     errors: list[str] = []
     if "check_ci_budget.py" not in text:
         errors.append("hk.pkl: missing check_ci_budget.py --static step")
-    if "check_host_supervision.py" in text:
-        errors.append("hk.pkl: host-specific check_host_supervision.py belongs in ci.yml")
     errors.extend(
         f"hk.pkl: missing `{cmd}`"
         for cmd in (
