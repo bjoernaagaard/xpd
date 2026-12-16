@@ -1,4 +1,4 @@
-// Gap: generates Fumadocs rule and pack catalog pages from xpd rules --builtin JSON; Fumadocs has no built-in rule catalog generator.
+// Gap: generates Fumadocs rule and pack catalog pages from xpd catalog --builtin JSON; Fumadocs has no built-in rule catalog generator.
 // Upstream: https://github.com/fuma-nama/fumadocs
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -38,7 +38,7 @@ function reviewQuestions(rule, exampleGalleries) {
   return [
     '## Questions of the presentation review',
     '',
-    'The rule reports in code what these questions of the [presentation guides](../../../guides/present/) (`xpd charts`, `xpd tables`, and `xpd views`) ask of the drawn display.',
+    'The rule reports in code what these questions of the presentation review (`xpv look --checklist`) ask of the drawn display.',
     '',
     '| Question | Page | Principle | What it asks |',
     '| --- | --- | --- | --- |',
@@ -62,7 +62,7 @@ export function generateRules(xpd, exampleIds = new Set()) {
   const grouped = new Map();
   for (const rule of catalog) {
     if (!rule.doc) {
-      throw new Error(`xpd rules gives ${rule.package}/${rule.rule} no doc`);
+      throw new Error(`xpd catalog gives ${rule.package}/${rule.rule} no doc`);
     }
     const list = grouped.get(rule.package) ?? [];
     list.push(rule);

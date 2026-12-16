@@ -1,7 +1,7 @@
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd find xpd/recipe/plotly-chart --exact`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -50,7 +50,7 @@ metadata:
 id: default-template
 language: python
 severity: info
-message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
+message: 'This file sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd find xpd/recipe/plotly-chart --exact`) and set pio.templates.default once, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.'
 rule:
   any: [{ kind: import_statement }, { kind: import_from_statement }]
   all:
@@ -104,7 +104,7 @@ metadata:
 id: default-template
 language: python
 severity: info
-message: 'pandas draws with plotly in this file and sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd api xpd/recipe/plotly-chart`) via plotly.io.templates.default, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).'
+message: 'pandas draws with plotly in this file and sets no template, and plotly then draws with its default "plotly", which fills the plot area with #E5ECF6 and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to the Warm Editorial template (`xpd find xpd/recipe/plotly-chart --exact`) via plotly.io.templates.default, or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent).'
 rule:
   any: [{ kind: assignment }, { kind: call }]
   all:
@@ -159,7 +159,7 @@ metadata:
 id: default-template
 language: python
 severity: info
-message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to Warm Editorial (`xpd api xpd/recipe/plotly-chart`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.
+message: The template $T fills the plot area with a tint and drew 10 white grid lines on a scatter plot. That ink shows no data, and Tufte asks to erase non-data-ink. Default to Warm Editorial (`xpd find xpd/recipe/plotly-chart --exact`), or help the user pick or tailor a non-tinted theme (Warm Editorial, Slate Dark, Soft Grid, or Transparent) if they dislike those presets.
 rule:
   kind: string
   pattern: $T

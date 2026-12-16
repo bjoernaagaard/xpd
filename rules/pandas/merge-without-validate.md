@@ -28,5 +28,3 @@ Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_
 Check the side that must be unique, as in the example. When no earlier line can prove the key, pass `validate=` with the relation you expect, such as `"many_to_one"`. `"many_to_many"` checks nothing and still scans both keys.
 
 pandas 3.1.1 builds an index of both keys for `validate=`, whatever relation you name. In one measurement on 500,000 to 5,000,000 rows, `validate="many_to_one"` took 1.6 to 5.8 times as long as the join alone, and `right["key"].is_unique` took less than half as long as the join.
-
-`xpd optimize` reports a `validate=` or a uniqueness check as `redundant-key-check` when an earlier line already proves the key.

@@ -11,4 +11,4 @@ Calls to `predict` on a `TimeSeriesRegressor(method="aci")` that also calls `ada
 
 ## How to fix it
 
-Pass `allow_infinite_bounds=True` to `predict`, and handle infinite bounds cleanly when computing coverage or interval widths (note that `mapie.metrics.regression.regression_coverage_score` rejects infinite bounds, whereas `xpd modeling` scores outward infinite bounds as covered with non-finite width).
+Pass `allow_infinite_bounds=True` to `predict`, and handle infinite bounds cleanly when computing coverage or interval widths (note that `mapie.metrics.regression.regression_coverage_score` rejects infinite bounds).

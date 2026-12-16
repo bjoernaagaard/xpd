@@ -58,8 +58,7 @@ result = nordic_orders(pd.read_csv("orders.csv"))
 1. `xpd check old.py --format json` lists the shape of the old script, such as `pandas/filter-ladder` and `pandas/frame-column-write`.
 2. Keep the old script unchanged and end both scripts with `result = ...`, because the old script is the judge.
 3. `xpd equiv old.py new.py` runs both scripts on the real rows, and the rewrite is done when it prints `{"equivalent": true}`.
-4. `xpd data-prep new.py --format json` lists the steps of the chain and the columns each one reads under `read.graph`.
-5. `xpd check new.py --format json` reports 0 issues for a script in the style.
+4. `xpd check new.py --format json` reports 0 issues for a script in the style.
 
 ## Rules
 

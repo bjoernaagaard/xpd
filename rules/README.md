@@ -4,7 +4,7 @@ Open any rule by its bracketed ID (such as `pandas/chained-assignment`) to read 
 
 ```mermaid
 flowchart LR
-    Doc["rules/<pack>/<id>.md"] --> CLI["xpd rules --format json"]
+    Doc["rules/<pack>/<id>.md"] --> CLI["xpd catalog --format json"]
     Doc --> LSP["Editor hover (xpd lsp)"]
     Doc --> MCP["MCP resource (xpd://rules/<pack>/<id>)"]
     Doc --> Site["Documentation site"]

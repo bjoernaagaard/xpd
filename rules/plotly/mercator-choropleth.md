@@ -27,5 +27,5 @@ States.
 
 The rule reads the `projection` argument of `px.choropleth`, and treats a call without one as
 equirectangular unless the file sets a projection elsewhere, such as with
-`fig.update_geos(projection_type=...)`. A projection on `go.Choropleth` is measured by
-`xpd views` when it draws the figure.
+`fig.update_geos(projection_type=...)`. For a projection on `go.Choropleth`, run `xpv look` on
+the drawn figure, which checks it with its `equal-area-choropleth` rule.

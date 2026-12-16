@@ -1,6 +1,6 @@
 # Time series review
 
-Rules evaluated by `xpd time-series` against temporal and panel context.
+Rules evaluated by the `xpo` time-series workflow (`xpo workflow survey time-series <paths>`) against temporal and panel context.
 
 ## Forecast preparation and evaluation
 

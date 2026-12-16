@@ -1,8 +1,8 @@
 # A great-tables table that passes the table review
 
-A presentation table in the house style is a great-tables `GT` in the **Warm Editorial** theme below (warm `#FFF7ED` parchment surface, serif title with a muted subtitle, horizontal rules only, and right-aligned formatted numbers). The table states its title, units and source, groups rows by topic, and sets totals apart. `xpd tables --adapter` renders the `GT` to HTML and measures what a reader sees. Use Plotly `go.Table` for a table inside an interactive Plotly page, and AG Grid for a data grid that a reader sorts and filters. A pandas `Styler` is measured the same way, and it needs its index hidden, its numbers formatted and its figures right-aligned by hand.
+A presentation table in the house style is a great-tables `GT` in the **Warm Editorial** theme below (warm `#FFF7ED` parchment surface, serif title with a muted subtitle, horizontal rules only, and right-aligned formatted numbers). The table states its title, units and source, groups rows by topic, and sets totals apart. `xpv look` renders the `GT` HTML and measures what a reader sees. Use Plotly `go.Table` for a table inside an interactive Plotly page, and AG Grid for a data grid that a reader sorts and filters. A pandas `Styler` is measured the same way, and it needs its index hidden, its numbers formatted and its figures right-aligned by hand.
 
-Check the `packages` inventory printed by `xpd tables` (`great-tables`, `plotly`, `dash-ag-grid`). If `great-tables` is missing, ask the user whether to install it before falling back to another library.
+Check which of `great-tables`, `plotly` and `dash-ag-grid` the project installs. If `great-tables` is missing, ask the user whether to install it before falling back to another library.
 
 ## Asks
 
@@ -115,14 +115,12 @@ revenue = pd.DataFrame(
 
 
 def figures() -> dict[str, GT]:
-    """Return the table for `xpd tables --adapter`."""
+    """Return the tables of the report by name."""
     return {"revenue": revenue_table(revenue)}
 ```
 
 ## Commands
 
-1. `xpd present <paths> --format json` surveys `charts`, `tables`, and `views` in parallel and recommends which tracks fit the files.
-2. `xpd tables <file> --format json` reviews presentation tables in great-tables, pandas `Styler`, Plotly `go.Table` and AG Grid.
-3. `xpd tables <file> --adapter <adapter.py> --format json` renders each `GT` and `Styler` that `figures()` returns to HTML, and measures rules, striping, alignment, number formats, headings, notes, totals and cell padding.
-4. `xpd tables start <paths> --check "<tests>" --adapter <adapter.py>` starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.
-5. `xpd tables --questions --format json` lists the table principles with their book citations and the finding kinds that the adapter measures.
+1. Write each `GT` to HTML with `as_raw_html()`, then run `xpv look <table.html> --format json` to measure rules, striping, alignment, number formats, headings, notes, totals and cell padding.
+2. `xpv look <file.py> --static-only --format json` checks the table source without rendering it.
+3. `xpv book --workflow tables` lists the table principles with their book citations, and `xpv look --checklist` adds the review questions.

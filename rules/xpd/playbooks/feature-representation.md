@@ -1,10 +1,10 @@
 # Feature transforms, target scaling, grouping and sample weighting
 
-Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds with `xpd feature-engineering`. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
+Choose feature transforms, target scalers, grouping tiers and training weights separately and prove each choice on identical development folds, and record each choice in the `xpo` feature-engineering workflow. Keep every supervised transformer, encoder and scaler inside the outer split, pair monotone spline bases with `positive=True`, invert target transforms in original units, and route sample weights explicitly through pipelines.
 
-Check the `packages` inventory printed by `xpd feature-engineering` before choosing an optional library (`skrub`, `feature_engine`, `sklego`, `optbinning`, `interpret`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`, `fippy`, `effector`, `tslearn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code. For negative-valued heavy-tailed series such as power prices, prefer `feature_engine.transformation.ArcSinhTransformer` (`asinh`, inverted with `np.sinh`), `YeoJohnsonTransformer`, or causal `mlforecast` `SeasonalRollingMean` / `SeasonalRollingStd` and `coreforecast` `LocalRobustScaler` over `log1p` or Box-Cox. For variable-length curves or DTW analog-day features, use `tslearn` (`TimeSeriesResampler`, `TimeSeriesScalerMeanVariance(per_timeseries=False)`, `TimeSeriesImputer`, `KNeighborsTimeSeries`).
+Check which of these optional libraries the project installs before choosing one (`skrub`, `feature_engine`, `sklego`, `optbinning`, `interpret`, `category_encoders`, `utilsforecast`, `coreforecast`, `mlforecast`, `formulaic`, `fippy`, `effector`, `tslearn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code. For negative-valued heavy-tailed series such as power prices, prefer `feature_engine.transformation.ArcSinhTransformer` (`asinh`, inverted with `np.sinh`), `YeoJohnsonTransformer`, or causal `mlforecast` `SeasonalRollingMean` / `SeasonalRollingStd` and `coreforecast` `LocalRobustScaler` over `log1p` or Box-Cox. For variable-length curves or DTW analog-day features, use `tslearn` (`TimeSeriesResampler`, `TimeSeriesScalerMeanVariance(per_timeseries=False)`, `TimeSeriesImputer`, `KNeighborsTimeSeries`).
 
-Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd api`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
+Search for the task with `xpd find --category features "<task>"`. Read the candidate's fit, transform, missing-value, and output contracts with `xpd find <symbol> --exact`. Verify that a target-dependent transform only learns from training rows. When an estimator's predictions become features, build them out of fold for downstream training and use the fitted training estimator for validation.
 
 To apply different transformers to columns, use `sklearn.compose.ColumnTransformer` with `(name, transformer, columns)` triples, for example `ColumnTransformer([("scale", StandardScaler(), ["amount"]), ("keep", "passthrough", ["count"])])`. Unlisted columns are dropped by default. Fit the transformer inside the pipeline on each training fold and reuse it to transform validation rows. For a standalone transform, call `fit_transform(X_train)` and then `transform(X_val)` on the same instance.
 
@@ -229,8 +229,8 @@ def monotonic_binning_and_ebm_preprocessing() -> (
 
 ## Commands
 
-1. `xpd feature-engineering --questions --format json` lists the feature and pipeline questions, including the ablation scorer and feature exclusions.
-2. `xpd feature-engineering start <paths> --adapter adapter.py --check "<check-cmd>"` starts a recorded review that measures `baseline_stability`, `stability`, `target_profile`, `target_drift`, `group_structure` and paired `variants`.
+1. `xpo catalog feature-engineering` lists the feature and pipeline questions, including the ablation scorer and feature exclusions.
+2. `xpo workflow start feature-engineering <paths>` starts a recorded review. Record each answer with `xpo workflow answer <run-id> <question-id> "<reason>"` and close it with `xpo workflow finish <run-id>`.
 3. `xpd check <file> --format json` checks all bundled feature library rule packs statically before fitting.
 
 ## Rules

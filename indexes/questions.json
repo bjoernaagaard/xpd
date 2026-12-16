@@ -346,7 +346,7 @@
     "answer": "At least you could suggest scaling with a diverse set of scalers."
   },
   {
-    "query": "Harden flaky Python tests and swallowed exceptions with xpd harden",
+    "query": "Harden flaky Python tests and swallowed exceptions with the xpd harden rules",
     "expected": "xpd/recipe/reliability"
   },
   {
@@ -883,7 +883,7 @@
     "expected": "sklego.meta.DecayEstimator"
   },
   {
-    "query": "build and review DSPy 3.5 programs modules adapters concurrency and GEPA optimizers with xpd dspy",
+    "query": "build and review DSPy 3.5 programs modules adapters concurrency and GEPA optimizers with the xpo dspy workflow",
     "expected": "xpd/recipe/dspy-program"
   },
   {

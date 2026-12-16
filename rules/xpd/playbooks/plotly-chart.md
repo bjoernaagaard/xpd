@@ -1,6 +1,6 @@
 # A plotly chart that passes the plotly pack and the chart review
 
-A chart in the house style follows the plotly rules and the multi-book `xpd charts` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Default to the **Warm Editorial** `go.layout.Template` below (warm `#FFF7ED` parchment canvas, serif headline with muted subtitle, faint horizontal value-axis gridlines only, and a muted colorblind-safe palette) rather than Plotly's tinted stock theme or stark bare `"simple_white"`. Users expect you to proactively assist with visual styling: if the user has not chosen a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, or Transparent host-matched `rgba(0,0,0,0)`), suggest alternatives and help tailor a custom non-tinted theme (canvas, typography, faint directional grid, and CVD-safe palette) for their report or app. Give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
+A chart in the house style follows the plotly rules and the multi-book `xpv book` catalog grounded in Tufte (2001), Cleveland (1994), and Wilke (2019). Default to the **Warm Editorial** `go.layout.Template` below (warm `#FFF7ED` parchment canvas, serif headline with muted subtitle, faint horizontal value-axis gridlines only, and a muted colorblind-safe palette) rather than Plotly's tinted stock theme or stark bare `"simple_white"`. Users expect you to proactively assist with visual styling: if the user has not chosen a theme or dislikes Warm Editorial or the other passing presets (Slate Dark `"plotly_dark+xgridoff"`, Soft Grid `"plotly_white+xgridoff"`, or Transparent host-matched `rgba(0,0,0,0)`), suggest alternatives and help tailor a custom non-tinted theme (canvas, typography, faint directional grid, and CVD-safe palette) for their report or app. Give titles a subtitle when context helps, label lines directly with range padding so labels never clip, format hover and tick values, and style `go.Table` with matching header and cell alignment and no heavy gray chrome.
 
 ## Theme selection and user assistance
 
@@ -13,7 +13,7 @@ Users expect you to help pick and tailor the visual theme rather than forcing ba
 | **Soft Grid** | Clean light apps needing horizontal guides | `pio.templates.default = "plotly_white+xgridoff"` with `#F8FAFC` surface and `#E2E8F0` y-only grid |
 | **Transparent (host-matched)** | Embedded Dash, Streamlit, or React cards | `paper_bgcolor="rgba(0,0,0,0)"`, `plot_bgcolor="rgba(0,0,0,0)"`, `xaxis_showgrid=False`, matched to host ink |
 
-Check the `packages` inventory printed by `xpd charts`, `xpd tables`, and `xpd views` (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+Check which of these packages the project installs (`plotly`, `great-tables`, `dash`, `dash-ag-grid`, `matplotlib`, `seaborn`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 ## Asks
 
@@ -158,12 +158,10 @@ def summary_table(rows: list[tuple[str, float, float]]) -> go.Figure:
 
 ## Commands
 
-1. `xpd present <paths> --format json` surveys `charts`, `tables`, and `views` in parallel and recommends which tracks fit the files.
-2. `xpd charts <file> --format json` reviews single-panel statistical charts; `xpd tables <file> --format json` reviews presentation tables and AG Grid; `xpd views <file> --format json` reviews multi-panel layouts, maps, networks, hierarchies, flows, and report narrative. To scaffold a report page from category and value columns, use `xpd views create start <spec.json>` with form `view` and task `layout-and-type`.
-3. Pass `--adapter <adapter.py>` to `xpd charts`, `xpd tables`, or `xpd views` to measure rendered figures and tables across all 14 runtime facts in Rust.
-4. `xpd charts start <paths> --check "<tests>" --adapter <adapter.py>` (or `xpd tables start` / `xpd views start`) starts a recorded review ledger so `plan`, `gate`, and `finish` verify every fix and every checklist item.
-5. `xpd rules --rule plotly --format json` gives the documentation of each plotly rule, with the page of the book, the plotly code to write, and the review questions that the rule reports.
-6. `xpd find "<chart form>" --kind rule` names the rule for a form, such as "small multiples" or "pie chart".
+1. `xpv look <file> --format json` renders a chart, table or page in headless Chrome and reports its defects; pass `--checklist` for the review questions of the 19 books, and `--static-only` to check Python source without rendering.
+2. `xpv init` scaffolds a passing chart or table starter, and `xpv book --workflow charts` lists the chart rules with their book citations.
+3. `xpd catalog --rule plotly` lists each plotly rule, and `xpd find plotly/<rule> --exact` gives its documentation, with the page of the book, the plotly code to write, and the review questions that the rule reports.
+4. `xpd find "<chart form>" --kind rule` names the rule for a form, such as "small multiples" or "pie chart".
 
 ## Rules
 

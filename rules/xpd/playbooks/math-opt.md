@@ -1,6 +1,6 @@
 # Review numerical optimization and portfolio solves
 
-Use `xpd math-opt` to audit the objective, constraints, solver evidence, and portfolio evaluation of a numerical optimization problem. Check the `packages` inventory it prints (`cvxpy`, `pymoo`, `skfolio`, `scipy`); if a fitting package is missing, ask the user whether to install it before falling back to manual code.
+Use the `xpo` math-opt workflow (`xpo workflow survey math-opt <paths>`, or the `xpo` MCP `workflow_survey` tool) to audit the objective, constraints, solver evidence, and portfolio evaluation of a numerical optimization problem. Check which of `cvxpy`, `pymoo`, `skfolio` and `scipy` the project installs; if a fitting package is missing, ask the user whether to install it before falling back to manual code.
 
 ## Asks
 
@@ -20,13 +20,12 @@ problem = cp.Problem(cp.Minimize(cp.abs(x)), [x >= 1])
 
 ## Commands
 
-1. List problems with `xpd math-opt <paths> --limit 0 --format json`. Add a Python or command adapter to record solver evidence.
-2. Commit inputs and run `xpd math-opt start <paths> --check "<solution check>"`. Use checks that evaluate the actual solution at meaningful tolerances.
-3. Run `xpd math-opt plan plan.json` with finding IDs, design question IDs, and reasoned answers. Use `xpd math-opt approve <fix>` for an interface change.
-4. Commit a fix and run `xpd math-opt gate <fix>`. Use `xpd math-opt status` to resume or `xpd math-opt drop <fix> --reason "<reason>"` after restoring the last kept commit.
-5. Record any remaining answers with `xpd math-opt plan -` and close with `xpd math-opt finish`.
+1. List problems, findings and design questions with `xpo workflow survey math-opt <paths> --format json`.
+2. Commit inputs and run `xpo workflow start math-opt <paths>`. Evaluate the actual solution at meaningful tolerances in the project's checks.
+3. Record each design question's reasoned answer with `xpo workflow answer <run-id> <question-id> "<reason>"`.
+4. Use `xpo workflow status <run-id>` to resume, and close with `xpo workflow finish <run-id>`.
 
-Use `xpd find 'walk forward portfolio cross validation' --package skfolio`, `xpd api skfolio.model_selection.WalkForward`, `xpd api pymoo.optimize.minimize`, and `xpd api cvxpy/non-dcp-problem` to check supported calls and patterns.
+Use `xpd find 'walk forward portfolio cross validation' --package skfolio`, `xpd find skfolio.model_selection.WalkForward --exact`, `xpd find pymoo.optimize.minimize --exact`, and `xpd find cvxpy/non-dcp-problem --exact` to check supported calls and patterns.
 
 ## Rules
 

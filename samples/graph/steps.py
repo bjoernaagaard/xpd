@@ -1,7 +1,7 @@
-"""A pipeline of steps, for `xpd data-prep samples/graph/steps.py`.
+"""A pipeline of steps.
 
-Each step takes the frame and returns it with columns added. `xpd data-prep` reads which step needs
-which, and reports what the comments below name.
+Each step takes the frame and returns it with columns added. The comments below name which step
+needs which.
 
     features(orders)
     ├── totals()      net and gross amount per order

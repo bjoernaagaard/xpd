@@ -56,12 +56,11 @@ def load_orders(path: Path) -> pd.DataFrame:
 
 ## Commands
 
-For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`Joiner` and `feature_engine` imputers, cappers, and schema guards), use `xpd data-prep start`, list with bare `xpd data-prep`, then use its `plan`, `approve`, `gate`, `drop`, `status` and `finish` stages.
+For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`Joiner` and `feature_engine` imputers, cappers, and schema guards), survey the files with `xpo workflow survey data-prep <paths>`, start a recorded run with `xpo workflow start data-prep <paths>`, record each checklist answer with `xpo workflow answer <run-id> <question-id> "<reason>"`, and close the run with `xpo workflow status <run-id>` and `xpo workflow finish <run-id>`. The `xpo` MCP `workflow_survey`, `workflow_start`, `workflow_answer` and `workflow_finish` tools take the same `workflow="data-prep"`.
 
-1. `xpd profile <data file>` prints the dtype, the nulls and the unique values of each column, so each step is written for the real data.
-2. `xpd data-prep <file> --format json` lists the steps and the columns each one reads under `read.graph`. `read.graph.pipelines[].source` is the `columns=` list for the read.
-3. `xpd check <file> --format json` reports what is left of the old style, and the code is done when it reports 0 issues.
-4. `xpd equiv old.py new.py` proves that a rewrite gives the same `result` as the code it replaces.
+1. `xpd data-prep <file> --format json` lists the steps and the columns each one reads under `read.graph`. `read.graph.pipelines[].source` is the `columns=` list for the read.
+2. `xpd check <file> --format json` reports what is left of the old style, and the code is done when it reports 0 issues.
+3. `xpd equiv old.py new.py` proves that a rewrite gives the same `result` as the code it replaces.
 
 ## Rules
 

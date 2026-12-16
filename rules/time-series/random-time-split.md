@@ -2,4 +2,4 @@
 
 Use a chronological cutoff or TimeSeriesSplit for time-ordered rows.
 
-Run `xpd time-series` to check this call against the surrounding time series code.
+Run `xpo workflow survey time-series <paths>` to check this call against the surrounding time series code.

@@ -1,6 +1,6 @@
-# Build and review DSPy 3.5 programs with xpd dspy
+# Build and review DSPy 3.5 programs with the xpo dspy workflow
 
-Use `xpd dspy` to select the simplest, fastest DSPy 3.5 modules, typed signatures, adapters, concurrency primitives, and optimizers while enforcing LM/context hygiene through a recorded Duroxide ledger. Check the `packages` inventory (`dspy`, `pydantic`, `mlflow`, `dspy-monty-interpreter`, `optuna`) before falling back to manual wrappers.
+Use the `xpo` dspy workflow (`xpo workflow survey dspy <paths>`, or the `xpo` MCP `workflow_survey` tool) to select the simplest, fastest DSPy 3.5 modules, typed signatures, adapters, concurrency primitives, and optimizers while enforcing LM/context hygiene through a recorded Duroxide ledger. Check which of `dspy`, `pydantic`, `mlflow`, `dspy-monty-interpreter` and `optuna` the project installs before falling back to manual wrappers.
 
 ## Asks
 
@@ -74,13 +74,12 @@ class BatchClassifier(dspy.Module):
 
 ## Commands
 
-1. Survey DSPy modules and findings with `xpd dspy <paths> --group-by module --all-modules --format json`. Add `--packet 1` for a context-budgeted review packet or `--adapter adapter.py` (`programs()`) for zero-LLM predictor inspection.
-2. Commit inputs and start a recorded Duroxide run with `xpd dspy start <paths> --all-modules --check "<project check>"` (add `--bench "<offline workload>"` to gate latency regressions).
-3. Record fixes, accepted findings, and checklist verdicts with `xpd dspy plan plan.json` (`xpd dspy approve <fix>` for interface changes).
-4. Commit one fix at a time and run `xpd dspy gate <fix>`. Use `xpd dspy status` to resume or `xpd dspy drop <fix> --reason "<why>"` after restoring the last kept commit.
-5. Close the run with `xpd dspy finish` once all fixes, findings, and checklist items are settled.
+1. Survey DSPy modules, findings and checklist questions with `xpo workflow survey dspy <paths> --format json`.
+2. Commit inputs and start a recorded Duroxide run with `xpo workflow start dspy <paths>`.
+3. Record each checklist verdict with `xpo workflow answer <run-id> <question-id> "<reason>"`.
+4. Use `xpo workflow status <run-id>` to resume, and close the run with `xpo workflow finish <run-id>` once all findings and checklist items are settled.
 
-Use `xpd find 'parallel batch predictor execution' --package dspy` and `xpd api dspy.Parallel` to verify DSPy 3.5.0 symbols against the bundled index.
+Use `xpd find 'parallel batch predictor execution' --package dspy` and `xpd find dspy.Parallel --exact` to verify DSPy 3.5.0 symbols against the bundled index.
 
 ## Rules
 
