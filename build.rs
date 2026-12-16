@@ -1,5 +1,4 @@
-//! Embeds the rule packs under rules/, the Markdown that explains each rule, and the agent
-//! skills under skills/ into the binary.
+//! Embeds the rule packs under rules/ and the Markdown that explains each rule into the binary.
 //!
 //! Each folder `rules/<module>/` is the pack for the Python library imported as `<module>`, or
 //! for Python itself when its manifest says `everyFile: true`.
@@ -9,8 +8,7 @@
 //! `<utility id>.yml`, one utility rule that every rule of the pack can name with `matches`.
 //! The folder `rules/xpd/` holds the Markdown of xpd's own rule, `xpd/unused-suppression`, and
 //! in `playbooks/` xpd's own recipes, which join the search index. This script writes `OUT_DIR/packs.rs`, which src/pack.rs includes, so a new rule or
-//! a new pack needs no Rust change. It also writes `OUT_DIR/skills.rs`, which src/skills.rs
-//! includes.
+//! a new pack needs no Rust change.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -126,7 +124,6 @@ fn main() -> Result<()> {
         PathBuf::from(env::var_os("OUT_DIR").context("cargo sets OUT_DIR for build scripts")?);
     let root = Path::new("rules");
     println!("cargo:rerun-if-changed={}", root.display());
-    println!("cargo:rerun-if-changed=skills");
     verify_workflows()?;
     println!("cargo:rerun-if-changed=indexes");
     let mut admission = Admission::load()?;
@@ -164,8 +161,7 @@ fn main() -> Result<()> {
         &out.join("pack_workflows.rs"),
         &pack_workflows_source(&workflow_packs),
     )?;
-    write(&out.join("own_docs.rs"), &format!("&[\n{own}]"))?;
-    write(&out.join("skills.rs"), &skills_source(Path::new("skills"))?)
+    write(&out.join("own_docs.rs"), &format!("&[\n{own}]"))
 }
 
 fn pack_workflows_source(
@@ -721,60 +717,6 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
     Ok((sources, parsed))
 }
 
-/// The `SkillSource` list for every skill folder under `root`, each with all of its files.
-fn skills_source(root: &Path) -> Result<String> {
-    let mut skills = Vec::new();
-    for skill in sorted_entries(root)? {
-        let name = utf8_name(&skill)?;
-        if !skill.is_dir() || name.starts_with('.') {
-            continue;
-        }
-        let paths = files_below(&skill)?
-            .iter()
-            .map(|file| {
-                let parts = file.strip_prefix(&skill)?.components().map(|part| {
-                    part.as_os_str()
-                        .to_str()
-                        .context("a skill file has no UTF-8 name")
-                });
-                Ok(parts.collect::<Result<Vec<&str>>>()?.join("/"))
-            })
-            .collect::<Result<Vec<String>>>()?;
-        ensure!(
-            paths.iter().any(|path| path == "SKILL.md"),
-            "skills/{name}: a skill folder needs a SKILL.md"
-        );
-        let files: Vec<String> = paths
-            .iter()
-            .map(|path| {
-                let text = include(&format!("/skills/{name}/{path}"));
-                format!("            SkillFile {{ path: {path:?}, text: {text} }},\n")
-            })
-            .collect();
-        skills.push(format!(
-            "    SkillSource {{\n        name: {name:?},\n        files: &[\n{}        ],\n    }},\n",
-            files.concat()
-        ));
-    }
-    Ok(format!("&[\n{}]", skills.concat()))
-}
-
-/// Every file below `dir`, in name order, without hidden files and folders.
-fn files_below(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
-    for entry in sorted_entries(dir)? {
-        if utf8_name(&entry)?.starts_with('.') {
-            continue;
-        }
-        if entry.is_dir() {
-            files.extend(files_below(&entry)?);
-        } else {
-            files.push(entry);
-        }
-    }
-    Ok(files)
-}
-
 /// An `include_str!` of the file at `path` below the crate root.
 fn include(path: &str) -> String {
     format!("include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {path:?}))")
@@ -1277,8 +1219,8 @@ fn encode(
     Ok(())
 }
 
-/// Verifies that every `WorkflowId` variant is listed in `WorkflowId::ALL`, round-trips through
-/// `FromStr`, and that bundled skills are intact.
+/// Verifies that every `WorkflowId` variant is listed in `WorkflowId::ALL` and round-trips through
+/// `FromStr`.
 fn verify_workflows() -> Result<()> {
     let registry_path = "src/workflow_id.rs";
     println!("cargo:rerun-if-changed={registry_path}");
@@ -1301,8 +1243,6 @@ fn verify_workflows() -> Result<()> {
         );
     }
 
-    let _ = verify_bundled_skills()?;
-
     for &id in workflow_registry::WorkflowId::ALL {
         let parsed: workflow_registry::WorkflowId = id.as_str().parse().with_context(|| {
             format!(
@@ -1317,40 +1257,6 @@ fn verify_workflows() -> Result<()> {
         );
     }
     Ok(())
-}
-
-/// Checks that the bundled skills exist and declare their frontmatter names,
-/// returning the unified `skills/xpd/SKILL.md` contents for workflow-router checks.
-fn verify_bundled_skills() -> Result<String> {
-    let xpd_skill_path = Path::new("skills/xpd/SKILL.md");
-    let xpd_skill = fs::read_to_string(xpd_skill_path).with_context(|| {
-        format!(
-            "missing unified xpd workflow skill {}",
-            xpd_skill_path.display()
-        )
-    })?;
-    ensure!(
-        !xpd_skill.trim().is_empty(),
-        "empty unified xpd workflow skill {}",
-        xpd_skill_path.display()
-    );
-    ensure!(
-        xpd_skill.contains("name: xpd"),
-        "unified skill {} must declare `name: xpd`",
-        xpd_skill_path.display()
-    );
-    for (cluster, expected_name) in [
-        ("skills/xpd-look/SKILL.md", "name: xpd-look"),
-        ("skills/xpd-quest/SKILL.md", "name: xpd-quest"),
-    ] {
-        let text = fs::read_to_string(cluster)
-            .with_context(|| format!("missing bundled skill {cluster}"))?;
-        ensure!(
-            text.contains(expected_name),
-            "bundled skill {cluster} must declare `{expected_name}`"
-        );
-    }
-    Ok(xpd_skill)
 }
 
 /// Extracts declared variant identifiers from `enum WorkflowId { ... }` in `source`.

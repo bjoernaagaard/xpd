@@ -4,7 +4,7 @@ Emit the full machine-readable CLI command and argument schema as JSON.
 
 ```console
 $ uvx xpd@latest commands | jq -c '[.[].name] | length'
-15
+14
 ```
 
 ## Exit status

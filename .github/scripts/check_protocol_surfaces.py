@@ -39,7 +39,6 @@ CLI_ONLY_COMMANDS = {
     "completions",
     "lsp",
     "mcp",
-    "skill",
 }
 CLI_TO_MCP_TOOL_MAP = {
     "plan": "fix_plan",

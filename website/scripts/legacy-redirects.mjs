@@ -50,7 +50,7 @@ function buildFragments() {
   }
 
   const claudeCodeFrags = {
-    'agent-skill': 'guides/claude-code/#agent-skill',
+    'agent-skill': 'guides/claude-code/#shell-only-agents',
     'mcp-server': 'guides/mcp/',
   };
 

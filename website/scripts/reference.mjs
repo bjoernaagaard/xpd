@@ -158,8 +158,7 @@ export async function generateReference(xpd) {
   }
 
   const guides = join(docs, 'guides');
-  const skills = join(repository, 'skills');
-  const otherPages = [join(repository, 'README.md'), join(docs, 'index.md'), join(commandFolder, 'README.md'), ...['index', 'resources', 'prompts'].map((name) => join(mcpFolder, `${name}.md`)), ...docFiles(guides), ...docFiles(skills)];
+  const otherPages = [join(repository, 'README.md'), join(docs, 'index.md'), join(commandFolder, 'README.md'), ...['index', 'resources', 'prompts'].map((name) => join(mcpFolder, `${name}.md`)), ...docFiles(guides)];
   for (const source of otherPages) {
     const file = relative(repository, source);
     flagProblems.push(...unknownFlags(readFileSync(source, 'utf8'), null).map((problem) => `${file}: ${problem}`));

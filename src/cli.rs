@@ -22,14 +22,11 @@ use crate::mcp::{McpOptions, McpTransport, run_mcp_server};
 use crate::output::{self, Format};
 use crate::report::ColorChoice;
 use crate::settings::Settings;
-use crate::skills;
 use crate::style::Style;
 use crate::venv;
 use crate::workflow_role::WorkflowRole;
 use crate::workspace::Workspace;
 
-/// The agent skill that `xpd skill` prints.
-const SKILL: &str = include_str!("../skills/xpd/SKILL.md");
 /// The script that `equiv` hands to the project's Python.
 const EQUIV_PY: &str = include_str!("../py/equiv.py");
 
@@ -574,13 +571,6 @@ enum Cmd {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         _args: Vec<OsString>,
     },
-    /// Print the agent skill (SKILL.md) for this xpd version.
-    Skill {
-        /// Print every skill that ships with xpd, with the path and text of each of its files,
-        /// as JSON.
-        #[arg(long)]
-        json: bool,
-    },
     /// Start the native Rust MCP server (stdio by default, or Streamable HTTP with `--transport http`).
     Mcp(McpArgs),
     /// Start the language server, which an editor runs to show the issues as you type.
@@ -654,8 +644,6 @@ pub fn run() -> ExitCode {
             "xpo",
             "uvx xpo@latest quest \"<goal>\" --paths <path>",
         ),
-        Cmd::Skill { json: false } => output::print_out(SKILL),
-        Cmd::Skill { json: true } => output::print_out(&format!("{}\n", skills::to_json())),
         Cmd::Mcp(args) => unit_result(run_mcp_cmd(args)),
         Cmd::Lsp => lsp::run(),
         Cmd::Completions { shell } => run_completions(shell),
@@ -1725,7 +1713,6 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Dspy { .. }
         | Cmd::Quest { .. }
         | Cmd::Equiv { .. }
-        | Cmd::Skill { .. }
         | Cmd::Mcp(_)
         | Cmd::Completions { .. }
         | Cmd::Commands => false,

@@ -9,7 +9,6 @@ on:
       - Cargo.toml
       - Cargo.lock
       - indexes/**
-      - skills/**
       - samples/**
       - py/**
       - README.md

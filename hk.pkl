@@ -28,7 +28,6 @@ local conflict_inputs = List(
   "rules/**",
   "samples/**",
   "indexes/**",
-  "skills/**",
   "Cargo.toml",
   "Cargo.lock",
   "mise.toml",

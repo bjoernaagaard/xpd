@@ -69,7 +69,6 @@ mod scan;
 mod search;
 mod settings;
 mod severity;
-mod skills;
 mod source;
 mod style;
 mod suppression;

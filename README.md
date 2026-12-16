@@ -9,7 +9,7 @@ flowchart LR
     Code["Python, TSX, and Rust files"] --> Lint["Lint, fix, and audit (xpd check, fix, plan, audit, lsp)"]
     Code --> Search["Search bundled APIs (xpd find, catalog)"]
     Code --> Proof["Equivalence proof (xpd equiv)"]
-    Code --> Agent["Agent tools (xpd mcp, skill, commands)"]
+    Code --> Agent["Agent tools (xpd mcp, commands)"]
 ```
 
 `xpd` ships rule packs and symbol indexes for pandas, Polars, NumPy, SciPy, scikit-learn, skrub, Feature-engine, scikit-lego, optbinning, glum, InterpretML, quantile-forest, MAPIE, venn-abers, PyMC, skore, model-diagnostics, SHAP, fippy, effector, Optuna, Optuna Integration, Category Encoders, LightGBM, XGBoost, statsmodels, linearmodels, arch, tslearn, CVXPY, skfolio, pymoo, Nixtla forecasting libraries, plotly, Apache Hamilton, DSPy, and core Python.
@@ -94,12 +94,12 @@ Run `uvx xpd@latest <command> -h` or read the [command reference](https://xpd.dy
 | Lint, fix, audit, and editors | `check`, `fix`, `plan`, `apply-plan`, `audit`, `lsp` | Lint files (including built-in `optimize`, `harden`, and `untangle` packs), apply safe/unsafe fixes or typed-hole plans, run read-only `--since` regression audits, and serve editor diagnostics |
 | Library, rule, and CLI lookup | `find`, `catalog`, `commands` | Search bundled library symbols, rules, and playbooks (including `--index` sidecars from `xpv`/`xpo`), inspect exact signatures, and emit machine-readable manifests |
 | Equivalence proof | `equiv` | Prove refactors preserve `result` across isolated Python runs |
-| Integrations | `mcp`, `skill`, `completions` | Run the self-contained 11-tool MCP server, print optional CLI skills, and generate shell completions |
+| Integrations | `mcp`, `completions` | Run the self-contained 11-tool MCP server and generate shell completions |
 | Companion tools | `xpv`, `xpo` | Visual chart/table/view inspection (`xpv look`, `xpv init`) and durable analysis workflows (`xpo workflow`, `xpo audit`, `xpo quest`) |
 
 ## Connect agents and editors
 
-Register the self-contained 11-tool MCP server directly in your client (no separate skills required).
+MCP is the agent integration: register the self-contained 11-tool MCP server directly in your client. Agents limited to a shell discover the CLI with `uvx xpd@latest commands` and the rules with `uvx xpd@latest catalog`.
 
 ```sh
 claude mcp add xpd -- uvx xpd@latest mcp
@@ -107,8 +107,8 @@ claude mcp add xpd -- uvx xpd@latest mcp
 
 | Goal | Setup | Guide |
 | --- | --- | --- |
-| Connect the 11-tool MCP server (recommended, skill-free) | `claude mcp add xpd -- uvx xpd@latest mcp` | [Connect an agent with MCP](https://xpd.dynd.ai/guides/mcp/) |
-| Optional CLI skill export | `xpd skill` | [Claude Code and other agents](https://xpd.dynd.ai/guides/claude-code/#agent-skill) |
+| Connect the 11-tool MCP server | `claude mcp add xpd -- uvx xpd@latest mcp` | [Connect an agent with MCP](https://xpd.dynd.ai/guides/mcp/) |
+| Discover the CLI from a shell-only agent | `uvx xpd@latest commands` and `uvx xpd@latest catalog` | [Claude Code and other agents](https://xpd.dynd.ai/guides/claude-code/#shell-only-agents) |
 | Run a unified read-only repository audit | `uvx xpd@latest check src/ --since main` | [Audit a repository](https://xpd.dynd.ai/guides/audit/) |
 | Lint, quick-fix, and view workspace hints in an editor | Configure `uvx xpd@latest lsp` | [Use xpd in an editor](https://xpd.dynd.ai/guides/editors/) |
 | Check performance, reliability, and coupling rules | `uvx xpd@latest check src/` | [Optimize](https://xpd.dynd.ai/rules/optimize/), [Harden](https://xpd.dynd.ai/rules/harden/), and [Untangle](https://xpd.dynd.ai/rules/untangle/) |

@@ -1,9 +1,7 @@
 # Python
 
 The Python rules report style choices that no formatter or type checker makes, and they run on
-every file, whatever it imports. The `python` skill in
-[`skills/`](https://git.cafe/dynd/xpd/tree/main/skills) holds the rest of the style
-and the read-only Python review workflow.
+every file, whatever it imports.
 
 | Group | Rules |
 | --- | --- |

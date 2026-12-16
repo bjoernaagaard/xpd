@@ -1,4 +1,0 @@
-interface:
-  display_name: "Xpd"
-  short_description: "Lint/fix Python data, ML, Plotly, and DSPy code, audit repos and search APIs"
-  default_prompt: "Use $xpd to lint, fix, or audit Python code, search bundled APIs or map modules."

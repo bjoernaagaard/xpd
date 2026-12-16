@@ -18,11 +18,11 @@ export function packageVersion() {
 }
 
 function checkLaunches() {
-  const files = run('git', ['ls-files', '-z', 'README.md', 'skills/**/*.md', 'website/**/*.md', 'website/**/*.mdx']).split('\0');
+  const files = run('git', ['ls-files', '-z', 'README.md', 'website/**/*.md', 'website/**/*.mdx']).split('\0');
   for (const file of files.filter(Boolean)) {
     const lines = readFileSync(resolve(root, file), 'utf8').split('\n');
     for (const [i, line] of lines.entries()) {
-      if (/\bxp[dov]@\d|\buvx\s+xp[dov]\b(?!@latest\b)|^(?:\$ )?xp[dov] (?:check|fix|audit|find|look|quest|workflow|provider|mcp|sidecar|commands|catalog|book|init|map|plan|apply-plan|equiv|skill|index|completions)\b/.test(line)) {
+      if (/\bxp[dov]@\d|\buvx\s+xp[dov]\b(?!@latest\b)|^(?:\$ )?xp[dov] (?:check|fix|audit|find|look|quest|workflow|provider|mcp|sidecar|commands|catalog|book|init|map|plan|apply-plan|equiv|index|completions)\b/.test(line)) {
         throw new Error(`Invalid launch in ${file}:${i + 1}. Use uvx <tool>@latest for ${line}`);
       }
     }

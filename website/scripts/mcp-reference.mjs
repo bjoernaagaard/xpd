@@ -154,8 +154,7 @@ export async function generateMcpReference(mcp, { repository, mcpFolder, mcpOut,
   }
 
   {
-    const groupOf = (uri) =>
-      uri.startsWith('skill://') ? `skill://${uri.split('/')[2]}/` : uri.startsWith('ui://') ? 'ui://' : uri;
+    const groupOf = (uri) => (uri.startsWith('ui://') ? 'ui://' : uri);
     const groups = new Map();
     for (const resource of mcp.resources) {
       const key = groupOf(resource.uri);

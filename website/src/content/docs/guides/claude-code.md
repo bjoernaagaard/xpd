@@ -1,16 +1,16 @@
 ---
 title: Claude Code and other agents
-description: Connect xpd's self-contained 11-tool MCP server in Claude Code, Codex, OpenCode, or any MCP client without external skills.
+description: Connect xpd's self-contained 11-tool MCP server in Claude Code, Codex, OpenCode, or any MCP client.
 sidebar:
   order: 1
 ---
 
-Connect `xpd`'s self-contained 11-tool MCP server in Claude Code, Codex, OpenCode, or any MCP client. Every `xpd` workflow (`check`, `fix`, `fix_plan`, `fix_apply_plan`, `audit`, `map`, `index`, `find`, `catalog`, `equiv`, and `discovery_gate`) runs in-process with self-contained server instructions and structured `next` loop hints, so no external skills are needed.
+Connect `xpd`'s self-contained 11-tool MCP server in Claude Code, Codex, OpenCode, or any MCP client. Every `xpd` workflow (`check`, `fix`, `fix_plan`, `fix_apply_plan`, `audit`, `map`, `index`, `find`, `catalog`, `equiv`, and `discovery_gate`) runs in-process with self-contained server instructions and structured `next` loop hints.
 
 | Setup option | What the agent gets | Requires |
 | --- | --- | --- |
 | [MCP server](../mcp/) | All 11 typed tools, self-contained instructions, MCP `next` audit loop, workflow prompts, and rule resources | [uv](https://docs.astral.sh/uv/) |
-| [Optional CLI skill](#agent-skill) | Standalone CLI reference exported by `xpd skill` for shell-only setups without MCP | Nothing |
+| [Shell-only agents](#shell-only-agents) | Live CLI and rule discovery through `uvx xpd@latest commands` and `uvx xpd@latest catalog` | [uv](https://docs.astral.sh/uv/) |
 
 See [`xpd find`](../../commands/find/#playbooks) for the bundled playbooks.
 
@@ -23,10 +23,11 @@ By default, house style rules report as `info`. Set `style = "strict"` in `pypro
 style = "strict"
 ```
 
-## Agent skill
+## Shell-only agents
 
-If a client cannot attach MCP servers, export the version-matched CLI skill with `xpd skill`:
+If a client cannot attach MCP servers, have the agent read xpd's live, version-matched interface from the shell instead. `commands` prints the machine-readable manifest of every command and its flags, and `catalog` lists and filters the rules:
 
 ```sh
-mkdir -p .claude/skills/xpd && xpd skill > .claude/skills/xpd/SKILL.md
+uvx xpd@latest commands
+uvx xpd@latest catalog
 ```

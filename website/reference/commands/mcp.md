@@ -1,4 +1,4 @@
-Use `xpd mcp` to give a coding agent xpd's tools, rule resources, embedded skills, and prompts through the Model Context Protocol (`2026-07-28`, backward-compatible through `2024-11-05`). The server runs natively inside the `xpd` binary with zero Python runtime dependencies. The [MCP server reference](../../mcp/) lists its tools, resources and prompts.
+Use `xpd mcp` to give a coding agent xpd's tools, rule resources, and prompts through the Model Context Protocol (`2026-07-28`, backward-compatible through `2024-11-05`). The server runs natively inside the `xpd` binary with zero Python runtime dependencies. The [MCP server reference](../../mcp/) lists its tools, resources and prompts.
 
 ## Examples
 

@@ -10,7 +10,7 @@ homepage = "https://xpd.dynd.ai/"
 readme = "README.md"
 keywords = ["pandas", "python", "linter", "ast-grep", "agents"]
 categories = ["command-line-utilities", "development-tools"]
-include = ["/src", "/.cargo/config.toml", "/indexes", "/licenses", "/rules", "/py", "/build.rs", "/mise.toml", "/.github/rule-admission-ratchet.json", "/skills", "/LICENSE-*", "/README.md", "/pyproject.toml"]
+include = ["/src", "/.cargo/config.toml", "/indexes", "/licenses", "/rules", "/py", "/build.rs", "/mise.toml", "/.github/rule-admission-ratchet.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
 
 [package.metadata.cargo-machete]
 ignored = ["libcst"]
