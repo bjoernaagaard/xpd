@@ -223,13 +223,28 @@ fn mcp_call(root: &Path, tool_name: &str, arguments: &Value) -> Value {
         }
     });
 
-    for msg in [&init, &initialized, &call] {
+    writeln!(stdin, "{init}").expect("write mcp initialize");
+    stdin.flush().expect("flush mcp initialize");
+
+    let mut line = String::new();
+    let mut initialized_ok = false;
+    while reader.read_line(&mut line).expect("read mcp init line") > 0 {
+        if let Ok(parsed) = serde_json::from_str::<Value>(&line)
+            && parsed.get("id") == Some(&json!(1))
+        {
+            initialized_ok = true;
+            break;
+        }
+        line.clear();
+    }
+    assert!(initialized_ok, "no MCP initialize response for {tool_name}");
+
+    for msg in [&initialized, &call] {
         writeln!(stdin, "{msg}").expect("write mcp jsonrpc");
     }
     stdin.flush().expect("flush mcp stdin");
-    drop(stdin);
 
-    let mut line = String::new();
+    line.clear();
     let mut found = None;
     while reader.read_line(&mut line).expect("read mcp line") > 0 {
         if let Ok(parsed) = serde_json::from_str::<Value>(&line)
@@ -240,6 +255,7 @@ fn mcp_call(root: &Path, tool_name: &str, arguments: &Value) -> Value {
         }
         line.clear();
     }
+    drop(stdin);
     let output = child.wait_with_output().expect("wait mcp");
     let response = found.unwrap_or_else(|| {
         panic!(
