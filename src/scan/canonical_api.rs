@@ -47,8 +47,6 @@ pub(super) fn check(
             continue;
         }
 
-        // Direct imports are evidence even if the binding is never called. For module
-        // imports, resolve only occurrences of the configured leaf in their lexical scope.
         let mut modules = HashSet::new();
         let direct = index.import_nodes.iter().find(|node| {
             imports_of(node).into_iter().any(|(bound, name)| {
@@ -81,7 +79,7 @@ pub(super) fn check(
                 rule,
                 AnalyzerLocation {
                     lines: &[node.start_pos().line() + 1],
-                    primary_span: Some(node.range()),
+                    primary_span: crate::names::statement_around(node.clone()).map(|s| s.range()),
                 },
                 message,
                 None,

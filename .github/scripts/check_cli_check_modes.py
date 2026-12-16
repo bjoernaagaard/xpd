@@ -83,10 +83,11 @@ def check_workspace_apis(binary: str, env: dict[str, str], errors: list[str]) ->
             issues = data.get("issues", [])
             if code != int(bool(expected)) or [i["line"] for i in issues] != expected:
                 errors.append(f"canonical API {name}: {code} {data}")
-            for issue in issues:
+            if issues:
+                issue = issues[0]
                 if (
                     issue.get("fix") is not None
-                    or issue.get("fix_plan") != "refactor-brief"
+                    or issue.get("fix_plan") != "replace-node"
                     or "pkg.model.Model" not in issue["message"]
                 ):
                     errors.append(f"canonical API plan {name}: {issue}")

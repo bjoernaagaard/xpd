@@ -172,7 +172,6 @@ fn compute_corpus_key(
     let mut hasher = Sha256::new();
     hasher.update(rules_fp.as_bytes());
     hasher.update([0]);
-    // Index changes affect diagnostics but never invalidate individual syntax facts.
     if defaults == untangle::DefaultArgsMode::Include && !cache_disabled() {
         for path in crate::index::expand_index_paths(&crate::index::discover_sidecar_paths())? {
             hasher.update(Sha256::digest(fs::read(path)?));

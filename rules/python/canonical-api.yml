@@ -7,5 +7,6 @@ rule:
 metadata:
   rustAnalyzer: true
   fixPlan:
-    kind: refactorBrief
-    contract: Use the indicated project API, adapt each call to its signature and semantics, and remove the external import when unused.
+    kind: replaceNode
+    target: statement
+    example: "from billing.distributions import Normal"

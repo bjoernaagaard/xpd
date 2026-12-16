@@ -1,7 +1,7 @@
 //! Typed in-process MCP tools for `xpd` with JSON Schema 2020-12 input/output schemas
 //! and SEP-2663 async background tasks.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -32,7 +32,7 @@ use crate::index::{self, CallableKind, Entry, Kind};
 use crate::local_index::{IndexOptions, IndexSummary, Visibility};
 use crate::map::{CodebaseMap, MapOptions};
 use crate::mcp::root::{ProjectPolicy, ProjectRoot, RootResolution};
-use crate::python_ast::{dotted, imports_of};
+use crate::python_ast::{imports_of, resolved_call, root_name};
 use crate::report::CheckReportJson;
 use crate::settings::Settings;
 use crate::severity::Severity;
@@ -1640,15 +1640,25 @@ fn choice_problems(discovery: &Discovery) -> Vec<String> {
     failures
 }
 
-fn collect_module_imports(root: &Node<'_>) -> HashMap<String, String> {
-    let mut names = HashMap::new();
+fn candidate_imports(
+    root: &Node<'_>,
+    modules: &BTreeSet<&str>,
+    spellings: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
     for node in root.dfs() {
         if matches!(
             node.kind().as_ref(),
             "import_statement" | "import_from_statement"
         ) {
             for (bound, full) in imports_of(&node) {
-                names.insert(bound, full);
+                if modules
+                    .iter()
+                    .any(|m| full.starts_with(*m) || m.starts_with(&full))
+                    || spellings.iter().any(|name| name.starts_with(&full))
+                {
+                    names.insert(bound);
+                }
             }
         }
     }
@@ -1716,7 +1726,6 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
         .filter_map(|name| name.rsplit_once('.').map(|(module, _)| module))
         .collect();
     let library = index::load_with_discovered_at(root, &[])?;
-    // Exact lookup returns the defining name even when callers use a public re-export.
     let mut spellings = BTreeSet::new();
     for symbol in &choice.symbols {
         if let Some(entry) = index::api(&library, symbol)? {
@@ -1746,35 +1755,24 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
         }
         let tree = syntax::parse(&source);
         let top = tree.root();
-        let names = collect_module_imports(&top);
+        let names = candidate_imports(&top, &modules, &spellings);
         for node in top.dfs() {
             if node.kind() != "call" {
                 continue;
             }
-            let Some(func) = node.field("function") else {
+            let Some(head) = node.field("function").and_then(|f| root_name(&f)) else {
                 continue;
             };
-            let Some(raw_name) = dotted(&func) else {
+            if !names.contains(&head) {
                 continue;
-            };
-            let (head, tail) = match raw_name.split_once('.') {
-                Some((h, t)) => (h, Some(t)),
-                None => (raw_name.as_str(), None),
-            };
-            let Some(imported) = names.get(head) else {
+            }
+            let Some(resolved_name) = resolved_call(&node) else {
                 continue;
-            };
-            let resolved_name = match tail {
-                Some(rest) => format!("{imported}.{rest}"),
-                None => imported.clone(),
             };
             let module = resolved_name
                 .rsplit_once('.')
                 .map_or(resolved_name.as_str(), |(m, _)| m);
             if !modules.contains(module) && !spellings.contains(&resolved_name) {
-                continue;
-            }
-            if crate::python_ast::resolved_call(&node).as_ref() != Some(&resolved_name) {
                 continue;
             }
             let place = format!("{path}:{}", node.start_pos().line() + 1);
