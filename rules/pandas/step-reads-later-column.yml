@@ -1,0 +1,12 @@
+id: step-reads-later-column
+language: python
+severity: error
+message: A pipeline step reads a column that a later step joins, so the read raises KeyError. Run the step that adds the column first.
+rule:
+  kind: module
+  has: { stopBy: end, pattern: $F.join($$$A) }
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Run the step that joins the column before the step that reads it, in every pipeline that runs both, or compute the column in the reading step.

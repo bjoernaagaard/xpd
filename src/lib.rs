@@ -70,6 +70,7 @@ mod search;
 mod settings;
 mod severity;
 mod source;
+mod steps;
 mod style;
 mod suppression;
 mod syntax;

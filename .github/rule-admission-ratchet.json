@@ -1359,6 +1359,14 @@
     "rules/pandas/frame-append.yml#4": {
       "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
+    },
+    "rules/pandas/step-reads-later-column.yml#0": {
+      "justification": "src/steps.rs proves the read raises KeyError: a later step adds the column with join, which raises when the column exists, so no input frame can hold it before that step.",
+      "negative_sample": "samples/pandas/steps.py"
+    },
+    "rules/pandas/step-joins-existing-column.yml#0": {
+      "justification": "src/steps.rs proves the join raises ValueError (columns overlap): an earlier step of the same pipeline already added the joined column by name.",
+      "negative_sample": "samples/pandas/steps.py"
     }
   },
   "admitted_info_rules": {
@@ -1387,6 +1395,8 @@
     "pandas/column-loop-to-long": 2,
     "pandas/pickle-or-hdf-storage": 2,
     "pandas/row-loop": 3,
+    "pandas/step-joins-existing-column": 1,
+    "pandas/step-reads-later-column": 1,
     "pandas/zip-over-columns": 1,
     "plotly/dual-y-axis": 2,
     "python/comprehension-among-arguments": 1,

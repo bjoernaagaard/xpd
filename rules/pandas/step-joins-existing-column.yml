@@ -1,0 +1,12 @@
+id: step-joins-existing-column
+language: python
+severity: error
+message: A pipeline step joins a column that an earlier step added, so the join raises "columns overlap". Add each column in one step.
+rule:
+  kind: module
+  has: { stopBy: end, pattern: $F.join($$$A) }
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Add the column in one step only. Drop the second step that adds it, or write the column with assign, which replaces a column that exists.

@@ -1,6 +1,7 @@
 Build a deterministic structural map of Python modules, resolved imports and importers,
-entrypoints, oversized modules, orphaned modules, import cycles, and duplicate clones without
-importing Python.
+entrypoints, oversized modules, orphaned modules, import cycles, duplicate clones, and pandas
+pipelines of steps without importing Python. `pipelines` has the shape of
+[`xpd map`](../../../commands/map/#pipelines).
 
 ## Example
 

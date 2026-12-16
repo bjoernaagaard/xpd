@@ -655,8 +655,9 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
         Tool::new(
             "map",
             "Build a deterministic structural map of Python modules, resolved imports/importers, \
-             entrypoints, oversized modules, orphaned modules, cycles, and duplicate clones \
-             without importing Python.",
+             entrypoints, oversized modules, orphaned modules, cycles, duplicate clones, and \
+             pandas pipelines of steps (`pipelines[]`: steps with the columns each reads and \
+             adds, links, and the `source` columns to read) without importing Python.",
             input_schema::<MapInput>(),
         )
         .with_title("Map Python Codebase Structure")

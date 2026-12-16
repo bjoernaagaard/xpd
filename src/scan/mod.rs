@@ -1878,6 +1878,43 @@ fn push_mock_echo(
     }
 }
 
+/// Reports pandas pipeline steps that run in an order that raises, from `crate::steps`.
+fn push_pipeline_order(
+    sink: &mut RustAnalyzerSink<'_>,
+    file: File<'_>,
+    parsed: &Parsed<'_>,
+    catalog: &Catalog,
+) {
+    if parsed.language != SupportLang::Python || !parsed.src.contains(".join(") {
+        return;
+    }
+    let Some((pack, rules)) = active_pack_rules(catalog, "pandas") else {
+        return;
+    };
+    if !(parsed.applicable_packs(catalog).iter()).any(|&at| catalog.packs[at].module == "pandas") {
+        return;
+    }
+    for pipeline in crate::steps::read_parsed(parsed.root) {
+        for finding in pipeline.findings {
+            if let Some(&rule) = rules.get(finding.rule.rule_name())
+                && rule.runs_on(file.path)
+            {
+                sink.push_with_fix(
+                    pack,
+                    rule,
+                    AnalyzerLocation {
+                        lines: &[finding.line],
+                        primary_span: Some(finding.span),
+                    },
+                    finding.message,
+                    None,
+                    rule.fix_plan.clone(),
+                );
+            }
+        }
+    }
+}
+
 fn push_python_class_analyzers(
     sink: &mut RustAnalyzerSink<'_>,
     file: File<'_>,
@@ -1976,6 +2013,7 @@ fn append_rust_analyzer_findings(
         canonical_api::check(&mut sink, parsed, &settings.canonical_apis);
     }
     push_mock_echo(&mut sink, file, parsed, catalog);
+    push_pipeline_order(&mut sink, file, parsed, catalog);
     if matches!(edits, Edits::Report)
         && language != SupportLang::Python
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")

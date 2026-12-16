@@ -1,7 +1,7 @@
-"""A pipeline of steps.
+"""A pipeline of steps, for `xpd map samples/graph/steps.py`.
 
-Each step takes the frame and returns it with columns added. The comments below name which step
-needs which.
+Each step takes the frame and returns it with columns added. `xpd map` reads which step needs
+which, and reports what the comments below name.
 
     features(orders)
     ├── totals()      net and gross amount per order

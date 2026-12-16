@@ -1,8 +1,83 @@
-//! Minimal pure tree-sitter Python callable extractors for `index`.
+//! Minimal pure tree-sitter Python module and callable extractors for `index` and `steps`.
 
 use serde::Deserialize;
 
-use crate::syntax::{self, Node};
+use crate::syntax::{self, Node, Root};
+
+/// A function at the top of a Python module.
+pub(crate) struct Function<'r> {
+    pub(crate) name: String,
+    /// The `def`, without its decorators.
+    pub(crate) definition: Node<'r>,
+    /// The names of its parameters, in order. `*args` and `**kwargs` are left out.
+    pub(crate) parameters: Vec<String>,
+}
+
+/// The functions and the `name = value` statements at the top of a Python module, in the order
+/// of the file.
+#[derive(Default)]
+pub(crate) struct Module<'r> {
+    pub(crate) functions: Vec<Function<'r>>,
+    /// Each assigned name with its value.
+    pub(crate) assignments: Vec<(String, Node<'r>)>,
+}
+
+/// What the top of the Python module in `root` defines.
+pub(crate) fn python_module(root: &Root) -> Module<'_> {
+    let mut module = Module::default();
+    for stmt in root.root().named_children() {
+        match stmt.kind().as_ref() {
+            "function_definition" => module.functions.extend(top_function(stmt)),
+            "decorated_definition" => {
+                if let Some(def) = stmt
+                    .field("definition")
+                    .filter(|def| def.kind() == "function_definition")
+                {
+                    module.functions.extend(top_function(def));
+                }
+            }
+            "expression_statement" => {
+                if let Some(assign) = stmt
+                    .named_children()
+                    .next()
+                    .filter(|n| n.kind() == "assignment")
+                    && let Some(left) = assign.field("left").filter(|l| l.kind() == "identifier")
+                    && let Some(right) = assign.field("right")
+                {
+                    module.assignments.push((left.text().into_owned(), right));
+                }
+            }
+            _ => {}
+        }
+    }
+    module
+}
+
+fn top_function(definition: Node<'_>) -> Option<Function<'_>> {
+    let name = definition.field("name")?.text().into_owned();
+    let parameters = definition.field("parameters").map_or_default(|params| {
+        params
+            .named_children()
+            .filter_map(|param| plain_parameter_name(&param))
+            .collect()
+    });
+    Some(Function {
+        name,
+        definition,
+        parameters,
+    })
+}
+
+/// The name of a parameter that is neither `*args` nor `**kwargs`.
+fn plain_parameter_name(param: &Node<'_>) -> Option<String> {
+    let name = match param.kind().as_ref() {
+        "identifier" => param.clone(),
+        "typed_parameter" => param.named_children().next()?,
+        "default_parameter" | "typed_default_parameter" => param.field("name")?,
+        _ => return None,
+    };
+    (name.kind() == "identifier").then(|| name.text().into_owned())
+}
 
 /// One part of the parameter list of a Python function: a parameter, or a `*` or `/` that
 /// stands alone between parameters.
