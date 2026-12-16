@@ -90,13 +90,25 @@ facts {
     for (_, file in read*("mise*.toml")) { hostOwned(file.text) }
     hostOwned(read("hk.pkl").text)
   }
+  ["Documentation builds after CI check"] {
+    let (docs = workflows[".github/workflows/docs.yml"])
+      docs["on"].toMap().keys == Set("workflow_call", "schedule", "workflow_dispatch")
+    let (job = workflows[".github/workflows/ci.yml"]["jobs"]["docs"])
+      job["needs"] == "check" && job["uses"] == "./.github/workflows/docs.yml"
+  }
   for (path, workflow in workflows) {
     ["\(path) workflow environment"] { hostOwned(workflow.getOrNull("env")) }
     for (name, job in workflow["jobs"]) {
       ["\(path) / \(name)"] {
-        job["runs-on"] is Listing && Set(linux, mac).contains(job["runs-on"].toList())
-        hostOwned(job.getOrNull("env")) && hostOwned(job.getOrNull("strategy"))
-        for (step in job["steps"]) { validStep(step) }
+        // A job that calls a local workflow runs that workflow's checked jobs, after its `needs`.
+        when (job.containsKey("uses")) {
+          job["uses"].matches(Regex(#"\./\.github/workflows/[\w-]+\.yml"#))
+          job.containsKey("needs")
+        } else {
+          job["runs-on"] is Listing && Set(linux, mac).contains(job["runs-on"].toList())
+          hostOwned(job.getOrNull("env")) && hostOwned(job.getOrNull("strategy"))
+          for (step in job["steps"]) { validStep(step) }
+        }
       }
     }
   }

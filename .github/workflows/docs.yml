@@ -1,29 +1,9 @@
 name: Documentation
 on:
-  pull_request:
-    paths: &inputs
-      - website/**
-      - rules/**
-      - src/**
-      - build.rs
-      - Cargo.toml
-      - Cargo.lock
-      - indexes/**
-      - samples/**
-      - py/**
-      - README.md
-      - pyproject.toml
-      - mise.toml
-      - .cargo/config.toml
-      - licenses/**
-      - LICENSE-*
-      - .github/workflows/docs.yml
-      - .github/workflows/release.yml
-      - .github/actions/promote-docs/**
-      - .github/scripts/check_ci_budget.py
-  push:
-    branches: [main]
-    paths: *inputs
+  workflow_call:
+    secrets:
+      CLOUDFLARE_CI_TOKEN:
+        required: false
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
