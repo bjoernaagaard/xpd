@@ -92,7 +92,9 @@ steps {
       "website/scripts/module-ratchet.mjs",
     )
     check = new CommandSpec {
-      command = #"rg --no-config -U --files-without-match '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+' {{files}} && exit 1 || [ $? -eq 1 ]"#
+      // `--files-without-match` exits 1 when every file has the header, but so does a mise shim
+      // for a missing rg; prove rg runs first so a missing tool fails the step.
+      command = #"rg --version >/dev/null || exit 2; rg --no-config -U --files-without-match '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+' {{files}} && exit 1 || [ $? -eq 1 ]"#
       effect = "read"
     }
   }

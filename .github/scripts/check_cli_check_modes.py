@@ -597,18 +597,17 @@ def check_config_ref_preservation(binary: str, env: dict[str, str], errors: list
             i["rule"] == "unreferenced" and "load_backfill" in i.get("message", "") for i in issues
         ):
             errors.append("false positive unreferenced on YAML-referenced load_backfill")
-        ruff_bin = shutil.which("ruff")
-        if ruff_bin:
-            ruff_res = run_cmd(
-                [ruff_bin, "check", "--select", "F821,E999", "--output-format", "json", str(pkg)],
-                project,
-                env,
+        ruff_res = run_cmd(
+            ["ruff", "check", "--select", "F821", "--output-format", "json", str(pkg)],
+            project,
+            env,
+        )
+        if ruff_res.returncode not in (0, 1) or not ruff_res.stdout.strip().startswith("["):
+            errors.append(f"ruff check did not run: {ruff_res.stderr.strip()}")
+        elif ruff_issues := json.loads(ruff_res.stdout):
+            errors.append(
+                f"config-ref autofix introduced Ruff F821 or syntax errors: {ruff_issues}"
             )
-            ruff_issues = (
-                json.loads(ruff_res.stdout) if ruff_res.stdout.strip().startswith("[") else []
-            )
-            if ruff_issues:
-                errors.append(f"config-ref autofix introduced Ruff F821/E999 errors: {ruff_issues}")
 
 
 def check_source_derived_name_matching(binary: str, env: dict[str, str], errors: list[str]) -> None:

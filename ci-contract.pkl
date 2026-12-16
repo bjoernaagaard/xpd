@@ -55,7 +55,7 @@ facts {
     ci["jactionlint"] == Builtins.jactionlint
   }
   ["pinned tools and cached development builds"] {
-    for (name in List("pkl", "shellcheck", "jactionlint", "mr-boxington", "cargo-nextest", "cargo-deny")) {
+    for (name in List("pkl", "shellcheck", "ripgrep", "jactionlint", "mr-boxington", "cargo-nextest", "cargo-deny")) {
       tools.contains(Regex(#"(?m)^\#(name) *= *"\d+\.\d+\.\d+" *$"#))
     }
     tools.contains(Regex(#"(?m)^rust *= *\{.*version *= *"\d+\.\d+\.\d+".*mr_boxington *= *true"#))
