@@ -618,6 +618,11 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             "    return value + 1\n",
             encoding="utf-8",
         )
+        facade = root / "facade"
+        facade.mkdir()
+        (facade / "__init__.py").write_text("from .core import greet\n")
+        (facade / "core.py").write_text("def greet(name): return name\n")
+        (facade / "use.py").write_text("from facade import greet as hello\nhello(name='world')\n")
         eq_a = root / "eq_a.py"
         eq_b = root / "eq_b.py"
         eq_a.write_text("result = [1, 2, 3]\n", encoding="utf-8")
@@ -630,6 +635,26 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             ("audit", {"paths": ["dirty_fix.py"], "strict_clean": True}),
             ("map", {"paths": ["."]}),
             ("index", {"target": "local_mod.py"}),
+            ("index", {"target": "facade"}),
+            (
+                "discovery_gate",
+                {
+                    "paths": ["facade"],
+                    "discovery": {
+                        "question": {"task": "greet by name"},
+                        "candidates": {
+                            "symbols": [
+                                {"name": "facade.greet", "kind": "symbol", "package": "facade"}
+                            ]
+                        },
+                        "choice": {
+                            "name": "facade.greet",
+                            "reason": "Public export",
+                            "symbols": ["facade.greet"],
+                        },
+                    },
+                },
+            ),
             ("find", {"query": "merge dataframes"}),
             ("find", {"query": "pandas.DataFrame.merge", "exact": True}),
             ("find", {"role": "splitters", "limit": 3}),
@@ -708,7 +733,11 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                     errors.append(f"MCP clean audit expected strict_clean=true, next=null: {sc!r}")
             elif tool_name == "map" and sc.get("total_files", 0) < 1:
                 errors.append(f"MCP map expected >=1 Python file, got {sc!r}")
-            elif tool_name == "index" and sc.get("entries", 0) != 2:
+            elif (
+                tool_name == "index"
+                and arguments["target"] == "local_mod.py"
+                and sc.get("entries", 0) != 2
+            ):
                 errors.append(
                     f"MCP index expected 2 entries (public + local private) for local_mod.py, got {sc!r}"
                 )

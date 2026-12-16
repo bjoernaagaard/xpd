@@ -21,6 +21,105 @@ def run_cmd(
     )
 
 
+def check_workspace_apis(binary: str, env: dict[str, str], errors: list[str]) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        package = root / "pkg"
+        package.mkdir()
+        (package / "__init__.py").write_text("from .model import Model as Public\n")
+        model = package / "model.py"
+        model.write_text(
+            "class Model:\n    def __init__(self, *, rate: float = 1.0): self.rate = rate\n"
+        )
+        callers = root / "callers"
+        callers.mkdir()
+        (callers / "use.py").write_text(
+            "from pkg import Public as Predictor\n"
+            "x = Predictor(rate=1.0)\ny = Predictor(rate=2.0)\n"
+            "def shadow(Predictor): return Predictor(rate=1.0)\n"
+        )
+        cached = {**env, "XPD_NO_CACHE": "0", "XPD_NO_EXTRA_INDEXES": "0"}
+        for label, paths, lines in [
+            ("live facade", ["pkg", "callers"], [2]),
+            ("no signatures", ["callers"], []),
+            ("new sidecar", ["callers"], [2]),
+            ("live beats stale", ["pkg", "callers"], [3]),
+        ]:
+            if label == "new sidecar":
+                result = run_cmd([binary, "index", "pkg"], root, cached)
+                if result.returncode:
+                    errors.append(f"{label}: {result.stderr}")
+            if label == "live beats stale":
+                model.write_text(model.read_text().replace("1.0", "2.0"))
+            code, data = _wf71_check(
+                binary, root, cached, *paths, "--rule", "untangle/default-argument"
+            )
+            if code or [i["line"] for i in data.get("issues", [])] != lines:
+                errors.append(f"{label}: expected {lines}, got {code} {data}")
+
+        (root / "pyproject.toml").write_text(
+            '[tool.xpd.canonical-apis]\n"ext.stats.norm" = "pkg.model.Model"\n'
+        )
+        for name, source, expected in [
+            ("direct", "from ext.stats import other, norm as normal\nnormal()\n", [1]),
+            ("module", "from ext import stats as s\ns.norm.pdf(x)\ns.norm.cdf(x)\n", [2]),
+            ("qualified", "import ext.stats\next.stats.norm()\n", [2]),
+            ("shadow", "import ext.stats as s\ndef f(s): return s.norm(x)\n", []),
+            ("other", "from ext.linalg import norm\nnorm(x)\n", []),
+            ("model", "from ext.stats import norm\n", []),
+        ]:
+            target = package / f"{name}.py"
+            target.write_text(source)
+            code, data = _wf71_check(
+                binary,
+                root,
+                env,
+                str(target),
+                "--rule",
+                "python/canonical-api",
+                "--fail-on",
+                "warning",
+            )
+            issues = data.get("issues", [])
+            if (
+                code != int(bool(expected))
+                or [i["line"] for i in issues] != expected
+                or any(
+                    i.get("fix")
+                    or i.get("fix_plan") != "refactor-brief"
+                    or "pkg.model.Model" not in i["message"]
+                    for i in issues
+                )
+            ):
+                errors.append(f"canonical API {name}: {code} {data}")
+
+        helper = (
+            "def validate(values):\n"
+            "    try:\n        data = np.asarray(values)\n"
+            "    except (ValueError, TypeError, OverflowError) as error:\n"
+            "        raise ValueError('bad input') from error\n"
+            "    if data.dtype.kind not in 'iuf' or not np.isfinite(data).all():\n"
+            "        raise ValueError('finite inputs required')\n"
+            "    return np.asarray(data, dtype=np.float64)\n"
+        )
+        (package / "first.py").write_text(helper)
+        (package / "second.py").write_text(
+            helper.replace("validate", "convert").replace("data", "array")
+        )
+        (package / "third.py").write_text(helper.replace("isfinite", "isnan"))
+        code, data = _wf71_check(
+            binary, root, env, "pkg", "--rule", "untangle/duplicate-definition"
+        )
+        clones = data.get("issues", [])
+        if (
+            code
+            or len(clones) != 1
+            or len(clones[0].get("related", [])) != 1
+            or "second.py" not in clones[0]["message"]
+        ):
+            errors.append(f"short normalized helpers: {code} {data}")
+
+
 def check_ansi_reset(binary: str, env: dict[str, str], errors: list[str]) -> None:
     res = run_cmd(
         [binary, "check", "samples/good.py", "--format", "text", "--color", "always"],
@@ -2975,6 +3074,7 @@ def main() -> int:
         *wf71_checks,
         check_cli_modes,
         check_ansi_reset,
+        check_workspace_apis,
         check_launch_guidance,
         check_audit_next_launches,
         check_convergence,
