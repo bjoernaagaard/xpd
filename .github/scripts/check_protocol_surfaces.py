@@ -667,10 +667,21 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
             ),
         ]
         audit_seen = 0
+        timings: list[str] = []
         for tool_name, arguments in valid_calls:
-            resp = client.call(
-                "tools/call", {"name": tool_name, "arguments": arguments}, timeout=20.0
-            )
+            started = time.monotonic()
+            try:
+                resp = client.call(
+                    "tools/call", {"name": tool_name, "arguments": arguments}, timeout=20.0
+                )
+            except (TimeoutError, EOFError) as exc:
+                elapsed = time.monotonic() - started
+                errors.append(
+                    f"MCP valid call `{tool_name}` failed after {elapsed:.1f}s ({exc}); "
+                    f"earlier calls: {', '.join(timings) or 'none'}"
+                )
+                raise
+            timings.append(f"{tool_name} {time.monotonic() - started:.1f}s")
             if is_mcp_error(resp):
                 errors.append(f"MCP valid call `{tool_name}` failed: {resp}")
                 continue
@@ -855,10 +866,14 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
                 f"MCP unknown tool error lacked 'unknown tool': {mcp_error_text(unknown_resp)!r}"
             )
 
+        print(f"protocol surfaces: MCP tools/call timings: {', '.join(timings)}", file=sys.stderr)
         client.close()
     except Exception as exc:
-        client.close()
         errors.append(f"MCP stdio session failed: {exc}")
+        try:
+            client.close()
+        except subprocess.TimeoutExpired as close_exc:
+            errors.append(f"MCP stdio server did not exit after the failure: {close_exc}")
 
 
 def check_mcp_legacy_compat(binary: str, root: pathlib.Path, errors: list[str]) -> None:

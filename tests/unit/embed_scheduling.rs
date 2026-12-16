@@ -11,18 +11,19 @@ fn resolve_thread_count_boundary_table() {
     let cases = [
         ("zero_available_clamps_to_one", 0, None, 1),
         ("single_core", 1, None, 1),
-        ("four_cores", 4, None, 4),
-        ("eight_cores_exact_cap", 8, None, 8),
-        ("sixteen_cores_clamps_to_eight", 16, None, 8),
-        ("thirty_two_cores_clamps_to_eight", 32, None, 8),
-        ("valid_override_below_auto", 16, Some("6"), 6),
+        ("three_cores", 3, None, 3),
+        ("four_cores_exact_cap", 4, None, 4),
+        ("five_cores_clamps_to_four", 5, None, 4),
+        ("sixteen_cores_vps_clamps_to_four", 16, None, 4),
+        ("thirty_two_cores_clamps_to_four", 32, None, 4),
+        ("valid_override_below_auto", 16, Some("2"), 2),
         ("valid_override_above_auto_cap", 16, Some("12"), 12),
         ("override_clamped_to_hard_cap", 16, Some("128"), 64),
         ("override_with_whitespace", 16, Some(" 8 "), 8),
-        ("zero_override_falls_back", 12, Some("0"), 8),
-        ("negative_override_falls_back", 12, Some("-4"), 8),
-        ("non_numeric_override_falls_back", 12, Some("auto"), 8),
-        ("empty_override_falls_back", 12, Some(""), 8),
+        ("zero_override_falls_back", 12, Some("0"), 4),
+        ("negative_override_falls_back", 12, Some("-4"), 4),
+        ("non_numeric_override_falls_back", 12, Some("auto"), 4),
+        ("empty_override_falls_back", 12, Some(""), 4),
     ];
 
     for (name, available, override_env, expected) in cases {

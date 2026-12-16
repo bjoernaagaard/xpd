@@ -38,7 +38,10 @@ const SIZE: u64 = 333_590_944;
 /// Longer texts are cut. Most summaries are far shorter.
 const TOKENS: u32 = 512;
 /// Maximum CPU threads auto-selected from host parallelism when `XPD_EMBED_THREADS` is unset.
-const MAX_AUTO_CPU_THREADS: usize = 8;
+/// llama.cpp's barrier spins until every thread arrives, so one descheduled thread stalls the
+/// rest: with 12 of 16 cores busy, `find --check` took 382 s on 8 threads and 42 s on 4, at a cost
+/// of 11 s against 15 s on idle cores.
+const MAX_AUTO_CPU_THREADS: usize = 4;
 /// Hard ceiling for `XPD_EMBED_THREADS` overrides.
 const MAX_OVERRIDE_CPU_THREADS: usize = 64;
 /// Most texts packed into one `encode` call, on CPU and GPU alike.
