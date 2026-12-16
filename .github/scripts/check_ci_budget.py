@@ -19,6 +19,7 @@ PROTOCOL_SURFACES = ROOT / ".github" / "scripts" / "check_protocol_surfaces.py"
 HK_READ_AGGREGATORS = frozenset({"perf_budget"})
 MAX_PROTOCOL_DEFAULT_TIMEOUT = 15.0
 MAX_PROTOCOL_CALL_TIMEOUT = 20.0
+MAX_HK_JOBS = 4
 
 MAX_LIMITS = {
     "ci": {"self_hosted": 240, "hosted": 240, "timeout_minutes": 10},
@@ -180,6 +181,9 @@ def check_hk() -> list[str]:
     )
     if re.search(r"(?<![/}\w-])(?:\./)?target/debug/", text):
         errors.append("hk.pkl: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
+    jobs = re.search(r"^jobs\s*=\s*(\d+)\s*$", text, re.MULTILINE)
+    if jobs is None or not 1 <= int(jobs.group(1)) <= MAX_HK_JOBS:
+        errors.append(f"hk.pkl: must set `jobs` to at most {MAX_HK_JOBS} parallel steps")
     if '["pre-push"]' not in text:
         errors.append("hk.pkl: missing `pre-push` hook")
     if "cargo build --quiet --bin xpd --example xtask" not in text:
