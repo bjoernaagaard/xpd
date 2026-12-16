@@ -30,7 +30,7 @@ jobs:
       - run: git diff --exit-code HEAD
       - name: Enforce CI performance budget
         run: |
-          RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
+          RUNNER_ENVIRONMENT=self-hosted mise exec -- python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
             --start-epoch "$START_EPOCH" \
             --self-hosted-max-seconds 240 \
             --hosted-max-seconds 240

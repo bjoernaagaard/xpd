@@ -10,6 +10,7 @@ import sys
 import time
 import tomllib
 from pathlib import Path
+from typing import TypeGuard
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -24,7 +25,7 @@ MAX_HK_JOBS = 4
 MAX_LIMITS = {
     "ci": {"self_hosted": 240, "hosted": 240, "timeout_minutes": 10},
     "docs": {"self_hosted": 270, "hosted": 300, "timeout_minutes": 12},
-    "release": {"self_hosted": 1140, "hosted": 1140, "timeout_minutes": 22},
+    "release": {"self_hosted": 960, "hosted": 960, "timeout_minutes": 22},
 }
 
 
@@ -45,25 +46,39 @@ def check_banned_patterns() -> list[str]:
                 f"{rel}: XPD_EMBED_* settings are banned in CI; fix embedding in src/embed.rs"
             )
         if path == WORKFLOWS / "release.yml" and (
-            "Swatinem/rust-cache" in text or "actions/cache" in text
+            "Swatinem/rust-cache" in text or "actions/cache" in text or "sccache" in text.lower()
         ):
             errors.append(f"{rel}: release builds must stay cache-free for clean reproducibility")
     return errors
 
 
-def _check_budget_flags(wf_name: str, rel: str, text: str, limits: dict[str, int]) -> list[str]:
+def check_budget_flags(wf_name: str, rel: str, text: str, limits: dict[str, int]) -> list[str]:
     errors: list[str] = []
-    flag_specs = (
-        ("--self-hosted-max-seconds", "self_hosted", wf_name != "release"),
-        ("--hosted-max-seconds", "hosted", True),
-    )
-    for flag, key, required in flag_specs:
-        m = re.search(rf"{re.escape(flag)}\s+(\d+)", text)
-        if m is not None:
-            if int(m.group(1)) > limits[key]:
-                errors.append(f"{rel}: {flag} {m.group(1)}s exceeds cap {limits[key]}s")
-        elif required and f"{flag} ${{{{ matrix.max_seconds }}}}" not in text:
+    if f"check_ci_budget.py --enforce --workflow {wf_name}" not in text:
+        errors.append(f"{rel}: missing check_ci_budget.py --enforce --workflow {wf_name}")
+    for key in ("self_hosted", "hosted"):
+        flag = f"--{key.replace('_', '-')}-max-seconds"
+        if not (match := re.search(rf"{flag}\s+(\d+)", text)):
             errors.append(f"{rel}: missing {flag} in budget gate")
+        elif (seconds := int(match.group(1))) > limits[key]:
+            errors.append(f"{rel}: {flag} {seconds}s exceeds cap {limits[key]}s")
+    return errors
+
+
+def check_wheel_budgets(rel: str, text: str) -> list[str]:
+    jobs = workflow_jobs(text)
+    linux = jobs.get("wheels-linux", "")
+    errors = check_budget_flags(
+        "release",
+        f"{rel}: wheels-macos",
+        jobs.get("wheels-macos", ""),
+        {"self_hosted": 840, "hosted": 840},
+    )
+    if "check_ci_budget.py --enforce --workflow release" not in linux:
+        errors.append(f"{rel}: wheels-linux missing release budget gate")
+    for flag in ("--self-hosted-max-seconds", "--hosted-max-seconds"):
+        if f"{flag} ${{{{ matrix.max_seconds }}}}" not in linux:
+            errors.append(f"{rel}: wheels-linux must use matrix.max_seconds for {flag}")
     return errors
 
 
@@ -73,8 +88,6 @@ def check_workflow_budgets() -> list[str]:
         path = WORKFLOWS / f"{wf_name}.yml"
         rel = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
-        if f"check_ci_budget.py --enforce --workflow {wf_name}" not in text:
-            errors.append(f"{rel}: missing check_ci_budget.py --enforce --workflow {wf_name}")
         if wf_name in {"ci", "docs"} and not re.search(r"clean:\s*false\b", text):
             errors.append(
                 f"{rel}: actions/checkout must set clean: false to preserve self-hosted caches"
@@ -87,7 +100,10 @@ def check_workflow_budgets() -> list[str]:
             seconds = int(match.group(1))
             if seconds > limits["hosted"]:
                 errors.append(f"{rel}: max_seconds {seconds}s exceeds cap {limits['hosted']}s")
-        errors.extend(_check_budget_flags(wf_name, rel, text, limits))
+        if wf_name == "release":
+            errors.extend(check_wheel_budgets(rel, text))
+        else:
+            errors.extend(check_budget_flags(wf_name, rel, text, limits))
     return errors
 
 
@@ -101,10 +117,13 @@ def check_cargo_profile() -> list[str]:
     dep_debug = dev.get("package", {}).get("*", {}).get("debug")
     if dep_debug not in allowed:
         errors.append('Cargo.toml: [profile.dev.package."*"] must set debug = 0')
+    release = data.get("profile", {}).get("release", {})
+    if release.get("lto") != "thin" or release.get("codegen-units") != 16:
+        errors.append("Cargo.toml: [profile.release] requires thin LTO and 16 codegen units")
     return errors
 
 
-def _yaml_sections(text: str, indent: int = 0) -> dict[str, str]:
+def yaml_sections(text: str, indent: int = 0) -> dict[str, str]:
     """Split a YAML document into `{key: block_text}` slices at a fixed indentation level."""
     pattern = re.compile(rf"^{' ' * indent}([A-Za-z0-9_-]+):\s*(?:#.*)?$")
     sections: dict[str, list[str]] = {}
@@ -122,9 +141,9 @@ def _yaml_sections(text: str, indent: int = 0) -> dict[str, str]:
     return {key: "\n".join(lines) for key, lines in sections.items()}
 
 
-def _workflow_jobs(text: str) -> dict[str, str]:
-    jobs_block = _yaml_sections(text, indent=0).get("jobs", "")
-    return _yaml_sections(jobs_block, indent=2)
+def workflow_jobs(text: str) -> dict[str, str]:
+    jobs_block = yaml_sections(text, indent=0).get("jobs", "")
+    return yaml_sections(jobs_block, indent=2)
 
 
 def check_cache_isolation() -> list[str]:
@@ -141,7 +160,7 @@ def check_cache_isolation() -> list[str]:
         if hardcoded_target.search(text):
             errors.append(f"{rel}: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
 
-    ci_jobs = _workflow_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    ci_jobs = workflow_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
     ci_check = ci_jobs.get("check", "")
     if not re.search(r"\bhk\s+check\b.*--profile\s+ci\b", ci_check):
         errors.append(".github/workflows/ci.yml: check job must invoke `hk check ... --profile ci`")
@@ -149,8 +168,8 @@ def check_cache_isolation() -> list[str]:
         errors.append(".github/workflows/ci.yml: must not chain `hk run pre-push` serially")
 
     rel_text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-    rel_jobs = _workflow_jobs(rel_text)
-    for job_name in ("wheels", "sdist"):
+    rel_jobs = workflow_jobs(rel_text)
+    for job_name in ("wheels-linux", "wheels-macos", "sdist"):
         body = rel_jobs.get(job_name, "")
         if not ephemeral_target.search(body):
             errors.append(
@@ -169,16 +188,13 @@ def check_hk() -> list[str]:
     errors: list[str] = []
     if "check_ci_budget.py" not in text:
         errors.append("hk.pkl: missing check_ci_budget.py --static step")
-    errors.extend(
-        f"hk.pkl: missing `{cmd}`"
-        for cmd in (
-            "cargo deny check",
-            "check_rule_conflicts.py",
-            "check_ty_conflicts.py",
-            "check_perf_budget.py",
-        )
-        if cmd not in text
+    required = (
+        "cargo deny check",
+        "check_rule_conflicts.py",
+        "check_ty_conflicts.py",
+        "check_perf_budget.py",
     )
+    errors.extend(f"hk.pkl: missing `{cmd}`" for cmd in required if cmd not in text)
     if re.search(r"(?<![/}\w-])(?:\./)?target/debug/", text):
         errors.append("hk.pkl: hardcoded target/debug/ path bypasses CARGO_TARGET_DIR")
     jobs = re.search(r"^jobs\s*=\s*(\d+)\s*$", text, re.MULTILINE)
@@ -196,11 +212,9 @@ def check_nextest_filters() -> list[str]:
     errors: list[str] = []
     rel = NEXTEST.relative_to(ROOT).as_posix()
     profiles = tomllib.loads(NEXTEST.read_text(encoding="utf-8")).get("profile", {})
-    errors.extend(
-        f"{rel}: [profile.{name}] sets default-filter, which leaves tests out"
-        for name, profile in profiles.items()
-        if "default-filter" in profile
-    )
+    for name, profile in profiles.items():
+        if "default-filter" in profile:
+            errors.append(f"{rel}: [profile.{name}] sets default-filter, which leaves tests out")
     nextest_filter = re.compile(
         r"nextest\s+run\b[^\n]*(?:\s-E\b|--filterset|--filter-expr|--skip|--exclude|--ignore-default-filter)"
     )
@@ -212,7 +226,7 @@ def check_nextest_filters() -> list[str]:
     return errors
 
 
-def _brace_body(text: str, open_index: int) -> str:
+def brace_body(text: str, open_index: int) -> str:
     """Return the text between the brace at `open_index` and its matching closing brace."""
     depth = 0
     for index in range(open_index, len(text)):
@@ -230,26 +244,26 @@ def hk_step_scopes(text: str) -> list[dict[str, str]]:
     header = re.compile(r'\["([\w-]+)"\][^{}\n]*\{|[{}]')
     scopes: list[dict[str, str]] = []
     for block in re.finditer(r"\bsteps\s*\{", text):
-        body = _brace_body(text, block.end() - 1)
+        body = brace_body(text, block.end() - 1)
         steps: dict[str, str] = {}
         depth = 0
         for match in header.finditer(body):
-            if match.group(1) is not None and depth == 0:
-                steps[match.group(1)] = _brace_body(body, match.end() - 1)
+            if depth == 0 and (name := match.group(1)) is not None:
+                steps[name] = brace_body(body, match.end() - 1)
             depth += -1 if match.group(0) == "}" else 1
         scopes.append(steps)
     return scopes
 
 
-def _hk_check_effect(body: str) -> str | None:
+def hk_check_effect(body: str) -> str | None:
     check = re.search(r"\bcheck\s*=\s*new\s+CommandSpec\s*\{", body)
     if check is None:
         return None
-    effect = re.search(r'\beffect\s*=\s*"(\w+)"', _brace_body(body, check.end() - 1))
+    effect = re.search(r'\beffect\s*=\s*"(\w+)"', brace_body(body, check.end() - 1))
     return effect.group(1) if effect else None
 
 
-def _hk_depends(body: str) -> list[str]:
+def hk_depends(body: str) -> list[str]:
     match = re.search(r"\bdepends\s*=\s*(List\([^)]*\)|\"[^\"]*\")", body)
     return re.findall(r'"([^"]+)"', match.group(1)) if match else []
 
@@ -258,16 +272,22 @@ def check_hk_read_ordering() -> list[str]:
     """A read step that waits on another read step serializes checks instead of fixing them."""
     errors: list[str] = []
     for steps in hk_step_scopes((ROOT / "hk.pkl").read_text(encoding="utf-8")):
-        effects = {name: _hk_check_effect(body) for name, body in steps.items()}
+        effects = {name: hk_check_effect(body) for name, body in steps.items()}
         for name, body in steps.items():
             if effects[name] != "read" or name in HK_READ_AGGREGATORS:
                 continue
-            errors.extend(
-                f"hk.pkl: read step `{name}` depends on read step `{dependency}`"
-                for dependency in _hk_depends(body)
-                if effects.get(dependency) == "read"
-            )
+            reads = (dep for dep in hk_depends(body) if effects.get(dep) == "read")
+            prefix = f"hk.pkl: read step `{name}` depends on read step"
+            errors.extend(f"{prefix} `{dep}`" for dep in reads)
     return errors
+
+
+def exceeds_timeout(value: ast.expr | None, limit: float) -> TypeGuard[ast.Constant]:
+    return (
+        isinstance(value, ast.Constant)
+        and isinstance(value.value, int | float)
+        and value.value > limit
+    )
 
 
 def check_protocol_timeouts() -> list[str]:
@@ -287,25 +307,22 @@ def check_protocol_timeouts() -> list[str]:
                 ),
                 *zip(arguments.kwonlyargs, arguments.kw_defaults, strict=True),
             ]
-            errors.extend(
-                f"{rel}:{default.lineno}: `{node.name}` waits {default.value}s by default, "
-                f"over {MAX_PROTOCOL_DEFAULT_TIMEOUT:g}s"
-                for argument, default in pairs
-                if argument.arg == "timeout"
-                and isinstance(default, ast.Constant)
-                and isinstance(default.value, int | float)
-                and default.value > MAX_PROTOCOL_DEFAULT_TIMEOUT
-            )
+            for argument, default in pairs:
+                if argument.arg == "timeout" and exceeds_timeout(
+                    default, MAX_PROTOCOL_DEFAULT_TIMEOUT
+                ):
+                    errors.append(
+                        f"{rel}:{default.lineno}: `{node.name}` waits {default.value}s by default, "
+                        f"over {MAX_PROTOCOL_DEFAULT_TIMEOUT:g}s"
+                    )
         elif isinstance(node, ast.Call):
-            errors.extend(
-                f"{rel}:{keyword.value.lineno}: a call waits {keyword.value.value}s, "
-                f"over {MAX_PROTOCOL_CALL_TIMEOUT:g}s"
-                for keyword in node.keywords
-                if keyword.arg == "timeout"
-                and isinstance(keyword.value, ast.Constant)
-                and isinstance(keyword.value.value, int | float)
-                and keyword.value.value > MAX_PROTOCOL_CALL_TIMEOUT
-            )
+            for keyword in node.keywords:
+                value = keyword.value
+                if keyword.arg == "timeout" and exceeds_timeout(value, MAX_PROTOCOL_CALL_TIMEOUT):
+                    errors.append(
+                        f"{rel}:{value.lineno}: a call waits {value.value}s, "
+                        f"over {MAX_PROTOCOL_CALL_TIMEOUT:g}s"
+                    )
     return errors
 
 

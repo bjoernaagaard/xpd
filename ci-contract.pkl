@@ -1,0 +1,129 @@
+amends "pkl:test"
+
+import "pkl:yaml"
+import "hk:/Builtins.pkl"
+import "hk.pkl"
+
+local parser = new yaml.Parser { useMapping = true; mode = "1.2" }
+local function parse(files) = files.toMap().mapValues((_, file) -> parser.parse(file.text))
+local workflows = parse(read*(".github/workflows/*.y*ml"))
+local actions = parse(read*(".github/actions/**/action.y*ml"))
+local linux = List("self-hosted", "Linux", "X64")
+local mac = List("self-hosted", "macOS", "ARM64")
+local release = parser.parse(read(".github/workflows/release.yml").text)
+local jobs = release["jobs"]
+local rows = jobs["wheels-linux"]["strategy"]["matrix"]["include"].toList()
+local mise = read("mise.toml").text
+local tools = mise.split("[tools]")[1].split("\n[")[0]
+local packageTask = mise.split("[tasks.release-package]")[1].split("\n[")[0]
+
+local function hostOwned(data): Boolean =
+  !data.toString().contains(Regex(#"(?i)CARGO_BUILD_JOBS|sccache"#))
+
+// Keep Cargo launchers (including scripts that spawn Cargo) in a single mise invocation.
+local tool = Regex(#"\b(hk|cargo|rustup|maturin|mbx|jactionlint|stress-monoliths\.py|check_deps_freshness\.py|check-version\.mjs)\b"#)
+local launch = Regex(#"mise +(?:(?:exec|x) +-- +[\w./-]+|run +[\w:-]+)(?: +[\w./=:+-]+)*"#)
+// Other managed tools may appear in pipelines, loops or command substitutions.
+local bareTool = Regex(#"(?m)(?:^|[;&|(])\s*(?:\w+=\S+\s+)*(?:uvx?|python3?|npm|node|cf|pkl|ruff|tombi|shellcheck)\s"#)
+local function validStep(step): Boolean =
+  let (body = (step.getOrNull("run") ?? "").trim())
+    hostOwned(step.getOrNull("env")) && hostOwned(body) &&
+      !body.replaceAll("\\\n", " ").contains(bareTool) && (!body.contains(tool) || body.matches(launch))
+
+local ci = hk.steps
+local push = hk.hooks["pre-push"].steps
+local function writesTarget(command): Boolean =
+  (if (command is String) command else command?.argv?.join(" ") ?? "")
+    .contains(Regex(#"\bcargo +(build|check|clippy|doc|nextest|run|test)\b"#))
+local function writers(steps) =
+  steps.toMap().filter((_, step) -> writesTarget(step.check?.command)).keys
+local function ordered(steps, name, predecessor, profiles): Boolean =
+  steps.containsKey(name) && steps[name].depends == predecessor &&
+    steps[name].profiles == profiles && !steps[name].allow_failure
+
+facts {
+  ["unfiltered read-only contract and workflow lint"] {
+    hk.jobs == 4
+    ci.containsKey("ci_contract") && push.containsKey("ci_contract")
+    when (ci.containsKey("ci_contract")) {
+      ci["ci_contract"] == push.getOrNull("ci_contract")
+      ci["ci_contract"].glob == null && ci["ci_contract"].profiles == null
+      ci["ci_contract"].check.effect == "read" && ci["ci_contract"].fix == null
+      !ci["ci_contract"].allow_failure
+      ci["ci_contract"].check.command == "pkl test --external-module-reader hk='hk read' ci-contract.pkl"
+    }
+    ci["jactionlint"] == Builtins.jactionlint
+  }
+  ["pinned tools and cached development builds"] {
+    for (name in List("pkl", "shellcheck", "jactionlint", "mr-boxington", "cargo-nextest", "cargo-deny")) {
+      tools.contains(Regex(#"(?m)^\#(name) *= *"\d+\.\d+\.\d+" *$"#))
+    }
+    tools.contains(Regex(#"(?m)^rust *= *\{.*version *= *"\d+\.\d+\.\d+".*mr_boxington *= *true"#))
+  }
+  ["Cargo writers"] {
+    writers(ci) == Set("cargo_clippy", "build", "ci_clippy", "cargo_doc", "cargo_doctest", "cargo_nextest")
+    ordered(ci, "cargo_clippy", List(), List("!ci"))
+    ordered(ci, "build", List(), List("ci"))
+    ordered(ci, "ci_clippy", "build", List("ci"))
+    ordered(ci, "cargo_doc", "ci_clippy", List("ci"))
+    ordered(ci, "cargo_doctest", "cargo_doc", List("ci"))
+    ordered(ci, "cargo_nextest", "cargo_doctest", List("ci"))
+    writers(push) == Set("build", "cargo_nextest")
+    ordered(push, "build", List(), null)
+    ordered(push, "cargo_nextest", "build", null)
+    ordered(ci, "cargo_deny", List(), List("ci"))
+    ordered(push, "cargo_deny", List(), null)
+  }
+  ["host-owned Cargo settings"] {
+    for (_, file in read*("mise*.toml")) { hostOwned(file.text) }
+    hostOwned(read("hk.pkl").text)
+  }
+  for (path, workflow in workflows) {
+    ["\(path) workflow environment"] { hostOwned(workflow.getOrNull("env")) }
+    for (name, job in workflow["jobs"]) {
+      ["\(path) / \(name)"] {
+        job["runs-on"] is Listing && Set(linux, mac).contains(job["runs-on"].toList())
+        hostOwned(job.getOrNull("env")) && hostOwned(job.getOrNull("strategy"))
+        for (step in job["steps"]) { validStep(step) }
+      }
+    }
+  }
+  for (path, action in actions) {
+    when (action["runs"]["using"] == "composite") {
+      ["\(path)"] {
+        for (step in action["runs"]["steps"]) { validStep(step) }
+      }
+    }
+  }
+  ["Linux wheel targets and budgets"] {
+    rows.length == 4
+    rows.map((row) -> row["rust_target"]).toSet() == Set(
+      "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl")
+    for (row in rows) {
+      row["max_seconds"] <= (if (row["rust_target"] == "x86_64-unknown-linux-gnu") 960 else 840)
+    }
+  }
+  ["clean release packages"] {
+    release["on"].toMap().keys == Set("workflow_dispatch")
+    !release.toString().contains(Regex(#"(?i)swatinem/rust-cache|actions/cache|sccache|actions/build-setup"#))
+    for (name, kind in Map("wheels-linux", "linux", "wheels-macos", "macos", "sdist", "sdist")) {
+      jobs.containsKey(name)
+      when (jobs.containsKey(name)) {
+        jobs[name]["runs-on"] is Listing && jobs[name]["runs-on"].toList() == (if (kind == "macos") mac else linux)
+        jobs[name].getOrNull("env")?.getOrNull("RUSTUP_TOOLCHAIN") == "${{ needs.plan.outputs.rust }}"
+        jobs[name]["steps"].toList().any((s) -> s.getOrNull("run") == "mise run release-package \(kind)")
+        jobs[name]["steps"].toList().any((s) -> (s.getOrNull("run") ?? "").contains("CARGO_TARGET_DIR=$RUNNER_TEMP/target"))
+      }
+      for (downstream in List("publish", "gitcafe-release")) {
+        jobs[downstream]["needs"].toList().contains(name)
+      }
+    }
+    packageTask.contains("cargo_bin=$(rustup which cargo)")
+    packageTask.contains(#"export PATH="${cargo_bin%/*}:$PATH""#)
+    packageTask.contains(#"export RUSTC_WRAPPER="" RUSTC_WORKSPACE_WRAPPER="""#)
+    packageTask.contains("maturin build --release --zig")
+    packageTask.contains("maturin build --release --out dist")
+    packageTask.contains("maturin sdist --out dist")
+  }
+}

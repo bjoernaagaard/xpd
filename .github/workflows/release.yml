@@ -28,12 +28,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - run: mise trust --quiet
       - id: read
         env:
           DRY_RUN: ${{ inputs.dry_run }}
           REF: ${{ github.ref }}
         run: |
-          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          mise exec -- python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
           import os, subprocess, sys, tomllib
           from pathlib import Path
 
@@ -79,65 +80,40 @@ jobs:
           CAFE_REPO: ${{ github.repository }}
           CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
 
-  wheels:
+  wheels-linux:
     name: ${{ matrix.name }}
     needs: [plan]
-    runs-on: ${{ fromJSON(matrix.runner) }}
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: ${{ matrix.timeout_minutes }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: linux (x86_64)
-            runner: '["self-hosted", "Linux", "X64"]'
-            target: x86_64
             rust_target: x86_64-unknown-linux-gnu
-            args: --release --out dist --zig
             manylinux: "2014"
-            artifact: wheels-linux-x86_64
             smoke: true
             timeout_minutes: 18
             max_seconds: 960
           - name: linux (aarch64)
-            runner: '["self-hosted", "Linux", "X64"]'
-            target: aarch64
             rust_target: aarch64-unknown-linux-gnu
-            args: --release --out dist --zig
             manylinux: "2014"
-            artifact: wheels-linux-aarch64
             smoke: true
             timeout_minutes: 15
             max_seconds: 840
           - name: musllinux (x86_64)
-            runner: '["self-hosted", "Linux", "X64"]'
-            target: x86_64
             rust_target: x86_64-unknown-linux-musl
-            args: --release --out dist --zig
             manylinux: musllinux_1_2
-            artifact: wheels-musllinux-x86_64
             smoke: false
             timeout_minutes: 15
             max_seconds: 840
           - name: musllinux (aarch64)
-            runner: '["self-hosted", "Linux", "X64"]'
-            target: aarch64
             rust_target: aarch64-unknown-linux-musl
-            args: --release --out dist --zig
             manylinux: musllinux_1_2
-            artifact: wheels-musllinux-aarch64
             smoke: false
-            timeout_minutes: 15
-            max_seconds: 840
-          - name: macos (aarch64)
-            runner: '["self-hosted", "macOS", "ARM64"]'
-            target: aarch64
-            rust_target: ""
-            args: --release --out dist
-            manylinux: ""
-            artifact: wheels-macos-aarch64
-            smoke: true
             timeout_minutes: 15
             max_seconds: 840
     steps:
@@ -147,63 +123,22 @@ jobs:
           echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install Rust toolchain
-        if: runner.os == 'Linux'
-        shell: bash
-        env:
-          RUST_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
-          RUST_TARGET: ${{ matrix.rust_target }}
-        run: |
-          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$RUST_TARGET"
-      - name: Install Rust toolchain on macOS
-        if: runner.os != 'Linux'
-        shell: bash
-        env:
-          RUST_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
-        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
+      - run: |
+          mise trust --quiet
+          mise install rust uv
       - name: Build Linux wheel
-        if: runner.os == 'Linux'
-        shell: bash
         env:
           RUST_TARGET: ${{ matrix.rust_target }}
           MANYLINUX: ${{ matrix.manylinux }}
-        run: |
-          export CARGO_ZIGBUILD_CACHE_DIR="$RUNNER_TEMP/zigbuild"
-          export CARGO_ZIGBUILD_PYTHON_PATH="$RUNNER_TEMP/maturin/bin/python"
-          uv venv "$RUNNER_TEMP/maturin" --python /usr/bin/python3
-          uv pip install --python "$CARGO_ZIGBUILD_PYTHON_PATH" \
-            maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
-          export PATH="$RUNNER_TEMP/maturin/bin:$PATH"
-          if [ "$RUST_TARGET" = "x86_64-unknown-linux-gnu" ] || [ "$RUST_TARGET" = "x86_64-unknown-linux-musl" ]; then
-            export GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
-          fi
-          maturin build \
-            --target "$RUST_TARGET" \
-            --manylinux "$MANYLINUX" \
-            --release --out dist --zig
-      - name: Build macOS wheel
-        if: runner.os != 'Linux'
-        shell: bash
-        env:
-          MACOSX_DEPLOYMENT_TARGET: "11.0"
-        run: uvx --from maturin==1.16.0 maturin build --release --out dist
+        run: mise run release-package linux
       - name: Enforce the binary size ceiling
         if: matrix.rust_target == 'x86_64-unknown-linux-gnu'
-        run: python3 .github/scripts/check_binary_size.py dist/*.whl --max-bytes 152000000
+        run: mise exec -- python3 .github/scripts/check_binary_size.py dist/*.whl --max-bytes 152000000
       - uses: ./.github/actions/smoke
         if: matrix.smoke && matrix.rust_target != 'aarch64-unknown-linux-gnu'
       - name: Smoke-test the Linux arm64 wheel
         if: matrix.rust_target == 'aarch64-unknown-linux-gnu'
-        run: |
-          podman run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
-            ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
-            sh -ec 'wheel=$(ls dist/*.whl)
-              uv run --isolated --no-project --with "$wheel" -- xpd check samples/good.py --format text
-              uv run --isolated --no-project --with "$wheel" -- python3 -c "import json, subprocess, sys; meta = {\"io.modelcontextprotocol/protocolVersion\": \"2026-07-28\", \"io.modelcontextprotocol/clientInfo\": {\"name\": \"smoke\", \"version\": \"1\"}, \"io.modelcontextprotocol/clientCapabilities\": {}}; p = subprocess.Popen([\"xpd\", \"mcp\", \"--root\", \".\"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); call = lambda i, m, a: (p.stdin.write(json.dumps({\"jsonrpc\": \"2.0\", \"id\": i, \"method\": m, \"params\": {**a, \"_meta\": meta}}) + \"\n\"), p.stdin.flush(), json.loads(p.stdout.readline()))[2]; disc = call(1, \"server/discover\", {}); assert disc[\"result\"][\"_meta\"][\"io.modelcontextprotocol/serverInfo\"][\"name\"] == \"xpd\" and \"2026-07-28\" in disc[\"result\"][\"supportedVersions\"], disc; resp = call(2, \"tools/call\", {\"name\": \"fix_plan\", \"arguments\": {\"paths\": [\"samples/good.py\"]}}); assert not resp.get(\"error\") and not resp[\"result\"].get(\"isError\") and \"structuredContent\" in resp[\"result\"], resp; p.stdin.close(); sys.exit(p.wait(timeout=10))"'
+        run: mise run smoke-arm64
       - name: Stage wheels on GitCafe draft release
         if: needs.plan.outputs.publish == 'true'
         uses: ./.github/actions/gitcafe-release
@@ -217,26 +152,63 @@ jobs:
       - name: Enforce Release wheel budget
         shell: bash
         run: |
-          RUNNER_ENVIRONMENT=self-hosted python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
+          RUNNER_ENVIRONMENT=self-hosted mise exec -- python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
             --start-epoch "$START_EPOCH" \
             --self-hosted-max-seconds ${{ matrix.max_seconds }} \
             --hosted-max-seconds ${{ matrix.max_seconds }}
+
+  wheels-macos:
+    name: macos (aarch64)
+    needs: [plan]
+    runs-on: [self-hosted, macOS, ARM64]
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
+    steps:
+      - name: Start timer
+        shell: bash
+        run: |
+          echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          mise trust --quiet
+          mise install rust uv
+      - run: mise run release-package macos
+      - uses: ./.github/actions/smoke
+      - name: Stage wheels on GitCafe draft release
+        if: needs.plan.outputs.publish == 'true'
+        uses: ./.github/actions/gitcafe-release
+        with:
+          mode: upload
+          tag: ${{ needs.plan.outputs.tag }}
+          files: "dist/*"
+        env:
+          CAFE_REPO: ${{ github.repository }}
+          CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
+      - name: Enforce Release wheel budget
+        shell: bash
+        run: |
+          RUNNER_ENVIRONMENT=self-hosted mise exec -- python3 .github/scripts/check_ci_budget.py --enforce --workflow release \
+            --start-epoch "$START_EPOCH" \
+            --self-hosted-max-seconds 840 \
+            --hosted-max-seconds 840
 
   sdist:
     needs: [plan]
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: ${{ needs.plan.outputs.rust }}
+      MISE_TASK_RUN_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - name: Build sdist
-        shell: bash
-        run: |
-          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
-          uvx --from maturin==1.16.0 maturin sdist --out dist
+      - run: |
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV"
+          mise trust --quiet
+          mise install rust uv
+      - run: mise run release-package sdist
       - name: Stage sdist on GitCafe draft release
         if: needs.plan.outputs.publish == 'true'
         uses: ./.github/actions/gitcafe-release
@@ -253,7 +225,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
-    needs: [plan, wheels, sdist]
+    needs: [plan, wheels-linux, wheels-macos, sdist]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download build artifacts from GitCafe draft release
@@ -271,15 +243,15 @@ jobs:
         run: |
           expected="dist-all/xpd-${RELEASE_VERSION}.tar.gz"
           test -f "$expected" || { echo "version $RELEASE_VERSION does not match $(ls dist-all)"; exit 1; }
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
+      - run: |
+          mise trust --quiet
+          mise install uv
       - name: Publish # jactionlint ignore=use-trusted-publishing
         env:
           UV_PUBLISH_TOKEN: ${{ secrets.UV_PUBLISH_TOKEN }}
         run: |
           set -o pipefail
-          uv publish 'dist-all/*' 2>&1 | tee publish.log || {
+          mise exec -- uv publish 'dist-all/*' 2>&1 | tee publish.log || {
             echo "::error title=uv publish failed::$(grep -v '^Uploading\|^Publishing' publish.log | tail -n 6 | tr '\n' ' ')"
             exit 1
           }
@@ -294,12 +266,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
+      - run: |
+          mise trust --quiet
+          mise install uv
       - run: |
           for _ in 1 2 3 4 5 6; do
-            uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "xpd==${RELEASE_VERSION}" \
+            mise exec -- uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "xpd==${RELEASE_VERSION}" \
               -- xpd check samples/good.py --format text && exit 0
             sleep 20
           done
@@ -347,7 +319,7 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     if: ${{ needs.plan.outputs.publish == 'true' }}
-    needs: [plan, wheels, sdist, publish, install-from-pypi, promote-docs]
+    needs: [plan, wheels-linux, wheels-macos, sdist, publish, install-from-pypi, promote-docs]
     permissions:
       contents: write
     steps:

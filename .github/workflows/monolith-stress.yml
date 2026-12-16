@@ -16,10 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - run: uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero
+      - run: mise trust --quiet
+      - run: mise run stress
   behavioral:
     needs: static
     if: ${{ !cancelled() }}
@@ -34,21 +32,5 @@ jobs:
         with:
           clean: false
           persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          enable-cache: false
-      - name: Compare pinned DSPy tests before and after autofixes
-        shell: bash
-        run: |
-          root=$(mktemp -d "$RUNNER_TEMP/behavioral.XXXXXXXX")
-          git init -q "$root/dspy"
-          git -C "$root/dspy" fetch --depth=1 https://github.com/stanfordnlp/dspy.git "$DSPY_REV"
-          git -C "$root/dspy" checkout -q --detach FETCH_HEAD
-          test "$(git -C "$root/dspy" rev-parse HEAD)" = "$DSPY_REV"
-          (cd "$root/dspy" && uv sync --frozen --extra dev --python 3.13)
-          for path in tests/signatures tests/primitives tests/adapters/test_chat_adapter.py tests/predict/test_predict.py; do
-            test -e "$root/dspy/$path"
-          done
-          trap 'if test -s "$root/report.json"; then cat "$root/report.json"; fi' EXIT
-          "$root/dspy/.venv/bin/python" tools/stress-monoliths.py behavioral \
-            --work-dir "$root" --repos dspy --threads 2 --verify-zero --report "$root/report.json"
+      - run: mise trust --quiet
+      - run: mise run stress-dspy

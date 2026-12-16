@@ -23,23 +23,10 @@ jobs:
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
-      - name: Audit Rust advisories, licenses, bans, and duplicates
-        run: |
-          mise exec -- cargo deny check
-          python3 -c '
-          import collections, json, subprocess
-          meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1"], text=True))
-          by_name = collections.defaultdict(set)
-          for p in meta["packages"]:
-              by_name[p["name"]].add(p["version"])
-          dups = {k: sorted(v) for k, v in by_name.items() if len(v) > 1}
-          print(f"duplicate crate names: {len(dups)}")
-          '
+      - run: mise run audit-rust
       - name: Audit website npm advisories
-        run: npm audit --prefix website --audit-level=high
+        run: mise exec -- npm audit --prefix website --audit-level=high
       - name: Audit mise, npm, Cargo, and PyPI pin freshness
         env:
           CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
-        run: python3 .github/scripts/check_deps_freshness.py --upsert-issue
-      - name: Validate GitHub Actions workflows
-        run: jactionlint .github/workflows/*.yml
+        run: mise exec -- python3 .github/scripts/check_deps_freshness.py --upsert-issue

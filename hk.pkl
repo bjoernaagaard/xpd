@@ -39,6 +39,12 @@ local conflict_inputs = List(
 )
 
 steps {
+  ["ci_contract"] {
+    check = new CommandSpec {
+      command = "pkl test --external-module-reader hk='hk read' ci-contract.pkl"
+      effect = "read"
+    }
+  }
   ["ci_budget"] {
     glob = List(
       ".github/workflows/*.yml",
@@ -90,9 +96,7 @@ steps {
     glob = py_sources
     depends = "ruff_check"
   }
-  ["jactionlint"] = (Builtins.jactionlint) {
-    glob = ".github/**/*.yml"
-  }
+  ["jactionlint"] = Builtins.jactionlint
   ["cargo_clippy"] = (Builtins.cargo_clippy) {
     profiles = List("!ci")
     glob = rust_inputs
@@ -316,6 +320,7 @@ steps {
 hooks {
   ["pre-push"] {
     steps {
+      ["ci_contract"] = module.steps["ci_contract"]
       ["cargo_deny"] = (Builtins.cargo_deny) {
         glob = List("Cargo.toml", "Cargo.lock", "deny.toml")
         check = new CommandSpec {
