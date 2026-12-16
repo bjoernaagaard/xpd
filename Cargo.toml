@@ -1,6 +1,6 @@
 [package]
 name = "xpd"
-version = "12.1.0"
+version = "12.1.1"
 edition = "2024"
 rust-version = "1.100"
 description = "Fast, opinionated linter for Python library habits with pandas, NumPy, SciPy, scikit-learn and dozens more data and ML libraries, for humans and coding agents"
