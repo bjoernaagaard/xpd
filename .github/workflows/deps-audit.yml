@@ -23,6 +23,7 @@ jobs:
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: mise run audit-rust
       - name: Audit website npm advisories
         run: mise exec -- npm audit --prefix website --audit-level=high

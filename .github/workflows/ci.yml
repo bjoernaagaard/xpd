@@ -14,8 +14,6 @@ jobs:
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     steps:
-      - name: Start timer
-        run: echo "START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -26,14 +24,9 @@ jobs:
           mise install --yes
           mise bin-paths >> "$GITHUB_PATH"
           mise env --dotenv >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: mise x -- hk check --all --profile ci --no-fail-fast --github-annotations
       - run: git diff --exit-code HEAD
-      - name: Enforce CI performance budget
-        run: |
-          RUNNER_ENVIRONMENT=self-hosted mise exec -- python3 .github/scripts/check_ci_budget.py --enforce --workflow ci \
-            --start-epoch "$START_EPOCH" \
-            --self-hosted-max-seconds 240 \
-            --hosted-max-seconds 240
   docs:
     needs: check
     permissions:

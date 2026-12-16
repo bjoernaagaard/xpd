@@ -1,6 +1,10 @@
 use std::process::ExitCode;
 
 #[cfg(unix)]
+#[allow(
+    unsafe_code,
+    reason = "restore default SIGPIPE so piped output exits quietly"
+)]
 fn reset_sigpipe() {
     const SIGPIPE: std::ffi::c_int = 13;
     const SIG_DFL: usize = 0;

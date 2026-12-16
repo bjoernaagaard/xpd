@@ -5,6 +5,11 @@
 //! adding build-time CUDA dependencies to portable wheels. Any missing directory, ABI mismatch, or
 //! load failure falls back cleanly to the built-in static CPU backend.
 
+#![allow(
+    unsafe_code,
+    reason = "load and call the llama.cpp C API through dynamic library symbols"
+)]
+
 use std::ffi::{CString, c_char, c_int, c_void};
 use std::fmt;
 use std::fs::File;

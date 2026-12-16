@@ -65,9 +65,9 @@ impl Kind {
     /// The kind's group in `Matches`, and the number of results it shows by default.
     fn group(self) -> (usize, usize) {
         match self {
-            Kind::Symbol => (0, 5),
-            Kind::Rule => (1, 3),
-            Kind::Recipe => (2, 3),
+            Self::Symbol => (0, 5),
+            Self::Rule => (1, 3),
+            Self::Recipe => (2, 3),
         }
     }
 }

@@ -8,6 +8,8 @@ runs:
   using: composite
   steps:
     - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+    - shell: bash
+      run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
     - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         shared-key: ci-dev

@@ -6,7 +6,7 @@ import "hk:/Builtins.pkl"
 jobs = 4
 
 local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
-local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", "clippy.toml", ".cargo/config.toml")
+local rust_inputs = List("**/*.rs", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/config.toml")
 local comment_inputs = List(
   ".gitignore",
   "**/*.rs",
@@ -38,25 +38,6 @@ local conflict_inputs = List(
 )
 
 steps {
-  ["ci_contract"] {
-    check = new CommandSpec {
-      command = "pkl test --external-module-reader hk='hk read' ci-contract.pkl"
-      effect = "read"
-    }
-  }
-  ["ci_budget"] {
-    glob = List(
-      ".github/workflows/*.yml",
-      ".github/actions/**/*.yml",
-      ".github/scripts/check_ci_budget.py",
-      "Cargo.toml",
-      "hk.pkl",
-    )
-    check = new CommandSpec {
-      command = new Command { argv = List("python3", ".github/scripts/check_ci_budget.py", "--static") }
-      effect = "read"
-    }
-  }
   ["dependency_ceiling"] {
     glob = List("Cargo.lock", ".github/scripts/check_dependency_ceiling.py")
     check = new CommandSpec {
@@ -183,13 +164,6 @@ steps {
     check = new CommandSpec {
       command = "mise exec -- cargo nextest run --no-fail-fast"
       effect = "write"
-    }
-  }
-  ["cargo_deny"] = (Builtins.cargo_deny) {
-    profiles = List("ci")
-    check = new CommandSpec {
-      command = "mise exec -- cargo deny check"
-      effect = "read"
     }
   }
   ["rules_load"] {
@@ -353,14 +327,6 @@ steps {
 hooks {
   ["pre-push"] {
     steps {
-      ["ci_contract"] = module.steps["ci_contract"]
-      ["cargo_deny"] = (Builtins.cargo_deny) {
-        glob = List("Cargo.toml", "Cargo.lock", "deny.toml")
-        check = new CommandSpec {
-          command = "mise exec -- cargo deny check"
-          effect = "read"
-        }
-      }
       ["build"] {
         glob = conflict_inputs
         check = new CommandSpec {

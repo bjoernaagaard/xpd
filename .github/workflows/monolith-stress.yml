@@ -17,6 +17,7 @@ jobs:
         with:
           clean: false
       - run: mise trust --quiet
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: mise run stress
   behavioral:
     needs: static
@@ -33,4 +34,5 @@ jobs:
           clean: false
           persist-credentials: false
       - run: mise trust --quiet
+      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - run: mise run stress-dspy
