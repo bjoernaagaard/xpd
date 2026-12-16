@@ -620,7 +620,8 @@ def check_mcp_stdio(binary: str, root: pathlib.Path, errors: list[str]) -> None:
         )
         facade = root / "facade"
         facade.mkdir()
-        (facade / "__init__.py").write_text("from .core import greet\n")
+        (facade / "__init__.py").write_text("from .public import greet\n")
+        (facade / "public.py").write_text("from .core import greet\n__all__ = ['greet']\n")
         (facade / "core.py").write_text("def greet(name): return name\n")
         (facade / "use.py").write_text("from facade import greet as hello\nhello(name='world')\n")
         eq_a = root / "eq_a.py"

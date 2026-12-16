@@ -81,17 +81,15 @@ def check_workspace_apis(binary: str, env: dict[str, str], errors: list[str]) ->
                 "warning",
             )
             issues = data.get("issues", [])
-            if (
-                code != int(bool(expected))
-                or [i["line"] for i in issues] != expected
-                or any(
-                    i.get("fix")
-                    or i.get("fix_plan") != "refactor-brief"
-                    or "pkg.model.Model" not in i["message"]
-                    for i in issues
-                )
-            ):
+            if code != int(bool(expected)) or [i["line"] for i in issues] != expected:
                 errors.append(f"canonical API {name}: {code} {data}")
+            for issue in issues:
+                if (
+                    issue.get("fix") is not None
+                    or issue.get("fix_plan") != "refactor-brief"
+                    or "pkg.model.Model" not in issue["message"]
+                ):
+                    errors.append(f"canonical API plan {name}: {issue}")
 
         helper = (
             "def validate(values):\n"
