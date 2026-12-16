@@ -342,9 +342,7 @@ fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> R
         let parsed = syntax::parse(&src);
         let root = parsed.root();
 
-        if file.file_name().is_some_and(|name| name == "__init__.py") {
-            collect_reexports(&root, &module_name, &mut reexports);
-        }
+        collect_reexports(&parsed, &module_name, file, &mut reexports);
         extract_module_entries(
             &root,
             &src,
@@ -356,16 +354,12 @@ fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> R
         );
     }
 
-    for (target_name, alias_name) in reexports {
-        if let Some(entry) = entries_by_name.get_mut(&target_name)
-            && alias_name != entry.name
-            && !entry.aliases.contains(&alias_name)
+    for (target_name, alias_name) in resolved_reexports(&reexports) {
+        if !entries_by_name.contains_key(alias_name)
+            && let Some(entry) = entries_by_name.get_mut(target_name)
         {
-            entry.aliases.push(alias_name);
+            entry.aliases.push(alias_name.to_owned());
         }
-    }
-    for entry in entries_by_name.values_mut() {
-        entry.aliases.sort();
     }
     Ok(IndexedTree {
         entries: entries_by_name.into_values().collect(),
@@ -373,47 +367,96 @@ fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> R
     })
 }
 
-fn collect_reexports(root: &Node<'_>, module_name: &str, out: &mut Vec<(String, String)>) {
-    for child in root.named_children() {
-        if child.kind() != "import_from_statement" {
-            continue;
-        }
+/// Resolve public names to their defining symbols regardless of file order. A cycle
+/// or competing bindings cannot prove a signature, so leave those names unresolved.
+pub(crate) fn resolved_reexports<'a>(
+    edges: impl IntoIterator<Item = &'a (String, String)>,
+) -> Vec<(&'a str, &'a str)> {
+    let mut targets = BTreeMap::new();
+    for (target, alias) in edges {
+        targets
+            .entry(alias.as_str())
+            .and_modify(|entry| *entry = None)
+            .or_insert(Some(target.as_str()));
+    }
+    targets
+        .keys()
+        .filter_map(|&alias| {
+            let mut seen = BTreeSet::new();
+            let mut name = alias;
+            while let Some(target) = targets.get(name) {
+                if !seen.insert(name) {
+                    return None;
+                }
+                name = (*target)?;
+            }
+            Some((name, alias))
+        })
+        .collect()
+}
+
+pub(crate) fn collect_reexports(
+    tree: &syntax::Root,
+    module_name: &str,
+    file: &Path,
+    out: &mut Vec<(String, String)>,
+) {
+    let package = file.file_name().is_some_and(|name| name == "__init__.py");
+    let exports = if package {
+        None
+    } else {
+        let Some(items) = crate::codemod::python_workspace::literal_exports(tree) else {
+            return;
+        };
+        Some(
+            items
+                .iter()
+                .filter_map(syntax::python_string_literal)
+                .collect::<BTreeSet<_>>(),
+        )
+    };
+    for child in tree
+        .root()
+        .named_children()
+        .filter(|n| n.kind() == "import_from_statement")
+    {
         let Some(from_mod) = child.field("module_name") else {
             continue;
         };
-        let raw_mod = from_mod.text();
-        let resolved_mod = if let Some(rest) = raw_mod.strip_prefix('.') {
-            let trimmed = rest.trim_start_matches('.');
-            if trimmed.is_empty() {
-                module_name.to_owned()
-            } else {
-                format!("{module_name}.{trimmed}")
-            }
+        let raw = from_mod.text();
+        let tail = raw.trim_start_matches('.');
+        let dots = raw.len() - tail.len();
+        let resolved = if dots == 0 {
+            raw.into_owned()
         } else {
-            raw_mod.into_owned()
-        };
-        for item in child.named_children() {
-            if item.kind() == "dotted_name" && item.node_id() != from_mod.node_id() {
-                let sym = item.text();
-                if !sym.starts_with('_') {
-                    out.push((
-                        format!("{resolved_mod}.{sym}"),
-                        format!("{module_name}.{sym}"),
-                    ));
-                }
-            } else if item.kind() == "aliased_import"
-                && let Some(orig) = item.field("name")
-                && let Some(alias) = item.field("alias")
-            {
-                let orig_text = orig.text();
-                let alias_text = alias.text();
-                if !alias_text.starts_with('_') {
-                    out.push((
-                        format!("{resolved_mod}.{orig_text}"),
-                        format!("{module_name}.{alias_text}"),
-                    ));
-                }
+            let mut base = module_name;
+            for _ in 0..dots - usize::from(package) {
+                base = base.rsplit_once('.').map_or("", |(parent, _)| parent);
             }
+            if base.is_empty() {
+                continue;
+            }
+            if tail.is_empty() {
+                base.to_owned()
+            } else {
+                format!("{base}.{tail}")
+            }
+        };
+        for item in child.field_children("name") {
+            let name = item.field("name").unwrap_or_else(|| item.clone());
+            let alias = item.field("alias").unwrap_or_else(|| name.clone());
+            let public = alias.text();
+            if public.starts_with('_')
+                || exports
+                    .as_ref()
+                    .is_some_and(|names| !names.contains(public.as_ref()))
+            {
+                continue;
+            }
+            out.push((
+                format!("{resolved}.{}", name.text()),
+                format!("{module_name}.{public}"),
+            ));
         }
     }
 }

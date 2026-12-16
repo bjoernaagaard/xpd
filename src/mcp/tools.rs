@@ -1716,11 +1716,23 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
         .filter_map(|name| name.rsplit_once('.').map(|(module, _)| module))
         .collect();
     let library = index::load_with_discovered_at(root, &[])?;
+    // Exact lookup returns the defining name even when callers use a public re-export.
+    let mut spellings = BTreeSet::new();
+    for symbol in &choice.symbols {
+        if let Some(entry) = index::api(&library, symbol)? {
+            spellings.insert(entry.name);
+            spellings.extend(entry.aliases);
+        }
+    }
     let mut used = BTreeSet::new();
     let mut checked: usize = 0;
 
-    for path in paths {
-        let full_path = root.join(path);
+    let inputs: Vec<_> = paths.iter().map(PathBuf::from).collect();
+    let mut files = crate::source::files_under(root, &inputs, crate::source::is_python)?;
+    files.sort();
+    for file in files {
+        let full_path = root.join(&file);
+        let path = file.display();
         let source = match fs::read_to_string(&full_path) {
             Ok(text) => text,
             Err(err) => {
@@ -1759,7 +1771,10 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
             let module = resolved_name
                 .rsplit_once('.')
                 .map_or(resolved_name.as_str(), |(m, _)| m);
-            if !modules.contains(module) {
+            if !modules.contains(module) && !spellings.contains(&resolved_name) {
+                continue;
+            }
+            if crate::python_ast::resolved_call(&node).as_ref() != Some(&resolved_name) {
                 continue;
             }
             let place = format!("{path}:{}", node.start_pos().line() + 1);
@@ -1769,13 +1784,15 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
                 ));
                 continue;
             };
-            if entry.name != resolved_name || !is_indexed_callable_symbol(&entry) {
+            if !is_indexed_callable_symbol(&entry) {
                 failures.push(format!(
                     "{place} {resolved_name} is not an indexed callable symbol."
                 ));
                 continue;
             }
             used.insert(resolved_name);
+            used.insert(entry.name.clone());
+            used.extend(entry.aliases.iter().cloned());
             checked += 1;
             failures.extend(keyword_problems(&node, &entry, &place));
         }

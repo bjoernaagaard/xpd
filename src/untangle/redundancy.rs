@@ -63,6 +63,8 @@ pub(super) struct DefaultArgFacts {
     pub(super) packages: BTreeSet<String>,
     /// The names of the functions the file defines.
     pub(super) functions: Vec<String>,
+    signatures: Vec<(String, Vec<String>)>,
+    reexports: Vec<(String, String)>,
 }
 
 /// The text of `node` when it is a literal that a default could equal.
@@ -78,13 +80,20 @@ fn literal(node: &Node<'_>) -> Option<String> {
 }
 
 /// What `call` calls, by the imports of the file. `None` for a call of the object itself.
-fn callee(call: &Node<'_>, imports: &HashMap<String, String>) -> Option<Callee> {
+fn callee(
+    call: &Node<'_>,
+    imports: &HashMap<String, String>,
+    shadowed: &HashSet<String>,
+) -> Option<Callee> {
     let function = call.field("function")?;
     let dotted = function.text();
     let plain = (dotted.split('.'))
         .all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_'));
     let root = root_name(&function)?;
     if let (true, Some(module)) = (plain, imports.get(&root)) {
+        if shadowed.contains(&root) {
+            return crate::python_ast::resolved_call(call).map(Callee::Symbol);
+        }
         let rest = dotted.strip_prefix(root.as_str()).unwrap_or("");
         return Some(Callee::Symbol(format!("{module}{rest}")));
     }
@@ -98,10 +107,10 @@ fn callee(call: &Node<'_>, imports: &HashMap<String, String>) -> Option<Callee> 
 /// `observed: bool = True`. `None` for a parameter with no default, or with one that a stub
 /// file leaves out.
 fn default_of(written: &str) -> Option<(&str, &str)> {
-    let (name, default) = match written.split_once(':') {
-        Some((name, annotated)) => (name, annotated.rsplit_once(" = ")?.1),
-        None => written.split_once('=')?,
-    };
+    let (parameter, default) = written.split_once('=')?;
+    let name = parameter
+        .split_once(':')
+        .map_or(parameter, |(name, _)| name);
     let (name, default) = (name.trim(), default.trim());
     (!name.starts_with('*') && default != "...").then_some((name, default))
 }
@@ -138,10 +147,26 @@ impl Defaults {
             .flat_map(|facts| facts.packages.iter().cloned())
             .collect();
         let library = index::load_with_discovered(&[])?;
+        let mut symbols = HashMap::new();
+        for (name, parameters) in facts_list.iter().flat_map(|f| &f.signatures) {
+            symbols
+                .entry(name.clone())
+                .and_modify(|p| *p = None)
+                .or_insert_with(|| Some(parameters.clone()));
+        }
+        let edges = facts_list.iter().flat_map(|f| &f.reexports);
+        for (target, alias) in crate::local_index::resolved_reexports(edges) {
+            if let Some(params) = symbols.get(target).cloned() {
+                symbols
+                    .entry(alias.to_owned())
+                    .and_modify(|p| *p = None)
+                    .or_insert(params);
+            }
+        }
         Ok(Self {
             methods: index::methods(&library, &packages)?,
             library,
-            symbols: HashMap::new(),
+            symbols,
             own: facts_list
                 .iter()
                 .flat_map(|facts| facts.functions.iter().cloned())
@@ -177,7 +202,8 @@ impl Defaults {
         let method = match &keyword.callee {
             Callee::Symbol(symbol) => match self.symbol(symbol)? {
                 Some(parameters) => {
-                    return Ok((parameters.iter().any(is_default))
+                    let keywords = parameters.rsplit(|p| p == "/").next().unwrap_or_default();
+                    return Ok((keywords.iter().any(is_default))
                         .then(|| format!("{written} passes the default of `{symbol}`.")));
                 }
                 None => symbol.rsplit('.').next().unwrap_or(symbol),
@@ -218,9 +244,46 @@ fn line(node: &Node<'_>) -> usize {
     node.start_pos().line() + 1
 }
 
-pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
+fn workspace_signatures(root: &Root, module: &str, facts: &mut DefaultArgFacts) {
+    for def in root.root().named_children() {
+        let function = match def.kind().as_ref() {
+            "function_definition" => Some(def.clone()),
+            "class_definition" => def.field("body").and_then(|body| {
+                body.named_children().find(|item| {
+                    item.kind() == "function_definition"
+                        && item
+                            .field("name")
+                            .is_some_and(|name| name.text() == "__init__")
+                })
+            }),
+            _ => continue,
+        };
+        let Some(name) = def.field("name") else {
+            continue;
+        };
+        let parameters = function
+            .into_iter()
+            .flat_map(|f| crate::python_outline::function_parameters(root.source(), &f))
+            .map(|p| p.written)
+            .collect();
+        facts
+            .signatures
+            .push((format!("{module}.{}", name.text()), parameters));
+    }
+}
+
+pub(super) fn extract_default_arg_facts(
+    root: &Root,
+    module: Option<&str>,
+    path: &std::path::Path,
+) -> DefaultArgFacts {
     let mut facts = DefaultArgFacts::default();
+    if let Some(module) = module {
+        workspace_signatures(root, module, &mut facts);
+        crate::local_index::collect_reexports(root, module, path, &mut facts.reexports);
+    }
     let mut imports = HashMap::new();
+    let mut shadowed = HashSet::new();
     for node in root.root().dfs() {
         match node.kind().as_ref() {
             "import_statement" | "import_from_statement" => {
@@ -228,8 +291,20 @@ pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
                     facts
                         .packages
                         .extend(module.split('.').next().map(str::to_owned));
+                    if node.parent().is_none_or(|parent| parent.kind() != "module")
+                        || imports.contains_key(&bound)
+                    {
+                        shadowed.insert(bound.clone());
+                    }
                     imports.insert(bound, module);
                 }
+            }
+            "identifier"
+                if crate::names::is_parameter_name(&node)
+                    || crate::names::is_bound(&node)
+                        && crate::names::import_binding(&node).is_none() =>
+            {
+                shadowed.insert(node.text().into_owned());
             }
             "function_definition" => facts
                 .functions
@@ -255,7 +330,7 @@ pub(super) fn extract_default_arg_facts(root: &Root) -> DefaultArgFacts {
         if keywords.is_empty() {
             continue;
         }
-        let Some(callee) = callee(&call, &imports) else {
+        let Some(callee) = callee(&call, &imports, &shadowed) else {
             continue;
         };
         facts

@@ -11,7 +11,7 @@
 //! project file sets wins over the user's file. The project file also tolerates legacy
 //! `[tool.xpd.doctor]` and `[tool.xpd.ratchet]` tables silently.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -59,6 +59,7 @@ pub(crate) struct UntangleSettings {
 pub(crate) struct Settings {
     pub(crate) style: Style,
     pub(crate) references: ReferenceRules,
+    pub(crate) canonical_apis: BTreeMap<String, String>,
     pub(crate) untangle: UntangleSettings,
     pub(crate) languages: Vec<SupportLang>,
     pub(crate) safe_numeric: bool,
@@ -69,6 +70,7 @@ impl Default for Settings {
         Self {
             style: Style::default(),
             references: ReferenceRules::default(),
+            canonical_apis: BTreeMap::new(),
             untangle: UntangleSettings::default(),
             languages: Vec::new(),
             safe_numeric: true,
@@ -85,63 +87,70 @@ impl Settings {
     }
 
     pub(crate) fn find_in(project: &Path, invocation_dir: &Path) -> Result<Self> {
-        let (project_style, references, untangle, languages, project_safe_numeric) =
-            match project_table(project)? {
-                Some((file, doc)) => {
-                    let table =
-                        toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like());
-                    match table {
-                        Some(table) => {
-                            let style = style(
-                                table,
-                                &file,
-                                &[
-                                    STYLE,
-                                    DOCTOR,
-                                    RATCHET,
-                                    "references",
-                                    UNTANGLE,
-                                    LANGUAGES,
-                                    SAFE_NUMERIC,
-                                ],
-                            )?;
-                            let languages = load_languages(table, &file)?;
-                            let safe_numeric = load_safe_numeric(table, &file)?;
-                            let untangle = load_untangle(table, &file)?;
-                            (
-                                style,
-                                ReferenceRules::load(table, &file)?,
-                                untangle,
-                                languages,
-                                safe_numeric,
-                            )
-                        }
-                        None => (
-                            None,
-                            ReferenceRules::default(),
-                            UntangleSettings::default(),
-                            Vec::new(),
-                            None,
-                        ),
-                    }
-                }
-                None => (
-                    None,
-                    ReferenceRules::default(),
-                    UntangleSettings::default(),
-                    Vec::new(),
-                    None,
-                ),
-            };
-        let (user_style_val, user_safe_numeric) = user_settings(invocation_dir)?;
-        Ok(Self {
-            style: project_style.or(user_style_val).unwrap_or_default(),
-            references,
-            untangle,
-            languages,
-            safe_numeric: project_safe_numeric.or(user_safe_numeric).unwrap_or(true),
-        })
+        let (user_style, user_safe_numeric) = user_settings(invocation_dir)?;
+        let mut settings = Self {
+            style: user_style.unwrap_or_default(),
+            safe_numeric: user_safe_numeric.unwrap_or(true),
+            ..Self::default()
+        };
+        if let Some((file, doc)) = project_table(project)?
+            && let Some(table) =
+                toml::get(&doc, &PROJECT_TABLE).and_then(|item| item.as_table_like())
+        {
+            settings.style = style(
+                table,
+                &file,
+                &[
+                    STYLE,
+                    DOCTOR,
+                    RATCHET,
+                    "references",
+                    "canonical-apis",
+                    UNTANGLE,
+                    LANGUAGES,
+                    SAFE_NUMERIC,
+                ],
+            )?
+            .unwrap_or(settings.style);
+            settings.safe_numeric =
+                load_safe_numeric(table, &file)?.unwrap_or(settings.safe_numeric);
+            settings.languages = load_languages(table, &file)?;
+            settings.untangle = load_untangle(table, &file)?;
+            settings.references = ReferenceRules::load(table, &file)?;
+            settings.canonical_apis = canonical_apis(table, &file)?;
+        }
+        Ok(settings)
     }
+}
+
+fn canonical_apis(table: &dyn TableLike, file: &Path) -> Result<BTreeMap<String, String>> {
+    let Some(item) = table.get("canonical-apis") else {
+        return Ok(BTreeMap::new());
+    };
+    let Some(mapping) = item.as_table_like() else {
+        bail!(
+            "[tool.xpd.canonical-apis] in {} must be a table",
+            file.display()
+        );
+    };
+    let valid = |name: &str| {
+        name.contains('.')
+            && name
+                .split('.')
+                .all(crate::codemod::files::is_valid_python_identifier)
+    };
+    let mut apis = BTreeMap::new();
+    for (external, value) in mapping.iter() {
+        let internal = value.as_str().unwrap_or_default();
+        if !valid(external) || !valid(internal) || external == internal {
+            bail!(
+                "invalid [tool.xpd.canonical-apis] entry {external} in {}: expected two distinct dotted Python names",
+                file.display()
+            );
+        }
+        apis.insert(external.to_owned(), internal.to_owned());
+    }
+    Ok(apis)
 }
 
 /// The closest `pyproject.toml` at or above `project` that has a `[tool.xpd]` table.

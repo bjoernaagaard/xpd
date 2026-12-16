@@ -18,6 +18,8 @@ use crate::syntax::Node;
 /// definition plus callers deletes code instead of adding wrapper overhead, while remaining
 /// invariant to line wrapping by formatters.
 const COMMIT_TOKENS: usize = 80;
+/// For short helpers require the complete normalized sequence, not overlapping runs.
+const SHORT_HELPER_TOKENS: usize = 40;
 /// How many tokens in a row make one piece of code that two definitions can share.
 const RUN: usize = 3;
 /// The share of code, in percent, that makes two definitions alike on its own.
@@ -116,7 +118,7 @@ pub(crate) struct Definition {
     parameters: Vec<String>,
     /// The first and the last line, counted from 1.
     lines: (usize, usize),
-    tokens: usize,
+    short_body: Option<u64>,
     /// Each run of tokens of the definition, once, with variable names and literal values
     /// set aside. Sorted.
     runs: Vec<u64>,
@@ -143,6 +145,7 @@ struct Leaf<'a> {
 /// A definition before its tokens are known: what it is and where its tokens start and end.
 struct Span {
     kind: DefinitionKind,
+    module_function: bool,
     name: String,
     enclosing_class: Option<(usize, usize)>,
     enclosing_class_name: Option<String>,
@@ -380,6 +383,8 @@ impl SpanWalk<'_> {
         };
         self.spans.push(Span {
             kind,
+            module_function: kind == DefinitionKind::Function
+                && node.parent().is_some_and(|p| p.kind() == "module"),
             name: name.text().into_owned(),
             enclosing_class: (kind == DefinitionKind::Function)
                 .then_some(enclosing_class.map(|(lines, _)| lines))
@@ -449,6 +454,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
     let mut spans = walk.spans;
     spans.push(Span {
         kind: DefinitionKind::Module,
+        module_function: false,
         name: String::new(),
         enclosing_class: None,
         enclosing_class_name: None,
@@ -464,14 +470,22 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         .into_iter()
         .filter_map(|span| {
             let (first, end) = span.leaves;
-            if span.kind == DefinitionKind::Module || end - first < COMMIT_TOKENS {
+            let short = end - first < COMMIT_TOKENS;
+            if span.kind == DefinitionKind::Module
+                || (short && (!span.module_function || end - first < SHORT_HELPER_TOKENS))
+            {
                 return None;
             }
             let tokens = match span.kind {
                 DefinitionKind::Function => &in_functions,
                 DefinitionKind::Class | DefinitionKind::Module => &in_declarations,
             };
-            let runs: BTreeSet<u64> = tokens[first..end].windows(RUN).map(hash_of).collect();
+            let body = &tokens[first..end];
+            let runs: BTreeSet<u64> = if short {
+                BTreeSet::new()
+            } else {
+                body.windows(RUN).map(hash_of).collect()
+            };
             Some(Definition {
                 kind: span.kind,
                 name: span.name,
@@ -479,7 +493,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
                 enclosing_class_name: span.enclosing_class_name,
                 parameters: span.parameters,
                 lines: span.lines,
-                tokens: end - first,
+                short_body: short.then(|| hash_of(body)),
                 runs: runs.into_iter().collect(),
             })
         })
@@ -555,6 +569,10 @@ fn candidate_pairs(files: &[(&str, &[Definition])], compared: &[At]) -> BTreeSet
     let mut groups: HashMap<u64, Vec<At>> = HashMap::new();
     for &(file, index) in compared {
         let definition = &files[file].1[index];
+        if let Some(body) = definition.short_body {
+            groups.entry(body).or_default().push((file, index));
+            continue;
+        }
         let values = sketch(&definition.runs);
         for (band, pair) in values.chunks(BAND).enumerate() {
             let key = hash_of((definition.kind, band, pair));
@@ -624,6 +642,13 @@ impl Files<'_> {
             }
             if same_named_methods_of_different_classes(first, a, other, b) {
                 return None;
+            }
+            if let Some(body) = a.short_body {
+                return (first.0 != other.0 && b.short_body == Some(body)).then_some((
+                    first,
+                    other,
+                    Likeness { code: 100 },
+                ));
             }
             let found = likeness(a, b)?;
             Some((first, other, found))
@@ -786,7 +811,7 @@ pub(crate) fn workspace_duplicate_findings(
     let mut compared = Vec::new();
     for (file_idx, (_, defs)) in files.iter().enumerate() {
         for (def_idx, def) in defs.iter().enumerate() {
-            if def.kind != DefinitionKind::Module && def.tokens >= COMMIT_TOKENS {
+            if def.kind != DefinitionKind::Module {
                 compared.push((file_idx, def_idx));
             }
         }

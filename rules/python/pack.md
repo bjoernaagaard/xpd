@@ -22,6 +22,7 @@ Name each module after what it holds, leave the underscore off module level name
 - module-private-name
 - vague-module-name
 - generic-verb-name
+- canonical-api
 - import-alias
 - wildcard-import
 

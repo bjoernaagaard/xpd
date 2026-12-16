@@ -36,6 +36,7 @@ use crate::syntax::{Node, Root, parse_as, parses_python_cells, repeated_imports,
 use crate::venv::Distributions;
 
 mod auto_import;
+mod canonical_api;
 use auto_import::{FixContext, Import, imports, unbound_names};
 
 /// The files under `paths` that `catalog` and `settings` select, each once: Python files,
@@ -1704,7 +1705,8 @@ fn analyze_parsed(
     }
     let mut optimize_deferred = false;
     if mode == ReportMode::Full {
-        optimize_deferred = append_rust_analyzer_findings(file, parsed, catalog, edits, &mut found);
+        optimize_deferred =
+            append_rust_analyzer_findings(file, parsed, catalog, settings, edits, &mut found);
         if matches!(edits, Edits::Report) {
             parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
             ensure_fallback_plans(language, &mut found);
@@ -1930,6 +1932,7 @@ fn append_rust_analyzer_findings(
     file: File<'_>,
     parsed: &Parsed<'_>,
     catalog: &Catalog,
+    settings: &Settings,
     edits: Edits,
     found: &mut Vec<Found>,
 ) -> bool {
@@ -1968,6 +1971,9 @@ fn append_rust_analyzer_findings(
     push_harden(&mut sink, file, parsed, catalog, edits, &existing_by_line);
     if language == SupportLang::Python && src.contains("class ") {
         push_python_class_analyzers(&mut sink, file, parsed, catalog);
+    }
+    if language == SupportLang::Python {
+        canonical_api::check(&mut sink, parsed, &settings.canonical_apis);
     }
     push_mock_echo(&mut sink, file, parsed, catalog);
     if matches!(edits, Edits::Report)

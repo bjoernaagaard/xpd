@@ -137,8 +137,9 @@ pub(crate) fn extract_workspace_file_with_root(
             |candidate| listing.exists(candidate),
         )
     });
-    let defaults =
-        (language == SupportLang::Python).then(|| redundancy::extract_default_arg_facts(root));
+    let defaults = python.as_ref().map(|facts| {
+        redundancy::extract_default_arg_facts(root, facts.module_name.as_deref(), &absolute)
+    });
     let lookalikes = if language == SupportLang::Python {
         crate::lookalikes::definitions(&root.root())
     } else {
@@ -221,7 +222,12 @@ pub(crate) fn evaluate_file_local(
         }
         let root = syntax::parse_as(text, *language);
         if defaults == DefaultArgsMode::Include {
-            default_facts.push((shown.clone(), redundancy::extract_default_arg_facts(&root)));
+            let path = std::path::Path::new(shown);
+            let module = crate::imports::module_name(path, std::path::Path::is_file);
+            default_facts.push((
+                shown.clone(),
+                redundancy::extract_default_arg_facts(&root, module.as_deref(), path),
+            ));
         }
         if crate::zones::classify_file_zone(std::path::Path::new(shown))
             == crate::zones::Zone::Production

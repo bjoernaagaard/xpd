@@ -2,7 +2,7 @@ Duplicate and near-duplicate functions or classes across modules drift silently 
 
 ## What the rule reports
 
-Reports production Python functions and classes (at least 80 body syntax tokens) that share 80% or more normalized token runs within one file or across modules in the workspace graph, including exact copies and variable-renamed look-alikes. Same-named methods on distinct classes implementing a shared interface are excluded. Function comparison measures function bodies (not `def` signatures), keeps called names, attributes, keyword argument names, numeric constants, and formula string literals (such as `np.einsum` subscripts, `.query(...)`, and regex patterns), and skips parameter-coercion boilerplate (such as `np.asarray(x, dtype=...)`).
+Reports production Python functions and classes (at least 80 body syntax tokens) that share 80% or more normalized token runs within one file or across modules in the workspace graph, including exact copies and variable-renamed look-alikes. Shorter module-level functions with at least 40 body tokens also qualify across files when their normalized token sequences match exactly. Same-named methods on distinct classes implementing a shared interface are excluded. Function comparison measures function bodies (not `def` signatures), keeps called names, attributes, keyword argument names, numeric constants, and formula string literals (such as `np.einsum` subscripts, `.query(...)`, and regex patterns), and skips parameter-coercion boilerplate (such as `np.asarray(x, dtype=...)`).
 
 ## How to fix it
 

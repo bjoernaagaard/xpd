@@ -1,0 +1,11 @@
+id: canonical-api
+language: python
+severity: warning
+message: This external API bypasses the project's declared canonical implementation.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Use the indicated project API, adapt each call to its signature and semantics, and remove the external import when unused.

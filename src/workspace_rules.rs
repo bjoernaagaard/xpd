@@ -32,7 +32,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v11";
+const CACHE_SUBDIR: &str = "workspace-facts-v12";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -162,19 +162,29 @@ fn compute_rules_fingerprint(
     crate::fix_plan::plan::sha256_hex(raw.as_bytes())
 }
 
-fn compute_corpus_key(rules_fp: &str, keyed_files: &[(&str, &str)]) -> String {
+fn compute_corpus_key(
+    rules_fp: &str,
+    keyed_files: &[(&str, &str)],
+    defaults: untangle::DefaultArgsMode,
+) -> Result<String> {
     let mut sorted: Vec<(&str, &str)> = keyed_files.to_vec();
     sorted.sort_unstable();
     let mut hasher = Sha256::new();
     hasher.update(rules_fp.as_bytes());
     hasher.update([0]);
+    // Index changes affect diagnostics but never invalidate individual syntax facts.
+    if defaults == untangle::DefaultArgsMode::Include && !cache_disabled() {
+        for path in crate::index::expand_index_paths(&crate::index::discover_sidecar_paths())? {
+            hasher.update(Sha256::digest(fs::read(path)?));
+        }
+    }
     for (shown, key) in sorted {
         hasher.update(shown.as_bytes());
         hasher.update([0]);
         hasher.update(key.as_bytes());
         hasher.update([0]);
     }
-    faster_hex::hex_string(&hasher.finalize())
+    Ok(faster_hex::hex_string(&hasher.finalize()))
 }
 
 /// One non-generated source file participating in Stage B workspace evaluation.
@@ -246,7 +256,12 @@ pub(crate) fn run_with_parsed(
         .iter()
         .map(|entry| (entry.shown.as_str(), entry.key.as_str()))
         .collect();
-    let corpus_key = compute_corpus_key(&rules_fp, &keyed_refs);
+    let defaults_mode = if active_rules.contains_key("default-argument") {
+        untangle::DefaultArgsMode::Include
+    } else {
+        untangle::DefaultArgsMode::Skip
+    };
+    let corpus_key = compute_corpus_key(&rules_fp, &keyed_refs, defaults_mode)?;
     let cache_paths = workspace_cache_paths(root);
 
     if let Some((corpus_path, _)) = cache_paths.as_ref()
@@ -276,11 +291,6 @@ pub(crate) fn run_with_parsed(
         preparsed.as_ref(),
     );
     drop(preparsed);
-    let defaults_mode = if active_rules.contains_key("default-argument") {
-        untangle::DefaultArgsMode::Include
-    } else {
-        untangle::DefaultArgsMode::Skip
-    };
     let diagnostics = untangle::evaluate_workspace_graph(
         all_facts,
         tree,
