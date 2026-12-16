@@ -1,8 +1,8 @@
 # A pandas pipeline of step functions
 
-A pandas pipeline in the house style is a set of step functions joined with `pipe`. Each step takes the frame and returns it with `assign`, and one function names the steps in order. `xpd data-prep` reads which step needs which column, and it prints the `columns=` list for the read.
+A pandas pipeline in the house style is a set of step functions joined with `pipe`. Each step takes the frame and returns it with `assign`, and one function names the steps in order. `xpd map` reads which step needs which column, and it prints the `columns=` list for the read. `xpd check` reports a step that runs before the step that adds its column.
 
-Check the `packages` inventory printed by `xpd data-prep` (`pandas`, `polars`, `pyarrow`, `bottleneck`, `scikit-learn`, `skrub`, `feature-engine`, `scipy`); if a fitting optional package is missing, ask the user whether to install it before falling back to manual code.
+Check the `packages` inventory that `xpo workflow survey data-prep` (or the `xpo` MCP `workflow_survey` tool) returns (`pandas`, `polars`, `pyarrow`, `bottleneck`, `scikit-learn`, `skrub`, `feature-engine`, `scipy`); if a fitting optional package is missing, ask the user whether to install it before falling back to manual code.
 
 ## Asks
 
@@ -58,8 +58,8 @@ def load_orders(path: Path) -> pd.DataFrame:
 
 For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`Joiner` and `feature_engine` imputers, cappers, and schema guards), survey the files with `xpo workflow survey data-prep <paths>`, start a recorded run with `xpo workflow start data-prep <paths>`, record each checklist answer with `xpo workflow answer <run-id> <question-id> "<reason>"`, and close the run with `xpo workflow status <run-id>` and `xpo workflow finish <run-id>`. The `xpo` MCP `workflow_survey`, `workflow_start`, `workflow_answer` and `workflow_finish` tools take the same `workflow="data-prep"`.
 
-1. `xpd data-prep <file> --format json` lists the steps and the columns each one reads under `read.graph`. `read.graph.pipelines[].source` is the `columns=` list for the read.
-2. `xpd check <file> --format json` reports what is left of the old style, and the code is done when it reports 0 issues.
+1. `xpd map <file> --format json` lists each pipeline under `pipelines[]`, with its steps and the columns each one reads and adds. `pipelines[].source` is the `columns=` list for the read, and `source_complete` is false when a step reads a computed column name.
+2. `xpd check <file> --format json` reports what is left of the old style, and the code is done when it reports 0 issues. `pandas/step-reads-later-column` and `pandas/step-joins-existing-column` report a step that runs out of order.
 3. `xpd equiv old.py new.py` proves that a rewrite gives the same `result` as the code it replaces.
 
 ## Rules
@@ -71,3 +71,5 @@ For model preparation (including `skrub` `Cleaner`/`TableReport`/`fuzzy_join`/`J
 - pandas/lambda-in-assign
 - pandas/no-inplace
 - pandas/read-parquet-all-columns
+- pandas/step-reads-later-column
+- pandas/step-joins-existing-column

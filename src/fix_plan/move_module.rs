@@ -1,4 +1,4 @@
-//! Pure workspace module-move planner shared by `xpd untangle --move` and `vague-module-name` plans.
+//! Pure workspace module-move planner shared by `xpd apply-plan` module moves and `vague-module-name` plans.
 
 use std::collections::BTreeMap;
 use std::fs;

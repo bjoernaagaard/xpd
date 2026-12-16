@@ -1,4 +1,4 @@
-//! Rust `mod` and `use` dependency graph extraction for `xpd untangle` and `--map`.
+//! Rust `mod` and `use` dependency graph extraction for the `untangle` rules and `xpd map`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -35,7 +35,7 @@ pub(super) struct DeclaredMod {
     pub(super) explicit_path: Option<String>,
 }
 
-/// Extracted Rust module graph for `xpd untangle` surveys.
+/// Extracted Rust module graph for the `untangle` rules.
 #[derive(Debug)]
 pub(super) struct RustGraph {
     pub(super) modules: Vec<RustModule>,

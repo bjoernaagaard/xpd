@@ -1,4 +1,4 @@
-//! Deterministic file intent zones and `pyproject.toml` entry points for `xpd untangle`.
+//! Deterministic file intent zones and `pyproject.toml` entry points for the `untangle` rules.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;

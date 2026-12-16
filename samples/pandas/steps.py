@@ -1,6 +1,7 @@
 """The frame of samples/pandas/script.py, built by step functions that `pipe` joins.
 
-`xpd check` reports nothing here.
+`xpd check` reports nothing here, and `xpd map samples/pandas/steps.py` reads the steps as a
+pipeline.
 """
 
 import numpy as np

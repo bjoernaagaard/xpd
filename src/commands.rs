@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 /// Every visible command under `root`, depth first, each with its own arguments and the groups
 /// of arguments of which it needs exactly one. Building the tree first fills in each subcommand's
-/// usage line and full name, such as `xpd rules new rule`.
+/// usage line and full name, such as `xpd map`.
 pub(crate) fn to_json(mut root: Command) -> Value {
     root.build();
     Value::Array(commands(&root))

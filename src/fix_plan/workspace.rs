@@ -66,7 +66,7 @@ pub(crate) fn apply(
     Ok(fixed)
 }
 
-/// Outcome of in-memory workspace codemod verification (`xpd rules verify-fixes --unsafe-fixes`).
+/// Outcome of in-memory workspace codemod verification (`cargo xtask verify-fixes`).
 #[derive(Default)]
 pub(crate) struct WorkspaceVerifyReport {
     pub(crate) by_rule: BTreeMap<String, usize>,
