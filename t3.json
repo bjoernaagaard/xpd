@@ -2,11 +2,20 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
-      "name": "Update xpd",
-      "command": "cd ~ && mise run install:xpd --pull && mise run sync:skills && xpd --version",
+      "name": "Quick lint",
+      "command": "mise run lint",
+      "icon": "lint"
+    },
+    {
+      "name": "Full CI",
+      "command": "hk check --all --profile ci",
+      "icon": "test"
+    },
+    {
+      "name": "Clean target",
+      "command": "cargo clean",
       "icon": "configure",
-      "runOnWorktreeCreate": true,
-      "async": true
+      "runOnSettle": true
     }
   ]
 }
