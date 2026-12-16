@@ -15,8 +15,6 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from _gate_lib import drop_git_environment
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPECTED_MCP_TOOLS = {
     "check",
@@ -1253,7 +1251,6 @@ def _run_standalone_subcheck(binary_path: str, fn) -> list[str]:
 
 
 def main() -> int:
-    drop_git_environment()
     default_xpd = (
         pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )

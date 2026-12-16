@@ -7,8 +7,6 @@ import re
 import subprocess
 import sys
 
-from _gate_lib import drop_git_environment
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 REMEDIATIONS = {"safe", "unsafe", "plan", "none"}
 
@@ -49,7 +47,6 @@ def remediation_errors(binary: str) -> tuple[int, list[str]]:
 
 
 def main() -> int:
-    drop_git_environment()
     default_xpd = (
         pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"
     )

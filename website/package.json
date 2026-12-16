@@ -9,7 +9,7 @@
     "rules": "node scripts/rules.mjs",
     "reference": "node scripts/reference.mjs",
     "dev": "node scripts/generate.mjs && next dev",
-    "build": "node scripts/check-version.mjs --source && node scripts/generate.mjs && next build && node scripts/legacy-redirects.mjs && node scripts/check-links.mjs && node scripts/check-version.mjs",
+    "build": "node scripts/check-version.mjs --source && vale ../README.md src/content/docs/index.md ../rules/README.md src/content/docs/guides reference ../rules/*/pack.md && node scripts/generate.mjs && next build && node scripts/legacy-redirects.mjs && lychee --offline --no-progress --include-fragments --index-files index.html --fallback-extensions html --root-dir \"$PWD/out\" --exclude-path '(^|/)(_next|api|llms\\.mdx|pagefind|_astro)(/|$)' --exclude '#nd-page$|/404/$' out && node scripts/check-version.mjs",
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {

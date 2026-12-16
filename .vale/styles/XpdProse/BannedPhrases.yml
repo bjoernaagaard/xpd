@@ -1,0 +1,12 @@
+extends: existence
+message: "Banned machine-writing phrase '%s'."
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  - "here's the thing"
+  - "it's worth noting"
+  - "it is worth noting"
+  - "as you can see"
+  - "the key point is"
+  - "not just "

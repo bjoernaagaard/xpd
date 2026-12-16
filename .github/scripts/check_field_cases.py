@@ -7,7 +7,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _gate_lib import drop_git_environment, git, write
+from _gate_lib import git, write
 
 SOURCE = """import dspy
 import pandas as pd
@@ -305,7 +305,6 @@ assert filtered([[1, -1], [], [2]]) == [1, 2]
 
 
 def main():
-    drop_git_environment()
     binary = Path(sys.argv[1]).resolve()
     errors: list[str] = []
     with ThreadPoolExecutor(max_workers=2) as pool:

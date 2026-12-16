@@ -1,3 +1,5 @@
+// Gap: emits static HTML redirect pages with client-side fragment routing because Next.js output: "export" does not support redirects().
+// Upstream: https://github.com/vercel/next.js/issues/55393
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

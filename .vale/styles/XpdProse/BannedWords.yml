@@ -1,0 +1,16 @@
+extends: existence
+message: "Banned machine-writing word '%s'."
+level: error
+ignorecase: true
+tokens:
+  - leverage
+  - leveraging
+  - robust
+  - delve
+  - seamless
+  - seamlessly
+  - streamline
+  - streamlined
+  - pivotal
+  - landscape
+  - testament

@@ -1,3 +1,5 @@
+# Gap: aggregates mise, npm, and crates.io pin drift and upserts one deduplicated GitCafe tracking issue via cafe; no off-the-shelf tool manages single-issue GitCafe upserts across all three ecosystems.
+# Upstream: https://github.com/renovatebot/renovate
 """Check mise, npm, and Cargo dependency pin freshness without silent skips.
 
 Queries:

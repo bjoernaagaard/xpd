@@ -1,3 +1,5 @@
+# Gap: queries tools/list from the compiled xpd MCP server for Fumadocs reference generation; Fumadocs has no built-in MCP schema extractor.
+# Upstream: https://github.com/fuma-nama/fumadocs
 """Prints what the native xpd MCP server lists, as JSON, for the site's MCP reference."""
 
 import json

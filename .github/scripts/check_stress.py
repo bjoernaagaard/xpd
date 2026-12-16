@@ -7,11 +7,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _gate_lib import ROOT, drop_git_environment, git, write
+from _gate_lib import ROOT, git, write
 
 
 def main():
-    drop_git_environment()
     script = ROOT / "tools/stress-monoliths.py"
     stress = runpy.run_path(str(script))
     problems = []

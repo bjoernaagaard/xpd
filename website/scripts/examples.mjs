@@ -1,3 +1,5 @@
+// Gap: executes live xpd CLI/MCP examples to embed real outputs in generated docs; Fumadocs has no built-in live binary runner.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';

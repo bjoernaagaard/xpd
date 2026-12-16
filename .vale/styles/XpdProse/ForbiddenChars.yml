@@ -1,0 +1,14 @@
+extends: existence
+message: "Contains forbidden character '%s'."
+level: error
+nonword: true
+tokens:
+  - "—"
+  - "–"
+  - "‘"
+  - "’"
+  - "“"
+  - "”"
+  - ";"
+  - "·"
+  - "→"

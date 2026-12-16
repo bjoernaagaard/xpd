@@ -19,7 +19,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _gate_lib import drop_git_environment, git, write
+from _gate_lib import git, write
 
 FILLER_PACKAGES = 40
 FILES_PER_PACKAGE = 5
@@ -98,7 +98,6 @@ def unreferenced(xpd: str, repo: Path, *, no_cache: bool) -> set[str]:
 
 
 def main() -> int:
-    drop_git_environment()
     xpd = str(Path(sys.argv[1]).resolve())
     errors = []
     with tempfile.TemporaryDirectory(prefix="xpd-untangle-external-") as tmp:

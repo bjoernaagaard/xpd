@@ -1,4 +1,4 @@
-"""Shared subprocess, git-hook isolation, and fixture helpers for `.github/scripts/check_*.py`."""
+"""Shared subprocess and fixture helpers for `.github/scripts/check_*.py`."""
 
 import os
 import re
@@ -9,15 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 DIFF_BLOCK = re.compile(r"```diff[^\n]*\n(.*?)```", re.DOTALL)
 
 
-def drop_git_environment() -> None:
-    """Drop every `GIT_*` variable exported inside git commit or push hooks."""
-    for key in [key for key in os.environ if key.startswith("GIT_")]:
-        del os.environ[key]
-
-
 def isolated_env(root: Path, *, extra: dict[str, str] | None = None) -> dict[str, str]:
-    """Return a hook-safe environment with `GIT_*` stripped and `XDG_CONFIG_HOME` isolated."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    """Return an environment with `XDG_CONFIG_HOME` isolated inside `root`."""
+    env = dict(os.environ)
     xdg = root / "empty-xdg"
     xdg.mkdir(parents=True, exist_ok=True)
     env["XDG_CONFIG_HOME"] = str(xdg)

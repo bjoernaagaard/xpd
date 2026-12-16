@@ -1,0 +1,6 @@
+extends: existence
+message: "Sentence starts with demonstrative pronoun '%s'."
+level: error
+scope: sentence
+raw:
+  - '^(?:This|That|These|Those)\b'

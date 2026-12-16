@@ -1,3 +1,5 @@
+// Gap: builds and resolves the local xpd binary for the Fumadocs generator pipeline; Fumadocs has no built-in Rust binary runner.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { execFileSync } from 'node:child_process';
 
 export const MAX_BUFFER = 64 * 1024 * 1024;

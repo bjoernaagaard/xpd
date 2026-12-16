@@ -1,3 +1,5 @@
+# Gap: stdio MCP client helper shared by the Fumadocs MCP doc generator scripts; Fumadocs has no built-in MCP runner.
+# Upstream: https://github.com/fuma-nama/fumadocs
 """Launches native `xpd mcp` over stdio for the documentation build scripts."""
 
 import json

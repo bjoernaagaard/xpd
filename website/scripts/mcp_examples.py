@@ -1,3 +1,5 @@
+# Gap: invokes live xpd MCP tool calls over stdio to capture reference outputs for Fumadocs; Fumadocs has no built-in MCP runner.
+# Upstream: https://github.com/fuma-nama/fumadocs
 """Makes the tool calls that the MCP reference shows as examples, and prints their answers as JSON."""
 
 import json

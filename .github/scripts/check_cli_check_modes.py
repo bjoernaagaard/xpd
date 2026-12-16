@@ -10,7 +10,7 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from _gate_lib import ROOT, drop_git_environment
+from _gate_lib import ROOT
 
 
 def run_cmd(
@@ -3040,7 +3040,6 @@ def _run_checks_parallel(checks: list, binary: str, env: dict[str, str]) -> list
 
 
 def main() -> int:
-    drop_git_environment()
     raw_args = sys.argv[1:]
     wayfinder_only = "--wayfinder-71" in raw_args
     positional = [arg for arg in raw_args if not arg.startswith("--")]

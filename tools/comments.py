@@ -7,6 +7,8 @@
 #   "tree-sitter-toml==0.7.0", "tree-sitter-yaml==0.7.2", "tree-sitter-xml==0.7.0",
 # ]
 # ///
+# Gap: enforces a cross-language tree-sitter comment policy across 12 file types; ruff and ast-grep lack multi-language comment AST linting.
+# Upstream: https://github.com/ast-grep/ast-grep
 import argparse
 import json
 import os
@@ -175,6 +177,8 @@ def protection(path: Path, text: str, kind: str, row: int, source: bytes) -> str
         return "jactionlint suppression"
     if path.suffix == ".toml" and re.fullmatch(r"#:schema https?://\S+", text):
         return "TOML schema directive"
+    if re.fullmatch(r"(?:#|//) (?:Gap: .+|Upstream: https?://\S+)", text):
+        return "ADR 0008 bespoke script exception header"
     return ""
 
 

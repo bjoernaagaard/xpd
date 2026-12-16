@@ -33,7 +33,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from _gate_lib import diff_sides, drop_git_environment, isolated_env
+from _gate_lib import diff_sides, isolated_env
 
 SAMPLES_PYTHON = Path("samples/python")
 XPD = ["xpd"]
@@ -447,7 +447,6 @@ def check_contract(root: Path, config: str, python_env: Path | None) -> list[str
 
 def main() -> None:
     """Run all ty-versus-xpd checks and exit 1 on any failure."""
-    drop_git_environment()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--xpd", type=Path, help="the xpd to run, in place of the one on PATH")
     parser.add_argument(

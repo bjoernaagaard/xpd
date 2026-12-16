@@ -1,3 +1,5 @@
+# Gap: enforces per-second workflow runtime budgets and static CI/hk invariants beyond GitCafe Actions timeout-minutes.
+# Upstream: https://github.com/jdx/hk
 """Enforce static CI/build invariants in pre-commit and hard runtime budgets in GitHub Actions."""
 
 from __future__ import annotations

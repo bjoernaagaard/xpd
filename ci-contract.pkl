@@ -74,6 +74,18 @@ facts {
     ordered(ci, "cargo_deny", List(), List("ci"))
     ordered(push, "cargo_deny", List(), null)
   }
+  ["hook isolation via native clean_git_env"] {
+    for (name in List(
+      "cargo_doctest", "cargo_nextest", "surface_parity", "protocol_surfaces",
+      "cli_check_modes", "sample_marks", "verify_fixes", "untangle_external",
+      "field_cases", "optimize_fixtures", "rule_conflicts", "ty_conflicts", "perf_budget",
+    )) {
+      ci[name].clean_git_env
+    }
+    for (name in List("cargo_nextest", "rule_conflicts", "ty_conflicts")) {
+      push[name].clean_git_env
+    }
+  }
   ["host-owned Cargo settings"] {
     for (_, file in read*("mise*.toml")) { hostOwned(file.text) }
     hostOwned(read("hk.pkl").text)

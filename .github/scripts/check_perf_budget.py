@@ -24,8 +24,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _gate_lib import drop_git_environment
-
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / ".github/perf-baseline.json"
 SLOWDOWN = 1.5
@@ -101,7 +99,6 @@ def timed(commands: dict[str, tuple[Path, str, str]], export: Path) -> dict[str,
 
 
 def main() -> int:
-    drop_git_environment()
     parser = argparse.ArgumentParser()
     parser.add_argument("xpd")
     parser.add_argument("--record", action="store_true")

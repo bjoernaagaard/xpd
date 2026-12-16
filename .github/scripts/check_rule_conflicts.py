@@ -33,7 +33,7 @@ from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
 
-from _gate_lib import diff_sides, drop_git_environment
+from _gate_lib import diff_sides
 
 SAMPLES = Path("samples")
 STANCES = Path(".github/ruff-xpd-stances.json")
@@ -361,7 +361,6 @@ def failures(pairs: list[Pair], known: set[str], spec: dict) -> tuple[list[str],
 
 def main() -> None:
     """Measure the pairs, and exit 1 when one has no stance or a stance names no xpd rule."""
-    drop_git_environment()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", type=Path, help="write every measured pair to this file")
     parser.add_argument("--xpd", type=Path, help="the xpd to run, in place of the one on PATH")

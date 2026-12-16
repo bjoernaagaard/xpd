@@ -1,3 +1,5 @@
+# Gap: inspects the uncompressed xpd/xpd.exe member inside a built .whl zip against a byte ceiling; stat and hk check-added-large-files only measure the outer archive.
+# Upstream: https://github.com/PyO3/maturin
 """Print the size of the xpd binary, and fail when it grows past a ceiling.
 
 The first argument is the binary, or a wheel that holds it. With `--max-bytes`, the binary is

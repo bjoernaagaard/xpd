@@ -72,10 +72,42 @@ steps {
       effect = "read"
     }
   }
-  ["hook_isolation"] {
-    glob = List(".github/scripts/*.py", "tools/*.py")
+  ["bespoke-script-header"] {
+    glob = List(".github/scripts/**", "tools/**", "website/scripts/**")
+    exclude = List(
+      ".github/scripts/_gate_lib.py",
+      ".github/scripts/check_cli_check_modes.py",
+      ".github/scripts/check_data_tools.py",
+      ".github/scripts/check_deps_freshness_cases.py",
+      ".github/scripts/check_field_cases.py",
+      ".github/scripts/check_optimize_fixtures.py",
+      ".github/scripts/check_perf_budget.py",
+      ".github/scripts/check_protocol_surfaces.py",
+      ".github/scripts/check_rule_conflicts.py",
+      ".github/scripts/check_sample_marks.py",
+      ".github/scripts/check_stress.py",
+      ".github/scripts/check_surface_parity.py",
+      ".github/scripts/check_ty_conflicts.py",
+      ".github/scripts/check_untangle_external.py",
+      "tools/stress-monoliths.py",
+      "website/scripts/module-ratchet.mjs",
+    )
     check = new CommandSpec {
-      command = new Command { argv = List("python3", ".github/scripts/check_hook_isolation.py") }
+      command = #"rg --no-config -U --files-without-match '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+' {{files}} && exit 1 || [ $? -eq 1 ]"#
+      effect = "read"
+    }
+  }
+  ["vale"] {
+    glob = List(
+      "README.md",
+      "website/src/content/docs/index.md",
+      "rules/README.md",
+      "website/src/content/docs/guides/*.md",
+      "website/reference/**/*.md",
+      "rules/*/pack.md",
+    )
+    check = new CommandSpec {
+      command = "mise exec -- vale {{files}}"
       effect = "read"
     }
   }

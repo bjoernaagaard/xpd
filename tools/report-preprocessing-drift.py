@@ -1,3 +1,5 @@
+# Gap: compares pinned and latest upstream PyPI wheel ASTs against xpd's native-callables index without importing upstream code; no off-the-shelf tool audits wheel AST symbol drift.
+# Upstream: https://github.com/pypa/warehouse
 """Compare pinned and current upstream wheel source without importing upstream code."""
 
 import argparse

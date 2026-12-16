@@ -8,8 +8,6 @@ import subprocess
 import sys
 import tempfile
 
-from _gate_lib import drop_git_environment
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
@@ -147,7 +145,6 @@ def check_equiv(binary: str, root: pathlib.Path, errors: list[str]) -> None:
 
 
 def main() -> int:
-    drop_git_environment()
     ensure_data_env()
     default_xpd = (
         pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or (ROOT / "target")) / "debug/xpd"

@@ -1,3 +1,5 @@
+// Gap: generates Fumadocs rule and pack catalog pages from xpd rules --builtin JSON; Fumadocs has no built-in rule catalog generator.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

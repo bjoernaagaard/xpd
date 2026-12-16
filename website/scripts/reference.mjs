@@ -1,3 +1,5 @@
+// Gap: drives CLI, MCP, and example reference page generation from the compiled xpd binary; Fumadocs has no built-in Rust CLI/MCP doc generator.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import assert from 'node:assert/strict';
 import { packageVersion } from './check-version.mjs';
 

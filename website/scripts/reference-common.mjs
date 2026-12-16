@@ -1,3 +1,5 @@
+// Gap: shared Markdown formatting helpers for the xpd Fumadocs reference generators; Fumadocs has no built-in Rust CLI/MCP doc generator.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 

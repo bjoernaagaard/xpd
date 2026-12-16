@@ -8,8 +8,6 @@ from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
 
-from _gate_lib import drop_git_environment
-
 SAMPLES = Path("samples")
 MARK = "# xpd:"
 README_EXAMPLE = SAMPLES / "bad.py"
@@ -55,7 +53,6 @@ def reported_findings(command: list[str]) -> Counter[Finding]:
 
 
 def main() -> int:
-    drop_git_environment()
     command = sys.argv[1:] or ["cargo", "run", "--quiet", "--"]
     expected = expected_findings()
     reported = reported_findings(command)

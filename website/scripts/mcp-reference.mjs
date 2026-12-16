@@ -1,3 +1,5 @@
+// Gap: generates Fumadocs MCP tool reference pages from the compiled xpd MCP server; Fumadocs has no built-in MCP schema doc generator.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 

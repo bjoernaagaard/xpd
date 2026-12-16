@@ -1,3 +1,5 @@
+// Gap: generates Fumadocs CLI command reference pages from the compiled xpd binary; Fumadocs has no built-in Rust CLI doc generator.
+// Upstream: https://github.com/fuma-nama/fumadocs
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 

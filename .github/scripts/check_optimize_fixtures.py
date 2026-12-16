@@ -21,8 +21,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from _gate_lib import drop_git_environment
-
 FILES = {
     "retry.py": """\
 import time
@@ -428,7 +426,6 @@ def check_direct_fixes(xpd: str, tmp: Path, optimize: list[dict]) -> list[str]:
 
 
 def main() -> int:
-    drop_git_environment()
     xpd = str(Path(sys.argv[1]).resolve())
     errors = []
     with tempfile.TemporaryDirectory(prefix="xpd-optimize-fixtures-") as tmp:
