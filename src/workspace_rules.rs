@@ -2,7 +2,8 @@
 //!
 //! Runs after per-file scanning when the target includes a directory and at least one workspace
 //! rule is active in the catalog. Stores per-file facts and corpus-level results under
-//! `$XDG_CACHE_HOME/xpd/workspace-facts-v2/`.
+//! `$XDG_CACHE_HOME/xpd/workspace-facts-v13/`, keyed by the xpd build
+//! (`check_cache::append_binary_stamp`) so a rebuilt binary never reads facts from older code.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -16,7 +17,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::catalog::Catalog;
 use crate::category::RuleCategory;
-use crate::check_cache::{atomic_write, cache_disabled};
+use crate::check_cache::{append_binary_stamp, atomic_write, cache_disabled};
 use crate::embed::cache_folder;
 use crate::fix_safety::Applicability;
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
@@ -151,14 +152,15 @@ fn compute_rules_fingerprint(
         })
         .collect();
     allowed.sort_unstable();
-    let raw = format!(
-        "v={}\0d={}\0style={:?}\0rules={}\0allowed={}",
+    let mut raw = format!(
+        "v={}\0d={}\0style={:?}\0rules={}\0allowed={}\0",
         env!("CARGO_PKG_VERSION"),
         EMBEDDED_RULES_DIGEST,
         catalog.style,
         names.join(","),
         allowed.join(";")
     );
+    append_binary_stamp(&mut raw);
     crate::fix_plan::plan::sha256_hex(raw.as_bytes())
 }
 

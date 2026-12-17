@@ -1,6 +1,6 @@
 //! Persistent pure-Rust content-addressed cache for per-file `xpd check` and `--review` scans.
 //!
-//! Entries live under `$XDG_CACHE_HOME/xpd/check-v1/`. Writes use an atomic temp-file rename and
+//! Entries live under `$XDG_CACHE_HOME/xpd/check-v3/`. Writes use an atomic temp-file rename and
 //! every read error degrades cleanly to a cache miss.
 
 use std::collections::HashMap;
@@ -266,7 +266,12 @@ impl CheckCache {
     }
 }
 
-fn append_binary_stamp(fp: &mut String) {
+/// Appends the xpd build to a cache fingerprint: the git SHA the binary was built from, plus the
+/// running executable's size and mtime. The SHA changes on every dev commit; the size and mtime
+/// change on every rebuild, including one from uncommitted edits. A release binary keeps all
+/// three until it is replaced, so its caches stay warm.
+pub(crate) fn append_binary_stamp(fp: &mut String) {
+    let _ = write!(fp, "sha={}\0", env!("XPD_BUILD_SHA"));
     if let Ok(meta) = env::current_exe().and_then(|path| fs::metadata(&path)) {
         let mtime_nanos = meta
             .modified()
