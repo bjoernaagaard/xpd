@@ -2,7 +2,7 @@ amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
 // Steps such as clippy, nextest and the embedding checks each start several threads, so running
-// one step per core oversubscribes the 16-vCPU vps runners until protocol clients time out.
+// one step per core oversubscribes the host until protocol clients time out.
 jobs = 4
 
 local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
@@ -323,41 +323,14 @@ steps {
   }
 }
 
+// No forge CI runs (no self-hosted runners are registered), so the pre-push hook is the gate: it
+// runs every check step with the `ci` profile lifted, except the pre-commit-only `!ci` steps.
 hooks {
   ["pre-push"] {
     steps {
-      ["build"] {
-        glob = conflict_inputs
-        check = new CommandSpec {
-          command = "cargo build --quiet --bin xpd"
-          effect = "write"
-        }
-      }
-      ["cargo_nextest"] {
-        glob = rust_inputs
-        depends = "build"
-        clean_git_env = true
-        check = new CommandSpec {
-          command = "cargo nextest run --no-fail-fast"
-          effect = "write"
-        }
-      }
-      ["rule_conflicts"] {
-        glob = conflict_inputs
-        depends = "build"
-        clean_git_env = true
-        check = new CommandSpec {
-          command = "python3 .github/scripts/check_rule_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-          effect = "read"
-        }
-      }
-      ["ty_conflicts"] {
-        glob = conflict_inputs
-        depends = "build"
-        clean_git_env = true
-        check = new CommandSpec {
-          command = "python3 .github/scripts/check_ty_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-          effect = "read"
+      for (name, step in module.steps) {
+        when (!(step.profiles?.contains("!ci") ?? false)) {
+          [name] = (step) { profiles = null }
         }
       }
     }
