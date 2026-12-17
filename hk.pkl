@@ -73,8 +73,8 @@ steps {
       "website/scripts/module-ratchet.mjs",
     )
     check = new CommandSpec {
-      // `--files-without-match` exits 1 when every file has the header, but so does a mise shim
-      // for a missing rg; prove rg runs first so a missing tool fails the step.
+      // `--files-without-match` exits 1 when every file has the header, but so does a shell that
+      // cannot find rg; prove rg runs first so a missing tool fails the step.
       command = #"rg --version >/dev/null || exit 2; rg --no-config -U --files-without-match '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+' {{files}} && exit 1 || [ $? -eq 1 ]"#
       effect = "read"
     }
@@ -89,7 +89,7 @@ steps {
       "rules/*/pack.md",
     )
     check = new CommandSpec {
-      command = "mise exec -- vale {{files}}"
+      command = "vale {{files}}"
       effect = "read"
     }
   }
@@ -115,7 +115,7 @@ steps {
     profiles = List("!ci")
     glob = rust_inputs
     check = new CommandSpec {
-      command = "mise exec -- cargo clippy --all-targets --all-features -- -D warnings"
+      command = "cargo clippy --all-targets --all-features -- -D warnings"
       effect = "write"
     }
     fix = null
@@ -124,7 +124,7 @@ steps {
   ["build"] {
     profiles = List("ci")
     check = new CommandSpec {
-      command = "mise exec -- cargo build --quiet --bin xpd --example xtask"
+      command = "cargo build --quiet --bin xpd --example xtask"
       effect = "write"
     }
   }
@@ -135,7 +135,7 @@ steps {
     depends = "build"
     glob = rust_inputs
     check = new CommandSpec {
-      command = "mise exec -- cargo clippy --all-targets --all-features -- -D warnings"
+      command = "cargo clippy --all-targets --all-features -- -D warnings"
       effect = "write"
     }
     fix = null
@@ -144,7 +144,7 @@ steps {
     profiles = List("ci")
     depends = "ci_clippy"
     check = new CommandSpec {
-      command = "RUSTDOCFLAGS=\"-D warnings\" mise exec -- cargo doc --no-deps --quiet"
+      command = "RUSTDOCFLAGS=\"-D warnings\" cargo doc --no-deps --quiet"
       effect = "write"
     }
   }
@@ -153,7 +153,7 @@ steps {
     depends = "cargo_doc"
     clean_git_env = true
     check = new CommandSpec {
-      command = "mise exec -- cargo test --doc --quiet"
+      command = "cargo test --doc --quiet"
       effect = "write"
     }
   }
@@ -162,7 +162,7 @@ steps {
     depends = "cargo_doctest"
     clean_git_env = true
     check = new CommandSpec {
-      command = "mise exec -- cargo nextest run --no-fail-fast"
+      command = "cargo nextest run --no-fail-fast"
       effect = "write"
     }
   }
@@ -330,7 +330,7 @@ hooks {
       ["build"] {
         glob = conflict_inputs
         check = new CommandSpec {
-          command = "mise exec -- cargo build --quiet --bin xpd"
+          command = "cargo build --quiet --bin xpd"
           effect = "write"
         }
       }
@@ -339,7 +339,7 @@ hooks {
         depends = "build"
         clean_git_env = true
         check = new CommandSpec {
-          command = "mise exec -- cargo nextest run --no-fail-fast"
+          command = "cargo nextest run --no-fail-fast"
           effect = "write"
         }
       }
