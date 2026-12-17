@@ -1,0 +1,13 @@
+id: hand-rolled-permutation-test
+language: python
+severity: warning
+message: This draws permutations of $X by hand to build a reference distribution. scipy.stats.permutation_test runs the resampling, enumerates every permutation when n_resamples=np.inf, and returns the (1 + count) / (1 + n) p-value.
+rule:
+  kind: call
+  pattern: $RNG.permuted($NP.tile($X, ($N, 1)), axis=1)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the hand-drawn permutation matrix and its p-value with scipy.stats.permutation_test(data, statistic, permutation_type=..., vectorized=False, n_resamples=n, alternative="greater", rng=seed), using permutation_type="independent" for two samples and "pairings" for one ordering, and return result.pvalue.

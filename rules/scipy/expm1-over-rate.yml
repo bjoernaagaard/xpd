@@ -1,0 +1,23 @@
+id: expm1-over-rate
+language: python
+severity: warning
+message: -$E.expm1(-2 * $K * $DT) / (2 * $K) divides by zero when $K is 0. $DT * scipy.special.exprel(-2 * $K * $DT) is the same value and is $DT at $K = 0.
+rule:
+  kind: call
+  any:
+    - pattern: $E.expm1(-2.0 * $K * $DT)
+    - pattern: $E.expm1(-2 * $K * $DT)
+  inside:
+    stopBy: end
+    any: [{ kind: assignment }, { kind: return_statement }]
+    has:
+      stopBy: end
+      any:
+        - pattern: (2.0 * $K)
+        - pattern: (2 * $K)
+constraints:
+  E: { regex: '^(math|np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Rewrite -expm1(-2 * k * dt) / (2 * k) as dt * scipy.special.exprel(-2 * k * dt), keeping the other factors of the expression, so the formula stays finite at k = 0.

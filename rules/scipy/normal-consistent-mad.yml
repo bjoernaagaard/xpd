@@ -1,0 +1,50 @@
+id: normal-consistent-mad
+language: python
+severity: warning
+message: This scales the median absolute deviation by a hand-written normal-consistency constant. $F($$$A, scale="normal") divides by norm.ppf(0.75) at full precision, where 1.4826 keeps about 6 of 16 digits.
+rule:
+  kind: binary_operator
+  any:
+    - pattern: $C * $F($$$A)
+    - pattern: $F($$$A) * $C
+    - pattern: $F($$$A) / $D.ppf(0.75)
+  not: { has: { field: arguments, stopBy: end, kind: keyword_argument, has: { field: name, regex: '^scale$' } } }
+constraints:
+  F: { regex: '(^|\.)median_abs_deviation$' }
+  C: { regex: '^1\.4826' }
+fix: $F($$$A, scale="normal")
+metadata: { fix: unsafe }
+---
+id: normal-consistent-mad
+language: python
+severity: warning
+message: $K scales the median absolute deviation $M by 1 / norm.ppf(0.75). Pass scale="normal" to median_abs_deviation instead, and delete the constant.
+rule:
+  kind: binary_operator
+  pattern: $K * $M
+  all:
+    - inside:
+        kind: module
+        stopBy: end
+        has:
+          stopBy: end
+          kind: assignment
+          all:
+            - has: { field: left, pattern: $K }
+            - has: { field: right, has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, has: { field: attribute, regex: '^ppf$' } } }, { has: { field: arguments, has: { kind: float, regex: '^0\.75$' } } }] } }
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has:
+          stopBy: end
+          kind: assignment
+          all:
+            - has: { field: left, pattern: $M }
+            - has: { field: right, kind: call, has: { field: function, regex: '(^|\.)median_abs_deviation$' } }
+constraints:
+  K: { kind: identifier }
+  M: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Pass scale="normal" to the median_abs_deviation call that defines the scaled value, drop the multiplication by the module constant, and delete the constant when nothing else reads it.

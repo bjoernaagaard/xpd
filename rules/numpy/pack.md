@@ -41,6 +41,9 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 - slice-fill-loop
 - mask-per-label
 - random-draw-loop
+- sliding-window-loop
+- running-sum-loop
+- stick-breaking-loop
 
 ## Arrays built, copied and stored the slow way
 
@@ -66,6 +69,8 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 - eig-on-symmetric
 - matmul-diagonal
 - einsum-optimize
+- nonuniform-central-difference
+- manual-covariance
 
 ## The API that NumPy's docs prefer on NumPy 2.5
 

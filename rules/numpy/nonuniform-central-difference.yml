@@ -1,0 +1,15 @@
+id: nonuniform-central-difference
+language: python
+severity: warning
+message: This weights the one-sided slopes by the opposite spacings, which is the second-order central difference on an uneven grid. np.gradient(values, grid, axis=...) computes it, including the one-sided ends.
+rule:
+  kind: binary_operator
+  pattern: ($HL * $R + $HR * $L) / ($HL + $HR)
+  inside:
+    kind: function_definition
+    stopBy: end
+    has: { stopBy: end, kind: call, has: { field: function, regex: '^(np|numpy)\.diff$' } }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the hand-built np.diff slopes and their spacing-weighted average with np.gradient(values, grid, axis=k), and keep any explicit handling of grids with fewer than two points.

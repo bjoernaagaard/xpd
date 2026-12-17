@@ -1,0 +1,24 @@
+id: monotone-product-filter
+language: python
+severity: warning
+message: This builds every tuple of product(...) and keeps only the sorted ones. itertools.combinations_with_replacement yields exactly the sorted tuples, without the rejected ones.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, pattern: $IDX }
+    - has: { field: right, kind: call, has: { field: function, regex: '^(itertools\.)?product$' } }
+    - has:
+        field: body
+        has:
+          kind: if_statement
+          has:
+            field: condition
+            any:
+              - pattern: all($IDX[$I] >= $IDX[$I + 1] for $I in $R)
+              - pattern: all($IDX[$I] <= $IDX[$I + 1] for $I in $R)
+              - pattern: all($IDX[$I] > $IDX[$I + 1] for $I in $R)
+              - pattern: all($IDX[$I] < $IDX[$I + 1] for $I in $R)
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the product loop and its sortedness filter with itertools.combinations_with_replacement (non-strict order) or itertools.combinations (strict order) over the same range, reversed for a falling order, and keep any per-position bounds as a filter.

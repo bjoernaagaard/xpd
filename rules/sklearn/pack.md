@@ -29,6 +29,16 @@ The scikit-learn pack catches train and test leakage, split and group errors, sw
 - unknown-scoring-name
 - class-weight-balanced-uncalibrated
 
+## Hand-written estimators, metrics and splitters
+
+The rules in this section report NumPy and SciPy code, in a file that imports `sklearn`, that a scikit-learn estimator, metric or splitter already computes. Call it instead of a hand-written copy that skips its input checks.
+
+- pinball-linprog
+- manual-accuracy
+- manual-precision
+- manual-standardization
+- array-split-rolling-origin
+
 ## Removed and deprecated forms
 
 - removed-in-sklearn

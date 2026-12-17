@@ -1,0 +1,25 @@
+id: optional-numpy-scalar
+language: python
+severity: warning
+message: float($X) already turns a NumPy float into a Python float and leaves a Python float alone. Write float($X) instead of branching on isinstance.
+rule:
+  kind: conditional_expression
+  pattern: $X.item() if isinstance($X, $NP.floating) else $X
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: float($X)
+metadata: { fix: unsafe }
+---
+id: optional-numpy-scalar
+language: python
+severity: warning
+message: float(-$X) already turns a NumPy float into a Python float and leaves a Python float alone. Write float(-$X) instead of branching on isinstance.
+rule:
+  kind: conditional_expression
+  any:
+    - pattern: (-$X).item() if isinstance($X, $NP.floating) else -$X
+    - pattern: (-$X).item() if isinstance($X, $NP.floating) else float(-$X)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: float(-$X)
+metadata: { fix: unsafe }

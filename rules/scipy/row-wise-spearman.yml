@@ -1,0 +1,20 @@
+id: row-wise-spearman
+language: python
+severity: warning
+message: This centers the row ranks of $X to correlate them by hand. scipy.stats.pearsonr(rankdata(a, axis=1), rankdata(b, axis=1), axis=1) computes the row-wise Spearman correlation.
+rule:
+  kind: augmented_assignment
+  pattern: $X -= $X.mean(axis=1, keepdims=True)
+  inside:
+    kind: function_definition
+    stopBy: end
+    has:
+      stopBy: end
+      kind: assignment
+      all:
+        - has: { field: left, pattern: $X }
+        - has: { field: right, kind: call, has: { field: function, regex: '(^|\.)rankdata$' } }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the centering, norms and einsum with pearsonr(rankdata(left, axis=1), rankdata(right, axis=1), axis=1).statistic, silencing ConstantInputWarning where the code returned nan for constant rows.

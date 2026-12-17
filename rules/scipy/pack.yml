@@ -28,7 +28,9 @@ members:
   gammainc: scipy.special
   gammaincc: scipy.special
   gammaln: scipy.special
+  issymmetric: scipy.linalg
   log_expit: scipy.special
   log_ndtr: scipy.special
   log_softmax: scipy.special
+  norm: scipy.stats
   spsolve: scipy.sparse.linalg

@@ -1,0 +1,15 @@
+id: hand-rolled-expectile
+language: python
+severity: warning
+message: This weights sorted prefix and suffix sums by 1 - $T and $T to find the asymmetric least-squares mean. scipy.stats.expectile(sample, alpha=$T) computes it (SciPy 1.12 and later).
+rule:
+  kind: binary_operator
+  pattern: ((1 - $T) * $L + $T * $U) / ((1 - $T) * $K + $T * ($N - $K))
+  inside:
+    kind: function_definition
+    stopBy: end
+    has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)(cumsum|cumulative_sum)$' } }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the sort, the weighted prefix and suffix sums and the crossing search with float(scipy.stats.expectile(sample, alpha=tau)), and keep the input validation.

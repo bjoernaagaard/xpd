@@ -1,0 +1,40 @@
+id: running-sum-loop
+language: python
+severity: warning
+message: This loop adds $A[$I] to $ACC one element per pass. np.cumsum($A) gives every running total in one call.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, kind: identifier, pattern: $I }
+    - has: { field: right, kind: call, all: [{ has: { field: function, regex: '^range$' } }, { has: { field: arguments, has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^(size|shape)$' } } } }] }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: augmented_assignment
+          pattern: $ACC += $A[$I]
+          has: { field: left, kind: identifier }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the running-total loop with np.cumsum over the same slice, and turn the per-step test that read the running total into a vectorized mask or argmax over the cumulative array.
+---
+id: running-sum-loop
+language: python
+severity: warning
+message: This loop sets column $T of $S to column $T - 1 plus an increment. Compute the increments as one array and take np.cumsum along that axis.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, kind: identifier, pattern: $T }
+    - has: { field: right, kind: call, all: [{ has: { field: function, regex: '^range$' } }, { has: { field: arguments, has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^(size|shape)$' } } } }] }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: assignment
+          pattern: '$S[:, $T] = $S[:, $T - 1] + $G'
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the recurrence loop with one vectorized increment array and np.cumsum along the step axis, prepending the start value.

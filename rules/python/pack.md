@@ -10,7 +10,7 @@ every file, whatever it imports.
 | Shims and aliases | `pass-through-function`, `symbol-alias`, `default-only-subclass`, `staticmethod-namespace-class`, `module-getattr-shim`, `parameter-alias`, `dual-key-fallback`, `fallback-on-exception` |
 | Types | `dict-str-any`, `id-without-newtype`, `record-without-namedtuple`, `json-without-type`, `same-type-conversion`, `float-around-number` |
 | Comprehensions | `comprehension-merges-dicts`, `unpacked-comprehension`, `comprehension-two-fors`, `comprehension-multi-line`, `comprehension-among-arguments` |
-| Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib` |
+| Standard library | `setdefault-without-defaultdict`, `counting-loop-without-counter`, `strptime-without-fromisoformat`, `elapsed-without-perf-counter`, `toml-without-tomllib`, `fraction-to-float`, `optional-numpy-scalar`, `monotone-product-filter` |
 | Speed and memory | `front-insert-in-loop`, `orjson-loads-decoded`, `slotted-base-without-slots` |
 
 ## Names
@@ -98,6 +98,9 @@ Use what the standard library already has before you write it by hand.
 - strptime-without-fromisoformat
 - elapsed-without-perf-counter
 - toml-without-tomllib
+- fraction-to-float
+- optional-numpy-scalar
+- monotone-product-filter
 
 ## Speed and memory
 

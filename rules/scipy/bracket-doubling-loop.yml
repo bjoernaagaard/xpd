@@ -1,0 +1,32 @@
+id: bracket-doubling-loop
+language: python
+severity: warning
+message: This loop doubles $HI until the function changes sign, to bracket a root. scipy.optimize.elementwise.bracket_root grows the bracket, reports success, and works on arrays.
+rule:
+  kind: while_statement
+  all:
+    - has: { field: body, has: { stopBy: end, kind: augmented_assignment, any: [{ pattern: $HI *= 2.0 }, { pattern: $HI *= 2 }] } }
+    - has: { field: condition, has: { stopBy: end, kind: call, has: { field: arguments, has: { stopBy: end, pattern: $HI } } } }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the doubling loop with scipy.optimize.elementwise.bracket_root(f, lo, hi, xmin=lo, args=...), check result.success, and pass result.bracket to the root finder.
+---
+id: bracket-doubling-loop
+language: python
+severity: warning
+message: This loop doubles the distance from $LO to $HI wherever the function has not changed sign, to bracket roots element by element. scipy.optimize.elementwise.bracket_root does this for arrays and reports success.
+rule:
+  kind: while_statement
+  has:
+    field: body
+    has:
+      stopBy: end
+      kind: assignment
+      pattern: $HI = $NP.where($S, 2.0 * $HI - $LO, $HI)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the vectorized doubling loop with scipy.optimize.elementwise.bracket_root(f, low, high, xmin=lo, args=...), check result.success, and pass result.bracket to find_root.

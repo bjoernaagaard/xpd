@@ -1,0 +1,14 @@
+id: manual-precision
+language: python
+severity: warning
+message: This counts the rows where both labels equal $K and divides by $D, which is the precision of class $K (or its recall, when $D counts the true labels). precision_score(..., labels=[...], average=None) and recall_score compute every class at once.
+rule:
+  kind: binary_operator
+  pattern: $NP.$CNT(($T == $K) & ($P == $K)) / $D
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  CNT: { regex: '^(count_nonzero|sum)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-class counts with precision_score(y_true, y_pred, labels=[...], average=None, zero_division=np.nan) (or recall_score when the denominator counts true labels), and unpack the per-class array.

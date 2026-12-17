@@ -1,0 +1,17 @@
+id: array-split-rolling-origin
+language: python
+severity: warning
+message: Splitting the rows into $K + 1 blocks and training on every prefix before a block is rolling-origin cross-validation. sklearn.model_selection.TimeSeriesSplit(n_splits=$K) yields these train and test indices.
+rule:
+  kind: call
+  pattern: $NP.array_split($R, $K + 1)
+  inside:
+    kind: function_definition
+    stopBy: end
+    has: { stopBy: end, kind: subscript, pattern: '$R[: $B[$I][0]]' }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the array_split blocks and the prefix/block pairs with list(TimeSeriesSplit(n_splits=k).split(rows)), adding gap or test_size where the code skipped or sized blocks.

@@ -1,0 +1,11 @@
+id: exact-symmetry-check
+language: python
+severity: warning
+message: $NP.array_equal($M, $M.T) builds the transpose and compares every entry. scipy.linalg.issymmetric($M) checks exact symmetry in place and stops at the first mismatch.
+rule:
+  kind: call
+  pattern: $NP.array_equal($M, $M.T)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: issymmetric($M)
+metadata: { fix: unsafe, fixImports: [issymmetric] }

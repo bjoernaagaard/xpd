@@ -16,7 +16,7 @@ with NumPy 2.5.5.
 
 A rule reports a name only when the dotted name starts with `scipy`, or when the file's own
 imports bind it from `scipy`. A form made only of NumPy names, such as `np.linalg.inv(a) @ b`, belongs to the
-[NumPy](../numpy/pack.md) rules. A rule that asks for an API newer than the project's SciPy is skipped.
+[NumPy](../numpy/pack.md) rules, unless the form to write is a SciPy function. A rule that asks for an API newer than the project's SciPy is skipped.
 
 | Fix | What it promises |
 | --- | --- |
@@ -79,6 +79,20 @@ Build a sparse matrix in a format made for writes, and use the sparse array clas
 
 - empty-csr-write
 - sparse-matrix-api
+
+## Hand-written code that a SciPy function computes
+
+The rules in this section report NumPy or Python code, in a file that imports `scipy`, that a SciPy function already computes: a permutation test, an expectile, a normal-consistent median absolute deviation, an exact symmetry check, an Ornstein-Uhlenbeck variance, a doubling root bracket, the normal density, a row-wise Spearman correlation, and dense constraint rows.
+
+- hand-rolled-permutation-test
+- hand-rolled-expectile
+- normal-consistent-mad
+- exact-symmetry-check
+- expm1-over-rate
+- bracket-doubling-loop
+- hand-written-normal-pdf
+- row-wise-spearman
+- dense-constraint-rows
 
 ## The API that SciPy's docs prefer on SciPy 1.18
 

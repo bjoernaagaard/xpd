@@ -1,0 +1,26 @@
+id: manual-covariance
+language: python
+severity: warning
+message: ($C.T @ $C) / ($N - $D) is the sample covariance of the centered columns. np.cov(x, rowvar=False, ddof=$D) computes it from the uncentered data.
+rule:
+  kind: binary_operator
+  any:
+    - pattern: ($C.T @ $C) / ($N - $D)
+    - pattern: $C.T @ $C / ($N - $D)
+  inside:
+    kind: function_definition
+    stopBy: end
+    all:
+      - has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)mean$' } }
+      - has:
+          stopBy: end
+          kind: assignment
+          all:
+            - has: { field: left, pattern: $C }
+            - has: { field: right, kind: binary_operator, pattern: $X - $M }
+constraints:
+  C: { kind: identifier }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the centering and the scaled cross product with np.atleast_2d(np.cov(x, rowvar=False, ddof=ddof)) on the uncentered data, and drop the explicit symmetrization that np.cov already guarantees.

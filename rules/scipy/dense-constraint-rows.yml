@@ -1,0 +1,20 @@
+id: dense-constraint-rows
+language: python
+severity: warning
+message: Each constraint row is a dense zeros array of every variable with a few entries set. Collect the row, column and value lists and build a sparse scipy.sparse.coo_array for LinearConstraint instead.
+rule:
+  kind: expression_statement
+  all:
+    - has: { kind: call, pattern: $ROWS.append($ROW) }
+    - follows: { stopBy: end, kind: expression_statement, has: { kind: assignment, pattern: '$ROW[$C] = $V' } }
+    - follows: { stopBy: end, kind: expression_statement, has: { kind: assignment, pattern: $ROW = $NP.zeros($$$) } }
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)LinearConstraint$' } }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the dense row list with row, column and value lists, build scipy.sparse.coo_array((values, (rows, cols)), shape=(n_rows, n_vars)).tocsc() once, and pass it to LinearConstraint with the same bounds.

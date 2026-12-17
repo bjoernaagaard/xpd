@@ -1,0 +1,19 @@
+id: pinball-linprog
+language: python
+severity: warning
+message: linprog with bounds=($P - 1, $P) solves the dual of quantile regression at quantile $P. sklearn.linear_model.QuantileRegressor(quantile=$P, alpha=..., solver="highs") fits it and returns the coefficients.
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '(^|\.)linprog$' }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^bounds$' }
+            - has: { field: value, pattern: ($P - 1, $P) }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the quantile-regression linprog dual and the recovery of the primal coefficients with QuantileRegressor(quantile=p, alpha=penalty, solver="highs").fit(x, y), returning np.r_[model.intercept_, model.coef_].

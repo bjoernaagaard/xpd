@@ -1,0 +1,32 @@
+id: stick-breaking-loop
+language: python
+severity: warning
+message: This loop shrinks $REM from 1.0 by one piece per pass. The remainders are a cumulative product of (1 - fraction), or 1 minus a cumulative sum of the pieces, which np.cumprod or np.cumsum gives in one call.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: right, kind: call, has: { field: function, regex: '^(enumerate|range|zip)$' } }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: augmented_assignment
+          pattern: $REM -= $G
+    - has:
+        field: body
+        has:
+          stopBy: end
+          any:
+            - pattern: $REM * $F
+            - pattern: $F / $REM
+    - follows:
+        stopBy: end
+        kind: expression_statement
+        has:
+          any:
+            - pattern: $REM = 1.0
+            - pattern: $REM = 1
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the stick-breaking loop with np.cumprod(np.concatenate(([1.0], 1.0 - fractions[:-1]))) for the remainders (or 1.0 - np.concatenate(([0.0], np.cumsum(pieces[:-1])))), then compute every piece or fraction as one array expression.

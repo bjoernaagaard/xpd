@@ -1,0 +1,15 @@
+id: manual-accuracy
+language: python
+severity: warning
+message: The mean of an elementwise equality between labels is the accuracy. Write accuracy_score($A, $B), which also checks that both have the same length and label type.
+rule:
+  kind: call
+  any:
+    - pattern: $NP.mean($NP.asarray($A) == $NP.asarray($B))
+    - all:
+        - pattern: $NP.mean($A == $B)
+        - has: { field: arguments, has: { kind: comparison_operator, has: { kind: identifier, regex: '^(y|y_?true|y_?pred|y_?hat|y_?test|labels?|preds?|predictions?|targets?|truth)$' } } }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: accuracy_score($A, $B)
+metadata: { fix: unsafe, fixImports: [accuracy_score] }

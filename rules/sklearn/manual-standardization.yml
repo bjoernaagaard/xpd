@@ -1,0 +1,37 @@
+id: manual-standardization
+language: python
+severity: warning
+message: This centers the columns and divides by their standard deviation, with 1 where it is near zero. sklearn.preprocessing.StandardScaler does this, keeps mean_ and scale_ for new data, and handles near-zero scales the same way.
+rule:
+  kind: binary_operator
+  pattern: ($X - $M) / $NP.where($S > $TOL, $S, $ONE)
+  inside:
+    kind: function_definition
+    stopBy: end
+    has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)std$' } }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  ONE: { regex: '^1(\.0)?$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the hand-written centering and scaling with StandardScaler().fit(x), use transform for the scaled data, and read mean_ and scale_ where the code kept the mean and scale.
+---
+id: manual-standardization
+language: python
+severity: warning
+message: This replaces a near-zero standard deviation $S with 1 before scaling. sklearn.preprocessing.StandardScaler does this, and keeps mean_ and scale_ for new data.
+rule:
+  kind: assignment
+  pattern: $S = $NP.where($S > $TOL, $S, $ONE)
+  inside:
+    kind: function_definition
+    stopBy: end
+    has: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)std$' } }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  ONE: { regex: '^1(\.0)?$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the hand-written centering and scaling with StandardScaler().fit(x), use transform for the scaled data, and read mean_ and scale_ where the code kept the mean and scale.

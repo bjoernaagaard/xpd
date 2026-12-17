@@ -1,0 +1,11 @@
+id: fraction-to-float
+language: python
+severity: warning
+message: float($F) converts a Fraction with one correctly rounded division. Write float($F) instead of dividing its numerator by its denominator.
+rule:
+  kind: binary_operator
+  any:
+    - pattern: int($F.numerator) / int($F.denominator)
+    - pattern: $F.numerator / $F.denominator
+fix: float($F)
+metadata: { fix: unsafe }

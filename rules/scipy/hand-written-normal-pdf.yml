@@ -1,0 +1,31 @@
+id: hand-written-normal-pdf
+language: python
+severity: warning
+message: This writes the standard normal density by hand. Write norm.pdf($U), the same density from scipy.stats.
+rule:
+  kind: binary_operator
+  any:
+    - pattern: $NP.exp(-0.5 * $U * $U) / $NP.sqrt(2.0 * $NP.pi)
+    - pattern: $NP.exp(-0.5 * $U ** 2) / $NP.sqrt(2.0 * $NP.pi)
+    - pattern: $NP.exp(-0.5 * $U * $U) / $NP.sqrt(2 * $NP.pi)
+    - pattern: $NP.exp(-0.5 * $U ** 2) / $NP.sqrt(2 * $NP.pi)
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+fix: norm.pdf($U)
+metadata: { fix: unsafe, fixImports: [norm] }
+---
+id: hand-written-normal-pdf
+language: python
+severity: warning
+message: This writes the standard normal density by hand. Use one normal implementation, such as scipy.stats.norm.pdf or the project's normal distribution object.
+rule:
+  kind: binary_operator
+  any:
+    - pattern: math.exp(-0.5 * $U * $U) / math.sqrt(2.0 * math.pi)
+    - pattern: math.exp(-0.5 * $U ** 2) / math.sqrt(2.0 * math.pi)
+    - pattern: math.exp(-0.5 * $U * $U) / math.sqrt(2 * math.pi)
+    - pattern: math.exp(-0.5 * $U ** 2) / math.sqrt(2 * math.pi)
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the hand-written standard normal density with the project's normal distribution object (its pdf), or scipy.stats.norm.pdf when the project has none, converting to a Python float where the caller needs one.

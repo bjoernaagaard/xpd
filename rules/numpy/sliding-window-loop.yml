@@ -1,0 +1,38 @@
+id: sliding-window-loop
+language: python
+severity: warning
+message: This loop slices the window $A[$T - ...] once per position and writes one value per pass. Build every window at once with sliding_window_view($A, window) and reduce along axis=1.
+rule:
+  kind: for_statement
+  all:
+    - has: { field: left, kind: identifier, pattern: $T }
+    - has: { field: right, kind: call, has: { field: function, regex: '^range$' } }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: subscript
+          any:
+            - pattern: '$A[$T - $W : $T]'
+            - pattern: '$A[$T - $W + 1 : $T + 1]'
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: call
+          has: { field: function, regex: '(^|\.)(mean|nanmean|std|nanstd|var|sum|nansum|median|vdot|dot|max|min)$' }
+    - has:
+        field: body
+        has:
+          stopBy: end
+          kind: assignment
+          has:
+            field: left
+            kind: subscript
+            any:
+              - pattern: $OUT[$T]
+              - pattern: $OUT[$T - 1]
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the per-position window loop with numpy.lib.stride_tricks.sliding_window_view over the same window length, reduce along axis=1 (mean, std, sum or an einsum for a dot product), and write the reduced vector into the output slice that the loop filled.
