@@ -1,6 +1,6 @@
 //! Workspace-level codemods for `untangle/*` findings (`default-argument`, `unreferenced`,
 //! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`,
-//! `bypassed-package-facade`, `inline-project-helper`).
+//! `bypassed-package-facade`, `inline-project-helper`, `inline-exported-expression`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -343,16 +343,23 @@ fn evaluate_file_local_checks(
     results
 }
 
-/// Whether `untangle/inline-project-helper` can rewrite the reported site of `check`.
-fn can_plan_inline_project_helper(
+/// The rewrite of an inline copy: the site file and reported line, the file that defines the
+/// function to call, and its name.
+type CallFix = fn((&Path, &Root), usize, (&Path, &Root), &str) -> Option<Vec<ByteEdit>>;
+
+/// Whether `fix` can rewrite the reported site of `check`, an `untangle/inline-project-helper`
+/// or `untangle/inline-exported-expression` finding whose second place is the file that
+/// defines the function to call.
+fn can_plan_call_fix(
     root: &Path,
     files: &[PathBuf],
     sources: &[Option<String>],
     by_shown: &HashMap<String, usize>,
     check: &FeasibilityCheck<'_>,
+    fix: CallFix,
 ) -> bool {
     let diagnostic = check.diagnostic;
-    let (Some((_, Some(line))), Some((helper_shown, _)), Some(name)) = (
+    let (Some((_, Some(line))), Some((helper_shown, None)), Some(name)) = (
         diagnostic.places.first(),
         diagnostic.places.get(1),
         diagnostic.symbol.as_deref(),
@@ -372,7 +379,7 @@ fn can_plan_inline_project_helper(
     let helper_abs = root.join(&files[helper_idx]);
     let site_tree = crate::syntax::parse(site_src);
     let helper_tree = crate::syntax::parse(helper_src);
-    fix_inline_project_helper(
+    fix(
         (&site_abs, &site_tree),
         *line,
         (&helper_abs, &helper_tree),
@@ -447,21 +454,52 @@ fn has_from_import(tree: &Root, path: &Path, module: &str, name: &str) -> bool {
 }
 
 /// Edits that replace the inline copy of `name` reported on `line` with the helper call and
-/// import the helper (dynd/xpd#124). `None` when the file already binds `name` to something
-/// else, the helper's module imports other modules of its project or sits behind a package
-/// facade the site is outside of, or a same-module site runs before the helper is defined.
+/// import the helper (dynd/xpd#124).
 fn fix_inline_project_helper(
     (site_path, site): (&Path, &Root),
     line: usize,
     (helper_path, helper): (&Path, &Root),
     name: &str,
 ) -> Option<Vec<ByteEdit>> {
-    let (range, replacement) = crate::untangle::inline_helpers::inline_copy_edit(
+    let edit = crate::untangle::inline_helpers::inline_copy_edit(
         &site.root(),
         line,
         &helper.root(),
         name,
     )?;
+    call_edits((site_path, site), edit, (helper_path, helper), name)
+}
+
+/// Edits that replace the inline copy of the formula `name` reported on `line` with the
+/// suggested call, keeping the other terms of a longer sum or product, and import the formula
+/// function (dynd/xpd#129).
+fn fix_inline_exported_expression(
+    (site_path, site): (&Path, &Root),
+    line: usize,
+    (formula_path, formula): (&Path, &Root),
+    name: &str,
+) -> Option<Vec<ByteEdit>> {
+    let site_module = crate::imports::module_name(site_path, Path::is_file)?;
+    let formula_module = crate::imports::module_name(formula_path, Path::is_file)?;
+    let edit = crate::untangle::inline_expressions::inline_expression_edit(
+        (&site.root(), &site_module),
+        line,
+        (&formula.root(), &formula_module),
+        name,
+    )?;
+    call_edits((site_path, site), edit, (formula_path, formula), name)
+}
+
+/// Edits that write `replacement` over `range` of the site and import `name` from the module at
+/// `helper_path`. `None` when the file already binds `name` to something else, the helper's
+/// module imports other modules of its project or sits behind a package facade the site is
+/// outside of, or a same-module site runs before the helper is defined.
+fn call_edits(
+    (site_path, site): (&Path, &Root),
+    (range, replacement): (Range<usize>, String),
+    (helper_path, helper): (&Path, &Root),
+    name: &str,
+) -> Option<Vec<ByteEdit>> {
     let mut edits = vec![ByteEdit {
         start: range.start,
         end: range.end,
@@ -643,8 +681,13 @@ pub(crate) fn evaluate_feasibility_batch(
     let mut wrapper_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     let mut module_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     for (idx, check) in checks.iter().enumerate() {
-        if check.rule_name == "inline-project-helper" {
-            results[idx] = can_plan_inline_project_helper(root, files, sources, by_shown, check);
+        let call_fix: Option<CallFix> = match check.rule_name {
+            "inline-project-helper" => Some(fix_inline_project_helper),
+            "inline-exported-expression" => Some(fix_inline_exported_expression),
+            _ => None,
+        };
+        if let Some(fix) = call_fix {
+            results[idx] = can_plan_call_fix(root, files, sources, by_shown, check, fix);
             continue;
         }
         match check.rule_name {
@@ -994,20 +1037,27 @@ impl SequentialPlanState<'_> {
                     }
                 }
             }
-            "inline-project-helper" if self.allowed >= Applicability::Unsafe => {
-                let helper_abs = issue.related.first().map(|helper| {
-                    std::fs::canonicalize(self.root.join(&helper.file))
-                        .unwrap_or_else(|_| self.root.join(&helper.file))
-                });
+            name @ ("inline-project-helper" | "inline-exported-expression")
+                if self.allowed >= Applicability::Unsafe =>
+            {
+                let fix: CallFix = if name == "inline-project-helper" {
+                    fix_inline_project_helper
+                } else {
+                    fix_inline_exported_expression
+                };
+                let helper_abs = issue
+                    .related
+                    .first()
+                    .filter(|helper| helper.position.is_none())
+                    .map(|helper| {
+                        std::fs::canonicalize(self.root.join(&helper.file))
+                            .unwrap_or_else(|_| self.root.join(&helper.file))
+                    });
                 if let Some(helper_abs) = helper_abs
                     && let Some(helper_tree) = self.sources.get(&helper_abs)
                     && let Some(name) = issue.symbol.as_deref()
-                    && let Some(mut edits) = fix_inline_project_helper(
-                        (abs, tree),
-                        line,
-                        (&helper_abs, helper_tree),
-                        name,
-                    )
+                    && let Some(mut edits) =
+                        fix((abs, tree), line, (&helper_abs, helper_tree), name)
                 {
                     let before = self.before_syntax(abs, tree);
                     if let Some(batched) = self.batched_edits.get(abs) {

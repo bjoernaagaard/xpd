@@ -5,6 +5,8 @@ message: This expression recomputes the formula of a public function the package
 rule:
   kind: module
 metadata:
+  fix: unsafe
+  workspaceFix: true
   rustAnalyzer: true
   fixPlan:
     kind: refactorBrief

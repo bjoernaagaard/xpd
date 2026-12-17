@@ -841,20 +841,18 @@ fn module_names_for_path(path: &str) -> (String, Option<String>) {
     (raw, without_src)
 }
 
-/// Whether `selector` from `[tool.xpd.untangle].allowed-duplicates` matches `def` in `shown_path`.
+/// Whether `selector` from `[tool.xpd.untangle].allowed-duplicates` matches the definition
+/// `bare_name`, a method of `class_name` when that is set, in `shown_path`.
 /// Supports bare names (`func`), class-qualified (`Class.method`), path-qualified
 /// (`path/to/file.py::Class.method` or `path/to/file.py:func`), and module-qualified
 /// (`pkg.mod:Class.method`, `pkg.mod:func`, `pkg.mod.Class.method`).
 fn matches_allowed_selector(
     selector: &str,
     shown_path: &str,
-    def: &Definition,
+    class_name: Option<&str>,
     bare_name: &str,
 ) -> bool {
-    let class_qual = def
-        .enclosing_class_name
-        .as_deref()
-        .map(|cls| format!("{cls}.{bare_name}"));
+    let class_qual = class_name.map(|cls| format!("{cls}.{bare_name}"));
     let path_norm = shown_path.replace('\\', "/");
     let path_trimmed = path_norm.trim_start_matches("./");
     let (raw_mod, src_mod) = module_names_for_path(shown_path);
@@ -891,37 +889,46 @@ fn matches_allowed_selector(
     bare_name == selector
 }
 
+/// Whether `[tool.xpd.untangle].allowed-duplicates` lists two definitions together. Each is its
+/// shown path, its enclosing class when it is a method, and its name. Shared with the pair
+/// findings of `untangle/inline-exported-expression` (dynd/xpd#129).
+pub(crate) fn pair_is_allowed_duplicate(
+    (path_a, class_a, name_a): (&str, Option<&str>, &str),
+    (path_b, class_b, name_b): (&str, Option<&str>, &str),
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+) -> bool {
+    allowed_duplicates.iter().any(|entry| {
+        let mut match_a = Vec::new();
+        let mut match_b = Vec::new();
+        for (idx, selector) in entry.names.iter().enumerate() {
+            if matches_allowed_selector(selector, path_a, class_a, name_a) {
+                match_a.push(idx);
+            }
+            if matches_allowed_selector(selector, path_b, class_b, name_b) {
+                match_b.push(idx);
+            }
+        }
+        match_a.iter().any(|&ia| match_b.iter().any(|&ib| ia != ib))
+    })
+}
+
 /// Whether a look-alike pair is explicitly allowed by `[tool.xpd.untangle].allowed-duplicates`.
 /// Exact 100% duplicates are never exempted so copy-paste mistakes still fail.
-fn pair_is_allowed_duplicate(
+fn clone_pair_is_allowed(
     surveyed: &Files<'_>,
     first: At,
     other: At,
     code: usize,
     allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> bool {
-    if code >= 100 {
-        return false;
-    }
-    let path_a = surveyed.files[first.0].0;
-    let path_b = surveyed.files[other.0].0;
-    let def_a = surveyed.definition(first);
-    let def_b = surveyed.definition(other);
-    let name_a = surveyed.name_of(first);
-    let name_b = surveyed.name_of(other);
-    allowed_duplicates.iter().any(|entry| {
-        let mut match_a = Vec::new();
-        let mut match_b = Vec::new();
-        for (idx, selector) in entry.names.iter().enumerate() {
-            if matches_allowed_selector(selector, path_a, def_a, name_a) {
-                match_a.push(idx);
-            }
-            if matches_allowed_selector(selector, path_b, def_b, name_b) {
-                match_b.push(idx);
-            }
-        }
-        match_a.iter().any(|&ia| match_b.iter().any(|&ib| ia != ib))
-    })
+    let side = |at: At| {
+        (
+            surveyed.files[at.0].0,
+            surveyed.definition(at).enclosing_class_name.as_deref(),
+            surveyed.name_of(at),
+        )
+    };
+    code < 100 && pair_is_allowed_duplicate(side(first), side(other), allowed_duplicates)
 }
 
 /// Runs the normalized AST clone detector across surveyed workspace files, honoring
@@ -955,7 +962,7 @@ pub(crate) fn workspace_duplicate_findings(
     let mut alike = surveyed.alike_pairs_for(&compared);
     if !allowed_duplicates.is_empty() {
         alike.retain(|&(first, other, ref found)| {
-            !pair_is_allowed_duplicate(&surveyed, first, other, found.code, allowed_duplicates)
+            !clone_pair_is_allowed(&surveyed, first, other, found.code, allowed_duplicates)
         });
     }
     let mut findings = Vec::new();

@@ -4,6 +4,7 @@ import pandas as pd
 from checks import integer_scalar
 from cycle_a import describe_b
 from cycle_b import CycleB, make_a
+from pricing import net_value
 from single_helper import scale_score
 from sizes import require_count
 
@@ -18,6 +19,7 @@ def run_pipeline() -> float:
     _ = describe_b(CycleB())
     _ = make_a()
     _ = require_count(3) if integer_scalar(3) else 0
+    _ = net_value(2.0, 0.05, 1.0, 0.1)
     return scale_score(float(ordered["price"].iloc[0]))
 
 

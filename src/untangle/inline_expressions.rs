@@ -12,6 +12,7 @@
 //! whose terms are a sub-multiset of a site sum or product.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -64,6 +65,103 @@ const SUBSTITUTION_DEPTH: usize = 6;
 const TREE_NODES: usize = 400;
 /// The most terms of a site sum or product searched for a sub-multiset.
 const CHAIN_TERMS: usize = 12;
+/// The shortest name or docstring word that counts as shared context.
+const CONTEXT_WORD: usize = 3;
+/// Name and docstring words too common to show that two functions compute related things:
+/// English function words, docstring boilerplate, and the names of the operations themselves.
+const STOPWORDS: &[&str] = &[
+    "abs",
+    "across",
+    "after",
+    "all",
+    "also",
+    "and",
+    "any",
+    "are",
+    "array",
+    "arraylike",
+    "arrays",
+    "average",
+    "base",
+    "based",
+    "before",
+    "between",
+    "both",
+    "but",
+    "can",
+    "compute",
+    "computed",
+    "computes",
+    "default",
+    "does",
+    "each",
+    "else",
+    "error",
+    "exp",
+    "false",
+    "float",
+    "for",
+    "from",
+    "function",
+    "given",
+    "has",
+    "have",
+    "helper",
+    "into",
+    "its",
+    "log",
+    "max",
+    "may",
+    "mean",
+    "min",
+    "must",
+    "ndarray",
+    "none",
+    "not",
+    "notes",
+    "numpy",
+    "one",
+    "only",
+    "other",
+    "otherwise",
+    "over",
+    "parameters",
+    "per",
+    "positive",
+    "raise",
+    "raises",
+    "references",
+    "requires",
+    "return",
+    "returns",
+    "same",
+    "see",
+    "shape",
+    "sqrt",
+    "strictly",
+    "such",
+    "sum",
+    "than",
+    "that",
+    "the",
+    "then",
+    "this",
+    "total",
+    "true",
+    "two",
+    "under",
+    "use",
+    "uses",
+    "using",
+    "value",
+    "values",
+    "via",
+    "when",
+    "where",
+    "which",
+    "with",
+    "without",
+];
 
 /// One parameter of a formula.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +188,9 @@ pub(crate) struct Formula {
     /// operator-only and anchored by parameter names instead.
     named_operations: usize,
     names: BTreeSet<String>,
+    /// The words of the function's name and docstring, without stopwords (dynd/xpd#128).
+    #[serde(default)]
+    context: BTreeSet<String>,
 }
 
 /// One statement-level expression of one function, after local substitution.
@@ -109,6 +210,9 @@ pub(crate) struct Site {
 pub(crate) struct FileExpressions {
     formulas: Vec<Formula>,
     sites: Vec<Site>,
+    /// The name and docstring words of each site owner (dynd/xpd#128).
+    #[serde(default)]
+    contexts: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl FileExpressions {
@@ -122,6 +226,9 @@ impl FileExpressions {
 pub(crate) struct InlineExpression {
     pub(crate) places: Vec<(String, usize)>,
     pub(crate) formula: String,
+    /// The shown path of the file that defines the formula, for an inline copy, which its
+    /// executable fix reads (dynd/xpd#129). `None` for a pair.
+    pub(crate) formula_path: Option<String>,
     pub(crate) message: String,
 }
 
@@ -130,6 +237,30 @@ struct Scope<'a> {
     holes: &'a [String],
     parameters: &'a [String],
     locals: &'a HashMap<String, Tree>,
+}
+
+/// The words of `text` that are not stopwords, lowercased. Digits split words, so
+/// `black76_call` gives `black` and `call`.
+fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.split(|c: char| !c.is_ascii_alphabetic())
+        .map(str::to_ascii_lowercase)
+        .filter(|word| word.len() >= CONTEXT_WORD && !STOPWORDS.contains(&word.as_str()))
+}
+
+/// The words of a function's name and docstring.
+fn context_of(function: &Node<'_>) -> BTreeSet<String> {
+    let name = function.field("name").map(|n| n.text().into_owned());
+    let docstring = function
+        .field("body")
+        .and_then(|body| statements(&body).into_iter().next())
+        .filter(|first| first.kind() == "expression_statement")
+        .and_then(|first| first.named_children().next())
+        .filter(is_string)
+        .map(|doc| doc.text().into_owned());
+    name.iter()
+        .chain(&docstring)
+        .flat_map(|text| words(text))
+        .collect()
 }
 
 fn node(kind: &str, text: String, children: Vec<Tree>) -> Tree {
@@ -676,15 +807,20 @@ fn formula_of(function: &Node<'_>) -> Option<Formula> {
         parameters: params,
         operator_only,
         names,
+        context: context_of(function),
     })
 }
 
-fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &mut Vec<Site>) {
-    let parameters: Vec<String> = parameters(function)
+fn parameter_names(function: &Node<'_>) -> Vec<String> {
+    parameters(function)
         .unwrap_or_default()
         .into_iter()
         .map(|p| p.name)
-        .collect();
+        .collect()
+}
+
+fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &mut Vec<Site>) {
+    let parameters = parameter_names(function);
     let locals = locals_of(function, &[], &parameters);
     let scope = Scope {
         holes: &[],
@@ -694,24 +830,38 @@ fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &m
     let Some(body) = function.field("body") else {
         return;
     };
-    let final_return = statements(&body)
-        .last()
-        .filter(|s| s.kind() == "return_statement")
-        .map(Node::range);
-    let return_of = final_return
-        .filter(|_| module_level)
-        .map(|range| (owner, range));
-    walk_sites(&body, owner, return_of.as_ref(), &scope, sites);
+    let final_return = final_return(&body);
+    for (statement, expression) in site_expressions(&body) {
+        let tree = norm(&expression, &scope);
+        if size(&tree) > TREE_NODES * 4 {
+            continue;
+        }
+        let mut names = BTreeSet::new();
+        names_of(&tree, &mut names);
+        let whole = (module_level && final_return.as_ref() == Some(&statement.range()))
+            .then(|| owner.to_owned());
+        sites.push(Site {
+            line: statement.start_pos().line() + 1,
+            owner: owner.to_owned(),
+            return_of: whole,
+            tree,
+            names,
+        });
+    }
 }
 
-/// Records a site for every return value, assignment value and bare expression under `at`.
-fn walk_sites(
-    at: &Node<'_>,
-    owner: &str,
-    return_of: Option<&(&str, std::ops::Range<usize>)>,
-    scope: &Scope<'_>,
-    sites: &mut Vec<Site>,
-) {
+/// The byte range of the final statement of `body` when it is a `return`.
+fn final_return(body: &Node<'_>) -> Option<std::ops::Range<usize>> {
+    statements(body)
+        .last()
+        .filter(|s| s.kind() == "return_statement")
+        .map(Node::range)
+}
+
+/// Every return value, assignment value and bare expression under `at`, with its statement,
+/// outside nested functions and classes.
+fn site_expressions<'t>(at: &Node<'t>) -> Vec<(Node<'t>, Node<'t>)> {
+    let mut out = Vec::new();
     for child in at.named_children() {
         let expression = match &*child.kind() {
             "function_definition" | "class_definition" | "decorated_definition" => continue,
@@ -725,26 +875,12 @@ fn walk_sites(
             }),
             _ => None,
         };
-        if let Some(expression) = expression {
-            let tree = norm(&expression, scope);
-            if size(&tree) <= TREE_NODES * 4 {
-                let mut names = BTreeSet::new();
-                names_of(&tree, &mut names);
-                let whole = return_of
-                    .filter(|(_, range)| *range == child.range())
-                    .map(|(name, _)| (*name).to_owned());
-                sites.push(Site {
-                    line: child.start_pos().line() + 1,
-                    owner: owner.to_owned(),
-                    return_of: whole,
-                    tree,
-                    names,
-                });
-            }
-            continue;
+        match expression {
+            Some(expression) => out.push((child, expression)),
+            None => out.extend(site_expressions(&child)),
         }
-        walk_sites(&child, owner, return_of, scope, sites);
     }
+    out
 }
 
 fn definitions<'t>(block: &Node<'t>) -> Vec<Node<'t>> {
@@ -770,6 +906,7 @@ pub(crate) fn file_expressions(root: &Node<'_>) -> FileExpressions {
                 out.formulas.push(formula);
             }
             collect_sites(&definition, &name, true, &mut out.sites);
+            out.contexts.insert(name, context_of(&definition));
         } else if let Some(body) = definition.field("body") {
             for method in definitions(&body)
                 .into_iter()
@@ -778,12 +915,9 @@ pub(crate) fn file_expressions(root: &Node<'_>) -> FileExpressions {
                 let Some(method_name) = method.field("name").map(|n| n.text().into_owned()) else {
                     continue;
                 };
-                collect_sites(
-                    &method,
-                    &format!("{name}.{method_name}"),
-                    false,
-                    &mut out.sites,
-                );
+                let owner = format!("{name}.{method_name}");
+                collect_sites(&method, &owner, false, &mut out.sites);
+                out.contexts.insert(owner, context_of(&method));
             }
         }
     }
@@ -942,12 +1076,86 @@ fn erased_key(tree: &Tree) -> String {
     key
 }
 
+fn template_of(formula: &Formula) -> Tree {
+    if formula.operator_only {
+        anchored(&formula.tree, &formula.parameters)
+    } else {
+        formula.tree.clone()
+    }
+}
+
+/// What a site shares with a formula, which decides what the formula's holes may bind there.
+#[derive(Debug, Clone, Copy)]
+struct Trust {
+    /// The site is the whole return of another formula function in the formula's subpackage.
+    wraps: bool,
+    /// Holes may bind compound expressions such as `volatility * volatility * maturity`
+    /// (dynd/xpd#128).
+    compound: bool,
+}
+
+impl Trust {
+    /// `whole_return` says whether the match is the whole final return of a formula function.
+    /// Compound bindings need the formula's subpackage and a word that the site function's name
+    /// or docstring shares with the formula function's name or docstring, or, when the site
+    /// wraps the formula from its own module, with its parameter names.
+    fn of(
+        candidate: &Candidate<'_>,
+        site_module: &str,
+        site_context: Option<&BTreeSet<String>>,
+        whole_return: bool,
+    ) -> Self {
+        let near = subpackage_of(candidate.module) == subpackage_of(site_module);
+        let wraps = whole_return && near;
+        let formula = candidate.formula;
+        let shares = site_context.is_some_and(|site| {
+            !site.is_disjoint(&formula.context)
+                || (wraps
+                    && candidate.module == site_module
+                    && formula
+                        .parameters
+                        .iter()
+                        .flat_map(|p| words(&p.name))
+                        .any(|word| site.contains(&word)))
+        });
+        Self {
+            wraps,
+            compound: near && shares,
+        }
+    }
+
+    /// Whether every hole binds an expression this trust allows, and no two holes bind one.
+    fn accepts(self, binds: &[Option<&Tree>]) -> bool {
+        binds.iter().flatten().all(|bound| self.binds(bound)) && binds_distinct(binds)
+    }
+
+    /// Whether a hole may bind this subtree: a name, attribute, subscript or literal always, a
+    /// call when the site wraps the formula, and any other expression with compound trust
+    /// except the sign or reciprocal that normalization makes of a name.
+    fn binds(self, bound: &Tree) -> bool {
+        match bound {
+            Tree::Leaf(_) => true,
+            Tree::Node { kind, .. } => match kind.as_str() {
+                "attribute" | "subscript" | "integer" | "float" | "string" | "true" | "false" => {
+                    true
+                }
+                "call" => self.wraps || self.compound,
+                "neg" | "inv" => false,
+                _ => self.compound,
+            },
+            Tree::Hole(_) => false,
+        }
+    }
+}
+
 /// Reports sites of `files` that recompute a formula of any file in the same top-level
-/// package, and pairs of formula functions that compute the same thing. Within one function,
-/// a formula contained in another reported formula is left out. Each input is a file's
-/// shown path, its dotted module name, and its expressions.
+/// package, and pairs of formula functions that compute the same thing, unless
+/// `allowed_duplicates` lists the pair. Within one function, a formula contained in another
+/// reported formula is left out. Each input is a file's shown path, its dotted module name,
+/// and its expressions.
 pub(crate) fn inline_expressions(
     files: &[(&str, Option<&str>, &FileExpressions)],
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> Vec<InlineExpression> {
     let mut candidates: Vec<Candidate<'_>> = Vec::new();
     for &(path, module, expressions) in files {
@@ -955,16 +1163,11 @@ pub(crate) fn inline_expressions(
             continue;
         };
         for formula in &expressions.formulas {
-            let template = if formula.operator_only {
-                anchored(&formula.tree, &formula.parameters)
-            } else {
-                formula.tree.clone()
-            };
             candidates.push(Candidate {
                 path,
                 module,
                 formula,
-                template,
+                template: template_of(formula),
             });
         }
     }
@@ -995,6 +1198,11 @@ pub(crate) fn inline_expressions(
                 if plain_clones(x.formula, y.formula)
                     || !is_distinctive(x, y.module)
                     || (x.formula.operator_only && x.module != y.module)
+                    || crate::lookalikes::pair_is_allowed_duplicate(
+                        (x.path, None, &x.formula.name),
+                        (y.path, None, &y.formula.name),
+                        allowed_duplicates,
+                    )
                 {
                     continue;
                 }
@@ -1004,6 +1212,7 @@ pub(crate) fn inline_expressions(
                         (y.path.to_owned(), y.formula.line),
                     ],
                     formula: x.formula.name.clone(),
+                    formula_path: None,
                     message: format!(
                         "`{}` in `{}` and `{}` in `{}` compute the same formula once no-op \
                          coercions and local names are unfolded. Keep one and call it from \
@@ -1021,6 +1230,7 @@ pub(crate) fn inline_expressions(
         };
         let mut reported: BTreeMap<&str, Vec<(usize, InlineExpression)>> = BTreeMap::new();
         for site in &expressions.sites {
+            let context = expressions.contexts.get(&site.owner);
             for (at, candidate) in candidates.iter().enumerate() {
                 let formula = candidate.formula;
                 if package_of(candidate.module) != package_of(module)
@@ -1041,14 +1251,13 @@ pub(crate) fn inline_expressions(
                 };
                 let whole = unify_whole(candidate, matched);
                 let root = std::ptr::eq(matched, &raw const site.tree);
-                let wraps = whole
-                    && root
-                    && owner_formula.is_some()
-                    && subpackage_of(candidate.module) == subpackage_of(module);
-                if !(is_distinctive(candidate, module) || wraps)
-                    || !binds.iter().flatten().all(|bound| is_operand(bound, wraps))
-                    || !binds_distinct(&binds)
-                {
+                let trust = Trust::of(
+                    candidate,
+                    module,
+                    context,
+                    whole && root && owner_formula.is_some(),
+                );
+                if !(is_distinctive(candidate, module) || trust.wraps) || !trust.accepts(&binds) {
                     continue;
                 }
                 if let Some(owner) = owner_formula
@@ -1075,6 +1284,7 @@ pub(crate) fn inline_expressions(
                     InlineExpression {
                         places: vec![(path.to_owned(), site.line)],
                         formula: formula.name.clone(),
+                        formula_path: Some(candidate.path.to_owned()),
                         message: format!(
                             "This expression recomputes `{}` from `{}`{part}. Call `{call}` \
                              instead.",
@@ -1106,24 +1316,335 @@ pub(crate) fn inline_expressions(
     found
 }
 
-/// Whether a hole may bind this subtree: a name, attribute, subscript or literal, or a call
-/// when the whole return of another formula function wraps the formula.
-fn is_operand(bound: &Tree, calls: bool) -> bool {
-    match bound {
+fn unify_whole(candidate: &Candidate<'_>, matched: &Tree) -> bool {
+    let mut binds = vec![None; candidate.formula.parameters.len()];
+    unify(&candidate.template, matched, &mut binds)
+}
+
+/// The module-level function or method of a module-level class whose body holds `line`, with
+/// its owner name and whether it is module-level.
+fn function_at<'t>(root: &Node<'t>, line: usize) -> Option<(Node<'t>, String, bool)> {
+    let holds = |n: &Node<'_>| n.start_pos().line() < line && line <= n.end_pos().line() + 1;
+    let definition = definitions(root).into_iter().find(|d| holds(d))?;
+    let name = definition.field("name")?.text().into_owned();
+    if definition.kind() == "function_definition" {
+        return Some((definition, name, true));
+    }
+    let body = definition.field("body")?;
+    definitions(&body)
+        .into_iter()
+        .filter(|m| m.kind() == "function_definition" && holds(m))
+        .find_map(|m| {
+            let method = m.field("name")?.text().into_owned();
+            Some((m, format!("{name}.{method}"), false))
+        })
+}
+
+/// A term of a re-rendered sum or product, in parentheses unless it binds tighter.
+fn term_text(term: &Tree, chain: &str) -> String {
+    let text = render(term);
+    let tight = match term {
         Tree::Leaf(_) => true,
         Tree::Node { kind, .. } => {
             matches!(
                 kind.as_str(),
-                "attribute" | "subscript" | "integer" | "float" | "string" | "true" | "false"
-            ) || (calls && kind == "call")
+                "call" | "reduce" | "attribute" | "subscript" | "integer" | "float" | "string"
+            ) || (is_unordered(kind) && kind != SUM && kind != PRODUCT)
+                || (chain == SUM && kind == PRODUCT)
         }
         Tree::Hole(_) => false,
+    };
+    if tight { text } else { format!("({text})") }
+}
+
+/// `call` followed by the site terms the formula did not cover, each with its sign or side.
+fn chain_text(call: String, chain: &str, rest: &[&Tree]) -> String {
+    let (inverse, plus, minus) = if chain == SUM {
+        ("neg", " + ", " - ")
+    } else {
+        ("inv", " * ", " / ")
+    };
+    let mut text = call;
+    for term in rest {
+        match term {
+            Tree::Node { kind, children, .. } if kind == inverse && children.len() == 1 => {
+                text.push_str(minus);
+                text.push_str(&term_text(&children[0], chain));
+            }
+            _ => {
+                text.push_str(plus);
+                text.push_str(&term_text(term, chain));
+            }
+        }
+    }
+    text
+}
+
+/// One syntax node of a site function, normalized with and without its locals substituted.
+struct Spelled<'a> {
+    tree: &'a Tree,
+    plain: &'a Tree,
+    locals: &'a HashMap<String, Tree>,
+    /// The node's source text and the names it reads.
+    text: &'a str,
+    names: &'a BTreeSet<String>,
+}
+
+impl Spelled<'_> {
+    /// `bound` as the site spells it: the name of a local whose value it is, or its own text
+    /// when the node already holds that text. `None` for an expression that only a substituted
+    /// local computes, which the call would compute a second time.
+    fn bound(&self, bound: &Tree) -> Option<Tree> {
+        let mut names: Vec<&String> = self
+            .locals
+            .iter()
+            .filter(|(_, value)| *value == bound)
+            .map(|(name, _)| name)
+            .collect();
+        names.sort();
+        if let Some(name) = names.first() {
+            return Some(Tree::Leaf((*name).clone()));
+        }
+        let spelled = match bound {
+            Tree::Leaf(text) if text.starts_with(|c: char| c.is_alphabetic() || c == '_') => {
+                self.names.contains(text)
+            }
+            _ => self.text.contains(&render(bound)),
+        };
+        spelled.then(|| bound.clone())
+    }
+
+    /// The call with every bound hole spelled as the site spells it.
+    fn call(&self, candidate: &Candidate<'_>, binds: &[Option<&Tree>]) -> Option<String> {
+        let spelled: Vec<Option<Tree>> = binds
+            .iter()
+            .map(|bound| match bound {
+                Some(tree) => self.bound(tree).map(Some),
+                None => Some(None),
+            })
+            .collect::<Option<_>>()?;
+        let binds: Vec<Option<&Tree>> = spelled.iter().map(Option::as_ref).collect();
+        call_text(candidate, &binds)
     }
 }
 
-fn unify_whole(candidate: &Candidate<'_>, matched: &Tree) -> bool {
-    let mut binds = vec![None; candidate.formula.parameters.len()];
-    unify(&candidate.template, matched, &mut binds)
+/// The replacement text when `template` matches a site node as a whole, or as a sub-multiset
+/// of a sum or product whose other terms re-render around the call, and whether it is such a
+/// longer chain. The other terms re-render from the node's own text, so a chain that a
+/// substituted local widened is refused. `None` also when `trust` refuses a binding.
+fn replacement(
+    candidate: &Candidate<'_>,
+    site: &Spelled<'_>,
+    trust: Trust,
+) -> Option<(String, bool)> {
+    let holes = candidate.formula.parameters.len();
+    let mut binds = vec![None; holes];
+    if unify(&candidate.template, site.tree, &mut binds) {
+        return trust
+            .accepts(&binds)
+            .then(|| site.call(candidate, &binds))
+            .flatten()
+            .map(|call| (call, false));
+    }
+    let (
+        Tree::Node {
+            kind: tk,
+            children: tc,
+            ..
+        },
+        Tree::Node {
+            kind: sk,
+            children: sc,
+            ..
+        },
+        Tree::Node {
+            kind: pk,
+            children: pc,
+            ..
+        },
+    ) = (&candidate.template, site.tree, site.plain)
+    else {
+        return None;
+    };
+    if tk != sk
+        || pk != sk
+        || pc.len() != sc.len()
+        || !(tk == SUM || tk == PRODUCT)
+        || tc.len() >= sc.len()
+        || sc.len() > CHAIN_TERMS
+    {
+        return None;
+    }
+    let mut binds = vec![None; holes];
+    let mut used = vec![false; sc.len()];
+    if !embed_trees(tc, sc, &mut binds, &mut used) || !trust.accepts(&binds) {
+        return None;
+    }
+    let call = site.call(candidate, &binds)?;
+    let rest: Vec<&Tree> = pc
+        .iter()
+        .zip(&used)
+        .filter(|(_, used)| !**used)
+        .map(|(term, _)| term)
+        .collect();
+    Some((chain_text(call, tk, &rest), true))
+}
+
+/// Whether every variable `text` reads means at `before` what it meant where the site function
+/// first computed it: a name the function never binds, or a local other than a parameter that
+/// it binds once in a top-level statement ending before `before`.
+fn reads_settled_names(
+    text: &str,
+    function: &Node<'_>,
+    (counts, parameters): (&HashMap<String, usize>, &[String]),
+    before: usize,
+) -> bool {
+    let parsed = crate::syntax::parse(text);
+    let Some(body) = function.field("body") else {
+        return false;
+    };
+    let assigned_before = |name: &str| {
+        statements(&body).iter().any(|statement| {
+            statement.range().end <= before
+                && assignment(statement)
+                    .and_then(|a| a.field("left"))
+                    .is_some_and(|left| {
+                        left.dfs()
+                            .any(|n| n.kind() == "identifier" && n.text() == name)
+                    })
+        })
+    };
+    crate::syntax::syntax_errors(&parsed) == 0
+        && parsed
+            .root()
+            .dfs()
+            .filter(|n| n.kind() == "identifier" && is_variable(n))
+            .all(|n| match counts.get(n.text().as_ref()) {
+                None => true,
+                Some(1) => !parameters.iter().any(|p| *p == n.text()) && assigned_before(&n.text()),
+                Some(_) => false,
+            })
+}
+
+/// The byte range and replacement text of the inline copy of `formula` reported on `line` of
+/// `site_root`, with `formula` read from `formula_root` (dynd/xpd#129). Each root comes with
+/// its dotted module name. The replacement is the suggested call, followed by the terms of a
+/// longer sum or product that the formula does not cover. A coercion stays around the call,
+/// `.item()` goes with the copy it ends, and a local's bare name is left to its assignment,
+/// which is the copy. `None` when no copy starts on `line`, the statement holds a comment, a
+/// binding is not trusted or only a substituted local computes it, a local widened the chain,
+/// or the call would read a name that the site function rebinds or binds only later.
+pub(crate) fn inline_expression_edit(
+    (site_root, site_module): (&Node<'_>, &str),
+    line: usize,
+    (formula_root, formula_module): (&Node<'_>, &str),
+    formula: &str,
+) -> Option<(Range<usize>, String)> {
+    let formula = definitions(formula_root)
+        .into_iter()
+        .filter(|d| d.kind() == "function_definition")
+        .find(|d| d.field("name").is_some_and(|n| n.text() == formula))
+        .and_then(|d| formula_of(&d))?;
+    let candidate = Candidate {
+        path: "",
+        module: formula_module,
+        template: template_of(&formula),
+        formula: &formula,
+    };
+    let (function, owner, module_level) = function_at(site_root, line)?;
+    if site_module == formula_module && owner == formula.name {
+        return None;
+    }
+    let context = context_of(&function);
+    let parameters = parameter_names(&function);
+    let locals = locals_of(&function, &[], &parameters);
+    let scope = Scope {
+        holes: &[],
+        parameters: &parameters,
+        locals: &locals,
+    };
+    let unfolded = HashMap::new();
+    let plain_scope = Scope {
+        holes: &[],
+        parameters: &parameters,
+        locals: &unfolded,
+    };
+    let body = function.field("body")?;
+    let final_return = final_return(&body);
+    let counts = binding_counts(&function);
+    let owner_is_formula = module_level && formula_of(&function).is_some();
+    if counts.contains_key(&formula.name) || parameters.contains(&formula.name) {
+        return None;
+    }
+    site_expressions(&body)
+        .into_iter()
+        .filter(|(statement, _)| statement.start_pos().line() + 1 == line)
+        .filter(|(statement, _)| !statement.dfs().any(|n| n.kind() == "comment"))
+        .find_map(|(statement, expression)| {
+            let root_tree = norm(&expression, &scope);
+            let whole_return =
+                owner_is_formula && final_return.as_ref() == Some(&statement.range());
+            expression.dfs().find_map(|at| {
+                let item = at
+                    .field("function")
+                    .and_then(|f| f.field("attribute"))
+                    .is_some_and(|a| a.text() == "item");
+                if matches!(&*at.kind(), "parenthesized_expression" | "identifier")
+                    || (!item && stripped(&at, &scope).is_some())
+                {
+                    return None;
+                }
+                let tree = norm(&at, &scope);
+                let plain = norm(&at, &plain_scope);
+                let root = tree == root_tree;
+                let whole = unify_whole(&candidate, &tree);
+                let trust = Trust::of(
+                    &candidate,
+                    site_module,
+                    Some(&context),
+                    whole && root && whole_return,
+                );
+                let names: BTreeSet<String> = at
+                    .dfs()
+                    .filter(|n| n.kind() == "identifier" && is_variable(n))
+                    .map(|n| n.text().into_owned())
+                    .collect();
+                let spelled = Spelled {
+                    tree: &tree,
+                    plain: &plain,
+                    locals: &locals,
+                    text: &at.text(),
+                    names: &names,
+                };
+                let (mut text, chain) = replacement(&candidate, &spelled, trust)?;
+                if !reads_settled_names(
+                    &text,
+                    &function,
+                    (&counts, &parameters),
+                    statement.range().start,
+                ) {
+                    return None;
+                }
+                let loose = at.parent().is_some_and(|p| {
+                    !matches!(
+                        &*p.kind(),
+                        "parenthesized_expression"
+                            | "argument_list"
+                            | "keyword_argument"
+                            | "list"
+                            | "tuple"
+                            | "expression_list"
+                            | "return_statement"
+                            | "assignment"
+                            | "expression_statement"
+                    )
+                });
+                if chain && loose {
+                    text = format!("({text})");
+                }
+                Some((at.range(), text))
+            })
+        })
 }
 
 #[cfg(test)]

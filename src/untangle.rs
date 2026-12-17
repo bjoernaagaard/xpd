@@ -318,17 +318,22 @@ pub(crate) fn evaluate_file_local(
             .iter()
             .map(|(shown, module, found)| (shown.as_str(), module.as_deref(), found))
             .collect();
-    findings.extend(inline_expression_findings(&expression_inputs));
+    findings.extend(inline_expression_findings(
+        &expression_inputs,
+        &untangle_settings.allowed_duplicates,
+    ));
 
     Ok(findings_to_diagnostics(findings))
 }
 
 /// `untangle/inline-exported-expression` findings over the expressions of production Python
-/// files.
+/// files. An inline copy also names the formula's file, which its executable fix reads
+/// (dynd/xpd#129); a pair names both functions and keeps the brief.
 fn inline_expression_findings(
     files: &[(&str, Option<&str>, &inline_expressions::FileExpressions)],
+    allowed_duplicates: &[crate::settings::AllowedDuplicate],
 ) -> Vec<Finding> {
-    inline_expressions::inline_expressions(files)
+    inline_expressions::inline_expressions(files, allowed_duplicates)
         .into_iter()
         .map(|found| Finding {
             kind: UntangleKind::InlineExportedExpression,
@@ -336,6 +341,7 @@ fn inline_expression_findings(
                 .places
                 .iter()
                 .map(|(path, line)| FindingPlace::line(path, *line))
+                .chain(found.formula_path.as_deref().map(FindingPlace::file))
                 .collect(),
             evidence: found.message,
             symbol: Some(found.formula),
@@ -502,7 +508,10 @@ fn collect_workspace_findings(
             ))
         })
         .collect();
-    findings.extend(inline_expression_findings(&expression_inputs));
+    findings.extend(inline_expression_findings(
+        &expression_inputs,
+        &untangle_settings.allowed_duplicates,
+    ));
 
     let mut python_modules = Vec::new();
     let mut javascript = Vec::new();
