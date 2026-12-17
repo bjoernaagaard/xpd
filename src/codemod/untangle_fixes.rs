@@ -1,6 +1,6 @@
 //! Workspace-level codemods for `untangle/*` findings (`default-argument`, `unreferenced`,
 //! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`,
-//! `bypassed-package-facade`).
+//! `bypassed-package-facade`, `inline-project-helper`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
@@ -343,6 +343,165 @@ fn evaluate_file_local_checks(
     results
 }
 
+/// Whether `untangle/inline-project-helper` can rewrite the reported site of `check`.
+fn can_plan_inline_project_helper(
+    root: &Path,
+    files: &[PathBuf],
+    sources: &[Option<String>],
+    by_shown: &HashMap<String, usize>,
+    check: &FeasibilityCheck<'_>,
+) -> bool {
+    let diagnostic = check.diagnostic;
+    let (Some((_, Some(line))), Some((helper_shown, _)), Some(name)) = (
+        diagnostic.places.first(),
+        diagnostic.places.get(1),
+        diagnostic.symbol.as_deref(),
+    ) else {
+        return false;
+    };
+    let Some(&helper_idx) = by_shown.get(helper_shown.as_str()) else {
+        return false;
+    };
+    let (Some(site_src), Some(helper_src)) = (
+        sources[check.primary_idx].as_deref(),
+        sources[helper_idx].as_deref(),
+    ) else {
+        return false;
+    };
+    let site_abs = root.join(&files[check.primary_idx]);
+    let helper_abs = root.join(&files[helper_idx]);
+    let site_tree = crate::syntax::parse(site_src);
+    let helper_tree = crate::syntax::parse(helper_src);
+    fix_inline_project_helper(
+        (&site_abs, &site_tree),
+        *line,
+        (&helper_abs, &helper_tree),
+        name,
+    )
+    .is_some_and(|edits| edits_accepted(site_src, edits))
+}
+
+/// The dotted module that `module_text`, imported by `importer`, names. Resolves leading dots
+/// against the importer's package.
+fn absolute_import(importer: &str, importer_is_package: bool, module_text: &str) -> String {
+    let dots = module_text.bytes().take_while(|b| *b == b'.').count();
+    if dots == 0 {
+        return module_text.to_owned();
+    }
+    let mut package: Vec<&str> = importer.split('.').collect();
+    if !importer_is_package {
+        package.pop();
+    }
+    for _ in 1..dots {
+        package.pop();
+    }
+    let rest = &module_text[dots..];
+    if !rest.is_empty() {
+        package.push(rest);
+    }
+    package.join(".")
+}
+
+/// Whether the module at `path`, named `module`, imports anything from its own top-level
+/// package, anywhere in the file. A module that does not is a leaf of the project's import
+/// graph, so importing it can close no import or package cycle.
+fn imports_own_project(tree: &Root, module: &str) -> bool {
+    let top = module.split('.').next().unwrap_or(module);
+    let internal = |name: &str| name == top || name.starts_with(&format!("{top}."));
+    tree.root().dfs().any(|node| match &*node.kind() {
+        "import_statement" => node.field_children("name").any(|n| {
+            let name = n.field("name").unwrap_or(n);
+            internal(&name.text())
+        }),
+        "import_from_statement" => node
+            .field("module_name")
+            .is_some_and(|m| m.kind() == "relative_import" || internal(&m.text())),
+        _ => false,
+    })
+}
+
+/// Whether `helper_path` sits in a package whose `__init__.py` declares `__all__` and
+/// `site_path` lies outside that package, so importing past the facade would raise
+/// `untangle/bypassed-package-facade`.
+fn behind_facade(site_path: &Path, helper_path: &Path) -> bool {
+    let Some(package) = helper_path.parent() else {
+        return false;
+    };
+    !site_path.starts_with(package)
+        && std::fs::read_to_string(package.join("__init__.py")).is_ok_and(|s| s.contains("__all__"))
+}
+
+/// Whether the top level of `tree` holds `from <module> import <name>`.
+fn has_from_import(tree: &Root, path: &Path, module: &str, name: &str) -> bool {
+    let importer = crate::imports::module_name(path, Path::is_file).unwrap_or_default();
+    let is_package = path.file_stem().is_some_and(|s| s == "__init__");
+    tree.root().children().any(|stmt| {
+        stmt.kind() == "import_from_statement"
+            && stmt
+                .field("module_name")
+                .is_some_and(|m| absolute_import(&importer, is_package, &m.text()) == module)
+            && stmt
+                .field_children("name")
+                .any(|n| n.kind() == "dotted_name" && n.text() == name)
+    })
+}
+
+/// Edits that replace the inline copy of `name` reported on `line` with the helper call and
+/// import the helper (dynd/xpd#124). `None` when the file already binds `name` to something
+/// else, the helper's module imports other modules of its project or sits behind a package
+/// facade the site is outside of, or a same-module site runs before the helper is defined.
+fn fix_inline_project_helper(
+    (site_path, site): (&Path, &Root),
+    line: usize,
+    (helper_path, helper): (&Path, &Root),
+    name: &str,
+) -> Option<Vec<ByteEdit>> {
+    let (range, replacement) = crate::untangle::inline_helpers::inline_copy_edit(
+        &site.root(),
+        line,
+        &helper.root(),
+        name,
+    )?;
+    let mut edits = vec![ByteEdit {
+        start: range.start,
+        end: range.end,
+        replacement,
+    }];
+    if site_path == helper_path {
+        let def = helper.root().children().find(|n| {
+            n.kind() == "function_definition" && n.field("name").is_some_and(|f| f.text() == name)
+        })?;
+        let in_function = site
+            .root()
+            .dfs()
+            .find(|n| n.range() == range)?
+            .ancestors()
+            .any(|n| n.kind() == "function_definition");
+        return (in_function || range.start >= def.range().end).then_some(edits);
+    }
+    let module = crate::imports::module_name(helper_path, Path::is_file)?;
+    if has_from_import(site, site_path, &module, name) {
+        return Some(edits);
+    }
+    let binds_name = site
+        .root()
+        .dfs()
+        .any(|n| n.kind() == "identifier" && n.text() == name);
+    if binds_name || imports_own_project(helper, &module) || behind_facade(site_path, helper_path) {
+        return None;
+    }
+    let offset = crate::python_ast::module_import_insertion_offset(site, site.source())?;
+    if offset > range.start {
+        return None;
+    }
+    edits.push(ByteEdit {
+        start: offset,
+        end: offset,
+        replacement: format!("from {module} import {name}\n"),
+    });
+    Some(edits)
+}
+
 fn resolve_import_from_dotted(
     root: &Path,
     caller_path: &Path,
@@ -484,6 +643,10 @@ pub(crate) fn evaluate_feasibility_batch(
     let mut wrapper_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     let mut module_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     for (idx, check) in checks.iter().enumerate() {
+        if check.rule_name == "inline-project-helper" {
+            results[idx] = can_plan_inline_project_helper(root, files, sources, by_shown, check);
+            continue;
+        }
         match check.rule_name {
             "default-argument" | "bypassed-package-facade" => {
                 file_local_groups
@@ -821,6 +984,42 @@ impl SequentialPlanState<'_> {
                     && let Some(edits) = fix_facade_import(tree, line, facade)
                 {
                     let before = self.before_syntax(abs, tree);
+                    if edits_accepted_with_before(
+                        tree.source(),
+                        before,
+                        edits.clone(),
+                        ImportRepeatCheck::Verify,
+                    ) {
+                        push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
+                    }
+                }
+            }
+            "inline-project-helper" if self.allowed >= Applicability::Unsafe => {
+                let helper_abs = issue.related.first().map(|helper| {
+                    std::fs::canonicalize(self.root.join(&helper.file))
+                        .unwrap_or_else(|_| self.root.join(&helper.file))
+                });
+                if let Some(helper_abs) = helper_abs
+                    && let Some(helper_tree) = self.sources.get(&helper_abs)
+                    && let Some(name) = issue.symbol.as_deref()
+                    && let Some(mut edits) = fix_inline_project_helper(
+                        (abs, tree),
+                        line,
+                        (&helper_abs, helper_tree),
+                        name,
+                    )
+                {
+                    let before = self.before_syntax(abs, tree);
+                    if let Some(batched) = self.batched_edits.get(abs) {
+                        edits.retain(|edit| {
+                            edit.start != edit.end
+                                || !batched.iter().any(|(_, existing)| {
+                                    existing.start == edit.start
+                                        && existing.end == edit.end
+                                        && existing.replacement == edit.replacement
+                                })
+                        });
+                    }
                     if edits_accepted_with_before(
                         tree.source(),
                         before,

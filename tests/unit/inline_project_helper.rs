@@ -1,4 +1,4 @@
-use super::{file_forms, inline_copies};
+use super::{file_forms, inline_copies, inline_copy_edit};
 
 const HELPERS: &str = "import numpy as np\n\n\ndef integer_scalar(value: object) -> bool:\n    \"\"\"Doc.\"\"\"\n    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)\n\n\n\ndef capacity_ok(b0, bn, capacity):\n    return bn <= capacity and b0 >= -capacity\n";
 
@@ -170,4 +170,76 @@ fn preferred_helper_boundary_table() {
             "{label}: reports without preferred-helpers"
         );
     }
+}
+
+/// One row: a label, the code of a second module, the 1-based line of the reported site, and
+/// the text `inline_copy_edit` writes over the site, or `None` when it leaves the site alone.
+type EditRow = (&'static str, &'static str, usize, Option<&'static str>);
+
+/// The executable fix replaces the whole maximal condition with the suggestion and keeps the
+/// operands the helper does not cover (dynd/xpd#124). A condition holding a comment, the body
+/// of another one-return helper, a line without a copy, and a helper the other module does not
+/// define get no edit.
+const EDIT_ROWS: &[EditRow] = &[
+    (
+        "negated copy with an extra disjunct",
+        "def f(n):\n    if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 1:\n        raise ValueError\n",
+        2,
+        Some("not integer_scalar(n) or n < 1"),
+    ),
+    (
+        "whole positive copy",
+        "def f(x):\n    ok = isinstance(x, (int, np.integer)) and not isinstance(x, bool)\n    return ok\n",
+        2,
+        Some("integer_scalar(x)"),
+    ),
+    (
+        "comment inside the condition",
+        "def f(x):\n    ok = (\n        isinstance(x, (int, np.integer))  # numbers\n        and not isinstance(x, bool)\n    )\n    return ok\n",
+        3,
+        None,
+    ),
+    (
+        "body of another one-return helper",
+        "def positive(x):\n    return isinstance(x, (int, np.integer)) and not isinstance(x, bool) and x > 0\n",
+        2,
+        None,
+    ),
+    (
+        "parenthesized body of another one-return helper",
+        "def positive(x):\n    return (\n        isinstance(x, (int, np.integer)) and not isinstance(x, bool) and x > 0\n    )\n",
+        3,
+        None,
+    ),
+    (
+        "other line",
+        "def f(n):\n    if isinstance(n, bool) or not isinstance(n, (int, np.integer)) or n < 1:\n        raise ValueError\n",
+        1,
+        None,
+    ),
+];
+
+#[test]
+fn inline_copy_edit_boundary_table() {
+    let helpers = crate::syntax::parse(HELPERS);
+    for &(label, code, line, expected) in EDIT_ROWS {
+        let site = crate::syntax::parse(code);
+        let edit = inline_copy_edit(&site.root(), line, &helpers.root(), "integer_scalar");
+        assert_eq!(
+            edit.as_ref().map(|(_, text)| text.as_str()),
+            expected,
+            "{label}"
+        );
+        if let Some((range, _)) = edit {
+            assert!(
+                site.source()[range].contains("isinstance"),
+                "{label}: range covers the condition"
+            );
+        }
+    }
+    let site = crate::syntax::parse(EDIT_ROWS[0].1);
+    assert!(
+        inline_copy_edit(&site.root(), 2, &helpers.root(), "capacity_ok").is_none(),
+        "helper that the site does not copy"
+    );
 }

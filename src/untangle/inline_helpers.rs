@@ -9,6 +9,7 @@
 //! negation, or when the helper's operands are a sub-multiset of one chain of the site.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +105,8 @@ pub(crate) struct InlineCopy {
     pub(crate) path: String,
     pub(crate) line: usize,
     pub(crate) helper: String,
+    /// The shown path of the file that defines the helper.
+    pub(crate) helper_path: String,
     pub(crate) message: String,
 }
 
@@ -408,12 +411,18 @@ pub(crate) fn file_forms(root: &Node<'_>) -> FileForms {
 
 /// The name of the module-level one-`return` function whose return value is `node`.
 fn whole_return_of(node: &Node<'_>) -> Option<String> {
-    let statement = node.parent().filter(|p| p.kind() == "return_statement")?;
+    let mut statement = node.parent()?;
+    while statement.kind() == "parenthesized_expression" {
+        statement = statement.parent()?;
+    }
+    if statement.kind() != "return_statement" {
+        return None;
+    }
     let function = statement.parent()?.parent()?;
     if function.kind() != "function_definition" {
         return None;
     }
-    let returned = single_return(&function)?;
+    let returned = unwrap_parens(single_return(&function)?);
     (returned.range() == node.range())
         .then(|| function.field("name").map(|n| n.text().into_owned()))
         .flatten()
@@ -437,31 +446,41 @@ fn module_function_of(node: &Node<'_>) -> Option<String> {
         .flatten()
 }
 
-fn collect_sites(node: &Node<'_>, sites: &mut Vec<Site>) {
+/// The site of one maximal `and`/`or`/`not` node, when it has enough operands.
+fn site_of(node: &Node<'_>) -> Option<Site> {
+    let mut texts = Vec::new();
+    if node.kind() == "boolean_operator"
+        && let Some(word) = node.field("operator").map(|o| o.text().into_owned())
+    {
+        let mut operands = Vec::new();
+        chain_operands(node, &word, &mut operands);
+        texts = operands.iter().map(|o| o.text().into_owned()).collect();
+    }
+    let site_form = form(node, &[], false);
+    (operand_count(&site_form) >= HELPER_OPERANDS).then(|| Site {
+        line: node.start_pos().line() + 1,
+        form: site_form,
+        texts,
+        whole_return_of: whole_return_of(node),
+        inside: module_function_of(node),
+    })
+}
+
+/// The maximal `and`/`or`/`not` nodes under `node`.
+fn chain_nodes<'t>(node: &Node<'t>, out: &mut Vec<Node<'t>>) {
     if is_chain(node) {
-        let mut texts = Vec::new();
-        if node.kind() == "boolean_operator"
-            && let Some(word) = node.field("operator").map(|o| o.text().into_owned())
-        {
-            let mut operands = Vec::new();
-            chain_operands(node, &word, &mut operands);
-            texts = operands.iter().map(|o| o.text().into_owned()).collect();
-        }
-        let site_form = form(node, &[], false);
-        if operand_count(&site_form) >= HELPER_OPERANDS {
-            sites.push(Site {
-                line: node.start_pos().line() + 1,
-                form: site_form,
-                texts,
-                whole_return_of: whole_return_of(node),
-                inside: module_function_of(node),
-            });
-        }
+        out.push(node.clone());
         return;
     }
     for child in node.children() {
-        collect_sites(&child, sites);
+        chain_nodes(&child, out);
     }
+}
+
+fn collect_sites(node: &Node<'_>, sites: &mut Vec<Site>) {
+    let mut nodes = Vec::new();
+    chain_nodes(node, &mut nodes);
+    sites.extend(nodes.iter().filter_map(site_of));
 }
 
 /// Unifies a helper tree with a site tree, binding each hole to one site subtree.
@@ -646,6 +665,7 @@ fn render(tree: &Tree) -> String {
 
 /// A helper with the module that defines it.
 struct Candidate<'h> {
+    path: &'h str,
     module: &'h str,
     helper: &'h Helper,
 }
@@ -731,17 +751,18 @@ fn rewritten(site: &Site, found: &Match) -> String {
 /// shown path, its dotted module name, and its forms.
 pub(crate) fn inline_copies(files: &[(&str, Option<&str>, &FileForms)]) -> Vec<InlineCopy> {
     let mut by_form: BTreeMap<String, Vec<Candidate<'_>>> = BTreeMap::new();
-    for &(_, module, forms) in files {
+    for &(path, module, forms) in files {
         let Some(module) = module else {
             continue;
         };
         for helper in &forms.helpers {
             let mut key = format!("{}:", helper.parameters);
             form_key(&helper.form, &mut key);
-            by_form
-                .entry(key)
-                .or_default()
-                .push(Candidate { module, helper });
+            by_form.entry(key).or_default().push(Candidate {
+                path,
+                module,
+                helper,
+            });
         }
     }
     if by_form.is_empty() {
@@ -801,12 +822,39 @@ pub(crate) fn inline_copies(files: &[(&str, Option<&str>, &FileForms)]) -> Vec<I
                 path: path.to_owned(),
                 line: site.line,
                 helper: chosen.helper.name.clone(),
+                helper_path: chosen.path.to_owned(),
                 message,
             });
         }
     }
     copies.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
     copies
+}
+
+/// The byte range and replacement text of the inline copy of `helper` that starts on `line`
+/// of `site_root`, with `helper` read from `helper_root` (dynd/xpd#124). `None` when no
+/// copy starts there, the copy holds a comment that the rewrite would drop, or the copy is
+/// the return value of a one-return function: rewriting another helper's body changes its
+/// form, so a later pass would match the call sites just fixed against it.
+pub(crate) fn inline_copy_edit(
+    site_root: &Node<'_>,
+    line: usize,
+    helper_root: &Node<'_>,
+    helper: &str,
+) -> Option<(Range<usize>, String)> {
+    let forms = file_forms(helper_root);
+    let helper = forms.helpers.iter().find(|h| h.name == helper)?;
+    let mut nodes = Vec::new();
+    chain_nodes(site_root, &mut nodes);
+    nodes
+        .iter()
+        .filter(|node| node.start_pos().line() + 1 == line)
+        .filter(|node| !node.dfs().any(|n| n.kind() == "comment"))
+        .find_map(|node| {
+            let site = site_of(node).filter(|site| site.whole_return_of.is_none())?;
+            let found = match_site(helper, &site)?;
+            Some((node.range(), rewritten(&site, &found)))
+        })
 }
 
 #[cfg(test)]

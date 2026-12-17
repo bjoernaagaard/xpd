@@ -4,7 +4,7 @@ mod dependency_cycles;
 mod facade_bypass;
 mod go_graph;
 mod go_symbols;
-mod inline_helpers;
+pub(crate) mod inline_helpers;
 mod javascript_graph;
 mod javascript_symbols;
 mod module_graph;
@@ -301,7 +301,8 @@ pub(crate) fn evaluate_file_local(
 
 /// `untangle/inline-project-helper` findings over the forms of production Python files: inline
 /// copies of one-`return` predicates, and functions that repeat the guards of a
-/// `preferred-helpers` validator.
+/// `preferred-helpers` validator. A predicate copy also names the helper's file, which its
+/// executable fix reads (dynd/xpd#124); validator copies carry only the site and keep the brief.
 fn inline_copy_findings(
     files: &[(&str, Option<&str>, &inline_helpers::FileForms)],
     preferred: &[String],
@@ -312,15 +313,25 @@ fn inline_copy_findings(
         .collect();
     let copies = inline_helpers::inline_copies(files)
         .into_iter()
-        .map(|copy| (copy.path, copy.line, copy.message, copy.helper));
+        .map(|copy| {
+            (
+                copy.path,
+                copy.line,
+                copy.message,
+                copy.helper,
+                Some(copy.helper_path),
+            )
+        });
     let validator_copies = validators::validator_copies(&validator_inputs, preferred)
         .into_iter()
-        .map(|copy| (copy.path, copy.line, copy.message, copy.helper));
+        .map(|copy| (copy.path, copy.line, copy.message, copy.helper, None));
     copies
         .chain(validator_copies)
-        .map(|(path, line, message, helper)| Finding {
+        .map(|(path, line, message, helper, helper_path)| Finding {
             kind: UntangleKind::InlineProjectHelper,
-            places: vec![FindingPlace::line(&path, line)],
+            places: std::iter::once(FindingPlace::line(&path, line))
+                .chain(helper_path.as_deref().map(FindingPlace::file))
+                .collect(),
             evidence: message,
             symbol: Some(helper),
         })

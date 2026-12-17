@@ -5,6 +5,8 @@ message: This code spells out a predicate or validator the project already defin
 rule:
   kind: module
 metadata:
+  fix: unsafe
+  workspaceFix: true
   rustAnalyzer: true
   fixPlan:
     kind: refactorBrief
