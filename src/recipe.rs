@@ -573,6 +573,8 @@ pub(crate) fn harvest(
                 installed: None,
                 installed_version: None,
                 calls: Vec::new(),
+                return_expression: None,
+                recursions: Vec::new(),
             });
         }
     }

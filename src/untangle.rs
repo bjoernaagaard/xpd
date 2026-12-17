@@ -4,7 +4,7 @@ mod dependency_cycles;
 mod facade_bypass;
 mod go_graph;
 mod go_symbols;
-mod inline_expressions;
+pub(crate) mod inline_expressions;
 pub(crate) mod inline_helpers;
 mod javascript_graph;
 mod javascript_symbols;

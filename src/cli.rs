@@ -128,7 +128,7 @@ struct FindArgs {
         conflicts_with_all = ["query", "exact", "code", "similar_to", "kind", "category", "role", "check", "write_vectors"]
     )]
     duplicates: Option<index::DuplicateScope>,
-    /// Minimum score in (0.0, 1.0] for `--duplicates` (default: 0.85): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
+    /// Minimum score in (0.0, 1.0] for `--duplicates` (default: 0.85): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls, equal return values or a rare recursion.
     #[arg(long, requires = "duplicates")]
     min_similarity: Option<f32>,
     /// Keep `--duplicates` pairs where either side is this dotted module or lies below it. Repeat to name several.
@@ -819,6 +819,8 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.members.clear();
             entry.parameters_written.clear();
             entry.calls.clear();
+            entry.return_expression = None;
+            entry.recursions.clear();
             entry.summary = first_paragraph(&entry.summary);
         }
     }
@@ -1378,10 +1380,20 @@ fn print_similar_pairs(page: &index::DuplicatePage, offset: usize, format: Forma
                     _ => entry.name.clone(),
                 };
                 let evidence = pair.code_similarity.map_or_else(String::new, |cosine| {
-                    format!(
-                        "  (code {cosine:.4}, shared calls: {})",
-                        pair.shared_calls.join(", ")
-                    )
+                    let mut parts = vec![format!("code {cosine:.4}")];
+                    if !pair.shared_calls.is_empty() {
+                        parts.push(format!("shared calls: {}", pair.shared_calls.join(", ")));
+                    }
+                    if pair.equal_return {
+                        parts.push("equal return values".to_owned());
+                    }
+                    if !pair.shared_recursions.is_empty() {
+                        parts.push(format!(
+                            "shared recursions: {}",
+                            pair.shared_recursions.join(", ")
+                        ));
+                    }
+                    format!("  ({})", parts.join("; "))
                 });
                 println!(
                     "{:.4}  {}  <->  {}{evidence}",

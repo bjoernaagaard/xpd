@@ -3174,6 +3174,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "faster-hex",
+ "fastrand",
  "gix",
  "globset",
  "http",

@@ -46,8 +46,8 @@ const NOT_VALIDATORS: &[&str] = &[
     "format",
     "open",
 ];
-const SUM: &str = "unordered:+";
-const PRODUCT: &str = "unordered:*";
+pub(crate) const SUM: &str = "unordered:+";
+pub(crate) const PRODUCT: &str = "unordered:*";
 /// Module aliases that name no operation of their own.
 const NAMESPACES: &[&str] = &[
     "np", "numpy", "math", "scipy", "sp", "linalg", "special", "dtype",
@@ -610,11 +610,9 @@ fn anchored(tree: &Tree, parameters: &[Parameter]) -> Tree {
     }
 }
 
-fn formula_of(function: &Node<'_>) -> Option<Formula> {
-    let name = function.field("name")?.text().into_owned();
-    if name.starts_with('_') {
-        return None;
-    }
+/// The parameters of a function whose body is a formula preamble and a final `return`, with the
+/// returned expression before and after normalization. Parameters are the holes.
+fn normalized_return<'t>(function: &Node<'t>) -> Option<(Vec<Parameter>, Node<'t>, Tree)> {
     let params = parameters(function)?;
     let body = function.field("body")?;
     let all = statements(&body);
@@ -630,7 +628,26 @@ fn formula_of(function: &Node<'_>) -> Option<Formula> {
         parameters: &holes,
         locals: &locals,
     };
-    let formula = norm(&returned, &scope);
+    let tree = norm(&returned, &scope);
+    Some((params, returned, tree))
+}
+
+/// The normalized return expression of any function, public or private, with its parameter
+/// count: locals substituted, coercions stripped, sums and products flattened and unordered.
+/// `xpd index` turns it into the canonical return expression that `find(duplicates)` tests for
+/// numeric identity (dynd/xpd#126).
+pub(crate) fn return_expression(function: &Node<'_>) -> Option<(usize, Tree)> {
+    let (params, _, tree) = normalized_return(function)?;
+    Some((params.len(), tree))
+}
+
+fn formula_of(function: &Node<'_>) -> Option<Formula> {
+    let name = function.field("name")?.text().into_owned();
+    if name.starts_with('_') {
+        return None;
+    }
+    let (params, returned, formula) = normalized_return(function)?;
+    let holes: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
     let mut read = BTreeSet::new();
     holes_read(&formula, &mut read);
     let complete = params

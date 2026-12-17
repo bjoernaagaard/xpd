@@ -142,7 +142,7 @@ struct FindInput {
     /// Find nearest semantic near-duplicate symbol pairs across loaded sidecar code vectors (`all` or `cross-module`).
     #[serde(default)]
     duplicates: Option<index::DuplicateScope>,
-    /// Minimum score in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
+    /// Minimum score in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls, equal return values or a rare recursion.
     #[serde(default)]
     min_similarity: Option<f32>,
     /// Keep `duplicates` pairs where either side is one of these dotted modules or lies below one.
@@ -506,14 +506,20 @@ impl FindEntryJson {
 struct SimilarPairJson {
     left: FindEntryJson,
     right: FindEntryJson,
-    /// The ranking score: the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
+    /// The ranking score: the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls, equal return values or a rare recursion.
     similarity: f32,
-    /// The plain code-vector cosine, when shared calls lifted `similarity` above it.
+    /// The plain code-vector cosine, when evidence lifted `similarity` above it.
     #[serde(skip_serializing_if = "Option::is_none")]
     code_similarity: Option<f32>,
     /// The NumPy/SciPy calls both bodies make, when they lifted `similarity`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     shared_calls: Vec<String>,
+    /// Whether both return expressions agree at every seeded random point, when that lifted `similarity`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    equal_return: bool,
+    /// The recursion tags both bodies carry, such as `backward:t+1:seed[-1]<-[-1]:reduce(last)`, when they lifted `similarity`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    shared_recursions: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -1264,6 +1270,8 @@ fn duplicate_find_response(
             similarity: pair.similarity,
             code_similarity: pair.code_similarity,
             shared_calls: pair.shared_calls,
+            equal_return: pair.equal_return,
+            shared_recursions: pair.shared_recursions,
         })
         .collect();
     Ok(FindResponse {

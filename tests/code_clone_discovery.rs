@@ -845,8 +845,8 @@ const CALL_CLONE_FIXTURE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-fn index_call_fixture(root: &Path) -> String {
-    for (rel, content) in CALL_CLONE_FIXTURE_FILES {
+fn index_package(root: &Path, files: &[(&str, &str)], package: &str) -> String {
+    for (rel, content) in files {
         let dest = root.join(rel);
         fs::create_dir_all(dest.parent().expect("fixture parent")).expect("create fixture dir");
         fs::write(&dest, content).expect("write fixture file");
@@ -857,9 +857,9 @@ fn index_call_fixture(root: &Path) -> String {
         root,
         &[
             "index",
-            "calls",
+            package,
             "--package",
-            "calls",
+            package,
             "--write-vectors",
             "-o",
             &out_str,
@@ -870,18 +870,22 @@ fn index_call_fixture(root: &Path) -> String {
     out_str
 }
 
-fn duplicate_pairs(root: &Path, index: &str) -> Vec<Value> {
+fn index_call_fixture(root: &Path) -> String {
+    index_package(root, CALL_CLONE_FIXTURE_FILES, "calls")
+}
+
+fn package_pairs(root: &Path, index: &str, package: &str, min_similarity: &str) -> Vec<Value> {
     let page = run_xpd(
         root,
         &[
             "find",
             "--duplicates",
             "--package",
-            "calls",
+            package,
             "--index",
             index,
             "--min-similarity",
-            "0.3",
+            min_similarity,
             "--limit",
             "100000",
             "--format",
@@ -889,6 +893,30 @@ fn duplicate_pairs(root: &Path, index: &str) -> Vec<Value> {
         ],
     );
     page["pairs"].as_array().expect("pairs array").clone()
+}
+
+fn duplicate_pairs(root: &Path, index: &str) -> Vec<Value> {
+    package_pairs(root, index, "calls", "0.3")
+}
+
+/// Each indexed entry by name, from the sidecar `<package>.json`.
+fn sidecar_entries(index: &str, package: &str) -> std::collections::HashMap<String, Value> {
+    let sidecar: Value = serde_json::from_str(
+        &fs::read_to_string(Path::new(index).join(format!("{package}.json")))
+            .expect("read sidecar"),
+    )
+    .expect("sidecar JSON");
+    sidecar["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| {
+            (
+                entry["name"].as_str().expect("name").to_owned(),
+                entry.clone(),
+            )
+        })
+        .collect()
 }
 
 fn pair_names(pair: &Value) -> (String, String) {
@@ -1037,4 +1065,379 @@ fn slice6_call_sequence_evidence_lifts_duplicate_scores() {
         "common calls alone never lift a pair: {}",
         lifted[sharpe]
     );
+}
+
+/// Algebraically equal clones from the scikit-com sweep (dynd/xpd#126): the hedged generator
+/// profit written expanded and as net cover, with one control per false-positive guard.
+const ALGEBRA_FIXTURE_FILES: &[(&str, &str)] = &[
+    (
+        "algebra/__init__.py",
+        "\"\"\"Algebraic clone fixture.\"\"\"\n",
+    ),
+    (
+        "algebra/structural/contract_bidding.py",
+        r#"import numpy as np
+
+
+def hedged_variable_profit(price, residual_demand, marginal_cost, contract_price, contract_quantity):
+    """Generator period variable profit ``DR(p)*(p - MC) - (p - PC)*QC``."""
+    p = np.asarray(price, dtype=np.float64)
+    dr = np.asarray(residual_demand, dtype=np.float64)
+    return dr * (p - marginal_cost) - (p - contract_price) * contract_quantity
+
+
+def hedged_profit_net_cover(price, residual_demand, marginal_cost, contract_price, contract_quantity):
+    """Equivalent profit ``(DR(p) - QC)*(p - MC) + (PC - MC)*QC``."""
+    p = np.asarray(price, dtype=np.float64)
+    dr = np.asarray(residual_demand, dtype=np.float64)
+    return (dr - contract_quantity) * (p - marginal_cost) + (
+        contract_price - marginal_cost
+    ) * contract_quantity
+
+
+def hedged_profit_labelled(price, residual_demand, marginal_cost, contract_price, contract_quantity, label):
+    """Generator period variable profit ``DR(p)*(p - MC) - (p - PC)*QC`` for a labelled unit."""
+    p = np.asarray(price, dtype=np.float64)
+    dr = np.asarray(residual_demand, dtype=np.float64)
+    return dr * (p - marginal_cost) - (p - contract_price) * contract_quantity
+
+
+def hedged_profit_hourly_sum(p, dr, mc, qc):
+    """Variable profit over seven weighted hours ``sum_k k*(DR - QC)*(p - MC)``."""
+    return (
+        1 * (dr - qc) * (p - mc) + 2 * (dr - qc) * (p - mc) + 3 * (dr - qc) * (p - mc)
+        + 4 * (dr - qc) * (p - mc) + 5 * (dr - qc) * (p - mc) + 6 * (dr - qc) * (p - mc)
+        + 7 * (dr - qc) * (p - mc)
+    )
+
+
+def hedged_profit_hourly_total(p, dr, mc, qc):
+    """Variable profit over seven weighted hours ``28*(DR - QC)*(p - MC)``."""
+    return 28 * (dr - qc) * (p - mc)
+"#,
+    ),
+    (
+        "algebra/structural/_helpers.py",
+        r#"import numpy as np
+
+
+def _hedged_variable_profit(price, residual_demand, marginal_cost, contract_price, contract_quantity):
+    """Generator period variable profit ``DR(p)*(p - MC) - (p - PC)*QC``."""
+    p = np.asarray(price, dtype=np.float64)
+    dr = np.asarray(residual_demand, dtype=np.float64)
+    return dr * (p - marginal_cost) - (p - contract_price) * contract_quantity
+
+
+def _hedged_profit_net_cover(price, residual_demand, marginal_cost, contract_price, contract_quantity):
+    """Equivalent profit ``(DR(p) - QC)*(p - MC) + (PC - MC)*QC``."""
+    p = np.asarray(price, dtype=np.float64)
+    dr = np.asarray(residual_demand, dtype=np.float64)
+    return (dr - contract_quantity) * (p - marginal_cost) + (
+        contract_price - marginal_cost
+    ) * contract_quantity
+"#,
+    ),
+];
+
+#[test]
+fn slice7_equal_return_expressions_lift_duplicate_scores() {
+    let dir = TempDir::new().expect("temp dir");
+    let index = index_package(dir.path(), ALGEBRA_FIXTURE_FILES, "algebra");
+    let entries = sidecar_entries(&index, "algebra");
+    let contract = "algebra.structural.contract_bidding";
+    let helpers = "algebra.structural._helpers";
+    assert_eq!(
+        entries[&format!("{contract}.hedged_variable_profit")]["return_expression"],
+        "(+ (* $1 (+ $0 (- $2))) (- (* $4 (+ $0 (- $3)))))",
+        "index records the normalized return over parameter positions, coercions stripped"
+    );
+    assert!(
+        entries[&format!("{contract}.hedged_profit_hourly_sum")]
+            .get("return_expression")
+            .is_none(),
+        "an expression above the size cap is not recorded"
+    );
+    for control in [
+        "hedged_profit_hourly_total",
+        "hedged_profit_labelled",
+        "hedged_profit_net_cover",
+    ] {
+        assert!(
+            entries[&format!("{contract}.{control}")]["return_expression"].is_string(),
+            "{control} records a return expression, so its row tests only its guard"
+        );
+    }
+    assert!(
+        entries[&format!("{helpers}._hedged_profit_net_cover")]["return_expression"].is_string(),
+        "private functions record return expressions too"
+    );
+
+    let pairs = package_pairs(dir.path(), &index, "algebra", "0.3");
+    let pair = |a: &str, b: &str| {
+        pairs
+            .iter()
+            .find(|pair| pair_names(pair) == (a.to_owned(), b.to_owned()))
+            .cloned()
+    };
+    let rows = [
+        (
+            "equal hedged profit",
+            format!("{contract}.hedged_profit_net_cover"),
+            format!("{contract}.hedged_variable_profit"),
+            true,
+        ),
+        (
+            "parameter count differs",
+            format!("{contract}.hedged_profit_labelled"),
+            format!("{contract}.hedged_profit_net_cover"),
+            false,
+        ),
+        (
+            "above the size cap",
+            format!("{contract}.hedged_profit_hourly_sum"),
+            format!("{contract}.hedged_profit_hourly_total"),
+            false,
+        ),
+        (
+            "both sides private",
+            format!("{helpers}._hedged_profit_net_cover"),
+            format!("{helpers}._hedged_variable_profit"),
+            false,
+        ),
+    ];
+    for (row, left, right, lifted) in rows {
+        let found = pair(&left, &right);
+        let equal = found
+            .as_ref()
+            .is_some_and(|p| p["equal_return"].as_bool() == Some(true));
+        assert_eq!(equal, lifted, "{row}: {found:?}");
+        if lifted {
+            let found = found.expect("lifted pair");
+            let code = found["code_similarity"].as_f64().expect("code_similarity");
+            let score = found["similarity"].as_f64().expect("similarity");
+            assert!(
+                code >= 0.75 - 1e-6,
+                "{row}: equal returns need the cosine floor"
+            );
+            assert!(
+                (score - (code + 0.6 * (1.0 - code))).abs() < 1e-4 && score > 0.85,
+                "{row}: equal returns close 60% of the gap to 1: {found}"
+            );
+        }
+    }
+}
+
+/// Hamilton-filter and Kim-smoother copies from the scikit-com sweep (dynd/xpd#127): three
+/// smoothers written as `xi.sum(axis=1)`, `pairwise *= ...` and a normalized `@` inside a class
+/// method, the forward filters next to them, and a backward induction from a terminal payoff.
+const RECURSION_FIXTURE_FILES: &[(&str, &str)] = &[
+    (
+        "recur/__init__.py",
+        "\"\"\"Recursion clone fixture.\"\"\"\n",
+    ),
+    (
+        "recur/balancing/regime_switching.py",
+        r#"import numpy as np
+
+
+def filter_balancing_prices(emission, transitions, initial):
+    """Return the marginal log likelihood and normalized log state probabilities."""
+    predicted = np.empty_like(emission)
+    filtered = np.empty_like(emission)
+    scales = np.empty(len(emission))
+    predicted[0] = np.log(initial)
+    for t, density in enumerate(emission):
+        if t:
+            joint = filtered[t - 1, :, None] + transitions[t - 1]
+            predicted[t] = np.logaddexp(joint[0], joint[1])
+        left, right = predicted[t] + density
+        scales[t] = np.logaddexp(left, right)
+        filtered[t] = left - scales[t], right - scales[t]
+    return float(scales.sum()), predicted, filtered
+
+
+def smooth_balancing_prices(predicted, filtered, transitions):
+    """Recover smoothed probabilities and adjacent state pairs from log filter output."""
+    backward = np.exp(filtered[:-1, :, None] + transitions - predicted[1:, None, :])
+    xi = np.empty_like(backward)
+    smoothed = np.empty_like(filtered)
+    smoothed[-1] = np.exp(filtered[-1])
+    for k in reversed(range(len(xi))):
+        xi[k] = backward[k] * smoothed[k + 1]
+        smoothed[k] = xi[k].sum(axis=1)
+    return smoothed, xi
+"#,
+    ),
+    (
+        "recur/forecasting/regime_distribution.py",
+        r#"import numpy as np
+from scipy.special import log_softmax
+
+
+def forward_probabilities(density, transition, initial):
+    """Normalize log probabilities after each emission to retain extreme observations."""
+    prior = np.log(initial)
+    filtered = np.empty_like(density)
+    increments = np.empty(len(density))
+    for t, emission in enumerate(density):
+        if t:
+            prior = np.logaddexp.reduce(filtered[t - 1, :, None] + transition[t - 1])
+        joint = prior + emission
+        normalizer = np.logaddexp.reduce(joint)
+        increments[t] = normalizer
+        filtered[t] = joint - normalizer
+    return float(increments.sum()), filtered, transition
+
+
+def regime_posterior(density, transition, initial):
+    """Combine the forward filter with the backward recursion for smoothed probabilities."""
+    likelihood, filtered, transition = forward_probabilities(density, transition, initial)
+    smoothed = np.empty_like(filtered)
+    smoothed[-1] = np.exp(filtered[-1])
+    pairwise = np.exp(log_softmax(filtered[:-1, :, None] + transition, axis=1))
+    for t in reversed(range(len(density) - 1)):
+        pairwise[t] *= smoothed[t + 1]
+        smoothed[t] = pairwise[t].sum(axis=1)
+    return likelihood, np.exp(filtered), smoothed, pairwise
+"#,
+    ),
+    (
+        "recur/derivatives/spike_regime_spot.py",
+        r#"import numpy as np
+
+
+def filter_regimes(prices, transition, prior):
+    """Accumulate log evidence and filtered probabilities of the base and spike regimes."""
+    filtered = np.empty((prices.size, 2))
+    evidence = np.empty_like(prices)
+    other = 1 - prior
+    for t, price in enumerate(prices):
+        a, b = np.log(prior) - price**2, np.log(other) - abs(price)
+        evidence[t] = np.logaddexp(a, b)
+        f, g = np.exp(a - evidence[t]), np.exp(b - evidence[t])
+        filtered[t] = f, g
+        prior, other = f * transition[0][0] + g * transition[1][0], f * transition[0][1] + g * transition[1][1]
+    return evidence.sum(), filtered
+
+
+class SpikeRegimeParameters:
+    """Base and spike regime parameters with a filter and a smoother."""
+
+    def __init__(self, transition, prior):
+        self.transition = transition
+        self.prior = prior
+
+    def infer(self, prices):
+        """Filter and smooth one price series, starting at the presample base."""
+        likelihood, filtered = filter_regimes(prices, self.transition, self.prior)
+        reverse = filtered[:-1, :, None] * np.asarray(self.transition)
+        reverse /= reverse.sum(axis=1, keepdims=True)
+        smoothed = np.empty_like(filtered)
+        smoothed[-1] = filtered[-1]
+        for t in range(len(prices) - 2, -1, -1):
+            row = reverse[t] @ smoothed[t + 1]
+            smoothed[t] = row / row.sum()
+        pairwise = reverse * smoothed[1:, None, :]
+        return likelihood, filtered, smoothed, pairwise
+"#,
+    ),
+    (
+        "recur/derivatives/exercise.py",
+        r#"import numpy as np
+
+
+def option_values(payoff, transition, discount):
+    """Backward induction of discounted option values on a Markov price grid."""
+    values = np.empty((len(transition) + 1, payoff.size))
+    values[-1] = payoff
+    for t in reversed(range(len(transition))):
+        values[t] = np.maximum(payoff, discount * transition[t] @ values[t + 1])
+    return values
+"#,
+    ),
+];
+
+#[test]
+fn slice8_recursion_tags_pair_smoother_copies() {
+    let dir = TempDir::new().expect("temp dir");
+    let index = index_package(dir.path(), RECURSION_FIXTURE_FILES, "recur");
+    let entries = sidecar_entries(&index, "recur");
+    let smoother = "backward:t+1:seed[-1]<-[-1]:reduce(last)";
+    let rows: [(&str, &str, &[&str]); 7] = [
+        (
+            "smoother via xi.sum(axis=1)",
+            "recur.balancing.regime_switching.smooth_balancing_prices",
+            &[smoother],
+        ),
+        (
+            "smoother via pairwise *=",
+            "recur.forecasting.regime_distribution.regime_posterior",
+            &[smoother],
+        ),
+        (
+            "smoother via @ in a method",
+            "recur.derivatives.spike_regime_spot.SpikeRegimeParameters",
+            &[smoother],
+        ),
+        (
+            "forward filter, elementwise logaddexp",
+            "recur.balancing.regime_switching.filter_balancing_prices",
+            &[],
+        ),
+        (
+            "forward filter, logaddexp.reduce",
+            "recur.forecasting.regime_distribution.forward_probabilities",
+            &["forward:t-1:reduce(first)"],
+        ),
+        (
+            "forward filter, carried scalars",
+            "recur.derivatives.spike_regime_spot.filter_regimes",
+            &[],
+        ),
+        (
+            "backward induction from a payoff",
+            "recur.derivatives.exercise.option_values",
+            &["backward:t+1:seed[-1]:reduce(last)"],
+        ),
+    ];
+    for (row, symbol, expected) in rows {
+        let tags: Vec<&str> = entries[symbol]
+            .get("recursions")
+            .and_then(Value::as_array)
+            .map_or_else(Vec::new, |tags| {
+                tags.iter().filter_map(Value::as_str).collect()
+            });
+        assert_eq!(tags, expected, "{row}: {symbol}");
+    }
+
+    let pairs = package_pairs(dir.path(), &index, "recur", "0.85");
+    let smoothers = [
+        "recur.balancing.regime_switching.smooth_balancing_prices",
+        "recur.derivatives.spike_regime_spot.SpikeRegimeParameters",
+        "recur.forecasting.regime_distribution.regime_posterior",
+    ];
+    for (at, left) in smoothers.iter().enumerate() {
+        for right in &smoothers[at + 1..] {
+            let found = pairs
+                .iter()
+                .find(|pair| pair_names(pair) == ((*left).to_owned(), (*right).to_owned()))
+                .unwrap_or_else(|| panic!("smoothers {left} <> {right} pair: {pairs:?}"));
+            assert_eq!(
+                found["shared_recursions"],
+                json!([smoother]),
+                "the smoother tag lifts the pair: {found}"
+            );
+        }
+    }
+    for pair in &pairs {
+        let (left, right) = pair_names(pair);
+        let lifted_filter = pair.get("shared_recursions").is_some()
+            && [&left, &right]
+                .iter()
+                .any(|name| name.contains("filter") || name.contains("forward"));
+        assert!(
+            !lifted_filter,
+            "forward filters never take the smoother lift: {pair}"
+        );
+    }
 }
