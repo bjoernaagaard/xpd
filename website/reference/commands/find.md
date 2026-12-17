@@ -35,6 +35,8 @@ A playbook is a complete house style module that passes [`style = "strict"`](../
 
 `xpd find` ranks `Symbols`, `Rules`, and `Recipes` by combining keyword scores with semantic embeddings from EmbeddingGemma 300M (downloaded once, 333 MB). Without Python or the cached model, `xpd find` falls back to keyword ranking and notes the fallback on stderr.
 
+`XPD_CACHE_DIR` overrides the cache root. The model and `embed-cpu.lock` share its `models/` directory. CPU encoding uses up to four threads by default. Set `XPD_EMBED_THREADS` to adjust the count or `XPD_EMBED_BACKEND=cpu` to force the built-in backend. The ranking check requires a working model and fails if it cannot load or encode.
+
 | Platform | Embedding model cache |
 | --- | --- |
 | `XDG_CACHE_HOME` set | `$XDG_CACHE_HOME/xpd/models` |

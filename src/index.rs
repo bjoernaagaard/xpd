@@ -582,16 +582,11 @@ impl Library {
     }
 
     /// The embedding model, respecting the configured embedding mode.
-    fn model(&self) -> Option<&Model> {
+    pub(crate) fn model(&self) -> Option<&Model> {
         match self.embed_mode {
             EmbedMode::KeywordsOnly => None,
             EmbedMode::Auto => self.model.get_or_init(Model::open).as_ref(),
         }
-    }
-
-    /// Opens or downloads the embedding model and reports whether semantic search is available.
-    pub(crate) fn ensure_model(&self) -> bool {
-        self.model().is_some()
     }
 
     fn effective_layers(&self) -> Vec<usize> {
@@ -1414,49 +1409,38 @@ pub(crate) fn list_by_role(
     }
 }
 
-/// Whether [`find_batch`] runs keyword-only search or also scores with the embedding model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BatchSearchMode {
-    KeywordsOnly,
-    WithModel,
-}
-
 /// Evaluates many `(query, kind)` searches in one batched embedding pass and parallel scoring.
+/// An empty vector map forces keyword scoring even when the library has a live model.
 pub(crate) fn find_batch(
     library: &Library,
     requests: &[(&str, Kind)],
     limit: usize,
-    mode: BatchSearchMode,
-) -> Vec<Matches> {
-    let precomputed: Option<HashMap<String, Vec<f32>>> = if mode == BatchSearchMode::WithModel {
-        library.model().and_then(|model| {
-            let mut unique: Vec<String> = Vec::new();
-            let mut seen: BTreeSet<String> = BTreeSet::new();
-            for &(query, kind) in requests {
-                if seen.insert(query.to_owned()) {
-                    unique.push(query.to_owned());
-                }
-                if kind == Kind::Rule && limit != 0 {
-                    for part in rule_query_parts(query) {
-                        if seen.insert(part.to_owned()) {
-                            unique.push(part.to_owned());
-                        }
+    model: Option<&Model>,
+) -> Result<Vec<Matches>> {
+    let mut precomputed = HashMap::new();
+    if let Some(model) = model {
+        let mut unique: Vec<String> = Vec::new();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for &(query, kind) in requests {
+            if seen.insert(query.to_owned()) {
+                unique.push(query.to_owned());
+            }
+            if kind == Kind::Rule && limit != 0 {
+                for part in rule_query_parts(query) {
+                    if seen.insert(part.to_owned()) {
+                        unique.push(part.to_owned());
                     }
                 }
             }
-            let refs: Vec<&str> = unique.iter().map(String::as_str).collect();
-            match model.queries(&refs) {
-                Ok(vectors) => Some(unique.into_iter().zip(vectors).collect()),
-                Err(error) => {
-                    eprintln!("xpd: cannot embed the query: {error:#}. Search uses keywords only.");
-                    None
-                }
-            }
-        })
-    } else {
-        None
-    };
-    requests
+        }
+        let refs: Vec<&str> = unique.iter().map(String::as_str).collect();
+        let vectors = model
+            .queries(&refs)
+            .context("cannot embed ranking questions")?;
+        ensure!(vectors.len() == unique.len(), "incomplete embedding batch");
+        precomputed.extend(unique.into_iter().zip(vectors));
+    }
+    Ok(requests
         .par_iter()
         .map(|&(query, kind)| {
             find_with_optional_vectors(
@@ -1467,10 +1451,10 @@ pub(crate) fn find_batch(
                 Some(limit),
                 None,
                 None,
-                precomputed.as_ref(),
+                Some(&precomputed),
             )
         })
-        .collect()
+        .collect())
 }
 
 pub(crate) fn find_with_filters(

@@ -1625,7 +1625,7 @@ fn check_ranking_match(
 /// Asks each question of `path` and fails when its expected entry misses the top five. It also
 /// fails when the code of a playbook has an issue under the strict style. A
 /// question is asked with keyword search, which is what runs without the embedding model, and
-/// again with the model when it is there. A question with `"needs_model": true` is asked only
+/// again with the required model. A question with `"needs_model": true` is asked only
 /// with the model.
 fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
     let questions: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(path)?)?;
@@ -1633,8 +1633,10 @@ fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
     let (open, questions): (Vec<_>, Vec<_>) = questions
         .into_iter()
         .partition(|question| question["open"] == true);
-    let has_model = library.ensure_model();
     let parsed = parse_ranking_questions(&library, &questions)?;
+    let model = library
+        .model()
+        .context("find --check requires the embedding model")?;
     let keyword_indices: Vec<usize> = parsed
         .iter()
         .enumerate()
@@ -1646,27 +1648,13 @@ fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
         .map(|&idx| (parsed[idx].query, parsed[idx].kind))
         .collect();
     let (keyword_results, (model_results, playbooks_result)) = rayon::join(
-        || {
-            index::find_batch(
-                &library,
-                &keyword_requests,
-                5,
-                index::BatchSearchMode::KeywordsOnly,
-            )
-        },
+        || index::find_batch(&library, &keyword_requests, 5, None),
         || {
             rayon::join(
                 || {
-                    has_model.then(|| {
-                        let model_requests: Vec<(&str, Kind)> =
-                            parsed.iter().map(|q| (q.query, q.kind)).collect();
-                        index::find_batch(
-                            &library,
-                            &model_requests,
-                            5,
-                            index::BatchSearchMode::WithModel,
-                        )
-                    })
+                    let model_requests: Vec<(&str, Kind)> =
+                        parsed.iter().map(|q| (q.query, q.kind)).collect();
+                    index::find_batch(&library, &model_requests, 5, Some(model))
                 },
                 check_playbooks_parallel,
             )
@@ -1675,33 +1663,27 @@ fn check_ranking(indexes: &[PathBuf], path: &std::path::Path) -> Result<()> {
 
     let mut asked = [0; 2];
     let mut failed = [0; 2];
-    let mut keyword_iter = keyword_indices.into_iter().zip(keyword_results).peekable();
-    let mut model_iter = model_results.map(Vec::into_iter);
-    for (idx, q) in parsed.iter().enumerate() {
+    let mut keyword_iter = keyword_indices.into_iter().zip(keyword_results?).peekable();
+    let model_results = model_results?;
+    for (idx, (q, matches)) in parsed.iter().zip(model_results).enumerate() {
         if let Some((_, matches)) = keyword_iter.next_if(|(ki, _)| *ki == idx) {
             check_ranking_match(0, "keywords", q, matches, &mut asked, &mut failed);
         }
-        if let Some(matches) = model_iter.as_mut().and_then(Iterator::next) {
-            check_ranking_match(
-                1,
-                "keywords and the embedding model",
-                q,
-                matches,
-                &mut asked,
-                &mut failed,
-            );
-        }
+        check_ranking_match(
+            1,
+            "keywords and the embedding model",
+            q,
+            matches,
+            &mut asked,
+            &mut failed,
+        );
     }
     for (search, name) in [(0, "keywords"), (1, "keywords and the embedding model")] {
-        if search == 1 && !has_model {
-            println!("The embedding model is absent, so search with it is not checked");
-        } else {
-            println!(
-                "{} of {} questions passed with {name}",
-                asked[search] - failed[search],
-                asked[search]
-            );
-        }
+        println!(
+            "{} of {} questions passed with {name}",
+            asked[search] - failed[search],
+            asked[search]
+        );
     }
     let (playbooks, per_playbook) = playbooks_result?;
     let unclean = report_playbooks(&playbooks, per_playbook);

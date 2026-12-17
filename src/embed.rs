@@ -58,9 +58,12 @@ const CPU_LOCK_FILE: &str = "embed-cpu.lock";
 /// A partial download that has not grown for this long belongs to a run that stopped.
 const STALE: Duration = Duration::from_secs(600);
 /// Writes the response body of `argv[1]` over `argv[2]`, the empty download file.
-const DOWNLOAD_PY: &str = "import shutil, sys, urllib.request
+const DOWNLOAD_PY: &str = "import hashlib, shutil, sys, urllib.request
 with urllib.request.urlopen(sys.argv[1], timeout=60) as response, open(sys.argv[2], 'wb') as out:
-    shutil.copyfileobj(response, out, 1 << 20)";
+    shutil.copyfileobj(response, out, 1 << 20)
+with open(sys.argv[2], 'rb') as model:
+    if hashlib.file_digest(model, 'sha256').hexdigest() != 'b5ce9d77a3fc4b3b39ccb5643c36777911cc4eb46a66962eadfa3f5f60490d63':
+        sys.exit('EmbeddingGemma SHA-256 mismatch')";
 
 #[derive(Debug)]
 enum Backend {
@@ -466,10 +469,13 @@ pub(crate) fn data_folder() -> Result<PathBuf> {
     Ok(data.join("xpd"))
 }
 
-/// The folder for files that xpd can make again: `$XDG_CACHE_HOME/xpd`, or else `xpd` in the
+/// The folder for files that xpd can make again: `$XPD_CACHE_DIR`, `$XDG_CACHE_HOME/xpd`, or the
 /// platform's cache folder.
 pub(crate) fn cache_folder() -> Result<PathBuf> {
     let var = |name| env::var_os(name).filter(|value| !value.is_empty());
+    if let Some(cache) = var("XPD_CACHE_DIR") {
+        return Ok(PathBuf::from(cache));
+    }
     let cache = if let Some(cache) = var("XDG_CACHE_HOME") {
         PathBuf::from(cache)
     } else if cfg!(windows) {
@@ -486,11 +492,17 @@ pub(crate) fn cache_folder() -> Result<PathBuf> {
 }
 
 /// Downloads the model to a file of this process and renames it into place, so a stopped run
-/// or a run beside it never leaves a partial model under the real name.
+/// or a run beside it never leaves a partial model under the real name. The OS releases the
+/// lock on exit, including when a downloader is killed.
 fn download(path: &Path) -> Result<()> {
     let folder = path.parent().context("the model path has a folder")?;
     fs::create_dir_all(folder)
         .with_context(|| format!("cannot create {} for the embedding model", folder.display()))?;
+    let lock = open_cpu_lock(path)?;
+    let _held = CpuLock::acquire(Some(&lock))?;
+    if path.is_file() {
+        return Ok(());
+    }
     remove_stale_parts(folder);
     let part = tempfile::Builder::new()
         .prefix(&format!("{FILE}."))

@@ -189,7 +189,7 @@ steps {
     profiles = List("ci")
     depends = "build"
     check = new CommandSpec {
-      command = "\"${CARGO_TARGET_DIR:-target}/debug/xpd\" find --check indexes/questions.json"
+      command = "XPD_EMBED_THREADS=4 \"${CARGO_TARGET_DIR:-target}/debug/xpd\" find --check indexes/questions.json"
       effect = "read"
     }
   }
