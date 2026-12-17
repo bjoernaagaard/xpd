@@ -107,6 +107,11 @@ pub(crate) struct Entry {
     pub(crate) summary: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) keywords: Vec<String>,
+    /// The `numpy` and `scipy` functions that a local function's body calls, resolved through its
+    /// module's imports, in first-use order without repeats. `xpd index` writes them, and
+    /// `find(duplicates)` scores the overlap of two lists as call-sequence clone evidence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) calls: Vec<String>,
     pub(crate) members: Vec<Member>,
     pub(crate) rules: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -361,6 +366,7 @@ pub(crate) fn generate(source: &Path, package: &str, version: &str) -> Result<In
             workflow_role: None,
             installed: None,
             installed_version: None,
+            calls: Vec::new(),
         });
     }
     let mut index = Index {
@@ -932,6 +938,7 @@ impl Entry {
             workflow_role: None,
             installed: None,
             installed_version: None,
+            calls: Vec::new(),
         })
     }
 }
@@ -2222,10 +2229,23 @@ pub(crate) fn find_similar_symbol(
     Ok(collect_candidates(library, ranked, limit, None, None))
 }
 
-/// Default minimum cosine similarity for pairwise semantic duplicate search.
+/// Default minimum score for pairwise duplicate search.
 pub(crate) const DEFAULT_MIN_SIMILARITY: f32 = 0.85;
 /// Default maximum duplicate pairs returned when `--limit` is omitted.
 const DEFAULT_DUPLICATE_LIMIT: usize = 25;
+/// The fewest `numpy`/`scipy` calls two bodies must share before their call overlap counts as
+/// clone evidence, so one shared `np.einsum` never lifts a pair.
+const CALL_EVIDENCE_MIN_SHARED: usize = 3;
+/// The code-vector cosine a pair needs before call overlap may lift its score. Below it the
+/// bodies read too differently for shared calls to mean the same computation.
+const CALL_EVIDENCE_COSINE_FLOOR: f32 = 0.75;
+/// One shared call must be rare: made by at most this share of the symbols that make calls
+/// (or by just the two of the pair). Without such an anchor, bodies that share only
+/// `asarray`, `mean` and `std` would score as clones.
+const CALL_EVIDENCE_ANCHOR_SHARE: f32 = 0.01;
+/// The largest share of the gap between a pair's cosine and 1.0 that call evidence may close.
+/// Identical call sets alone never score a pair as an exact clone.
+const CALL_EVIDENCE_MAX_LIFT: f32 = 0.6;
 
 /// Scope of candidate pairs considered by [`find_duplicate_symbols`].
 #[derive(
@@ -2239,12 +2259,120 @@ pub(crate) enum DuplicateScope {
     CrossModule,
 }
 
-/// One pair of semantically similar indexed symbols ranked by code-vector cosine similarity.
+/// One pair of similar indexed symbols, ranked by code-vector cosine similarity lifted by the
+/// `numpy`/`scipy` calls both bodies make.
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct SimilarPair {
     pub(crate) left: Entry,
     pub(crate) right: Entry,
+    /// The ranking score: the code-vector cosine, or `cosine + (1 - cosine) * 0.6 * calls`
+    /// when the two bodies share enough `numpy`/`scipy` calls, with `calls` their weighted overlap.
     pub(crate) similarity: f32,
+    /// The plain code-vector cosine, when shared calls lifted `similarity` above it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) code_similarity: Option<f32>,
+    /// The `numpy`/`scipy` calls both bodies make, when they lifted `similarity`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) shared_calls: Vec<String>,
+}
+
+/// The `numpy`/`scipy` calls of each compared symbol as sorted ids, with one inverse document
+/// frequency weight per id, `ln(N / df)` over the symbols that make any call. A call that most
+/// symbols make, such as `numpy.asarray`, weighs almost nothing.
+struct CallWeights {
+    names: Vec<String>,
+    weights: Vec<f32>,
+    /// Whether each call id is rare enough to anchor call evidence.
+    anchors: Vec<bool>,
+    calls: Vec<Vec<u32>>,
+}
+
+impl CallWeights {
+    fn new<'e>(symbol_calls: impl Iterator<Item = &'e [String]>) -> Self {
+        let mut ids: HashMap<&'e str, u32> = HashMap::new();
+        let mut names = Vec::new();
+        let mut df: Vec<u32> = Vec::new();
+        let mut calls = Vec::new();
+        for list in symbol_calls {
+            let mut own: Vec<u32> = list
+                .iter()
+                .map(|name| {
+                    *ids.entry(name.as_str()).or_insert_with(|| {
+                        names.push(name.clone());
+                        df.push(0);
+                        u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
+                    })
+                })
+                .collect();
+            own.sort_unstable();
+            own.dedup();
+            for &id in &own {
+                df[id as usize] += 1;
+            }
+            calls.push(own);
+        }
+        let with_calls = calls.iter().filter(|own| !own.is_empty()).count().max(1);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "symbol counts stay far below f32 precision"
+        )]
+        let (weights, anchors) = {
+            let anchor_df = (with_calls as f32 * CALL_EVIDENCE_ANCHOR_SHARE).max(2.0);
+            df.iter()
+                .map(|&count| {
+                    let count = count.max(1) as f32;
+                    (
+                        (with_calls as f32 / count).ln().max(0.0),
+                        count <= anchor_df,
+                    )
+                })
+                .unzip()
+        };
+        Self {
+            names,
+            weights,
+            anchors,
+            calls,
+        }
+    }
+
+    /// The weighted Jaccard overlap of the calls of symbols `i` and `j`, with the shared call
+    /// ids, or `None` when they share fewer than [`CALL_EVIDENCE_MIN_SHARED`] calls or no rare
+    /// anchor call.
+    fn overlap(&self, i: usize, j: usize) -> Option<CallEvidence> {
+        let (left, right) = (&self.calls[i], &self.calls[j]);
+        let weight = |ids: &[u32]| ids.iter().map(|&id| self.weights[id as usize]).sum::<f32>();
+        let shared: Vec<u32> = left
+            .iter()
+            .copied()
+            .filter(|id| right.binary_search(id).is_ok())
+            .collect();
+        let shared_weight = weight(&shared);
+        let union_weight = weight(left) + weight(right) - shared_weight;
+        let anchored = shared.iter().any(|&id| self.anchors[id as usize]);
+        (shared.len() >= CALL_EVIDENCE_MIN_SHARED && anchored && union_weight > 0.0)
+            .then(|| (shared_weight / union_weight, shared))
+    }
+}
+
+/// The weighted call overlap of a pair and the ids of the calls both bodies make.
+type CallEvidence = (f32, Vec<u32>);
+
+/// A pair of compared symbols by index, its score, and its cosine with the shared call ids
+/// when call evidence lifted the score.
+type ScoredPair = (usize, usize, f32, Option<(f32, Vec<u32>)>);
+
+/// The ranking score of a pair with code-vector `cosine`, and whether shared calls lifted it.
+/// Call overlap closes up to [`CALL_EVIDENCE_MAX_LIFT`] of the gap to 1.0, and only for pairs whose cosine reaches
+/// [`CALL_EVIDENCE_COSINE_FLOOR`], so it never lowers a score or pairs unrelated code.
+fn clone_score(cosine: f32, call_similarity: Option<f32>) -> (f32, bool) {
+    match call_similarity {
+        Some(calls) if cosine >= CALL_EVIDENCE_COSINE_FLOOR && calls > 0.0 => (
+            cosine + (1.0 - cosine) * CALL_EVIDENCE_MAX_LIFT * calls.clamp(0.0, 1.0),
+            true,
+        ),
+        _ => (cosine, false),
+    }
 }
 
 /// One page of [`find_duplicate_symbols`] results, ordered by similarity then by name.
@@ -2284,7 +2412,8 @@ fn symbol_module(name: &str) -> &str {
 }
 
 /// Ranks nearest pairs of distinct indexed symbols across loaded sidecar `.code.vectors.bin`
-/// files whose cosine similarity meets `min_similarity` (default [`DEFAULT_MIN_SIMILARITY`]).
+/// files whose score meets `min_similarity` (default [`DEFAULT_MIN_SIMILARITY`]). The score is
+/// the code-vector cosine, lifted by rare `numpy`/`scipy` calls that both bodies make.
 pub(crate) fn find_duplicate_symbols(
     library: &Library,
     scope: DuplicateScope,
@@ -2339,7 +2468,13 @@ pub(crate) fn find_duplicate_symbols(
         .collect();
     let selected = selected.as_slice();
     let slice = items.as_slice();
-    let mut scored: Vec<(usize, usize, f32)> = (0..count)
+    let call_weights = CallWeights::new(
+        items
+            .iter()
+            .map(|(li, ei, ..)| library.layers[*li].entries[*ei].calls.as_slice()),
+    );
+    let call_weights = &call_weights;
+    let mut scored: Vec<ScoredPair> = (0..count)
         .into_par_iter()
         .flat_map_iter(|i| {
             let dims_i = slice[i].3;
@@ -2352,15 +2487,25 @@ pub(crate) fn find_duplicate_symbols(
                 if scope == DuplicateScope::CrossModule && mod_i == symbol_module(&slice[j].2) {
                     return None;
                 }
-                let similarity: f32 = vec_i.iter().zip(&slice[j].4).map(|(a, b)| a * b).sum();
-                (similarity >= threshold).then_some((i, j, similarity))
+                let cosine: f32 = vec_i.iter().zip(&slice[j].4).map(|(a, b)| a * b).sum();
+                let calls = (cosine >= CALL_EVIDENCE_COSINE_FLOOR)
+                    .then(|| call_weights.overlap(i, j))
+                    .flatten();
+                let (similarity, lifted) = clone_score(cosine, calls.as_ref().map(|c| c.0));
+                (similarity >= threshold).then(|| {
+                    let evidence = lifted
+                        .then_some(calls)
+                        .flatten()
+                        .map(|(_, shared)| (cosine, shared));
+                    (i, j, similarity, evidence)
+                })
             })
         })
         .collect();
-    scored.sort_by(|&(i1, j1, s1), &(i2, j2, s2)| {
-        s2.total_cmp(&s1)
-            .then_with(|| items[i1].2.cmp(&items[i2].2))
-            .then_with(|| items[j1].2.cmp(&items[j2].2))
+    scored.sort_by(|(i1, j1, s1, _), (i2, j2, s2, _)| {
+        s2.total_cmp(s1)
+            .then_with(|| items[*i1].2.cmp(&items[*i2].2))
+            .then_with(|| items[*j1].2.cmp(&items[*j2].2))
     });
     let total = scored.len();
     let limit = query.limit.unwrap_or(DEFAULT_DUPLICATE_LIMIT);
@@ -2370,20 +2515,33 @@ pub(crate) fn find_duplicate_symbols(
         .into_iter()
         .skip(query.offset)
         .take(limit)
-        .map(|(i, j, similarity)| {
+        .map(|(i, j, similarity, evidence)| {
             let (li, ei, _, _, _) = &items[i];
             let (lj, ej, _, _, _) = &items[j];
-            let left = library.layers[*li].entries[*ei].clone();
-            let right = library.layers[*lj].entries[*ej].clone();
+            let mut left = library.layers[*li].entries[*ei].clone();
+            let mut right = library.layers[*lj].entries[*ej].clone();
+            left.calls.clear();
+            right.calls.clear();
             let (left, right) = if left.name <= right.name {
                 (left, right)
             } else {
                 (right, left)
             };
+            let (code_similarity, shared_calls) =
+                evidence.map_or((None, Vec::new()), |(cosine, shared)| {
+                    let mut names: Vec<String> = shared
+                        .iter()
+                        .map(|&id| call_weights.names[id as usize].clone())
+                        .collect();
+                    names.sort_unstable();
+                    (Some(cosine), names)
+                });
             SimilarPair {
                 left,
                 right,
                 similarity,
+                code_similarity,
+                shared_calls,
             }
         })
         .collect();

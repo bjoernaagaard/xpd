@@ -142,7 +142,7 @@ struct FindInput {
     /// Find nearest semantic near-duplicate symbol pairs across loaded sidecar code vectors (`all` or `cross-module`).
     #[serde(default)]
     duplicates: Option<index::DuplicateScope>,
-    /// Minimum cosine similarity in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`).
+    /// Minimum score in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
     #[serde(default)]
     min_similarity: Option<f32>,
     /// Keep `duplicates` pairs where either side is one of these dotted modules or lies below one.
@@ -506,7 +506,14 @@ impl FindEntryJson {
 struct SimilarPairJson {
     left: FindEntryJson,
     right: FindEntryJson,
+    /// The ranking score: the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
     similarity: f32,
+    /// The plain code-vector cosine, when shared calls lifted `similarity` above it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code_similarity: Option<f32>,
+    /// The NumPy/SciPy calls both bodies make, when they lifted `similarity`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    shared_calls: Vec<String>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -1255,6 +1262,8 @@ fn duplicate_find_response(
             left: FindEntryJson::from_entry(pair.left, EntryDetail::Summary),
             right: FindEntryJson::from_entry(pair.right, EntryDetail::Summary),
             similarity: pair.similarity,
+            code_similarity: pair.code_similarity,
+            shared_calls: pair.shared_calls,
         })
         .collect();
     Ok(FindResponse {

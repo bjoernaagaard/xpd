@@ -756,3 +756,285 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "{mcp_page}"
     );
 }
+
+/// Two call-sequence clones from the scikit-com sweep (dynd/xpd#120): the Dawid–Sebastiani
+/// score (`np.cov` → `slogdet` → `solve`) and a Gaussian log-likelihood (`slogdet` + `solve` +
+/// `einsum`), each written twice with different surrounding code. Three statistics functions
+/// share only common calls (`asarray`, `mean`, `std`) and must gain nothing from them.
+const CALL_CLONE_FIXTURE_FILES: &[(&str, &str)] = &[
+    (
+        "calls/__init__.py",
+        "\"\"\"Call-sequence clone fixture.\"\"\"\n",
+    ),
+    (
+        "calls/intraday/ensemble.py",
+        "import math\n\nimport numpy as np\n\n\
+         def dawid_sebastiani_ensemble(observation, ensemble) -> float:\n\
+         \x20   \"\"\"Multivariate Dawid-Sebastiani score of an ensemble.\"\"\"\n\
+         \x20   obs = np.asarray(observation, dtype=np.float64)\n\
+         \x20   ens = np.asarray(ensemble, dtype=np.float64)\n\
+         \x20   mu = np.mean(ens, axis=0)\n\
+         \x20   cov = np.cov(ens, rowvar=False, ddof=1)\n\
+         \x20   if cov.ndim == 0:\n\
+         \x20       return float(math.log(cov) + ((float(obs) - float(mu)) ** 2) / cov)\n\
+         \x20   sign, logdet = np.linalg.slogdet(cov)\n\
+         \x20   if sign <= 0.0:\n\
+         \x20       raise ValueError(\"ensemble sample covariance must be positive definite\")\n\
+         \x20   diff = obs - mu\n\
+         \x20   return float(logdet + diff @ np.linalg.solve(cov, diff))\n",
+    ),
+    (
+        "calls/risk/scoring.py",
+        "import numpy as np\n\n\
+         def dawid_sebastiani_score(y_true, scenarios) -> float:\n\
+         \x20   \"\"\"The Dawid-Sebastiani score of scenarios.\"\"\"\n\
+         \x20   members = np.asarray(scenarios, dtype=np.float64)\n\
+         \x20   gap = np.asarray(y_true, dtype=np.float64) - members.mean(axis=0)\n\
+         \x20   covariance = np.atleast_2d(np.cov(members, rowvar=False))\n\
+         \x20   _, log_det = np.linalg.slogdet(covariance)\n\
+         \x20   return (gap @ np.linalg.solve(covariance, gap)).item() + log_det.item()\n",
+    ),
+    (
+        "calls/derivatives/bid_based.py",
+        "import numpy as np\n\n\
+         def innovation_log_likelihood(innovations, covariances) -> float:\n\
+         \x20   \"\"\"Gaussian log-likelihood of filter innovations.\"\"\"\n\
+         \x20   y = np.asarray(innovations, dtype=np.float64)\n\
+         \x20   n = np.asarray(covariances, dtype=np.float64)\n\
+         \x20   _, log_det = np.linalg.slogdet(n)\n\
+         \x20   quadratic = np.einsum(\"ti,ti->t\", y, np.linalg.solve(n, y[..., None])[..., 0])\n\
+         \x20   return -0.5 * float(np.sum(quadratic + log_det))\n",
+    ),
+    (
+        "calls/portfolio/covariance.py",
+        "import math\n\nimport numpy as np\n\n\
+         def gaussian_log_likelihood(returns, covariance):\n\
+         \x20   \"\"\"Gaussian log-likelihood of each period's returns under its covariance.\"\"\"\n\
+         \x20   values = np.atleast_2d(np.asarray(returns, dtype=np.float64))\n\
+         \x20   matrices = np.asarray(covariance, dtype=np.float64).reshape(\n\
+         \x20       values.shape[0], values.shape[1], -1\n\
+         \x20   )\n\
+         \x20   _, log_det = np.linalg.slogdet(matrices)\n\
+         \x20   solved = np.linalg.solve(matrices, values[..., None])[..., 0]\n\
+         \x20   quadratic = np.einsum(\"ti,ti->t\", values, solved)\n\
+         \x20   return 0.5 * (-values.shape[1] * math.log(2.0 * math.pi) - log_det - quadratic)\n",
+    ),
+    (
+        "calls/bidding/arbitrage.py",
+        "import numpy as np\n\n\
+         def spread_sharpe_ratio(spreads) -> float:\n\
+         \x20   \"\"\"Sharpe ratio of spread returns.\"\"\"\n\
+         \x20   x = np.asarray(spreads, dtype=np.float64)\n\
+         \x20   return float(np.mean(x) / np.std(x, ddof=1))\n",
+    ),
+    (
+        "calls/bidding/virtual.py",
+        "import numpy as np\n\n\
+         def virtual_portfolio_sharpe(profits) -> float:\n\
+         \x20   \"\"\"Sharpe ratio of virtual bid profits.\"\"\"\n\
+         \x20   p = np.asarray(profits, dtype=np.float64)\n\
+         \x20   return float(np.mean(p) / np.std(p))\n",
+    ),
+    (
+        "calls/metrics/standardize.py",
+        "import numpy as np\n\n\
+         def standardized_scores(values):\n\
+         \x20   \"\"\"Z-scores of values.\"\"\"\n\
+         \x20   v = np.asarray(values, dtype=np.float64)\n\
+         \x20   return (v - np.mean(v)) / np.std(v)\n",
+    ),
+];
+
+fn index_call_fixture(root: &Path) -> String {
+    for (rel, content) in CALL_CLONE_FIXTURE_FILES {
+        let dest = root.join(rel);
+        fs::create_dir_all(dest.parent().expect("fixture parent")).expect("create fixture dir");
+        fs::write(&dest, content).expect("write fixture file");
+    }
+    let out = root.join(".xpd/indexes");
+    let out_str = out.to_str().expect("utf8 out").to_owned();
+    run_xpd(
+        root,
+        &[
+            "index",
+            "calls",
+            "--package",
+            "calls",
+            "--write-vectors",
+            "-o",
+            &out_str,
+            "--format",
+            "json",
+        ],
+    );
+    out_str
+}
+
+fn duplicate_pairs(root: &Path, index: &str) -> Vec<Value> {
+    let page = run_xpd(
+        root,
+        &[
+            "find",
+            "--duplicates",
+            "--package",
+            "calls",
+            "--index",
+            index,
+            "--min-similarity",
+            "0.3",
+            "--limit",
+            "100000",
+            "--format",
+            "json",
+        ],
+    );
+    page["pairs"].as_array().expect("pairs array").clone()
+}
+
+fn pair_names(pair: &Value) -> (String, String) {
+    (
+        pair["left"]["name"].as_str().expect("left").to_owned(),
+        pair["right"]["name"].as_str().expect("right").to_owned(),
+    )
+}
+
+#[test]
+fn slice6_call_sequence_evidence_lifts_duplicate_scores() {
+    let dir = TempDir::new().expect("temp dir");
+    let index = index_call_fixture(dir.path());
+
+    let sidecar_path = Path::new(&index).join("calls.json");
+    let mut sidecar: Value =
+        serde_json::from_str(&fs::read_to_string(&sidecar_path).expect("read sidecar"))
+            .expect("sidecar JSON");
+    let calls_of: std::collections::HashMap<String, Vec<String>> = sidecar["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| {
+            let calls = entry["calls"].as_array().map_or_else(Vec::new, |calls| {
+                calls
+                    .iter()
+                    .filter_map(|c| c.as_str().map(ToOwned::to_owned))
+                    .collect()
+            });
+            (entry["name"].as_str().expect("name").to_owned(), calls)
+        })
+        .collect();
+    assert_eq!(
+        calls_of["calls.risk.scoring.dawid_sebastiani_score"],
+        [
+            "numpy.asarray",
+            "numpy.atleast_2d",
+            "numpy.cov",
+            "numpy.linalg.slogdet",
+            "numpy.linalg.solve"
+        ],
+        "index records resolved NumPy calls in source order, without method calls"
+    );
+    for entry in sidecar["entries"].as_array_mut().expect("entries") {
+        entry.as_object_mut().expect("entry object").remove("calls");
+    }
+    let plain_dir = dir.path().join("sidecar_written_before_calls");
+    fs::create_dir_all(&plain_dir).expect("plain dir");
+    for file in fs::read_dir(&index).expect("index dir") {
+        let file = file.expect("index file").path();
+        fs::copy(&file, plain_dir.join(file.file_name().expect("name"))).expect("copy");
+    }
+    fs::write(plain_dir.join("calls.json"), sidecar.to_string()).expect("write plain sidecar");
+
+    let lifted = duplicate_pairs(dir.path(), &index);
+    let plain = duplicate_pairs(dir.path(), plain_dir.to_str().expect("utf8"));
+    let plain_score: std::collections::HashMap<(String, String), f64> = plain
+        .iter()
+        .map(|pair| {
+            assert!(
+                pair.get("code_similarity").is_none(),
+                "no calls, no lift: {pair}"
+            );
+            (
+                pair_names(pair),
+                pair["similarity"].as_f64().expect("similarity"),
+            )
+        })
+        .collect();
+
+    for pair in &lifted {
+        let key = pair_names(pair);
+        let score = pair["similarity"].as_f64().expect("similarity");
+        let cosine = plain_score
+            .get(&key)
+            .copied()
+            .unwrap_or_else(|| panic!("every pair is also a plain pair at 0.3: {pair}"));
+        match pair["code_similarity"].as_f64() {
+            None => assert!(
+                (score - cosine).abs() < 1e-6,
+                "an unlifted pair keeps its cosine: {pair} vs {cosine}"
+            ),
+            Some(code) => {
+                assert!(
+                    (code - cosine).abs() < 1e-6,
+                    "code_similarity is the cosine: {pair}"
+                );
+                assert!(
+                    code >= 0.75 - 1e-6,
+                    "call evidence needs a cosine floor: {pair}"
+                );
+                assert!(
+                    score >= code && score <= code + 0.6 * (1.0 - code) + 1e-6,
+                    "a lift closes at most 60% of the gap to 1: {pair}"
+                );
+                let shared: Vec<&str> = pair["shared_calls"]
+                    .as_array()
+                    .expect("shared_calls with a lift")
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .collect();
+                assert!(shared.len() >= 3, "a lift needs three shared calls: {pair}");
+                for call in shared {
+                    assert!(
+                        calls_of[&key.0].iter().any(|c| c == call)
+                            && calls_of[&key.1].iter().any(|c| c == call),
+                        "{call} is a call of both sides: {pair}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        lifted.len(),
+        plain.len(),
+        "at a 0.3 threshold call evidence reorders pairs but adds none"
+    );
+
+    let find = |a: &str, b: &str| {
+        lifted
+            .iter()
+            .position(|pair| pair_names(pair) == (a.to_owned(), b.to_owned()))
+            .unwrap_or_else(|| panic!("pair {a} <> {b} missing from {lifted:?}"))
+    };
+    let dawid = find(
+        "calls.intraday.ensemble.dawid_sebastiani_ensemble",
+        "calls.risk.scoring.dawid_sebastiani_score",
+    );
+    let likelihood = find(
+        "calls.derivatives.bid_based.innovation_log_likelihood",
+        "calls.portfolio.covariance.gaussian_log_likelihood",
+    );
+    let sharpe = find(
+        "calls.bidding.arbitrage.spread_sharpe_ratio",
+        "calls.bidding.virtual.virtual_portfolio_sharpe",
+    );
+    for clone in [dawid, likelihood] {
+        assert!(
+            lifted[clone]["code_similarity"].is_number(),
+            "a rare shared call triad lifts the clone: {}",
+            lifted[clone]
+        );
+    }
+    assert!(
+        lifted[sharpe].get("code_similarity").is_none(),
+        "common calls alone never lift a pair: {}",
+        lifted[sharpe]
+    );
+}

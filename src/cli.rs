@@ -128,7 +128,7 @@ struct FindArgs {
         conflicts_with_all = ["query", "exact", "code", "similar_to", "kind", "category", "role", "check", "write_vectors"]
     )]
     duplicates: Option<index::DuplicateScope>,
-    /// Minimum cosine similarity in (0.0, 1.0] for `--duplicates` (default: 0.85).
+    /// Minimum score in (0.0, 1.0] for `--duplicates` (default: 0.85): the code-vector cosine, lifted when both bodies share rare NumPy/SciPy calls.
     #[arg(long, requires = "duplicates")]
     min_similarity: Option<f32>,
     /// Keep `--duplicates` pairs where either side is this dotted module or lies below it. Repeat to name several.
@@ -818,6 +818,7 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.keywords.clear();
             entry.members.clear();
             entry.parameters_written.clear();
+            entry.calls.clear();
             entry.summary = first_paragraph(&entry.summary);
         }
     }
@@ -1376,8 +1377,14 @@ fn print_similar_pairs(page: &index::DuplicatePage, offset: usize, format: Forma
                     Some(loc) if !loc.is_empty() => format!("{} ({loc})", entry.name),
                     _ => entry.name.clone(),
                 };
+                let evidence = pair.code_similarity.map_or_else(String::new, |cosine| {
+                    format!(
+                        "  (code {cosine:.4}, shared calls: {})",
+                        pair.shared_calls.join(", ")
+                    )
+                });
                 println!(
-                    "{:.4}  {}  <->  {}",
+                    "{:.4}  {}  <->  {}{evidence}",
                     pair.similarity,
                     format_side(&pair.left),
                     format_side(&pair.right)

@@ -16,6 +16,7 @@ use crate::index::{
     write_sidecar_code_vectors, write_sidecar_vectors,
 };
 use crate::output::Format;
+use crate::python_ast::resolved_call;
 use crate::python_outline::{ParameterText, function_parameters};
 use crate::syntax::{self, Node};
 use crate::toml;
@@ -548,7 +549,22 @@ fn extract_function_entry(
         workflow_role: None,
         installed: None,
         installed_version: None,
+        calls: numeric_calls(node),
     })
+}
+
+/// The `numpy` and `scipy` functions that `function` calls, resolved through the module's imports
+/// (`np.linalg.slogdet` gives `numpy.linalg.slogdet`), in first-use order without repeats.
+/// Method calls on values (`x.mean()`) stay out: their receiver type is unknown.
+fn numeric_calls(function: &Node<'_>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    function
+        .dfs()
+        .filter(|node| node.kind() == "call")
+        .filter_map(|call| resolved_call(&call))
+        .filter(|name| name.starts_with("numpy.") || name.starts_with("scipy."))
+        .filter(|name| seen.insert(name.clone()))
+        .collect()
 }
 
 fn extract_class_entry(
@@ -627,6 +643,7 @@ fn extract_class_entry(
         workflow_role: None,
         installed: None,
         installed_version: None,
+        calls: Vec::new(),
     })
 }
 
