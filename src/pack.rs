@@ -19,8 +19,9 @@ use rayon::slice::ParallelSlice;
 use serde::Deserialize;
 
 use crate::category::{Category, Policy, Prefixes, RuleCategory};
+use crate::index::CallableKind;
 use crate::names::{Library, Shape};
-use crate::pack_names::OWN_PACK;
+use crate::pack_names::{self, OWN_PACK};
 use crate::rule::{Origin, Rule};
 use crate::rule_id::RuleId;
 use crate::source::File;
@@ -1124,8 +1125,198 @@ pub(crate) fn installed_versions(installed: Option<&Distributions>) -> Vec<Optio
         .collect()
 }
 
-pub(crate) fn symbol_rules(module: &str) -> Result<BTreeMap<String, Vec<String>>> {
-    let mut links = BTreeMap::<String, Vec<String>>::new();
+/// Conventional import aliases for a module path, so `np.ptp` in a pattern names `numpy.ptp`.
+const IMPORT_ALIASES: &[(&str, &str)] = &[
+    ("numpy", "np"),
+    ("pandas", "pd"),
+    ("polars", "pl"),
+    ("scipy", "sp"),
+    ("statsmodels.api", "sm"),
+    ("matplotlib.pyplot", "plt"),
+    ("seaborn", "sns"),
+    ("lightgbm", "lgb"),
+    ("xgboost", "xgb"),
+    ("cvxpy", "cp"),
+    ("jax.numpy", "jnp"),
+    ("plotly.express", "px"),
+    ("plotly.graph_objects", "go"),
+];
+
+/// What one rule document targets, read from its `pattern` and `regex` values outside `not:`.
+#[derive(Default)]
+struct RuleTarget {
+    /// Dotted chains that start with a name, such as `np.ptp` or `scipy.misc.derivative`.
+    chains: BTreeSet<String>,
+    /// Names reached through a metavariable or a call, such as `ptp` in `$X.ptp()`.
+    members: BTreeSet<String>,
+    /// Names that stand alone, such as `derivative` in `derivative($$$)`.
+    names: BTreeSet<String>,
+    /// Every `regex` of the rule.
+    regexes: Vec<regex::Regex>,
+    /// The words that the rule's regexes spell out, such as `zeros` and `brentq`.
+    words: BTreeSet<String>,
+    /// Whether a chain or regex spells the pack's own module or its alias, such as `scipy.misc`.
+    pins_package: bool,
+}
+
+/// The rules of one pack and the symbol paths each of them targets.
+pub(crate) struct RuleTargets {
+    rules: Vec<(String, RuleTarget)>,
+}
+
+impl RuleTargets {
+    /// The rules that target the symbol `path`.
+    ///
+    /// A rule targets it when a pattern chain equals the path, a dotted suffix of it with two or
+    /// more segments, or its aliased form, or when a regex matches one of those or an import
+    /// statement of the path and the rule's regexes spell out each segment of the path. A rule
+    /// that names only the last segment, as a bare pattern name, a regex or `$X.name`, targets
+    /// the path when it also resolves the parent module, or, for a
+    /// bare name or regex, when it spells no module of the pack at all; `$X.name` alone targets
+    /// methods and properties. Replacement text and `not:` branches never link a rule.
+    pub(crate) fn rules_for(&self, path: &str, callable: Option<CallableKind>) -> Vec<String> {
+        let (parent, leaf) = path.rsplit_once('.').unwrap_or(("", path));
+        let member = matches!(
+            callable,
+            Some(CallableKind::Method | CallableKind::Property)
+        );
+        let forms = path_forms(path, 2);
+        let parent_forms = if parent.is_empty() {
+            Vec::new()
+        } else {
+            path_forms(parent, 1)
+        };
+        let imports = [
+            format!("from {parent} import {leaf}"),
+            format!("import {path}"),
+        ];
+        self.rules
+            .iter()
+            .filter(|(_, target)| {
+                let named = target.names.contains(leaf) || target.spells(leaf);
+                let reached = target.members.contains(leaf);
+                target.resolves(&forms)
+                    || imports
+                        .iter()
+                        .any(|import| target.spells_import(import, path))
+                    || (member && reached)
+                    || ((named || reached) && target.resolves(&parent_forms))
+                    || (named && !target.pins_package)
+            })
+            .map(|(id, _)| id.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+}
+
+impl RuleTarget {
+    fn resolves(&self, forms: &[String]) -> bool {
+        forms
+            .iter()
+            .any(|form| self.chains.contains(form) || self.spells(form))
+    }
+
+    /// Whether a regex matches the dotted `text` and the rule spells out each of its segments.
+    fn spells(&self, text: &str) -> bool {
+        self.spells_import(text, text)
+    }
+
+    /// Whether a regex matches `text`, such as an import statement of `path`, and the rule
+    /// spells out each segment of `path`.
+    fn spells_import(&self, text: &str, path: &str) -> bool {
+        path.split('.').all(|segment| self.words.contains(segment))
+            && self.regexes.iter().any(|regex| regex.is_match(text))
+    }
+
+    fn add_regex(&mut self, text: &str, aliases: &[&str]) {
+        static ESCAPE: OnceLock<regex::Regex> = OnceLock::new();
+        let escape = ESCAPE.get_or_init(|| regex::Regex::new(r"\\.").expect("valid"));
+        if let Ok(regex) = regex::Regex::new(text) {
+            let words: BTreeSet<String> = escape
+                .replace_all(text, " ")
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect();
+            self.pins_package |= aliases.iter().any(|alias| words.contains(*alias));
+            self.words.extend(words);
+            self.regexes.push(regex);
+        }
+    }
+
+    fn add_pattern(&mut self, text: &str, aliases: &[&str]) {
+        static FROM_IMPORT: OnceLock<regex::Regex> = OnceLock::new();
+        static CHAIN: OnceLock<regex::Regex> = OnceLock::new();
+        static NAME: OnceLock<regex::Regex> = OnceLock::new();
+        let from_import = FROM_IMPORT.get_or_init(|| {
+            regex::Regex::new(r"from\s+([A-Za-z_][\w.]*)\s+import\s+([\w\s,]+)").expect("valid")
+        });
+        let chain = CHAIN.get_or_init(|| {
+            regex::Regex::new(r"(\$*[A-Za-z_]\w*|[)\]])((?:\s*\.\s*[A-Za-z_]\w*)+)").expect("valid")
+        });
+        let name = NAME.get_or_init(|| regex::Regex::new(r"[$.\w]*[A-Za-z_]\w*").expect("valid"));
+        let mut add_chain = |chain: String| {
+            let head = chain.split('.').next().unwrap_or_default();
+            self.pins_package |= aliases.contains(&head);
+            self.chains.insert(chain);
+        };
+        for found in from_import.captures_iter(text) {
+            for imported in found[2].split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                add_chain(format!("{}.{imported}", &found[1]));
+            }
+        }
+        for found in chain.captures_iter(text) {
+            let head = &found[1];
+            let tail: Vec<&str> = found[2]
+                .split('.')
+                .map(str::trim)
+                .filter(|segment| !segment.is_empty())
+                .collect();
+            if head.starts_with('$') || head == ")" || head == "]" {
+                self.members
+                    .extend(tail.iter().map(|segment| (*segment).to_owned()));
+            } else {
+                add_chain(format!("{head}.{}", tail.join(".")));
+            }
+        }
+        for found in name.find_iter(text) {
+            let token = found.as_str();
+            if !token.contains(['.', '$']) && !pack_names::is_generic_token(token) {
+                self.names.insert(token.to_owned());
+            }
+        }
+    }
+}
+
+/// `path`, its dotted suffixes with at least `min_segments` segments, and its aliased form.
+fn path_forms(path: &str, min_segments: usize) -> Vec<String> {
+    let segments: Vec<&str> = path.split('.').collect();
+    let mut forms: Vec<String> = (0..segments.len())
+        .filter(|start| start == &0 || segments.len() - start >= min_segments)
+        .map(|start| segments[start..].join("."))
+        .collect();
+    for (module, alias) in IMPORT_ALIASES {
+        if let Some(rest) = path.strip_prefix(module)
+            && (rest.is_empty() || rest.starts_with('.'))
+        {
+            forms.push(format!("{alias}{rest}"));
+        }
+    }
+    forms
+}
+
+/// Which symbols each rule of the embedded pack `module` targets, for `find` to show beside
+/// a symbol.
+pub(crate) fn symbol_rules(module: &str) -> Result<RuleTargets> {
+    let mut rules = Vec::new();
+    let mut aliases = vec![module];
+    aliases.extend(
+        IMPORT_ALIASES
+            .iter()
+            .filter(|(path, _)| *path == module)
+            .map(|(_, alias)| *alias),
+    );
     if let Some(source) = SOURCES.iter().find(|s| s.module == module) {
         let mut shared = BTreeMap::new();
         for util in source.utils {
@@ -1136,85 +1327,77 @@ pub(crate) fn symbol_rules(module: &str) -> Result<BTreeMap<String, Vec<String>>
             for value in ast_grep_config::from_multiple::<serde_json::Value>(rule.yaml)? {
                 let null = serde_json::Value::Null;
                 let own = value.get("utils").unwrap_or(&null);
-                let mut tokens = BTreeSet::new();
-                pattern_names(value.get("rule").unwrap_or(&null), &mut tokens);
-                pattern_names(own, &mut tokens);
+                let mut target = RuleTarget::default();
+                let mut open = vec![
+                    value.get("rule").unwrap_or(&null),
+                    value.get("constraints").unwrap_or(&null),
+                ];
                 if let Some(holds) = value.pointer("/metadata/holds") {
-                    pattern_names(holds, &mut tokens);
+                    open.push(holds);
                 }
-                let mut named = BTreeSet::new();
-                let mut open = vec![&value];
+                let mut seen = BTreeSet::new();
                 while let Some(part) = open.pop() {
-                    let mut found = BTreeSet::new();
-                    utility_names(part, &mut found);
-                    for name in found {
-                        if own.get(&name).is_none()
-                            && let Some(util) = shared.get(name.as_str())
-                            && named.insert(name)
+                    let mut used = BTreeSet::new();
+                    collect_targets(part, &aliases, &mut target, &mut used);
+                    for name in used {
+                        if seen.insert(name.clone())
+                            && let Some(util) = own.get(&name).or_else(|| shared.get(name.as_str()))
                         {
-                            pattern_names(util.get("rule").unwrap_or(&null), &mut tokens);
-                            open.push(util);
+                            open.push(util.get("rule").unwrap_or(util));
                         }
                     }
                 }
-                for token in tokens {
-                    let rules = links.entry(token).or_default();
-                    let id = format!("{}/{}", module, rule.id());
-                    if !rules.contains(&id) {
-                        rules.push(id);
-                    }
-                }
+                rules.push((format!("{}/{}", module, rule.id()), target));
             }
         }
     }
-    Ok(links)
+    Ok(RuleTargets { rules })
 }
 
-/// The utility rules that `value` names with `matches: <id>`, at any depth.
-fn utility_names(value: &serde_json::Value, names: &mut BTreeSet<String>) {
+/// Adds the `pattern` and `regex` values of `value` outside `not:` to `target`, and the utility
+/// rules it names with `matches:` to `used`.
+fn collect_targets(
+    value: &serde_json::Value,
+    aliases: &[&str],
+    target: &mut RuleTarget,
+    used: &mut BTreeSet<String>,
+) {
     match value {
         serde_json::Value::Object(fields) => {
             for (key, value) in fields {
-                if key == "matches" {
-                    if let Some(name) = value.as_str() {
-                        names.insert(name.to_owned());
+                match key.as_str() {
+                    "not" => {}
+                    "pattern" => {
+                        if let Some(text) = value
+                            .as_str()
+                            .or_else(|| value.get("context").and_then(|c| c.as_str()))
+                        {
+                            target.add_pattern(text, aliases);
+                        }
                     }
-                    if let Some(calls) = value.as_object() {
-                        names.extend(calls.keys().cloned());
+                    "regex" => {
+                        if let Some(text) = value.as_str() {
+                            target.add_regex(text, aliases);
+                        }
                     }
-                }
-                utility_names(value, names);
-            }
-        }
-        serde_json::Value::Array(values) => {
-            for value in values {
-                utility_names(value, names);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn pattern_names(value: &serde_json::Value, names: &mut BTreeSet<String>) {
-    match value {
-        serde_json::Value::Object(fields) => {
-            for (key, value) in fields {
-                if matches!(key.as_str(), "pattern" | "regex") {
-                    if let Some(text) = value.as_str() {
-                        names.extend(
-                            text.split(|c: char| !c.is_alphanumeric() && c != '_')
-                                .filter(|s| !s.is_empty())
-                                .map(str::to_owned),
-                        );
+                    "matches" => {
+                        if let Some(name) = value.as_str() {
+                            used.insert(name.to_owned());
+                        }
+                        if let Some(calls) = value.as_object() {
+                            used.extend(calls.keys().cloned());
+                            for arguments in calls.values() {
+                                collect_targets(arguments, aliases, target, used);
+                            }
+                        }
                     }
-                } else if key != "not" {
-                    pattern_names(value, names);
+                    _ => collect_targets(value, aliases, target, used),
                 }
             }
         }
         serde_json::Value::Array(values) => {
             for value in values {
-                pattern_names(value, names);
+                collect_targets(value, aliases, target, used);
             }
         }
         _ => {}
@@ -1358,3 +1541,7 @@ pub(crate) fn names(selector: &str, package: &str, id: &str) -> bool {
         None => selector == package || selector == id,
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/symbol_rule_links.rs"]
+mod symbol_rule_links_tests;

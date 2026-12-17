@@ -2532,14 +2532,14 @@ pub(crate) fn source_version(source: &Path, package: &str) -> Result<String> {
     anyhow::bail!("no distribution metadata for {package}; pass --version for a source checkout")
 }
 
-fn attach_rules(entries: &mut [Entry], packs: &[&str]) -> Result<()> {
+pub(crate) fn attach_rules(entries: &mut [Entry], packs: &[&str]) -> Result<()> {
     for pack in packs {
-        let links = pack::symbol_rules(pack)?;
-        for entry in entries.iter_mut().filter(|e| e.package == *pack) {
-            entry.rules = links
-                .get(entry.name.rsplit('.').next().unwrap_or(&entry.name))
-                .cloned()
-                .unwrap_or_default();
+        let targets = pack::symbol_rules(pack)?;
+        for entry in entries
+            .iter_mut()
+            .filter(|e| e.package == *pack && e.kind == Kind::Symbol)
+        {
+            entry.rules = targets.rules_for(&entry.name, entry.callable);
         }
     }
     Ok(())

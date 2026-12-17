@@ -31,6 +31,31 @@ pub struct IndexOptions {
 }
 
 /// Builds the static search index of one library from its source without importing it.
+/// Re-links each symbol of the bundled index `path` to the rules of its pack that target it,
+/// without parsing the library again. Run it after adding or changing a rule.
+///
+/// # Errors
+///
+/// Returns an error if the index cannot be read, parsed or written, or a pack fails to load.
+pub fn link_rules(path: &Path) -> Result<()> {
+    let bytes = fs::read(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut index: Index = serde_json::from_slice(&bytes)
+        .with_context(|| format!("cannot parse index {}", path.display()))?;
+    let package = index.package.clone();
+    index::attach_rules(&mut index.entries, &[package.as_str()])?;
+    let linked = index
+        .entries
+        .iter()
+        .filter(|entry| !entry.rules.is_empty())
+        .count();
+    fs::write(path, serde_json::to_vec(&index)?)?;
+    println!(
+        "{package}: {linked} entries linked to rules in {}",
+        path.display()
+    );
+    Ok(())
+}
+
 pub fn refresh_index(options: IndexOptions) -> Result<()> {
     let IndexOptions {
         source,

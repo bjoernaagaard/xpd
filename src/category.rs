@@ -146,7 +146,7 @@ pub(crate) type Modules = BTreeMap<String, ModuleCategory>;
 pub(crate) struct IndexCategories {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) default_category: Option<Category>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) module_categories: Modules,
 }
 

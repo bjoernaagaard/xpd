@@ -84,6 +84,11 @@ enum XtaskCommand {
         #[arg(long)]
         index: Option<PathBuf>,
     },
+    /// Re-link the symbols of bundled index files to the rules that target them.
+    LinkRules {
+        /// Index files to update. Default: every `indexes/<pack>.json` of a bundled pack.
+        paths: Vec<PathBuf>,
+    },
     /// Check pinned 15-role workflow taxonomy coverage against bundled indexes.
     CheckWorkflowRoles {
         /// Pinned 15-role workflow inventory.
@@ -168,6 +173,16 @@ fn main() -> Result<()> {
         }),
         XtaskCommand::CheckPreprocessing { inventory, index } => {
             pack_tools::check_preprocessing(&inventory, index.as_deref())
+        }
+        XtaskCommand::LinkRules { paths } => {
+            let paths = if paths.is_empty() {
+                bundled_pack_indexes(&repo_root()?)?
+            } else {
+                paths
+            };
+            paths
+                .iter()
+                .try_for_each(|path| pack_tools::link_rules(path))
         }
         XtaskCommand::CheckWorkflowRoles { inventory } => {
             pack_tools::check_workflow_roles(&inventory)
@@ -692,6 +707,25 @@ fn verify_autofixes_in_temp(
     }
     let cleared: usize = fixable_before.values().sum();
     Ok((fixable_before.len(), cleared))
+}
+
+/// `indexes/<module>.json` for every `rules/<module>/` pack that has one.
+fn bundled_pack_indexes(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(root.join("rules"))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            let index = root
+                .join("indexes")
+                .join(entry.file_name())
+                .with_extension("json");
+            if index.is_file() {
+                paths.push(index);
+            }
+        }
+    }
+    paths.sort();
+    Ok(paths)
 }
 
 fn inspect_pack_index(root: &Path, module: &str) -> Result<usize> {
