@@ -2247,6 +2247,38 @@ pub(crate) struct SimilarPair {
     pub(crate) similarity: f32,
 }
 
+/// One page of [`find_duplicate_symbols`] results, ordered by similarity then by name.
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct DuplicatePage {
+    pub(crate) pairs: Vec<SimilarPair>,
+    /// How many pairs met the threshold and the module filter, across all pages.
+    pub(crate) total: usize,
+    /// Whether pairs remain after this page.
+    pub(crate) truncated: bool,
+    /// The `offset` of the next page, when pairs remain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) next_offset: Option<usize>,
+}
+
+/// What [`find_duplicate_symbols`] compares and which page it returns.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DuplicateQuery<'q> {
+    pub(crate) package: Option<&'q str>,
+    /// Dotted module prefixes. A pair is kept when either side is one of them or lies below one.
+    pub(crate) modules: &'q [String],
+    pub(crate) min_similarity: Option<f32>,
+    pub(crate) limit: Option<usize>,
+    /// How many ranked pairs to skip before the page starts.
+    pub(crate) offset: usize,
+}
+
+/// Whether `name` is the dotted `prefix` or lies below it.
+fn under_module(name: &str, prefix: &str) -> bool {
+    let prefix = prefix.trim_end_matches('.');
+    name.strip_prefix(prefix)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+
 fn symbol_module(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |(module, _)| module)
 }
@@ -2255,12 +2287,11 @@ fn symbol_module(name: &str) -> &str {
 /// files whose cosine similarity meets `min_similarity` (default [`DEFAULT_MIN_SIMILARITY`]).
 pub(crate) fn find_duplicate_symbols(
     library: &Library,
-    package: Option<&str>,
     scope: DuplicateScope,
-    min_similarity: Option<f32>,
-    limit: Option<usize>,
-) -> Result<Vec<SimilarPair>> {
-    let threshold = min_similarity.unwrap_or(DEFAULT_MIN_SIMILARITY);
+    query: &DuplicateQuery<'_>,
+) -> Result<DuplicatePage> {
+    let package = query.package;
+    let threshold = query.min_similarity.unwrap_or(DEFAULT_MIN_SIMILARITY);
     ensure!(
         threshold.is_finite() && threshold > 0.0 && threshold <= 1.0,
         "min_similarity must be a finite number in (0.0, 1.0], got {threshold}"
@@ -2300,6 +2331,13 @@ pub(crate) fn find_duplicate_symbols(
         }
     }
     let count = items.len();
+    let selected: Vec<bool> = items
+        .iter()
+        .map(|item| {
+            query.modules.is_empty() || query.modules.iter().any(|m| under_module(&item.2, m))
+        })
+        .collect();
+    let selected = selected.as_slice();
     let slice = items.as_slice();
     let mut scored: Vec<(usize, usize, f32)> = (0..count)
         .into_par_iter()
@@ -2308,7 +2346,7 @@ pub(crate) fn find_duplicate_symbols(
             let mod_i = symbol_module(&slice[i].2);
             let vec_i = slice[i].4.as_slice();
             ((i + 1)..count).filter_map(move |j| {
-                if dims_i != slice[j].3 {
+                if dims_i != slice[j].3 || !(selected[i] || selected[j]) {
                     return None;
                 }
                 if scope == DuplicateScope::CrossModule && mod_i == symbol_module(&slice[j].2) {
@@ -2324,9 +2362,14 @@ pub(crate) fn find_duplicate_symbols(
             .then_with(|| items[i1].2.cmp(&items[i2].2))
             .then_with(|| items[j1].2.cmp(&items[j2].2))
     });
-    scored.truncate(limit.unwrap_or(DEFAULT_DUPLICATE_LIMIT));
+    let total = scored.len();
+    let limit = query.limit.unwrap_or(DEFAULT_DUPLICATE_LIMIT);
+    let end = query.offset.saturating_add(limit).min(total);
+    let truncated = end < total;
     let pairs = scored
         .into_iter()
+        .skip(query.offset)
+        .take(limit)
         .map(|(i, j, similarity)| {
             let (li, ei, _, _, _) = &items[i];
             let (lj, ej, _, _, _) = &items[j];
@@ -2344,7 +2387,12 @@ pub(crate) fn find_duplicate_symbols(
             }
         })
         .collect();
-    Ok(pairs)
+    Ok(DuplicatePage {
+        pairs,
+        total,
+        truncated,
+        next_offset: truncated.then_some(end),
+    })
 }
 
 /// Embeds source definitions into a sidecar `.code.vectors.bin` table using `EmbeddingGemma`'s

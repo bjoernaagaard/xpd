@@ -131,6 +131,12 @@ struct FindArgs {
     /// Minimum cosine similarity in (0.0, 1.0] for `--duplicates` (default: 0.85).
     #[arg(long, requires = "duplicates")]
     min_similarity: Option<f32>,
+    /// Keep `--duplicates` pairs where either side is this dotted module or lies below it. Repeat to name several.
+    #[arg(long = "module", value_name = "MODULE", requires = "duplicates")]
+    modules: Vec<String>,
+    /// Skip this many ranked `--duplicates` pairs, to read the page after one that reported `truncated`.
+    #[arg(long, requires = "duplicates")]
+    offset: Option<usize>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules and 3 recipes).
     #[arg(long)]
     limit: Option<usize>,
@@ -667,6 +673,8 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
         similar_to,
         duplicates,
         min_similarity,
+        modules,
+        offset,
         limit,
         format,
         index,
@@ -693,14 +701,15 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
         return print_matches(found, Some(Kind::Symbol), format);
     }
     if let Some(scope) = duplicates {
-        let pairs = index::find_duplicate_symbols(
-            &entries,
-            package.as_deref(),
-            scope,
+        let query = index::DuplicateQuery {
+            package: package.as_deref(),
+            modules: &modules,
             min_similarity,
             limit,
-        )?;
-        return print_similar_pairs(&pairs, format);
+            offset: offset.unwrap_or(0),
+        };
+        let page = index::find_duplicate_symbols(&entries, scope, &query)?;
+        return print_similar_pairs(&page, query.offset, format);
     }
     let try_exact = exact
         || (package.is_none()
@@ -1351,11 +1360,11 @@ fn category_list(categories: &std::collections::BTreeSet<Category>) -> String {
         .join(", ")
 }
 
-fn print_similar_pairs(pairs: &[index::SimilarPair], format: Format) -> Result<()> {
+fn print_similar_pairs(page: &index::DuplicatePage, offset: usize, format: Format) -> Result<()> {
+    let pairs = &page.pairs;
     match format {
         Format::Json => {
-            let payload = serde_json::json!({ "pairs": pairs });
-            println!("{}", serde_json::to_string_pretty(&payload)?);
+            println!("{}", serde_json::to_string_pretty(page)?);
         }
         Format::Text => {
             if pairs.is_empty() {
@@ -1372,6 +1381,13 @@ fn print_similar_pairs(pairs: &[index::SimilarPair], format: Format) -> Result<(
                     pair.similarity,
                     format_side(&pair.left),
                     format_side(&pair.right)
+                );
+            }
+            if let Some(next) = page.next_offset {
+                println!(
+                    "Showing pairs {}-{next} of {}. Rerun with --offset {next} for more.",
+                    offset + 1,
+                    page.total
                 );
             }
         }

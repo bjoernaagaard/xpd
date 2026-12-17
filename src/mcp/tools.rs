@@ -145,6 +145,12 @@ struct FindInput {
     /// Minimum cosine similarity in `(0.0, 1.0]` for `duplicates` (defaults to `0.85`).
     #[serde(default)]
     min_similarity: Option<f32>,
+    /// Keep `duplicates` pairs where either side is one of these dotted modules or lies below one.
+    #[serde(default)]
+    modules: Option<Vec<String>>,
+    /// Skip this many ranked `duplicates` pairs; pass the previous response's `next_offset` to read the next page.
+    #[serde(default)]
+    offset: Option<usize>,
     /// Maximum results per kind (defaults to 5 symbols, 3 rules, and 3 recipes).
     #[serde(default)]
     limit: Option<usize>,
@@ -516,6 +522,15 @@ struct FindResponse {
     recipes: Vec<FindEntryJson>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pairs: Vec<SimilarPairJson>,
+    /// For `duplicates`: how many pairs met the threshold and module filter across all pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<usize>,
+    /// For `duplicates`: whether pairs remain after this page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    truncated: Option<bool>,
+    /// For `duplicates`: the `offset` that reads the next page, when pairs remain.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next_offset: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     package_policy: Option<String>,
 }
@@ -1139,9 +1154,11 @@ async fn run_find(
             None,
         ));
     }
-    if input.min_similarity.is_some() && !has_duplicates {
+    if (input.min_similarity.is_some() || input.modules.is_some() || input.offset.is_some())
+        && !has_duplicates
+    {
         return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `min_similarity` requires `duplicates`",
+            "xpd-mcp: validation error: `min_similarity`, `modules`, and `offset` require `duplicates`",
             None,
         ));
     }
@@ -1218,19 +1235,21 @@ fn symbol_find_response(
         rules: Vec::new(),
         recipes: Vec::new(),
         pairs: Vec::new(),
+        total: None,
+        truncated: None,
+        next_offset: None,
         package_policy: found.package_policy.map(str::to_owned),
     }
 }
 
 fn duplicate_find_response(
     entries: &index::Library,
-    package: Option<&str>,
     scope: index::DuplicateScope,
-    min_similarity: Option<f32>,
-    limit: Option<usize>,
+    query: &index::DuplicateQuery<'_>,
 ) -> Result<FindResponse> {
-    let found = index::find_duplicate_symbols(entries, package, scope, min_similarity, limit)?;
-    let pairs = found
+    let page = index::find_duplicate_symbols(entries, scope, query)?;
+    let pairs = page
+        .pairs
         .into_iter()
         .map(|pair| SimilarPairJson {
             left: FindEntryJson::from_entry(pair.left, EntryDetail::Summary),
@@ -1245,6 +1264,9 @@ fn duplicate_find_response(
         rules: Vec::new(),
         recipes: Vec::new(),
         pairs,
+        total: Some(page.total),
+        truncated: Some(page.truncated),
+        next_offset: page.next_offset,
         package_policy: None,
     })
 }
@@ -1261,13 +1283,15 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         return Ok(symbol_find_response(root, "similar", found));
     }
     if let Some(scope) = input.duplicates {
-        return duplicate_find_response(
-            &entries,
-            input.package.as_deref(),
-            scope,
-            input.min_similarity,
-            input.limit,
-        );
+        let modules = input.modules.unwrap_or_default();
+        let query = index::DuplicateQuery {
+            package: input.package.as_deref(),
+            modules: &modules,
+            min_similarity: input.min_similarity,
+            limit: input.limit,
+            offset: input.offset.unwrap_or(0),
+        };
+        return duplicate_find_response(&entries, scope, &query);
     }
     let try_exact = input.exact
         || (input.package.is_none()
@@ -1293,6 +1317,9 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
                 rules: Vec::new(),
                 recipes: Vec::new(),
                 pairs: Vec::new(),
+                total: None,
+                truncated: None,
+                next_offset: None,
                 package_policy: None,
             });
         }
@@ -1339,6 +1366,9 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         rules: show(Kind::Rule, found.rules),
         recipes: show(Kind::Recipe, found.recipes),
         pairs: Vec::new(),
+        total: None,
+        truncated: None,
+        next_offset: None,
         package_policy: found.package_policy.map(str::to_owned),
     })
 }

@@ -548,6 +548,149 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "expected leverage clone pair in CLI --duplicates output, got {cli_dups}"
     );
 
+    let pair_key = |pair: &serde_json::Value| {
+        (
+            pair["left"]["name"].as_str().unwrap_or("").to_owned(),
+            pair["right"]["name"].as_str().unwrap_or("").to_owned(),
+        )
+    };
+    let unpaged = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "--duplicates",
+            "--package",
+            "pkg",
+            "--index",
+            &out_str,
+            "--min-similarity",
+            "0.5",
+            "--limit",
+            "100000",
+            "--format",
+            "json",
+        ],
+    );
+    let full: Vec<(String, String)> = unpaged["pairs"]
+        .as_array()
+        .expect("unpaged pairs")
+        .iter()
+        .map(pair_key)
+        .collect();
+    assert_eq!(unpaged["truncated"].as_bool(), Some(false), "{unpaged}");
+    assert_eq!(cli_dups["total"].as_u64(), Some(full.len() as u64));
+    assert_eq!(
+        cli_dups["truncated"].as_bool(),
+        Some(full.len() > pairs.len()),
+        "a page shorter than the total must report truncated"
+    );
+
+    let mut paged = Vec::new();
+    let mut offset = 0_u64;
+    loop {
+        let offset_arg = offset.to_string();
+        let page = run_xpd(
+            dir.path(),
+            &[
+                "find",
+                "--duplicates",
+                "--package",
+                "pkg",
+                "--index",
+                &out_str,
+                "--min-similarity",
+                "0.5",
+                "--limit",
+                "7",
+                "--offset",
+                &offset_arg,
+                "--format",
+                "json",
+            ],
+        );
+        paged.extend(
+            page["pairs"]
+                .as_array()
+                .expect("page pairs")
+                .iter()
+                .map(pair_key),
+        );
+        if let Some(next) = page["next_offset"].as_u64() {
+            assert_eq!(page["truncated"].as_bool(), Some(true), "{page}");
+            offset = next;
+        } else {
+            assert_eq!(page["truncated"].as_bool(), Some(false), "{page}");
+            break;
+        }
+    }
+    assert_eq!(
+        paged, full,
+        "pages joined by next_offset must equal the full ranking"
+    );
+
+    let module = "pkg.nonparametric.bandwidth";
+    let under = |name: &str| name == module || name.starts_with(&format!("{module}."));
+    let filtered = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "--duplicates",
+            "--package",
+            "pkg",
+            "--index",
+            &out_str,
+            "--min-similarity",
+            "0.5",
+            "--limit",
+            "25",
+            "--module",
+            module,
+            "--format",
+            "json",
+        ],
+    );
+    let kept: Vec<(String, String)> = filtered["pairs"]
+        .as_array()
+        .expect("filtered pairs")
+        .iter()
+        .map(pair_key)
+        .collect();
+    let expected: Vec<(String, String)> = full
+        .iter()
+        .filter(|(l, r)| under(l) || under(r))
+        .cloned()
+        .collect();
+    assert!(
+        !kept.is_empty(),
+        "module filter must keep the leverage pair: {filtered}"
+    );
+    assert_eq!(
+        kept, expected,
+        "--module keeps exactly the pairs with a side under it"
+    );
+    let sibling = run_xpd(
+        dir.path(),
+        &[
+            "find",
+            "--duplicates",
+            "--package",
+            "pkg",
+            "--index",
+            &out_str,
+            "--min-similarity",
+            "0.5",
+            "--module",
+            "pkg.nonparametric.band",
+            "--format",
+            "json",
+        ],
+    );
+    assert_eq!(
+        sibling["total"].as_u64(),
+        Some(0),
+        "a module prefix matches whole segments only: {sibling}"
+    );
+
     let mcp_dups = mcp_call(
         dir.path(),
         "find",
@@ -588,5 +731,28 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
     assert!(
         mcp_has_leverage_pair,
         "expected leverage clone pair in MCP cross-module duplicates, got {mcp_dups}"
+    );
+
+    let mcp_page = mcp_call(
+        dir.path(),
+        "find",
+        &json!({
+            "duplicates": "all",
+            "package": "pkg",
+            "min_similarity": 0.5,
+            "modules": ["pkg.nonparametric"],
+            "limit": 1
+        }),
+    );
+    let mcp_total = mcp_page["total"].as_u64().expect("MCP duplicates total");
+    assert_eq!(
+        mcp_page["truncated"].as_bool(),
+        Some(mcp_total > 1),
+        "{mcp_page}"
+    );
+    assert_eq!(
+        mcp_page["next_offset"].as_u64(),
+        (mcp_total > 1).then_some(1),
+        "{mcp_page}"
     );
 }
