@@ -818,8 +818,8 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
     );
 
     run_checked_command(
-        "python3",
-        &[".github/scripts/check_sample_marks.py", xpd_str],
+        "cargo",
+        &["nextest", "run", "--test", "sample_marks"],
         &root,
         "repo-wide sample marks",
     )?;

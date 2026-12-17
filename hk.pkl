@@ -70,16 +70,10 @@ steps {
       ".github/scripts/check_cli_check_modes.py",
       ".github/scripts/check_data_tools.py",
       ".github/scripts/check_deps_freshness_cases.py",
-      ".github/scripts/check_field_cases.py",
-      ".github/scripts/check_optimize_fixtures.py",
-      ".github/scripts/check_perf_budget.py",
       ".github/scripts/check_protocol_surfaces.py",
       ".github/scripts/check_rule_conflicts.py",
-      ".github/scripts/check_sample_marks.py",
       ".github/scripts/check_stress.py",
-      ".github/scripts/check_surface_parity.py",
       ".github/scripts/check_ty_conflicts.py",
-      ".github/scripts/check_untangle_external.py",
       "tools/stress-monoliths.py",
       "website/scripts/module-ratchet.mjs",
     )
@@ -209,15 +203,6 @@ steps {
       effect = "read"
     }
   }
-  ["surface_parity"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_surface_parity.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-      effect = "read"
-    }
-  }
   ["protocol_surfaces"] {
     profiles = List("ci")
     depends = "build"
@@ -236,15 +221,6 @@ steps {
       effect = "read"
     }
   }
-  ["sample_marks"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_sample_marks.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-      effect = "read"
-    }
-  }
   ["verify_fixes"] {
     profiles = List("ci")
     depends = "build"
@@ -259,33 +235,6 @@ steps {
     depends = "build"
     check = new CommandSpec {
       command = "\"${CARGO_TARGET_DIR:-target}/debug/examples/xtask\" check-rule-admission"
-      effect = "read"
-    }
-  }
-  ["untangle_external"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_untangle_external.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-      effect = "read"
-    }
-  }
-  ["field_cases"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_field_cases.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\" --workspace-answers"
-      effect = "write"
-    }
-  }
-  ["optimize_fixtures"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_optimize_fixtures.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
       effect = "read"
     }
   }
@@ -314,15 +263,10 @@ steps {
       "discovery_ranking",
       "preprocessing_coverage",
       "workflow_roles_coverage",
-      "surface_parity",
       "protocol_surfaces",
       "cli_check_modes",
-      "sample_marks",
       "verify_fixes",
       "rule_admission",
-      "untangle_external",
-      "field_cases",
-      "optimize_fixtures",
       "rule_conflicts",
       "ty_conflicts",
       "cargo_nextest",
