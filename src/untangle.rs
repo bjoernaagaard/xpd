@@ -14,6 +14,7 @@ mod redundancy;
 pub(crate) mod reexport;
 mod rust_graph;
 mod symbol_reach;
+mod validators;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -209,9 +210,9 @@ pub(crate) fn evaluate_workspace_graph(
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
-    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+    untangle_settings: &crate::settings::UntangleSettings,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
-    let findings = collect_workspace_findings(files, tree, listing, defaults, allowed_duplicates)?;
+    let findings = collect_workspace_findings(files, tree, listing, defaults, untangle_settings)?;
     Ok(findings_to_diagnostics(findings))
 }
 
@@ -220,7 +221,7 @@ pub(crate) fn evaluate_workspace_graph(
 pub(crate) fn evaluate_file_local(
     files: &[(String, SupportLang, &str)],
     defaults: DefaultArgsMode,
-    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+    untangle_settings: &crate::settings::UntangleSettings,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let mut findings = Vec::new();
     let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
@@ -269,9 +270,10 @@ pub(crate) fn evaluate_file_local(
             .iter()
             .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
             .collect();
-        for clone in
-            crate::lookalikes::workspace_duplicate_findings(&clone_inputs, allowed_duplicates)
-        {
+        for clone in crate::lookalikes::workspace_duplicate_findings(
+            &clone_inputs,
+            &untangle_settings.allowed_duplicates,
+        ) {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
                 places: clone
@@ -289,22 +291,38 @@ pub(crate) fn evaluate_file_local(
         .iter()
         .map(|(shown, module, forms)| (shown.as_str(), module.as_deref(), forms))
         .collect();
-    findings.extend(inline_copy_findings(&helper_inputs));
+    findings.extend(inline_copy_findings(
+        &helper_inputs,
+        &untangle_settings.preferred_helpers,
+    ));
 
     Ok(findings_to_diagnostics(findings))
 }
 
-/// `untangle/inline-project-helper` findings over the forms of production Python files.
+/// `untangle/inline-project-helper` findings over the forms of production Python files: inline
+/// copies of one-`return` predicates, and functions that repeat the guards of a
+/// `preferred-helpers` validator.
 fn inline_copy_findings(
     files: &[(&str, Option<&str>, &inline_helpers::FileForms)],
+    preferred: &[String],
 ) -> Vec<Finding> {
-    inline_helpers::inline_copies(files)
+    let validator_inputs: Vec<(&str, Option<&str>, &[validators::Validator])> = files
+        .iter()
+        .map(|&(path, module, forms)| (path, module, forms.validators.as_slice()))
+        .collect();
+    let copies = inline_helpers::inline_copies(files)
         .into_iter()
-        .map(|copy| Finding {
+        .map(|copy| (copy.path, copy.line, copy.message, copy.helper));
+    let validator_copies = validators::validator_copies(&validator_inputs, preferred)
+        .into_iter()
+        .map(|copy| (copy.path, copy.line, copy.message, copy.helper));
+    copies
+        .chain(validator_copies)
+        .map(|(path, line, message, helper)| Finding {
             kind: UntangleKind::InlineProjectHelper,
-            places: vec![FindingPlace::line(&copy.path, copy.line)],
-            evidence: copy.message,
-            symbol: Some(copy.helper),
+            places: vec![FindingPlace::line(&path, line)],
+            evidence: message,
+            symbol: Some(helper),
         })
         .collect()
 }
@@ -351,7 +369,7 @@ fn collect_workspace_findings(
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
-    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+    untangle_settings: &crate::settings::UntangleSettings,
 ) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     if defaults == DefaultArgsMode::Include {
@@ -382,9 +400,10 @@ fn collect_workspace_findings(
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
     if !clone_inputs.is_empty() {
-        for clone in
-            crate::lookalikes::workspace_duplicate_findings(&clone_inputs, allowed_duplicates)
-        {
+        for clone in crate::lookalikes::workspace_duplicate_findings(
+            &clone_inputs,
+            &untangle_settings.allowed_duplicates,
+        ) {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
                 places: clone
@@ -411,7 +430,10 @@ fn collect_workspace_findings(
             )
         })
         .collect();
-    findings.extend(inline_copy_findings(&helper_inputs));
+    findings.extend(inline_copy_findings(
+        &helper_inputs,
+        &untangle_settings.preferred_helpers,
+    ));
 
     let mut python_modules = Vec::new();
     let mut javascript = Vec::new();

@@ -941,7 +941,7 @@ fn verify_import_clearance(
         &files,
         &sources,
         crate::untangle::WorkspaceScope::FullProject,
-        &workspace.settings.untangle.allowed_duplicates,
+        &workspace.settings.untangle,
     )?;
     let cleared = !pass.issues.iter().any(|issue| {
         issue.id.to_string() == item.rule

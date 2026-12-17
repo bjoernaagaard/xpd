@@ -82,3 +82,92 @@ fn inline_project_helper_boundary_table() {
         }
     }
 }
+
+const VALIDATORS: &str = "import numpy as np\n\n\ndef finite_real_array(values, message):\n    raw = np.asarray(values)\n    if raw.dtype.kind not in \"iuf\" or not np.isfinite(raw).all():\n        raise ValueError(message)\n    return np.asarray(raw, dtype=np.float64)\n\n\ndef nonempty_finite_real_array(values, label):\n    \"\"\"Doc.\"\"\"\n    message = f\"{label} must be nonempty\"\n    array = finite_real_array(values, message)\n    if not array.size:\n        raise ValueError(message)\n    return array\n";
+
+/// A function repeats a `preferred-helpers` validator when the raise guards it applies to one
+/// parameter, following conversions and calls, include every guard of the helper (dynd/xpd#121).
+/// A missing guard, guards split over two parameters, a test that returns instead of raising, a
+/// function that already calls the helper, and the callers of a reported copy stay quiet.
+const VALIDATOR_ROWS: &[Row] = &[
+    (
+        "inline copy after asarray",
+        "def risk_array(values):\n    array = np.asarray(values)\n    if array.dtype.kind not in \"iuf\":\n        raise ValueError\n    if not array.size or not np.isfinite(array).all():\n        msg = \"bad\"\n        raise ValueError(msg)\n    return array\n",
+        Some("`nonempty_finite_real_array(values, ...)`"),
+    ),
+    (
+        "helper's callee plus the missing guard",
+        "def impact(data, ndim):\n    array = finite_real_array(data, \"bad\")\n    if array.ndim != ndim or array.size == 0:\n        raise ValueError\n    return array\n",
+        Some("`nonempty_finite_real_array(data, ...)`"),
+    ),
+    (
+        "np.all and a size comparison",
+        "def check(x):\n    try:\n        a = np.asarray(x)\n    except TypeError as e:\n        raise ValueError from e\n    if a.size == 0 or a.dtype.kind not in \"iuf\" or not np.all(np.isfinite(a)):\n        raise ValueError\n",
+        Some("`nonempty_finite_real_array(x, ...)`"),
+    ),
+    (
+        "method",
+        "class Model:\n    def fit(self, y):\n        y = np.asarray(y)\n        if not y.size or y.dtype.kind not in \"iuf\" or not np.isfinite(y).all():\n            raise ValueError\n        return self\n",
+        Some("`Model.fit` checks `y`"),
+    ),
+    (
+        "missing the size guard",
+        "def check(x):\n    a = np.asarray(x)\n    if a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        raise ValueError\n",
+        None,
+    ),
+    (
+        "guards split over two parameters",
+        "def check(x, y):\n    a = np.asarray(x)\n    b = np.asarray(y)\n    if a.dtype.kind not in \"iuf\" or not b.size or not np.isfinite(a).all():\n        raise ValueError\n",
+        None,
+    ),
+    (
+        "test returns instead of raising",
+        "def check(x):\n    a = np.asarray(x)\n    if not a.size or a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        return None\n    return a\n",
+        None,
+    ),
+    (
+        "already calls the helper",
+        "def check(x):\n    a = nonempty_finite_real_array(x, \"x\")\n    if a.ndim != 1:\n        raise ValueError\n    return a\n",
+        None,
+    ),
+    (
+        "caller of a reported copy",
+        "def local_copy(v):\n    a = np.asarray(v)\n    if not a.size or a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        raise ValueError\n    return a\n\n\ndef caller(prices):\n    p = local_copy(prices)\n    if p.ndim != 1:\n        raise ValueError\n    return p\n",
+        Some("`local_copy` checks `v`"),
+    ),
+];
+
+#[test]
+fn preferred_helper_boundary_table() {
+    let helpers = file_forms(&crate::syntax::parse(VALIDATORS).root());
+    let preferred = ["pkg._arrays.nonempty_finite_real_array".to_owned()];
+    for &(label, code, expected) in VALIDATOR_ROWS {
+        let site = file_forms(&crate::syntax::parse(code).root());
+        let files = [
+            (
+                "pkg/_arrays.py",
+                Some("pkg._arrays"),
+                helpers.validators.as_slice(),
+            ),
+            ("pkg/user.py", Some("pkg.user"), site.validators.as_slice()),
+        ];
+        let copies = super::super::validators::validator_copies(&files, &preferred);
+        let messages: Vec<&str> = copies.iter().map(|c| c.message.as_str()).collect();
+        assert!(
+            copies.iter().all(|c| c.path == "pkg/user.py"),
+            "{label}: the helper module reports itself: {messages:?}"
+        );
+        match expected {
+            Some(text) => assert!(
+                messages.len() == 1 && messages[0].contains(text),
+                "{label}: {messages:?}"
+            ),
+            None => assert!(messages.is_empty(), "{label}: {messages:?}"),
+        }
+        let unlisted = super::super::validators::validator_copies(&files, &[]);
+        assert!(
+            unlisted.is_empty(),
+            "{label}: reports without preferred-helpers"
+        );
+    }
+}

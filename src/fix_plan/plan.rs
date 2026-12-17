@@ -157,7 +157,7 @@ pub(crate) fn collect_workspace_plans_in_memory(
         files,
         sources,
         crate::untangle::WorkspaceScope::FullProject,
-        &workspace.settings.untangle.allowed_duplicates,
+        &workspace.settings.untangle,
     )?;
     Ok(build_workspace_plan_items(
         workspace,
@@ -181,7 +181,7 @@ fn collect_workspace_plans(
         &workspace.catalog,
         files,
         sources,
-        &workspace.settings.untangle.allowed_duplicates,
+        &workspace.settings.untangle,
     )?;
     Ok(build_workspace_plan_items(
         workspace,

@@ -462,7 +462,7 @@ pub(crate) fn attach_workspace_rules(
         catalog,
         files,
         sources,
-        &settings.untangle.allowed_duplicates,
+        &settings.untangle,
         shared_parsed_ws,
     )?;
     if !pass.issues.is_empty() {

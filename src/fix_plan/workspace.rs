@@ -352,7 +352,7 @@ fn apply_untangle_workspace(
             &ws_files,
             &ws_sources,
             scope,
-            &workspace.settings.untangle.allowed_duplicates,
+            &workspace.settings.untangle,
         ) else {
             break;
         };

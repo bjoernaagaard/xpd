@@ -87,11 +87,14 @@ pub(crate) struct Site {
 pub(crate) struct FileForms {
     helpers: Vec<Helper>,
     sites: Vec<Site>,
+    /// The raise guards of each function, for `preferred-helpers` (dynd/xpd#121).
+    #[serde(default)]
+    pub(crate) validators: Vec<super::validators::Validator>,
 }
 
 impl FileForms {
     pub(crate) fn is_empty(&self) -> bool {
-        self.helpers.is_empty() && self.sites.is_empty()
+        self.helpers.is_empty() && self.sites.is_empty() && self.validators.is_empty()
     }
 }
 
@@ -218,7 +221,7 @@ fn atom(node: &Node<'_>, holes: &[String], negate: bool) -> Form {
 }
 
 /// The negation normal form of `node`, negated when `negate` is set.
-fn form(node: &Node<'_>, holes: &[String], negate: bool) -> Form {
+pub(super) fn form(node: &Node<'_>, holes: &[String], negate: bool) -> Form {
     let node = unwrap_parens(node.clone());
     match &*node.kind() {
         "not_operator" => match node.field("argument") {
@@ -270,7 +273,7 @@ fn chain_operands<'t>(node: &Node<'t>, word: &str, out: &mut Vec<Node<'t>>) {
     }
 }
 
-fn parameter_names(function: &Node<'_>) -> Vec<String> {
+pub(super) fn parameter_names(function: &Node<'_>) -> Vec<String> {
     let Some(list) = function.field("parameters") else {
         return Vec::new();
     };
@@ -332,7 +335,7 @@ fn reads_hole(tree: &Tree) -> bool {
     }
 }
 
-fn form_reads_hole(form: &Form) -> bool {
+pub(super) fn form_reads_hole(form: &Form) -> bool {
     match form {
         Form::Chain(_, parts) => parts.iter().any(form_reads_hole),
         Form::Not(t) | Form::Atom(t) => reads_hole(t),
@@ -399,6 +402,7 @@ pub(crate) fn file_forms(root: &Node<'_>) -> FileForms {
         }
     }
     collect_sites(root, &mut forms.sites);
+    forms.validators = super::validators::validators(root);
     forms
 }
 
@@ -594,7 +598,7 @@ fn tree_key(tree: &Tree, out: &mut String) {
     }
 }
 
-fn form_key(form: &Form, out: &mut String) {
+pub(super) fn form_key(form: &Form, out: &mut String) {
     match form {
         Form::Chain(connective, parts) => {
             out.push_str(connective.word());

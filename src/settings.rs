@@ -52,6 +52,9 @@ pub(crate) struct AllowedDuplicate {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(crate) struct UntangleSettings {
     pub(crate) allowed_duplicates: Vec<AllowedDuplicate>,
+    /// Dotted `module.function` validators that `untangle/inline-project-helper` matches by
+    /// their raise guards (dynd/xpd#121).
+    pub(crate) preferred_helpers: Vec<String>,
 }
 
 /// What the settings files say for one project.
@@ -292,12 +295,16 @@ fn load_untangle(table: &dyn TableLike, file: &Path) -> Result<UntangleSettings>
         bail!("[tool.xpd.untangle] in {display} must be a table");
     };
     for (key, _) in untangle_table.iter() {
-        if key != "allowed-duplicates" {
+        if !matches!(key, "allowed-duplicates" | "preferred-helpers") {
             bail!("unknown [tool.xpd.untangle] setting in {display}: {key}");
         }
     }
+    let preferred_helpers = load_preferred_helpers(untangle_table, file)?;
     let Some(allowed_item) = untangle_table.get("allowed-duplicates") else {
-        return Ok(UntangleSettings::default());
+        return Ok(UntangleSettings {
+            allowed_duplicates: Vec::new(),
+            preferred_helpers,
+        });
     };
     let mut entries = Vec::new();
     if let Some(array) = allowed_item.as_array() {
@@ -320,7 +327,41 @@ fn load_untangle(table: &dyn TableLike, file: &Path) -> Result<UntangleSettings>
     }
     Ok(UntangleSettings {
         allowed_duplicates: entries,
+        preferred_helpers,
     })
+}
+
+/// Loads `[tool.xpd.untangle].preferred-helpers`: dotted `module.function` names.
+fn load_preferred_helpers(table: &dyn TableLike, file: &Path) -> Result<Vec<String>> {
+    let Some(item) = table.get("preferred-helpers") else {
+        return Ok(Vec::new());
+    };
+    let display = file.display();
+    let Some(array) = item.as_array() else {
+        bail!(
+            "invalid [tool.xpd.untangle].preferred-helpers in {display}: must be an array of dotted `module.function` strings"
+        );
+    };
+    let mut names = Vec::new();
+    for value in array {
+        let Some(name) = value
+            .as_str()
+            .filter(|s| s.split('.').count() >= 2 && s.split('.').all(is_identifier))
+        else {
+            bail!(
+                "invalid [tool.xpd.untangle].preferred-helpers entry in {display}: each item must be a dotted `module.function` name"
+            );
+        };
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_owned());
+        }
+    }
+    Ok(names)
+}
+
+fn is_identifier(part: &str) -> bool {
+    part.starts_with(|c: char| c.is_alphabetic() || c == '_')
+        && part.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
 fn parse_allowed_duplicate(entry: &dyn TableLike, file: &Path) -> Result<AllowedDuplicate> {
