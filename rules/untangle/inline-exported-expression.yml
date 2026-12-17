@@ -1,0 +1,11 @@
+id: inline-exported-expression
+language: python
+severity: warning
+message: This expression recomputes the formula of a public function the package already exports. Call the function instead.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the reported expression, or the matching terms of the reported sum or product, with the suggested call, import the function from the module the message names, and keep any remaining terms. For a reported pair of functions, keep one and make the other call it or remove it.

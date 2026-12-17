@@ -432,6 +432,7 @@ impl InMemoryWorkspaceSession {
             if !active_rules.contains_key("default-argument")
                 && !active_rules.contains_key("duplicate-definition")
                 && !active_rules.contains_key("inline-project-helper")
+                && !active_rules.contains_key("inline-exported-expression")
             {
                 return Ok(WorkspacePass::default());
             }
@@ -529,6 +530,7 @@ fn run_file_local_entries(
     let diagnostics = if active_rules.contains_key("default-argument")
         || active_rules.contains_key("duplicate-definition")
         || active_rules.contains_key("inline-project-helper")
+        || active_rules.contains_key("inline-exported-expression")
     {
         untangle::evaluate_file_local(&local_inputs, defaults_mode, untangle_settings)?
     } else {

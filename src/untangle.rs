@@ -4,6 +4,7 @@ mod dependency_cycles;
 mod facade_bypass;
 mod go_graph;
 mod go_symbols;
+mod inline_expressions;
 pub(crate) mod inline_helpers;
 mod javascript_graph;
 mod javascript_symbols;
@@ -50,6 +51,7 @@ pub(super) enum UntangleKind {
     SingleUseWrapper,
     DuplicateDefinition,
     InlineProjectHelper,
+    InlineExportedExpression,
     PrivateImportReexport,
     IntraPackagePrivateImport,
     CollidingExport,
@@ -91,6 +93,8 @@ pub(crate) struct WorkspaceFileFacts {
     lookalikes: Vec<crate::lookalikes::Definition>,
     #[serde(default)]
     helper_forms: inline_helpers::FileForms,
+    #[serde(default)]
+    expressions: inline_expressions::FileExpressions,
     javascript: Option<javascript_graph::Module>,
     go: Option<go_graph::GoFile>,
     rust: Option<rust_graph::RustModule>,
@@ -155,6 +159,11 @@ pub(crate) fn extract_workspace_file_with_root(
     } else {
         inline_helpers::FileForms::default()
     };
+    let expressions = if language == SupportLang::Python {
+        inline_expressions::file_expressions(&root.root())
+    } else {
+        inline_expressions::FileExpressions::default()
+    };
     let javascript = javascript::is_js_ts(language).then(|| {
         javascript_graph::Module::read(shown.clone(), tracked.clone(), absolute.clone(), text, root)
     });
@@ -174,6 +183,7 @@ pub(crate) fn extract_workspace_file_with_root(
         defaults,
         lookalikes,
         helper_forms,
+        expressions,
         javascript,
         go,
         rust,
@@ -227,6 +237,8 @@ pub(crate) fn evaluate_file_local(
     let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
     let mut lookalikes: Vec<(String, Vec<crate::lookalikes::Definition>)> = Vec::new();
     let mut helper_forms: Vec<(String, Option<String>, inline_helpers::FileForms)> = Vec::new();
+    let mut expressions: Vec<(String, Option<String>, inline_expressions::FileExpressions)> =
+        Vec::new();
 
     for (shown, language, text) in files {
         if *language != SupportLang::Python {
@@ -248,11 +260,16 @@ pub(crate) fn evaluate_file_local(
             if !defs.is_empty() {
                 lookalikes.push((shown.clone(), defs));
             }
+            let path = std::path::Path::new(shown);
             let forms = inline_helpers::file_forms(&root.root());
             if !forms.is_empty() {
-                let path = std::path::Path::new(shown);
                 let module = crate::imports::module_name(path, std::path::Path::is_file);
                 helper_forms.push((shown.clone(), module, forms));
+            }
+            let found = inline_expressions::file_expressions(&root.root());
+            if !found.is_empty() {
+                let module = crate::imports::module_name(path, std::path::Path::is_file);
+                expressions.push((shown.clone(), module, found));
             }
         }
     }
@@ -296,7 +313,34 @@ pub(crate) fn evaluate_file_local(
         &untangle_settings.preferred_helpers,
     ));
 
+    let expression_inputs: Vec<(&str, Option<&str>, &inline_expressions::FileExpressions)> =
+        expressions
+            .iter()
+            .map(|(shown, module, found)| (shown.as_str(), module.as_deref(), found))
+            .collect();
+    findings.extend(inline_expression_findings(&expression_inputs));
+
     Ok(findings_to_diagnostics(findings))
+}
+
+/// `untangle/inline-exported-expression` findings over the expressions of production Python
+/// files.
+fn inline_expression_findings(
+    files: &[(&str, Option<&str>, &inline_expressions::FileExpressions)],
+) -> Vec<Finding> {
+    inline_expressions::inline_expressions(files)
+        .into_iter()
+        .map(|found| Finding {
+            kind: UntangleKind::InlineExportedExpression,
+            places: found
+                .places
+                .iter()
+                .map(|(path, line)| FindingPlace::line(path, *line))
+                .collect(),
+            evidence: found.message,
+            symbol: Some(found.formula),
+        })
+        .collect()
 }
 
 /// `untangle/inline-project-helper` findings over the forms of production Python files: inline
@@ -353,6 +397,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::SingleUseWrapper => "single-use-wrapper",
                 UntangleKind::DuplicateDefinition => "duplicate-definition",
                 UntangleKind::InlineProjectHelper => "inline-project-helper",
+                UntangleKind::InlineExportedExpression => "inline-exported-expression",
                 UntangleKind::PrivateImportReexport => "private-import-reexport",
                 UntangleKind::IntraPackagePrivateImport => "intra-package-private-import",
                 UntangleKind::CollidingExport => "colliding-export",
@@ -445,6 +490,19 @@ fn collect_workspace_findings(
         &helper_inputs,
         &untangle_settings.preferred_helpers,
     ));
+
+    let expression_inputs: Vec<(&str, Option<&str>, &inline_expressions::FileExpressions)> = files
+        .iter()
+        .filter_map(|file| {
+            let py = file.python.as_ref()?;
+            (py.zone == crate::zones::Zone::Production && !file.expressions.is_empty()).then_some((
+                file.shown.as_str(),
+                py.module_name.as_deref(),
+                &file.expressions,
+            ))
+        })
+        .collect();
+    findings.extend(inline_expression_findings(&expression_inputs));
 
     let mut python_modules = Vec::new();
     let mut javascript = Vec::new();

@@ -15,6 +15,7 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 - single-use-wrapper
 - duplicate-definition
 - inline-project-helper
+- inline-exported-expression
 - private-import-reexport
 - intra-package-private-import
 - colliding-export

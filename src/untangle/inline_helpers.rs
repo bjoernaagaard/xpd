@@ -114,7 +114,7 @@ fn is_chain(node: &Node<'_>) -> bool {
     matches!(&*node.kind(), "boolean_operator" | "not_operator")
 }
 
-fn unwrap_parens(node: Node<'_>) -> Node<'_> {
+pub(crate) fn unwrap_parens(node: Node<'_>) -> Node<'_> {
     let mut node = node;
     while node.kind() == "parenthesized_expression" {
         let Some(inner) = node
@@ -129,7 +129,7 @@ fn unwrap_parens(node: Node<'_>) -> Node<'_> {
 }
 
 /// Whether an identifier is a plain variable reference, not an attribute or keyword name.
-fn is_variable(node: &Node<'_>) -> bool {
+pub(crate) fn is_variable(node: &Node<'_>) -> bool {
     let Some(parent) = node.parent() else {
         return true;
     };
@@ -144,7 +144,7 @@ fn is_variable(node: &Node<'_>) -> bool {
     }
 }
 
-fn tree(node: &Node<'_>, holes: &[String]) -> Tree {
+pub(crate) fn tree(node: &Node<'_>, holes: &[String]) -> Tree {
     let node = unwrap_parens(node.clone());
     if node.kind() == "identifier" && is_variable(&node) {
         let text = node.text();
@@ -347,7 +347,7 @@ pub(super) fn form_reads_hole(form: &Form) -> bool {
 
 /// Whether a tree names something besides its parameters, such as a call, a type or an
 /// attribute, so it cannot match any comparison of the same shape.
-fn names_something(tree: &Tree) -> bool {
+pub(crate) fn names_something(tree: &Tree) -> bool {
     match tree {
         Tree::Leaf(text) => {
             text.starts_with(|c: char| c.is_alphabetic() || c == '_')
@@ -484,7 +484,11 @@ fn collect_sites(node: &Node<'_>, sites: &mut Vec<Site>) {
 }
 
 /// Unifies a helper tree with a site tree, binding each hole to one site subtree.
-fn unify<'s>(template: &Tree, site: &'s Tree, binds: &mut Vec<Option<&'s Tree>>) -> bool {
+pub(crate) fn unify<'s>(
+    template: &Tree,
+    site: &'s Tree,
+    binds: &mut Vec<Option<&'s Tree>>,
+) -> bool {
     match (template, site) {
         (Tree::Hole(at), _) => {
             if let Some(bound) = binds[*at] {
@@ -505,12 +509,71 @@ fn unify<'s>(template: &Tree, site: &'s Tree, binds: &mut Vec<Option<&'s Tree>>)
                 children: cb,
                 ..
             },
+        ) if ka == kb && ca.len() == cb.len() && is_unordered(ka) => {
+            embed_trees(ca, cb, binds, &mut vec![false; cb.len()])
+        }
+        (
+            Tree::Node {
+                kind: ka,
+                children: ca,
+                ..
+            },
+            Tree::Node {
+                kind: kb,
+                children: cb,
+                ..
+            },
         ) => ka == kb && ca.len() == cb.len() && ca.iter().zip(cb).all(|(a, b)| unify(a, b, binds)),
         _ => false,
     }
 }
 
+/// Node kinds that start with this prefix match their children in any order, such as the
+/// flattened sums and products of `untangle/inline-exported-expression`.
+pub(crate) const UNORDERED: &str = "unordered:";
+
+pub(crate) fn is_unordered(kind: &str) -> bool {
+    kind.starts_with(UNORDERED)
+}
+
+/// Assigns each template tree to a distinct site tree that unifies with it, trying site trees
+/// in order and backtracking over bindings.
+pub(crate) fn embed_trees<'s>(
+    template: &[Tree],
+    site: &'s [Tree],
+    binds: &mut Vec<Option<&'s Tree>>,
+    used: &mut [bool],
+) -> bool {
+    let Some((first, rest)) = template.split_first() else {
+        return true;
+    };
+    for at in 0..site.len() {
+        if used[at] {
+            continue;
+        }
+        let saved = binds.clone();
+        if unify(first, &site[at], binds) {
+            used[at] = true;
+            if embed_trees(rest, site, binds, used) {
+                return true;
+            }
+            used[at] = false;
+        }
+        *binds = saved;
+    }
+    false
+}
+
 fn same_tree(a: &Tree, b: &Tree) -> bool {
+    if let (Tree::Node { kind, .. }, Tree::Node { kind: other, .. }) = (a, b)
+        && kind == other
+        && is_unordered(kind)
+    {
+        let (mut x, mut y) = (String::new(), String::new());
+        tree_key(a, &mut x);
+        tree_key(b, &mut y);
+        return x == y;
+    }
     match (a, b) {
         (Tree::Leaf(x), Tree::Leaf(y)) => x == y,
         (
@@ -598,7 +661,7 @@ fn negated(form: &Form) -> Form {
 
 /// The shape of a tree without source text, so helpers that differ only in parameter names
 /// share one key.
-fn tree_key(tree: &Tree, out: &mut String) {
+pub(crate) fn tree_key(tree: &Tree, out: &mut String) {
     match tree {
         Tree::Leaf(text) => out.push_str(text),
         Tree::Hole(at) => {
@@ -608,8 +671,19 @@ fn tree_key(tree: &Tree, out: &mut String) {
         Tree::Node { kind, children, .. } => {
             out.push_str(kind);
             out.push('(');
-            for child in children {
-                tree_key(child, out);
+            let mut keys: Vec<String> = children
+                .iter()
+                .map(|child| {
+                    let mut key = String::new();
+                    tree_key(child, &mut key);
+                    key
+                })
+                .collect();
+            if is_unordered(kind) {
+                keys.sort();
+            }
+            for key in keys {
+                out.push_str(&key);
                 out.push(' ');
             }
             out.push(')');
@@ -656,7 +730,7 @@ fn is_literal(tree: &Tree) -> bool {
     }
 }
 
-fn render(tree: &Tree) -> String {
+pub(crate) fn render(tree: &Tree) -> String {
     match tree {
         Tree::Leaf(text) | Tree::Node { text, .. } => text.clone(),
         Tree::Hole(at) => format!("?{at}"),

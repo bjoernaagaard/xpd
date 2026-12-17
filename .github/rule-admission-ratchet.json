@@ -1434,6 +1434,7 @@
     "sklearn/manual-standardization": 2,
     "sklearn/pinball-linprog": 1,
     "untangle/duplicate-definition": 1,
+    "untangle/inline-exported-expression": 1,
     "untangle/inline-project-helper": 1,
     "xgboost/quantile-eval-without-train-ref": 1
   }
