@@ -20,6 +20,10 @@ use crate::syntax::Node;
 const COMMIT_TOKENS: usize = 80;
 /// For short helpers require the complete normalized sequence, not overlapping runs.
 const SHORT_HELPER_TOKENS: usize = 40;
+/// The fewest body tokens of a module function compared as an exact short clone. Bodies under
+/// `SHORT_HELPER_TOKENS` qualify only when they call or read an attribute and one side of the
+/// pair has a public name.
+const SHORT_CLONE_TOKENS: usize = 12;
 /// How many tokens in a row make one piece of code that two definitions can share.
 const RUN: usize = 3;
 /// The share of code, in percent, that makes two definitions alike on its own.
@@ -119,6 +123,9 @@ pub(crate) struct Definition {
     /// The first and the last line, counted from 1.
     lines: (usize, usize),
     short_body: Option<u64>,
+    /// Whether the body is under `SHORT_HELPER_TOKENS`, so a match needs one public side.
+    #[serde(default)]
+    tiny: bool,
     /// Each run of tokens of the definition, once, with variable names and literal values
     /// set aside. Sorted.
     runs: Vec<u64>,
@@ -150,6 +157,8 @@ struct Span {
     enclosing_class: Option<(usize, usize)>,
     enclosing_class_name: Option<String>,
     parameters: Vec<String>,
+    /// The parameters and local names of a function, bound by first use in short bodies.
+    locals: BTreeSet<String>,
     lines: (usize, usize),
     leaves: (usize, usize),
 }
@@ -392,6 +401,11 @@ impl SpanWalk<'_> {
             enclosing_class_name: (kind == DefinitionKind::Function)
                 .then_some(enclosing_class.map(|(_, cname)| cname.to_owned()))
                 .flatten(),
+            locals: if kind == DefinitionKind::Function {
+                locals_of(node, fn_params.as_deref().unwrap_or_default())
+            } else {
+                BTreeSet::new()
+            },
             parameters: fn_params.unwrap_or_else(|| parameters_of(node)),
             lines: span_lines,
             leaves: body_leaves.unwrap_or((first, self.leaves.len())),
@@ -405,14 +419,114 @@ impl SpanWalk<'_> {
 /// their syntax kind alone.
 fn function_token(leaves: &[Leaf<'_>], at: usize) -> u64 {
     let leaf = &leaves[at];
+    match leaf.role {
+        LeafRole::StringLiteral => hash_of(leaf.kind),
+        LeafRole::Name if is_plain_name(leaves, at) => hash_of(leaf.kind),
+        _ => hash_of(leaf.text),
+    }
+}
+
+/// Whether `leaves[at]` is a name that is neither called nor read as an attribute.
+fn is_plain_name(leaves: &[Leaf<'_>], at: usize) -> bool {
     let declared = at > 0 && matches!(leaves[at - 1].text, "def" | "fn" | "function");
     let called = !declared && leaves.get(at + 1).is_some_and(|next| next.text == "(");
     let attribute = at > 0 && matches!(leaves[at - 1].text, "." | "::");
-    match leaf.role {
-        LeafRole::StringLiteral => hash_of(leaf.kind),
-        LeafRole::Name if !called && !attribute => hash_of(leaf.kind),
-        _ => hash_of(leaf.text),
+    leaves[at].role == LeafRole::Name && !called && !attribute
+}
+
+/// The tokens of a short function body with its parameters and assigned names bound by first
+/// use (`#0`, `#1`, ...), so renamed and reordered parameters give the same sequence while
+/// `a / b` and `b / a` stay apart. Free names such as `np`, `int` or a module constant keep
+/// their text. A `tiny` body also keeps its string literals, so one-call wrappers that pass
+/// other messages to the same callee stay apart.
+fn bound_tokens(
+    leaves: &[Leaf<'_>],
+    (first, end): (usize, usize),
+    locals: &BTreeSet<String>,
+    tiny: bool,
+) -> Vec<u64> {
+    let mut order: HashMap<&str, usize> = HashMap::new();
+    (first..end)
+        .map(|at| {
+            let leaf = &leaves[at];
+            if is_plain_name(leaves, at) && locals.contains(leaf.text) {
+                let next = order.len();
+                hash_of(("bound", *order.entry(leaf.text).or_insert(next)))
+            } else if is_plain_name(leaves, at) || (tiny && leaf.role == LeafRole::StringLiteral) {
+                hash_of(leaf.text)
+            } else {
+                function_token(leaves, at)
+            }
+        })
+        .collect()
+}
+
+/// The names a function binds: its parameters, assignment and `for` targets, walrus names and
+/// `as` aliases, including those in parameter-coercion statements the token walk skips.
+/// Nested functions and classes keep their own names.
+fn locals_of(function: &Node<'_>, parameters: &[String]) -> BTreeSet<String> {
+    fn targets(node: &Node<'_>, out: &mut BTreeSet<String>) {
+        match &*node.kind() {
+            "identifier" => {
+                out.insert(node.text().into_owned());
+            }
+            "pattern_list"
+            | "tuple_pattern"
+            | "list_pattern"
+            | "tuple"
+            | "list"
+            | "list_splat_pattern"
+            | "parenthesized_expression" => {
+                for child in node.named_children() {
+                    targets(&child, out);
+                }
+            }
+            _ => {}
+        }
     }
+    fn walk(node: &Node<'_>, out: &mut BTreeSet<String>) {
+        for child in node.children() {
+            let kind = child.kind();
+            if FUNCTIONS.contains(&kind.as_ref()) || CLASSES.contains(&kind.as_ref()) {
+                continue;
+            }
+            match &*kind {
+                "assignment" | "augmented_assignment" | "for_statement" | "for_in_clause" => {
+                    if let Some(left) = child.field("left") {
+                        targets(&left, out);
+                    }
+                }
+                "named_expression" => {
+                    if let Some(name) = child.field("name") {
+                        targets(&name, out);
+                    }
+                }
+                "identifier" if child.prev().is_some_and(|p| p.text() == "as") => {
+                    out.insert(child.text().into_owned());
+                }
+                "as_pattern_target" => {
+                    for name in child.named_children() {
+                        targets(&name, out);
+                    }
+                }
+                _ => {}
+            }
+            walk(&child, out);
+        }
+    }
+    let mut out: BTreeSet<String> = parameters.iter().cloned().collect();
+    if let Some(body) = function.field("body") {
+        walk(&body, &mut out);
+    }
+    out
+}
+
+/// Whether a body calls something or reads an attribute, so it does more than arithmetic.
+fn calls_or_reads_attribute(leaves: &[Leaf<'_>], (first, end): (usize, usize)) -> bool {
+    (first..end).any(|at| {
+        (leaves[at].text == "(" && at > first && leaves[at - 1].role == LeafRole::Name)
+            || leaves[at].text == "."
+    })
 }
 
 /// What `leaf` contributes to a run of a class or a module. Every name keeps its text, because
@@ -459,6 +573,7 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         enclosing_class: None,
         enclosing_class_name: None,
         parameters: Vec::new(),
+        locals: BTreeSet::new(),
         lines: (1, root.end_pos().line() + 1),
         leaves: (0, leaves.len()),
     });
@@ -471,8 +586,11 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
         .filter_map(|span| {
             let (first, end) = span.leaves;
             let short = end - first < COMMIT_TOKENS;
+            let tiny = end - first < SHORT_HELPER_TOKENS;
             if span.kind == DefinitionKind::Module
-                || (short && (!span.module_function || end - first < SHORT_HELPER_TOKENS))
+                || (short && !span.module_function)
+                || end - first < SHORT_CLONE_TOKENS
+                || (tiny && !calls_or_reads_attribute(&leaves, span.leaves))
             {
                 return None;
             }
@@ -481,6 +599,8 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
                 DefinitionKind::Class | DefinitionKind::Module => &in_declarations,
             };
             let body = &tokens[first..end];
+            let short_body =
+                short.then(|| hash_of(bound_tokens(&leaves, span.leaves, &span.locals, tiny)));
             let runs: BTreeSet<u64> = if short {
                 BTreeSet::new()
             } else {
@@ -493,7 +613,8 @@ pub(crate) fn definitions(root: &Node<'_>) -> Vec<Definition> {
                 enclosing_class_name: span.enclosing_class_name,
                 parameters: span.parameters,
                 lines: span.lines,
-                short_body: short.then(|| hash_of(body)),
+                short_body,
+                tiny,
                 runs: runs.into_iter().collect(),
             })
         })
@@ -632,28 +753,29 @@ impl Files<'_> {
 
     /// Computes look-alike pairs among `compared`, dropping pairs nested inside outer pairs.
     fn alike_pairs_for(&self, compared: &[At]) -> Vec<(At, At, Likeness)> {
-        let mut alike: Vec<(At, At, Likeness)> = (candidate_pairs(self.files, compared)
-            .into_iter())
-        .filter(|&(first, other)| !self.contains(first, other) && !self.contains(other, first))
-        .filter_map(|(first, other)| {
-            let (a, b) = (self.definition(first), self.definition(other));
-            if a.kind != b.kind {
-                return None;
-            }
-            if same_named_methods_of_different_classes(first, a, other, b) {
-                return None;
-            }
-            if let Some(body) = a.short_body {
-                return (first.0 != other.0 && b.short_body == Some(body)).then_some((
-                    first,
-                    other,
-                    Likeness { code: 100 },
-                ));
-            }
-            let found = likeness(a, b)?;
-            Some((first, other, found))
-        })
-        .collect();
+        let mut alike: Vec<(At, At, Likeness)> =
+            (candidate_pairs(self.files, compared).into_iter())
+                .filter(|&(first, other)| {
+                    !self.contains(first, other) && !self.contains(other, first)
+                })
+                .filter_map(|(first, other)| {
+                    let (a, b) = (self.definition(first), self.definition(other));
+                    if a.kind != b.kind {
+                        return None;
+                    }
+                    if same_named_methods_of_different_classes(first, a, other, b) {
+                        return None;
+                    }
+                    if let Some(body) = a.short_body {
+                        let public = |d: &Definition| !d.name.starts_with('_');
+                        let exported = !(a.tiny || b.tiny) || public(a) || public(b);
+                        return (first.0 != other.0 && b.short_body == Some(body) && exported)
+                            .then_some((first, other, Likeness { code: 100 }));
+                    }
+                    let found = likeness(a, b)?;
+                    Some((first, other, found))
+                })
+                .collect();
         let outer: Vec<(At, At)> = (alike.iter())
             .filter(|(first, _, _)| self.definition(*first).kind != DefinitionKind::Function)
             .map(|&(first, other, _)| (first, other))
@@ -890,3 +1012,7 @@ pub(crate) fn workspace_duplicate_findings(
     findings.sort_by(|a, b| a.places.first().cmp(&b.places.first()));
     findings
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/short_clones.rs"]
+mod short_clones_tests;

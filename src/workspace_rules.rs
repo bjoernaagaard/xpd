@@ -32,7 +32,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v12";
+const CACHE_SUBDIR: &str = "workspace-facts-v13";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -427,6 +427,7 @@ impl InMemoryWorkspaceSession {
         if scope == untangle::WorkspaceScope::FilesOnly {
             if !active_rules.contains_key("default-argument")
                 && !active_rules.contains_key("duplicate-definition")
+                && !active_rules.contains_key("inline-project-helper")
             {
                 return Ok(WorkspacePass::default());
             }
@@ -523,6 +524,7 @@ fn run_file_local_entries(
         .collect();
     let diagnostics = if active_rules.contains_key("default-argument")
         || active_rules.contains_key("duplicate-definition")
+        || active_rules.contains_key("inline-project-helper")
     {
         untangle::evaluate_file_local(&local_inputs, defaults_mode, allowed_duplicates)?
     } else {

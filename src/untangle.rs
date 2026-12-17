@@ -4,6 +4,7 @@ mod dependency_cycles;
 mod facade_bypass;
 mod go_graph;
 mod go_symbols;
+mod inline_helpers;
 mod javascript_graph;
 mod javascript_symbols;
 mod module_graph;
@@ -47,6 +48,7 @@ pub(super) enum UntangleKind {
     SingleUseModule,
     SingleUseWrapper,
     DuplicateDefinition,
+    InlineProjectHelper,
     PrivateImportReexport,
     IntraPackagePrivateImport,
     CollidingExport,
@@ -86,6 +88,8 @@ pub(crate) struct WorkspaceFileFacts {
     defaults: Option<redundancy::DefaultArgFacts>,
     #[serde(default)]
     lookalikes: Vec<crate::lookalikes::Definition>,
+    #[serde(default)]
+    helper_forms: inline_helpers::FileForms,
     javascript: Option<javascript_graph::Module>,
     go: Option<go_graph::GoFile>,
     rust: Option<rust_graph::RustModule>,
@@ -145,6 +149,11 @@ pub(crate) fn extract_workspace_file_with_root(
     } else {
         Vec::new()
     };
+    let helper_forms = if language == SupportLang::Python {
+        inline_helpers::file_forms(&root.root())
+    } else {
+        inline_helpers::FileForms::default()
+    };
     let javascript = javascript::is_js_ts(language).then(|| {
         javascript_graph::Module::read(shown.clone(), tracked.clone(), absolute.clone(), text, root)
     });
@@ -163,6 +172,7 @@ pub(crate) fn extract_workspace_file_with_root(
         python,
         defaults,
         lookalikes,
+        helper_forms,
         javascript,
         go,
         rust,
@@ -215,6 +225,7 @@ pub(crate) fn evaluate_file_local(
     let mut findings = Vec::new();
     let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
     let mut lookalikes: Vec<(String, Vec<crate::lookalikes::Definition>)> = Vec::new();
+    let mut helper_forms: Vec<(String, Option<String>, inline_helpers::FileForms)> = Vec::new();
 
     for (shown, language, text) in files {
         if *language != SupportLang::Python {
@@ -235,6 +246,12 @@ pub(crate) fn evaluate_file_local(
             let defs = crate::lookalikes::definitions(&root.root());
             if !defs.is_empty() {
                 lookalikes.push((shown.clone(), defs));
+            }
+            let forms = inline_helpers::file_forms(&root.root());
+            if !forms.is_empty() {
+                let path = std::path::Path::new(shown);
+                let module = crate::imports::module_name(path, std::path::Path::is_file);
+                helper_forms.push((shown.clone(), module, forms));
             }
         }
     }
@@ -268,7 +285,28 @@ pub(crate) fn evaluate_file_local(
         }
     }
 
+    let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = helper_forms
+        .iter()
+        .map(|(shown, module, forms)| (shown.as_str(), module.as_deref(), forms))
+        .collect();
+    findings.extend(inline_copy_findings(&helper_inputs));
+
     Ok(findings_to_diagnostics(findings))
+}
+
+/// `untangle/inline-project-helper` findings over the forms of production Python files.
+fn inline_copy_findings(
+    files: &[(&str, Option<&str>, &inline_helpers::FileForms)],
+) -> Vec<Finding> {
+    inline_helpers::inline_copies(files)
+        .into_iter()
+        .map(|copy| Finding {
+            kind: UntangleKind::InlineProjectHelper,
+            places: vec![FindingPlace::line(&copy.path, copy.line)],
+            evidence: copy.message,
+            symbol: Some(copy.helper),
+        })
+        .collect()
 }
 
 fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
@@ -285,6 +323,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::SingleUseModule => "single-use-module",
                 UntangleKind::SingleUseWrapper => "single-use-wrapper",
                 UntangleKind::DuplicateDefinition => "duplicate-definition",
+                UntangleKind::InlineProjectHelper => "inline-project-helper",
                 UntangleKind::PrivateImportReexport => "private-import-reexport",
                 UntangleKind::IntraPackagePrivateImport => "intra-package-private-import",
                 UntangleKind::CollidingExport => "colliding-export",
@@ -358,6 +397,21 @@ fn collect_workspace_findings(
             });
         }
     }
+
+    let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = files
+        .iter()
+        .filter_map(|file| {
+            let py = file.python.as_ref()?;
+            (py.zone == crate::zones::Zone::Production && !file.helper_forms.is_empty()).then_some(
+                (
+                    file.shown.as_str(),
+                    py.module_name.as_deref(),
+                    &file.helper_forms,
+                ),
+            )
+        })
+        .collect();
+    findings.extend(inline_copy_findings(&helper_inputs));
 
     let mut python_modules = Vec::new();
     let mut javascript = Vec::new();

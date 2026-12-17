@@ -1,0 +1,11 @@
+id: inline-project-helper
+language: python
+severity: warning
+message: This condition spells out the body of a one-return predicate the project already defines. Call the helper instead.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the reported operands with the suggested call to the project helper, import the helper from the module the message names, and keep the remaining operands of the condition.
