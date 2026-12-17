@@ -17,7 +17,7 @@ def correlations(df, X, y, features):
 def tests(a, b, features):
     out = {}
     for col in features:
-        out[col] = ttest_ind(a[col], b[col]).pvalue  # xpd: stats-in-column-loop
+        out[col] = ttest_ind(a[col], b[col]).pvalue  # xpd: stats-in-column-loop, ttest-constant-sample
     return out
 
 
@@ -26,4 +26,4 @@ def per_fold(y, pred, folds):
 
 
 def per_group(groups):
-    return [stats.ttest_ind(g["a"], g["b"]).pvalue for g in groups]
+    return [stats.ttest_ind(g["a"], g["b"]).pvalue for g in groups]  # xpd: ttest-constant-sample
