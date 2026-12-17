@@ -2,7 +2,7 @@
 
 Format: Diátaxis (how-to)
 
-xpd has no forge CI and no runners. A release is a local runbook: Linux wheels, the sdist, PyPI publication and docs promotion run on `vps`, and the macOS arm64 wheel builds on `mini`. The `git push` gate (`hk check --all --profile ci` through the `pre-push` hook) already covers every check that used to run in CI.
+Build from the exact `main` commit that passed `hk check --all --profile ci` at push time. The release profile runs the dependency audit, builds the distributions and tests the resulting wheels. It skips the full CI suite.
 
 ## 1. Prepare `main`
 
@@ -16,33 +16,18 @@ xpd has no forge CI and no runners. A release is a local runbook: Linux wheels, 
 
 ## 2. Build and smoke-test the artifacts
 
-Build into a fresh target directory without a build cache (`lto = "thin"`, `codegen-units = 16` come from `Cargo.toml`). On `vps`, from a clean checkout of the release commit:
+Use clean checkouts at the same SHA on Linux x86_64 (`vps`) and macOS arm64 (`mini`). Start with an empty `dist/` or the artifacts of this same version. Keep the Cargo target directory and the compiler cache between builds. Both hosts need rustup, hk, uv and cargo-deny. Linux also needs Clang, CMake, Podman and arm64 binfmt support.
+
+Run this on each host, in parallel if available.
 
 ```bash
-export CARGO_TARGET_DIR=$(mktemp -d) CARGO_ZIGBUILD_CACHE_DIR=$(mktemp -d)
-uv venv "$CARGO_TARGET_DIR/maturin" --python /usr/bin/python3
-uv pip install --python "$CARGO_TARGET_DIR/maturin/bin/python" maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
-export PATH="$CARGO_TARGET_DIR/maturin/bin:$PATH" CARGO_ZIGBUILD_PYTHON_PATH="$CARGO_TARGET_DIR/maturin/bin/python"
-for spec in x86_64-unknown-linux-gnu:2014 aarch64-unknown-linux-gnu:2014 \
-            x86_64-unknown-linux-musl:musllinux_1_2 aarch64-unknown-linux-musl:musllinux_1_2; do
-  target=${spec%%:*}; rustup target add "$target"
-  case "$target" in x86_64-*) flags="GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON" ;; *) flags= ;; esac
-  env $flags maturin build --release --zig --target "$target" --manylinux "${spec#*:}" --out dist
-done
-maturin sdist --out dist
-python3 .github/scripts/check_binary_size.py dist/*manylinux*x86_64*.whl --max-bytes 152000000
-XPD_PACKAGE=$(ls dist/*manylinux*x86_64*.whl) hk check --profile release --step release_smoke
-podman run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
-  ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
-  sh -ec 'uv run --isolated --no-project --with "$(ls dist/*manylinux*aarch64*.whl)" -- xpd check samples/good.py --format text'
+hk check --all --profile release
+sccache --show-stats
 ```
 
-On `mini`, at the same commit, build and smoke-test the macOS wheel, then copy it into `dist/` on `vps`. Only a Mac can build it, because llama.cpp links Apple's frameworks:
+On `vps` wrap the hk command with `systemd-run --user --scope --slice=app-t3code.slice --unit="t3code-job-$(systemd-id128 new)" --`. The Linux step keeps its pinned maturin and Zig tools outside the checkout so bindgen can resolve Zig headers. It builds manylinux2014 and musllinux 1.2 wheels for x86_64 and aarch64 plus the sdist. Only Zig builds clear the native linker flags. The x86_64 manylinux executable must fit in 152,000,000 bytes. Podman runs the aarch64 manylinux wheel.
 
-```bash
-CARGO_TARGET_DIR=$(mktemp -d) MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 maturin build --release --out dist
-XPD_PACKAGE=$(ls dist/*macosx*arm64*.whl) hk check --profile release --step release_smoke
-```
+On `mini`, maturin builds the native macOS 11 arm64 wheel. Each host tests its native wheel in an isolated uv environment with the CLI and MCP discovery, tool listing and a `fix_plan` call. Copy the Mac wheel to `dist/` on `vps` and verify the six filenames and version before publishing.
 
 ## 3. Publish, promote the docs, then tag
 
@@ -58,3 +43,9 @@ XPD_PACKAGE=$(ls dist/*macosx*arm64*.whl) hk check --profile release --step rele
 
    If promotion fails, rebuild and deploy at the exact published revision, verify the public pages, then tag. Do not publish again.
 4. Create the tag last, with the GitCafe Release: `git log --no-merges --format='- %s (%h)' "$PREVIOUS_TAG..HEAD" | cafe release create "v$VERSION" --target "$(git rev-parse HEAD)" --title "v$VERSION" --notes-file -`. The wheels and sdist live on PyPI; the cafe CLI cannot upload release assets yet.
+
+## GitHub Actions on the public mirror
+
+GitCafe remains the source of truth. Its push mirror at `github.com/bjoernaagaard/xpd` runs `hk check --all --profile ci` on pushes to `main` and manual dispatch. The CI checkout includes the history needed for the performance baseline. The hosted jobs use the tool pins in `.github/aqua.yaml`. CI caches the GGUF model under `$XPD_CACHE_DIR/models` separately from the compiler cache.
+
+After section 1, select the Release workflow on the mirror and dispatch it on `main` at the green commit. Ubuntu and macOS 15 arm64 each run `hk check --all --profile release`. Download the two artifact bundles, verify the run SHA and the six filenames, and put the files in an empty `dist/` on `vps`. Continue with section 3. Publication, docs promotion and tagging stay local.

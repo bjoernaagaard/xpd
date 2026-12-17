@@ -4,16 +4,23 @@ import "pkl:yaml"
 import "hk:/Builtins.pkl"
 import "hk.pkl"
 
-// No self-hosted runners. The pre-push hook runs the full gate; a forge workflow may return only on hosted runners.
+// The GitCafe pre-push hook and the public mirror run the same gate.
 local parser = new yaml.Parser { useMapping = true }
 local workflows = read*(".github/workflows/*.y*ml")
 local contract = hk.steps["ci_contract"]
+
+local ci = parser.parse(read(".github/workflows/ci.yml").text)
+local release = parser.parse(read(".github/workflows/release.yml").text)
+local check = ci["jobs"]["check"]
+local dist = release["jobs"]["dist"]
 
 facts {
   ["gate runs on push"] {
     hk.steps["jactionlint"] == Builtins.jactionlint
     hk.hooks["pre-push"].steps["ci_contract"] == contract
     hk.profiles.toList().contains("ci")
+    hk.hooks["pre-push"].steps["cargo_nextest"] == hk.steps["cargo_nextest"]
+    hk.hooks["pre-commit"].steps["ci_contract"].check == contract.check
     contract.glob == null && contract.profiles == null && !contract.allow_failure
     contract.check.effect == "read" && contract.fix == null
     contract.check.command.argv == List("pkl", "test", "--external-module-reader", "hk=hk read", "ci-contract.pkl")
@@ -24,5 +31,29 @@ facts {
         let (runsOn = job.getOrNull("runs-on")) !(if (runsOn is Listing) runsOn.toList() else List(runsOn)).contains("self-hosted")
       }
     }
+  }
+  ["hosted commands and caches"] {
+    ci["on"]["push"]["branches"].toList() == List("main")
+    ci["on"].containsKey("workflow_dispatch")
+    check["runs-on"] == "ubuntu-latest"
+    check["steps"].toList().last["run"] == "hk check --all --profile ci"
+    check["steps"].toList().any((step) -> step.getOrNull("with")?.getOrNull("path") == "${{ env.XPD_CACHE_DIR }}/models")
+    release["on"].keys == Set("workflow_dispatch")
+    dist["runs-on"] == "${{ matrix.os }}"
+    dist["strategy"]["matrix"]["os"].toList() == List("ubuntu-latest", "macos-15")
+    dist["steps"].toList().any((step) -> step.getOrNull("run") == "hk check --all --profile release")
+    dist["steps"].toList().last["with"]["path"] == "dist/*"
+    for (job in List(check, dist)) {
+      job["env"]["RUSTC_WRAPPER"] == "sccache"
+      job["steps"].toList().any((step) -> (step.getOrNull("uses") ?? "").startsWith("actions/cache@") && step["with"]["path"] == "${{ env.SCCACHE_DIR }}")
+    }
+  }
+  ["release skips full CI"] {
+    hk.steps["release_deny"].check == hk.steps["cargo_deny"].check
+    hk.steps["release_dist"].depends == "release_deny"
+    hk.steps["release_smoke"].depends == "release_dist"
+    hk.steps["release_dist"].check.command.contains("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=\"\"")
+    hk.steps["release_dist"].check.command.contains("CARGO_BUILD_RUSTFLAGS=\"\"")
+    !hk.steps["release_dist"].check.command.contains("RUSTC_WRAPPER=")
   }
 }
