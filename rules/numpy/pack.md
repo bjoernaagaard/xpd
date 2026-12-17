@@ -7,6 +7,8 @@ The NumPy pack catches silent bugs, NumPy 2.5 deprecations and removals, slow Py
 - compare-to-nan
 - argument-in-wrong-slot
 - percentile-of-fraction
+- weighted-quantile-method
+- same-kind-real-check
 - positional-tolerance
 - arange-float-step
 - randint-single-value

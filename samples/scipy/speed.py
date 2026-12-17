@@ -99,7 +99,7 @@ def stats_on_arrays():
     samples = [x, x * 2.0]
     a = stats.norm.cdf(x)
     b = [stats.norm.fit(s) for s in samples]
-    c = [stats.ttest_1samp(s, 0.0).pvalue for s in samples]
+    c = [stats.ttest_1samp(s, 0.0).pvalue for s in samples]  # xpd: ttest-constant-sample
     return a, b, c
 
 

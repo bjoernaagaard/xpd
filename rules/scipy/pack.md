@@ -37,6 +37,7 @@ Change each argument that SciPy removed, deprecated or ignores, and move each le
 - removed-keyword
 - deprecated-argument
 - default-that-warns
+- ttest-constant-sample
 - minimize-unknown-option
 - minimize-unused-argument
 - rng-keyword

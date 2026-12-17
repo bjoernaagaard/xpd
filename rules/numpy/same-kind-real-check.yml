@@ -1,0 +1,30 @@
+id: same-kind-real-check
+language: python
+severity: warning
+message: astype(float, casting="same_kind") rejects complex, string and object arrays but casts booleans to 0.0 and 1.0, so a boolean array passes this real-input check. Test $X.dtype.kind in "iuf" before converting.
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, all: [ { has: { field: attribute, regex: ^astype$ } }, { has: { field: object, pattern: $X } } ] }
+    - has:
+        field: arguments
+        all:
+          - has:
+              kind: keyword_argument
+              all:
+                - has: { field: name, regex: ^casting$ }
+                - has: { field: value, regex: '^["'']same_kind["'']$' }
+          - has:
+              any:
+                - matches: float-dtype
+                - kind: keyword_argument
+                  all:
+                    - has: { field: name, regex: ^dtype$ }
+                    - has: { field: value, matches: float-dtype }
+utils:
+  float-dtype:
+    regex: '^(float|(np|numpy)\.(float64|float32|float16|longdouble|double|floating)|["''](float|float64|float32|f8|f4|double)["''])$'
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the same_kind cast used as a real-input check with an explicit dtype test. Convert with np.asarray, raise the existing error when array.dtype.kind not in "iuf" (this now rejects booleans as well as complex, string and object arrays), then convert with array.astype(float, copy=False). Keep the finite check and the error messages.

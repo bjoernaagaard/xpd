@@ -1,0 +1,19 @@
+id: ttest-constant-sample
+language: python
+severity: warning
+message: $F warns RuntimeWarning ("Precision loss occurred in moment calculation") when every value of the sample is equal, and returns an infinite statistic with p = 0 (or nan when the value equals popmean). Handle a constant sample before the call, for example with np.ptp(sample) == 0.
+rule:
+  kind: call
+  has: { field: function, pattern: $F, regex: '(^|\.)ttest_1samp$', not: { regex: 'mstats\.ttest_1samp$' } }
+  not:
+    inside:
+      stopBy: end
+      kind: function_definition
+      has:
+        stopBy: end
+        kind: call
+        has: { field: function, regex: '(^|\.)(ptp|catch_warnings|simplefilter|filterwarnings)$' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Guard the constant-sample case before calling ttest_1samp. When np.ptp(sample) == 0, return the degenerate result the caller needs (for a confidence interval, the point interval (mean, mean)); otherwise call ttest_1samp as before. Only if inf and nan are the wanted results, wrap the call in warnings.catch_warnings() with warnings.simplefilter("ignore", RuntimeWarning).

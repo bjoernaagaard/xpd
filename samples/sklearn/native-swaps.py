@@ -84,3 +84,36 @@ class ValidationSplitter(BaseEstimator):
 
 def chunks(rows: np.ndarray, k: int) -> list[np.ndarray]:
     return np.array_split(rows, k + 1)
+
+
+def lasso_row(gram: np.ndarray, cross: np.ndarray, beta: np.ndarray, penalty: float) -> np.ndarray:
+    for _ in range(100):
+        for j in range(beta.size):
+            partial = cross[j] - gram[j] @ beta + gram[j, j] * beta[j]
+            beta[j] = np.sign(partial) * max(abs(partial) - penalty, 0.0) / gram[j, j]
+    return beta
+
+
+def graphical_precision(sample: np.ndarray, penalty: float, sweeps: int) -> np.ndarray:
+    covariance = sample + penalty * np.eye(len(sample))
+    coefficients = np.zeros_like(sample)
+    indices = np.arange(len(sample))
+    for _ in range(sweeps):
+        for i in indices:
+            other = indices != i
+            gram = covariance[other][:, other]  # xpd: graphical-lasso-loop
+            beta = lasso_row(gram, sample[other, i], coefficients[i, other], penalty)
+            coefficients[i, other] = beta
+            covariance[i, other] = covariance[other, i] = gram @ beta
+    variances = np.diag(sample) - (coefficients * covariance).sum(axis=1)
+    return (np.eye(len(sample)) - coefficients) / variances[:, None]
+
+
+def conditional_covariances(covariance: np.ndarray) -> list[np.ndarray]:
+    rest = np.arange(len(covariance))
+    blocks = []
+    for row in rest:
+        others = rest[rest != row]
+        beta = covariance[others, row] / covariance[row, row]
+        blocks.append(covariance[np.ix_(others, others)] - np.outer(beta, covariance[row, others]))
+    return blocks

@@ -1,0 +1,19 @@
+id: graphical-lasso-loop
+language: python
+severity: hint
+message: This loop takes $C[$O][:, $O] for each index, solves a lasso on it and writes the row back into $C, which is block coordinate-descent graphical lasso. sklearn.covariance.graphical_lasso(emp_cov, alpha) computes it, but it stops on a dual gap (tol, enet_tol), not on KKT accuracy. Keep a KKT-certified version as a recorded gap.
+rule:
+  any:
+    - pattern: $C[$O][:, $O]
+    - pattern: $C[$NP.ix_($O, $O)]
+  inside:
+    stopBy: end
+    kind: for_statement
+    has:
+      stopBy: end
+      kind: assignment
+      has: { field: left, pattern: '$C[$I, $O]' }
+metadata:
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace the block coordinate-descent loop with sklearn.covariance.graphical_lasso(emp_cov, alpha=penalty), which returns (covariance, precision). Check its result against the old stopping rule first; it stops on a dual gap at tol and enet_tol, so if callers rely on a KKT certificate keep the bespoke loop and record the gap instead.

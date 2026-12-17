@@ -440,3 +440,12 @@ def where_as_a_count():
         found,
         np.where(z > 9)[0].size > 0,
     ]
+
+
+def weighted_quantiles_that_raise(x: np.ndarray, w: np.ndarray) -> list[np.ndarray]:
+    return [
+        np.quantile(x, 0.5, weights=w, method="linear"),  # xpd: weighted-quantile-method
+        np.percentile(x, 90, method="averaged_inverted_cdf", weights=w),  # xpd: weighted-quantile-method
+        np.nanquantile(x, [0.1, 0.9], weights=w),  # xpd: weighted-quantile-method
+        np.nanpercentile(x, 50, axis=0, weights=w),  # xpd: weighted-quantile-method
+    ]

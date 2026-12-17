@@ -105,6 +105,7 @@
     "rules/sklearn/auc-from-labels.yml",
     "rules/sklearn/deprecated-in-sklearn.yml",
     "rules/sklearn/deprecated-metric-api.yml",
+    "rules/sklearn/graphical-lasso-loop.yml",
     "rules/sklearn/make-scorer-loss-direction.yml",
     "rules/sklearn/missing-random-state.yml",
     "rules/sklearn/removed-in-sklearn.yml",
@@ -1337,6 +1338,14 @@
     "python/wildcard-import"
   ],
   "admitted_error_rules": {
+    "rules/numpy/weighted-quantile-method.yml#0": {
+      "justification": "The call passes weights= and a string method= other than \"inverted_cdf\"; NumPy 2 raises ValueError for every such method (checked on NumPy 2.5.5) and NumPy 1 has no weights= keyword.",
+      "negative_sample": "samples/numpy/weighted-quantiles.py"
+    },
+    "rules/numpy/weighted-quantile-method.yml#1": {
+      "justification": "The call passes weights= with no method=, interpolation= or **kwargs, so the default method \"linear\" applies; NumPy 2 raises ValueError for it (checked on NumPy 2.5.5) and NumPy 1 has no weights= keyword.",
+      "negative_sample": "samples/numpy/weighted-quantiles.py"
+    },
     "rules/pandas/removed-in-pandas-3.yml#55": {
       "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
@@ -1378,6 +1387,7 @@
   },
   "admitted_hint_rules": [
     "harden/flaky-test-heuristic",
+    "sklearn/graphical-lasso-loop",
     "untangle/orphaned-module",
     "untangle/single-use-module",
     "untangle/single-use-wrapper"
@@ -1396,6 +1406,7 @@
     "numpy/random-draw-loop": 1,
     "numpy/recurrence-loop": 1,
     "numpy/running-sum-loop": 2,
+    "numpy/same-kind-real-check": 1,
     "numpy/sliding-window-loop": 1,
     "numpy/stick-breaking-loop": 1,
     "pandas/column-loop-to-long": 2,
@@ -1424,10 +1435,12 @@
     "scipy/hand-written-normal-pdf": 1,
     "scipy/normal-consistent-mad": 1,
     "scipy/row-wise-spearman": 1,
+    "scipy/ttest-constant-sample": 1,
     "sklearn/array-split-rolling-origin": 1,
     "sklearn/cross-val-on-fitted-data": 5,
     "sklearn/cross-val-score-per-metric": 4,
     "sklearn/fit-before-split": 6,
+    "sklearn/graphical-lasso-loop": 1,
     "sklearn/manual-cv-loop": 6,
     "sklearn/manual-importance-loop": 3,
     "sklearn/manual-precision": 1,

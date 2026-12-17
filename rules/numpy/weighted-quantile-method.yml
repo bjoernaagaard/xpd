@@ -1,0 +1,46 @@
+id: weighted-quantile-method
+language: python
+severity: error
+message: $NP.$F with weights= raises ValueError for method=$M, because only method="inverted_cdf" supports weights. Write method="inverted_cdf", or drop weights= to keep the $M estimate.
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: ^method$ }
+    - has: { field: value, kind: string, pattern: $M, not: { regex: '^["'']inverted_cdf["'']$' } }
+    - inside:
+        kind: argument_list
+        has: { kind: keyword_argument, has: { field: name, regex: ^weights$ } }
+        inside:
+          kind: call
+          has: { field: function, pattern: $NP.$F }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  F: { regex: '^(nan)?(quantile|percentile)$' }
+fix: method="inverted_cdf"
+metadata: { fix: unsafe }
+---
+id: weighted-quantile-method
+language: python
+severity: error
+message: $NP.$F with weights= and no method= raises ValueError, because the default method="linear" does not support weights. Write method="inverted_cdf".
+rule:
+  kind: keyword_argument
+  all:
+    - has: { field: name, regex: ^weights$ }
+    - has: { field: value, pattern: $W }
+    - inside:
+        kind: argument_list
+        not:
+          any:
+            - has: { kind: keyword_argument, has: { field: name, regex: ^(method|interpolation)$ } }
+            - has: { kind: dictionary_splat }
+            - has: { kind: list_splat }
+            - has: { nthChild: 6, not: { kind: keyword_argument } }
+        inside:
+          kind: call
+          has: { field: function, pattern: $NP.$F }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  F: { regex: '^(nan)?(quantile|percentile)$' }
+fix: weights=$W, method="inverted_cdf"
+metadata: { fix: unsafe }

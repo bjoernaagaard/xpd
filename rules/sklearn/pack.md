@@ -38,6 +38,7 @@ The rules in this section report NumPy and SciPy code, in a file that imports `s
 - manual-precision
 - manual-standardization
 - array-split-rolling-origin
+- graphical-lasso-loop
 
 ## Removed and deprecated forms
 
