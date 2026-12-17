@@ -1,47 +1,24 @@
-"""Fail when subpath `untangle` or Python `xpd check` gets slower.
+# Gap: compare two locally built revisions on identical xpd fixtures with paired alternating runs.
+# Upstream: https://github.com/sharkdp/hyperfine
+"""Gate the median paired slowdown against the pre-migration main revision.
 
-The check builds a throwaway Go and JavaScript monorepo and a small Python project, times two
-commands with hyperfine, and compares each median with `.github/perf-baseline.json`:
-
-- `untangle-subpath`: `xpd check internal --rule untangle` in the monorepo, which reads every
-  Go and JavaScript file outside `internal` for the names used there.
-- `check-python`: `xpd check .` in the Python project with cache disabled.
-
-A command fails when its median is more than 1.5 times the baseline median and even its
-fastest run is more than 1.5 times the baseline's slowest, so noise on a busy machine, which
-slows some runs but rarely all of them, does not fail it. Times
-come from the binary given, so record the baseline with the same build:
-`check_perf_budget.py target/debug/xpd --record`.
-
-Usage: check_perf_budget.py XPD [--record]
+Advance BASE_REV only after reviewing the ratios. Both binaries use the locked dev profile.
 """
 
 import argparse
-import json
-import shutil
+import os
+import statistics
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-BASELINE = ROOT / ".github/perf-baseline.json"
+from _gate_lib import ROOT, git, write
+
+BASE_REV = "64955d10ffbfc2804c1ca5a598b518c3ae37826a"
 SLOWDOWN = 1.5
 PACKAGES, FILES = 120, 8
-
-
-def git(repo: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", "-c", "user.name=check", "-c", "user.email=check@example.invalid", *args],
-        cwd=repo,
-        check=True,
-        capture_output=True,
-    )
-
-
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
 
 
 def monorepo(repo: Path) -> None:
@@ -82,72 +59,103 @@ def adapter_project(repo: Path) -> None:
     git(repo, "commit", "-q", "--no-gpg-sign", "-m", "start")
 
 
-def timed(commands: dict[str, tuple[Path, str, str]], export: Path) -> dict[str, dict]:
-    args = ["hyperfine", "--shell=default", "--warmup", "1", "--runs", "7"]
-    args += ["--export-json", str(export)]
-    for name, (folder, prepare, command) in commands.items():
-        args += ["--command-name", name]
-        args += ["--prepare", prepare or "true"]
-        args += [f"cd {folder} && {command}"]
-    subprocess.run(args, check=True, capture_output=True)
-    results = json.loads(export.read_text(encoding="utf-8"))["results"]
-    times = {}
-    for result in results:
-        wall = result["summary"]["time_wall_clock"]
-        times[result["name"]] = {key: round(wall[key], 4) for key in ["median", "min", "max"]}
-    return times
+def build_baseline(target: Path) -> Path:
+    common = subprocess.check_output(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, text=True
+    ).strip()
+    subprocess.run(
+        [
+            "cargo",
+            "install",
+            "--quiet",
+            "--locked",
+            "--force",
+            "--debug",
+            "--git",
+            Path(common).as_uri(),
+            "--rev",
+            BASE_REV,
+            "--target-dir",
+            target / "build",
+            "--root",
+            target,
+            "--bin",
+            "xpd",
+            "xpd",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
+    return target / "bin/xpd"
+
+
+def compare(pairs: list[tuple[float, float]]) -> tuple[float, bool]:
+    ratio = statistics.median(candidate / baseline for baseline, candidate in pairs)
+    return ratio, ratio > SLOWDOWN
+
+
+def check_cases() -> None:
+    for label, baseline, candidate, fails in [
+        ("shared contention", 2.4, 2.4, False),
+        ("candidate regression", 1.0, 2.4, True),
+        ("at budget", 1.0, 1.5, False),
+        ("over budget", 1.0, 1.501, True),
+    ]:
+        pairs = [(baseline * t, candidate * t) for t in (1, 2, 4)]
+        if compare(pairs)[1] != fails:
+            raise AssertionError(label)
+    if compare([(1, 1), (10, 10), (1, 20)]) != (1.0, False):
+        raise AssertionError("isolated scheduling delay")
+
+
+def measure(
+    root: Path, args: list[str], baseline: Path, candidate: Path
+) -> list[tuple[float, float]]:
+    env = {**os.environ, "XPD_NO_CACHE": "1"}
+
+    def timed(binary: Path) -> float:
+        start = time.perf_counter()
+        subprocess.run(
+            [binary, "check", *args, "--format", "json"],
+            cwd=root,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            check=True,
+        )
+        return time.perf_counter() - start
+
+    timed(baseline)
+    timed(candidate)
+    pairs = []
+    for i in range(8):
+        if i % 2:
+            current = timed(candidate)
+            pairs.append((timed(baseline), current))
+        else:
+            pairs.append((timed(baseline), timed(candidate)))
+    return pairs
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("xpd")
-    parser.add_argument("--record", action="store_true")
+    parser.add_argument("xpd", type=Path)
     args = parser.parse_args()
-    if shutil.which("hyperfine") is None:
-        print("perf budget: hyperfine is not installed", file=sys.stderr)
-        return 1
-    xpd = str(Path(args.xpd).resolve())
+    check_cases()
+    candidate = args.xpd.resolve()
+    baseline = build_baseline(candidate.parents[1] / "perf-baseline")
+    failed = False
     with tempfile.TemporaryDirectory(prefix="xpd-perf-budget-") as tmp:
-        mono, project = Path(tmp) / "mono", Path(tmp) / "project"
-        mono.mkdir()
-        project.mkdir()
-        monorepo(mono)
-        adapter_project(project)
-        times = timed(
-            {
-                "untangle-subpath": (
-                    mono,
-                    "",
-                    f"XPD_NO_CACHE=1 {xpd} check internal --rule untangle --format json",
-                ),
-                "check-python": (
-                    project,
-                    "",
-                    f"XPD_NO_CACHE=1 {xpd} check . --format json",
-                ),
-            },
-            Path(tmp) / "hyperfine.json",
-        )
-    if args.record:
-        BASELINE.write_text(json.dumps(times, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        print(f"perf budget: recorded {times}")
-        return 0
-    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    errors = []
-    for name, now in times.items():
-        was = baseline.get(name)
-        if was is None:
-            errors.append(f"{name} has no baseline; record one with --record")
-        elif now["median"] > was["median"] * SLOWDOWN and now["min"] > was["max"] * SLOWDOWN:
-            errors.append(
-                f"{name} median went from {was['median']:.3f} s to {now['median']:.3f} s "
-                f"(fastest {now['min']:.3f} s, baseline slowest {was['max']:.3f} s)"
-            )
-        print(f"perf budget: {name} {was and was['median']} s -> {now['median']} s")
-    for error in errors:
-        print(f"perf budget: {error}", file=sys.stderr)
-    print(f"perf budget: {len(errors)} failures")
-    return 1 if errors else 0
+        for name, setup, flags in [
+            ("untangle-subpath", monorepo, ["internal", "--rule", "untangle"]),
+            ("check-python", adapter_project, ["."]),
+        ]:
+            root = Path(tmp) / name
+            root.mkdir()
+            setup(root)
+            ratio, regression = compare(measure(root, flags, baseline, candidate))
+            print(f"perf budget: {name} vs {BASE_REV[:8]} {ratio:.3f}x (limit {SLOWDOWN}x)")
+            failed |= regression
+    return int(failed)
 
 
 if __name__ == "__main__":

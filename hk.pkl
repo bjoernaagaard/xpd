@@ -277,7 +277,7 @@ steps {
     clean_git_env = true
     check = new CommandSpec {
       command = "python3 .github/scripts/check_field_cases.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\" --workspace-answers"
-      effect = "read"
+      effect = "write"
     }
   }
   ["optimize_fixtures"] {
