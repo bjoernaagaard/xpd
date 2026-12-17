@@ -1,9 +1,8 @@
-# Gap: aggregates mise, npm, and crates.io pin drift and upserts one deduplicated GitCafe tracking issue via cafe; no off-the-shelf tool manages single-issue GitCafe upserts across all three ecosystems.
+# Gap: aggregates npm and crates.io pin drift and upserts one deduplicated GitCafe tracking issue via cafe; no off-the-shelf tool manages single-issue GitCafe upserts across both ecosystems.
 # Upstream: https://github.com/renovatebot/renovate
-"""Check mise, npm, and Cargo dependency pin freshness without silent skips.
+"""Check npm and Cargo dependency pin freshness without silent skips.
 
 Queries:
-- `mise outdated --bump --local --json` for all pinned tools in `mise.toml`
 - `npm outdated --prefix website --json` for website dependencies
 - crates.io sparse index for the version `cargo metadata` resolves for each direct crate
 
@@ -74,33 +73,6 @@ def fetch_text(url: str, *, timeout: int = 20) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode("utf-8")
-
-
-def check_mise_outdated() -> list[DriftItem]:
-    """Run `mise outdated --bump --local --json` and return every lagging tool."""
-    proc = subprocess.run(
-        [resolve_bin("mise"), "outdated", "--bump", "--local", "--json"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        detail = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
-        abort(f"mise outdated failed: {detail}")
-    raw = proc.stdout.strip()
-    data = json.loads(raw) if raw else {}
-    if not isinstance(data, dict):
-        abort(f"unexpected mise outdated JSON payload: {type(data).__name__}")
-    items: list[DriftItem] = []
-    for name, info in sorted(data.items()):
-        if not isinstance(info, dict):
-            continue
-        current = str(info.get("current") or info.get("requested") or "")
-        latest = str(info.get("latest") or "")
-        if current and latest and current != latest:
-            items.append(DriftItem("mise", name, current, latest))
-    return items
 
 
 def check_npm_outdated() -> list[DriftItem]:
@@ -217,7 +189,6 @@ def check_cargo_direct_outdated() -> list[DriftItem]:
 def render_issue_body(items: list[DriftItem]) -> str:
     """Format lagging items into one deterministic Markdown tracking issue body."""
     sections = (
-        ("mise", "mise.toml toolchain pins"),
         ("npm", "website npm packages"),
         ("cargo", "Cargo.toml direct crates"),
     )
@@ -340,7 +311,6 @@ def main() -> int:
     args = parser.parse_args()
 
     items: list[DriftItem] = []
-    items.extend(check_mise_outdated())
     items.extend(check_npm_outdated())
     items.extend(check_cargo_direct_outdated())
 
@@ -350,7 +320,7 @@ def main() -> int:
 
     by_source = {
         source: [asdict(item) for item in items if item.source == source]
-        for source in ("mise", "npm", "cargo")
+        for source in ("npm", "cargo")
     }
     if args.json:
         report = {

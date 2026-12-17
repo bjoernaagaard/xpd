@@ -1,12 +1,12 @@
 # Working in xpd
 
-Use `uvx xpd@latest`, `uvx xpo@latest` and `uvx xpv@latest` for published tools, including companion calls and MCP. To verify unreleased changes, use the checkout binary or staged wheel explicitly. Run `mise run docs` against the checkout.
+Use `uvx xpd@latest`, `uvx xpo@latest` and `uvx xpv@latest` for published tools, including companion calls and MCP. To verify unreleased changes, use the checkout binary or staged wheel explicitly. Build the docs against the checkout with `npm ci --prefix website && npm run build --prefix website`.
 
 Production docs follow PyPI publication. If promotion fails, dispatch Documentation at the exact published revision that contains the promotion guard, verify the public pages, then complete tagging. Do not retry publication or dispatch legacy workflows from older tags.
 
 ## Release and build invariants
 
-Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and `jactionlint`. Mark any Bespoke script per ADR 0008 in `dynd/mise`.
+Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and `jactionlint`. Mark any Bespoke script per ADR 0008 in `dynd/fleet`.
 
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 

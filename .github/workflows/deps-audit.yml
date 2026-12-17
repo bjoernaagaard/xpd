@@ -17,17 +17,18 @@ jobs:
         with:
           fetch-depth: 1
           clean: false
-      - name: Activate mise toolchain
+      - name: Put fleet tools on PATH
+        run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" "${AQUA_ROOT_DIR:-$HOME/.local/share/aquaproj-aqua}/bin" "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
+      - name: Check Rust advisories, licenses, bans and duplicate crate names
         run: |
-          mise trust --quiet
-          mise install --yes
-          mise bin-paths >> "$GITHUB_PATH"
-          mise env --dotenv >> "$GITHUB_ENV"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: mise run audit-rust
+          set -euo pipefail
+          cargo deny check
+          cargo metadata --format-version 1 --locked | jq -r '
+            .packages | group_by(.name) | map(select(map(.version) | unique | length > 1)) |
+            "duplicate crate names: \(length)"'
       - name: Audit website npm advisories
-        run: mise exec -- npm audit --prefix website --audit-level=high
-      - name: Audit mise, npm, Cargo, and PyPI pin freshness
+        run: npm audit --prefix website --audit-level=high
+      - name: Audit npm and Cargo pin freshness
         env:
           CAFE_TOKEN: ${{ secrets.CAFE_RELEASE_TOKEN }}
-        run: mise exec -- python3 .github/scripts/check_deps_freshness.py --upsert-issue
+        run: python3 .github/scripts/check_deps_freshness.py --upsert-issue

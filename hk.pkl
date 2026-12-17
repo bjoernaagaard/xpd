@@ -30,7 +30,6 @@ local conflict_inputs = List(
   "indexes/**",
   "Cargo.toml",
   "Cargo.lock",
-  "mise.toml",
   ".cargo/config.toml",
   ".github/ruff-xpd-stances.json",
   ".github/scripts/check_rule_conflicts.py",

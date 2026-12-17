@@ -16,9 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
-      - run: mise trust --quiet
-      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: mise run stress
+      - run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" "${AQUA_ROOT_DIR:-$HOME/.local/share/aquaproj-aqua}/bin" "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
+      - run: uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero
   behavioral:
     needs: static
     if: ${{ !cancelled() }}
@@ -33,6 +32,18 @@ jobs:
         with:
           clean: false
           persist-credentials: false
-      - run: mise trust --quiet
-      - run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: mise run stress-dspy
+      - run: printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" "${AQUA_ROOT_DIR:-$HOME/.local/share/aquaproj-aqua}/bin" "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
+      - run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/behavioral.XXXXXXXX")
+          git init -q "$root/dspy"
+          git -C "$root/dspy" fetch --depth=1 https://github.com/stanfordnlp/dspy.git "$DSPY_REV"
+          git -C "$root/dspy" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$root/dspy" rev-parse HEAD)" = "$DSPY_REV"
+          (cd "$root/dspy" && uv sync --frozen --extra dev --python 3.13)
+          for path in tests/signatures tests/primitives tests/adapters/test_chat_adapter.py tests/predict/test_predict.py; do
+            test -e "$root/dspy/$path"
+          done
+          trap 'if test -s "$root/report.json"; then cat "$root/report.json"; fi' EXIT
+          "$root/dspy/.venv/bin/python" tools/stress-monoliths.py behavioral \
+            --work-dir "$root" --repos dspy --threads 2 --verify-zero --report "$root/report.json"

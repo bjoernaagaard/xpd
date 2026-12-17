@@ -20,12 +20,8 @@ jobs:
           clean: false
       - run: |
           git clean -fd
-          mise trust --quiet
-          mise install --yes
-          mise bin-paths >> "$GITHUB_PATH"
-          mise env --dotenv >> "$GITHUB_ENV"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - run: mise x -- hk check --all --profile ci --no-fail-fast --github-annotations
+          printf '%s\n' "$HOME/.cargo/bin" "$HOME/.local/bin" "${AQUA_ROOT_DIR:-$HOME/.local/share/aquaproj-aqua}/bin" "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
+      - run: hk check --all --profile ci --no-fail-fast --github-annotations
       - run: git diff --exit-code HEAD
   docs:
     needs: check
