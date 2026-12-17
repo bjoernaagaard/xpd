@@ -7,7 +7,7 @@ Queries:
 - crates.io sparse index for the version `cargo metadata` resolves for each direct crate
 
 Pass `--fail-on-outdated` to exit 1 when any pin lags upstream.
-Pass `--upsert-issue` in scheduled CI to create or update one deduplicated tracking issue.
+Pass `--upsert-issue` in the pre-release run to create or update one deduplicated tracking issue.
 """
 
 from __future__ import annotations
@@ -193,7 +193,7 @@ def render_issue_body(items: list[DriftItem]) -> str:
         ("cargo", "Cargo.toml direct crates"),
     )
     lines = [
-        "Automated weekly dependency and tool audit from `.github/workflows/deps-audit.yml`.",
+        "Dependency and tool audit from the pre-release run in `docs/releasing.md`.",
         "",
     ]
     for source_key, heading in sections:

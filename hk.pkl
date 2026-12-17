@@ -1,8 +1,12 @@
 amends "hk:/Config.pkl"
 import "hk:/Builtins.pkl"
 
+// No forge CI and no self-hosted runners: the pre-push hook is the gate, so it runs the full ci profile.
+// `--profile '!ci'` is the fast check. The release profile holds release-only steps (docs/releasing.md).
+profiles = List("ci")
+
 // Steps such as clippy, nextest and the embedding checks each start several threads, so running
-// one step per core oversubscribes the host until protocol clients time out.
+// one step per core oversubscribes a 16-vCPU host until protocol clients time out.
 jobs = 4
 
 local py_sources = List("py/*.py", ".github/scripts/*.py", "tools/*.py")
@@ -37,6 +41,14 @@ local conflict_inputs = List(
 )
 
 steps {
+  ["ci_contract"] {
+    check = new CommandSpec {
+      command = new Command {
+        argv = List("pkl", "test", "--external-module-reader", "hk=hk read", "ci-contract.pkl")
+      }
+      effect = "read"
+    }
+  }
   ["dependency_ceiling"] {
     glob = List("Cargo.lock", ".github/scripts/check_dependency_ceiling.py")
     check = new CommandSpec {
@@ -321,18 +333,56 @@ steps {
       effect = "read"
     }
   }
+  ["cargo_deny"] {
+    profiles = List("ci")
+    check = new CommandSpec {
+      command = "cargo deny check"
+      effect = "read"
+    }
+  }
+  ["npm_audit"] {
+    profiles = List("ci")
+    check = new CommandSpec {
+      command = new Command { argv = List("npm", "audit", "--prefix", "website", "--audit-level=high") }
+      effect = "read"
+    }
+  }
+  // The site build compiles and runs xpd, so it starts after the timed checks finish.
+  ["docs_build"] {
+    profiles = List("ci")
+    depends = List("perf_budget", "npm_audit")
+    check = new CommandSpec {
+      command = "npm ci --prefix website && npm run build --prefix website"
+      effect = "write"
+    }
+  }
+  // Release-only: `XPD_PACKAGE=<wheel or xpd==X.Y.Z> hk check --profile release --step release_smoke`.
+  ["release_smoke"] {
+    profiles = List("release")
+    check = new CommandSpec {
+      command = #"""
+        : "${XPD_PACKAGE:?Set XPD_PACKAGE to a wheel path or xpd==X.Y.Z}"
+        uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "$XPD_PACKAGE" -- xpd check samples/good.py --format text
+        uv run --isolated --no-project --python 3.13 --with "$XPD_PACKAGE" -- \
+          python3 -c 'import json, subprocess, sys; meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "smoke", "version": "1"}, "io.modelcontextprotocol/clientCapabilities": {}}; p = subprocess.Popen(["xpd", "mcp", "--root", "."], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); assert p.stdin and p.stdout; call = lambda i, m, a: (p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": m, "params": {**a, "_meta": meta}}) + "\n"), p.stdin.flush(), json.loads(p.stdout.readline()))[2]; disc = call(1, "server/discover", {}); assert disc["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "xpd" and "2026-07-28" in disc["result"]["supportedVersions"], disc; resp = call(2, "tools/call", {"name": "fix_plan", "arguments": {"paths": ["samples/good.py"]}}); assert not resp.get("error") and not resp["result"].get("isError") and "structuredContent" in resp["result"], resp; p.stdin.close(); sys.exit(p.wait(timeout=10))'
+        """#
+      effect = "read"
+    }
+  }
 }
 
-// No forge CI runs (no self-hosted runners are registered), so the pre-push hook is the gate: it
-// runs every check step with the `ci` profile lifted, except the pre-commit-only `!ci` steps.
 hooks {
+  // pre-commit inherits every top-level step, so commits keep the fast checks by turning off the
+  // ci and release steps and clearing `!ci` filters (cargo_clippy runs while ci is on by default).
+  ["pre-commit"] {
+    steps = module.steps.toMap().mapValues((_, step) ->
+      if (step.profiles?.toList()?.any((p) -> p == "ci" || p == "release") ?? false)
+        (step) { condition = "false" }
+      else
+        (step) { profiles = null }
+    ).toMapping()
+  }
   ["pre-push"] {
-    steps {
-      for (name, step in module.steps) {
-        when (!(step.profiles?.contains("!ci") ?? false)) {
-          [name] = (step) { profiles = null }
-        }
-      }
-    }
+    steps = module.steps
   }
 }

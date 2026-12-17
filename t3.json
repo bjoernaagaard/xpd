@@ -3,7 +3,7 @@
   "scripts": [
     {
       "name": "Quick lint",
-      "command": "hk check --all",
+      "command": "hk check --all --profile '!ci'",
       "icon": "lint"
     },
     {

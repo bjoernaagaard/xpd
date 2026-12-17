@@ -2,7 +2,7 @@
 
 Use `uvx xpd@latest`, `uvx xpo@latest` and `uvx xpv@latest` for published tools, including companion calls and MCP. To verify unreleased changes, use the checkout binary or staged wheel explicitly. Build the docs against the checkout with `npm ci --prefix website && npm run build --prefix website`.
 
-Production docs follow PyPI publication. If promotion fails, dispatch Documentation at the exact published revision that contains the promotion guard, verify the public pages, then complete tagging. Do not retry publication or dispatch legacy workflows from older tags.
+Production docs follow PyPI publication. If promotion fails, rebuild and deploy the docs at the exact published revision, verify the public pages, then complete tagging. Do not retry publication.
 
 ## Release and build invariants
 
@@ -11,9 +11,9 @@ Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 
 1. **No unvendored system-header C crates in default builds.** Linux and musllinux wheels cross-compile with `maturin build --release --zig`, where system headers such as `/usr/include/openssl` are unavailable. Any C dependency (including transitive proc-macro build dependencies) must build from source it ships or stay behind an opt-in feature. A `-sys` crate that links a system library by default needs its vendored feature enabled in both `[target.'cfg(target_os = "linux")'.dependencies]` and `[target.'cfg(target_os = "linux")'.build-dependencies]`.
-2. **No forge runners: the `pre-push` hook is the gate.** No self-hosted runners are registered, so `CI`, `Documentation` and `Release` runs stay queued. Do not register, request or ask the user about runners, and do not wait on forge CI. `Release` keeps its build rules when it runs again: `workflow_dispatch` only, ephemeral `CARGO_TARGET_DIR`, no build cache (never `Swatinem/rust-cache` or `sccache` in `release.yml`), `lto = "thin"`, and `codegen-units = 16`.
-3. **Push only after a green `pre-push` hook.** `hk` `pre-commit` runs the fast checks (`check_dependency_ceiling.py`, `bespoke-script-header`, `vale`, `comments`, `cargo fmt`, `tombi`, `ruff`, `jactionlint`, `clippy`). `pre-push` runs every `ci`-profile step on the pushed files, the same set as `hk check --all --profile ci`. Never bypass it with `HK=0` or `--no-verify`. Run `cargo deny check` for releases and dependency audits.
-4. **Ship a release only via `workflow_dispatch` on `main`, tag created last.** Follow [docs/releasing.md](docs/releasing.md), including the manual macOS path when the `mini` runner is offline.
+2. **No forge CI and no runners: the `pre-push` hook is the gate.** There are no workflows and no self-hosted runners; `ci-contract.pkl` (hk step `ci_contract`) fails any workflow job whose `runs-on` includes `self-hosted`. Do not register, request or ask the user about runners, and do not wait on forge CI. Release builds use an ephemeral `CARGO_TARGET_DIR` and no build cache (never `Swatinem/rust-cache` or `sccache`), `lto = "thin"`, and `codegen-units = 16`.
+3. **Push only after a green `pre-push` hook.** `hk.pkl` enables the `ci` profile by default, so `pre-push` and `hk check --all` run the full gate (`hk check --all --profile ci`), including `cargo deny check`, `npm audit` and the docs build; `--profile '!ci'` is the fast check. `pre-commit` runs only the fast checks (`check_dependency_ceiling.py`, `bespoke-script-header`, `vale`, `comments`, `cargo fmt`, `tombi`, `ruff`, `jactionlint`, `clippy`, `ci_contract`). Never bypass it with `HK=0` or `--no-verify`. Fix any failure locally before pushing.
+4. **Ship a release only through the local runbook, tag created last.** Follow [docs/releasing.md](docs/releasing.md): Linux wheels, sdist, PyPI and docs promotion on `vps`, the macOS arm64 wheel on `mini`, and the slow pre-release checks (monolith stress, preprocessing drift, pin freshness).
 
 ## Agent work on code
 
