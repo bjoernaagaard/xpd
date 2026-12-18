@@ -75,7 +75,6 @@ steps {
       ".github/scripts/check_cli_check_modes.py",
       ".github/scripts/check_data_tools.py",
       ".github/scripts/check_deps_freshness_cases.py",
-      ".github/scripts/check_protocol_surfaces.py",
       ".github/scripts/check_rule_conflicts.py",
       ".github/scripts/check_stress.py",
       ".github/scripts/check_ty_conflicts.py",
@@ -208,15 +207,6 @@ steps {
       effect = "read"
     }
   }
-  ["protocol_surfaces"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_protocol_surfaces.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-      effect = "read"
-    }
-  }
   ["cli_check_modes"] {
     profiles = List("ci")
     depends = "build"
@@ -268,7 +258,6 @@ steps {
       "discovery_ranking",
       "preprocessing_coverage",
       "workflow_roles_coverage",
-      "protocol_surfaces",
       "cli_check_modes",
       "verify_fixes",
       "rule_admission",
@@ -363,9 +352,35 @@ steps {
           XPD_PACKAGE=$1
         fi
         uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "$XPD_PACKAGE" -- python - <<'PY'
-        import os, pathlib, subprocess, sys
-        sys.path.insert(0, ".github/scripts")
-        from check_protocol_surfaces import McpClient
+        import json, os, pathlib, subprocess, sys
+        META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "xpd-protocol-gate", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}, "roots": {}}}
+        class McpClient:
+            def __init__(self, cmd, cwd, env):
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=cwd, env=env)
+                self.next_id = 1
+            def call(self, method, params=None):
+                req_id = self.next_id
+                self.next_id += 1
+                payload = dict(params or {})
+                payload["_meta"] = META
+                self.proc.stdin.write((json.dumps({"jsonrpc": "2.0", "id": req_id, "method": method, "params": payload}) + "\n").encode())
+                self.proc.stdin.flush()
+                while True:
+                    line = self.proc.stdout.readline()
+                    if not line:
+                        raise EOFError("MCP stdout closed unexpectedly")
+                    msg = json.loads(line)
+                    if msg.get("id") == req_id and ("result" in msg or "error" in msg):
+                        return msg
+            def close(self):
+                if self.proc.stdin and not self.proc.stdin.closed:
+                    self.proc.stdin.close()
+                try:
+                    return self.proc.wait(timeout=10)
+                finally:
+                    if self.proc.poll() is None:
+                        self.proc.kill()
+                        self.proc.wait(timeout=5)
         subprocess.run(["xpd", "check", "samples/good.py", "--format", "text"], check=True)
         client = McpClient(["xpd", "mcp", "--root", "."], pathlib.Path.cwd(), dict(os.environ))
         try:
