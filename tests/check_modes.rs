@@ -1,0 +1,334 @@
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Write as _;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+use tempfile::TempDir;
+
+#[path = "check_modes/duplicates.rs"]
+mod duplicates;
+#[path = "check_modes/hardening.rs"]
+mod hardening;
+#[path = "check_modes/wayfinder.rs"]
+mod wayfinder;
+#[path = "check_modes/workspace.rs"]
+mod workspace;
+
+const XPD: &str = env!("CARGO_BIN_EXE_xpd");
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const WRAPPER: &str = "untangle/single-use-wrapper";
+const RENAME: &str = "python/generic-verb-name";
+const REEXPORT: &str = "untangle/private-import-reexport";
+const MOCK: &str = "python/mock-return-echo";
+const DUPLICATE: &str = "untangle/duplicate-definition";
+
+fn write(root: &Path, name: &str, body: &str) {
+    let path = root.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, body).unwrap();
+}
+
+fn read(root: &Path, name: &str) -> String {
+    fs::read_to_string(root.join(name)).unwrap()
+}
+
+fn project(config: &str, files: &[(&str, &str)]) -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write(dir.path(), "pyproject.toml", config);
+    for (name, body) in files {
+        write(dir.path(), name, body);
+    }
+    dir
+}
+
+fn xpd(root: &Path) -> Command {
+    let mut cmd = Command::new(XPD);
+    cmd.current_dir(root).env("XPD_NO_CACHE", "1");
+    cmd
+}
+
+fn report(cmd: &mut Command, codes: &[i32]) -> Value {
+    let out = cmd.args(["--format", "json"]).output().unwrap();
+    assert!(
+        codes.contains(&out.status.code().unwrap()),
+        "{cmd:?}: {out:?}"
+    );
+    serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"))
+}
+
+fn check(root: &Path, args: &[&str]) -> Value {
+    report(xpd(root).arg("check").args(args), &[0, 1])
+}
+
+fn plans(root: &Path, target: &str, rule: &str) -> Value {
+    report(
+        xpd(root).args(["check", target, "--plan", "--rule", rule]),
+        &[0],
+    )
+}
+
+fn answer(plan: &Value, params: &Value) -> Value {
+    json!({"plan_id": plan["plan_id"], "file_sha256": plan["file_sha256"], "params": params})
+}
+
+fn apply(root: &Path, target: &str, rules: &[&str], answers: &[Value]) -> Output {
+    let mut child = xpd(root)
+        .args(["check", target, "--apply-plan", "-"])
+        .args(rules)
+        .args(["--format", "json"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(json!({"answers": answers}).to_string().as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+fn apply_one(root: &Path, target: &str, rule: &str, plan: &Value, params: &Value) -> bool {
+    let out = apply(root, target, &["--rule", rule], &[answer(plan, params)]);
+    assert!(out.status.code().is_some(), "{out:?}");
+    out.status.success()
+}
+
+fn rows<'a>(data: &'a Value, key: &str) -> &'a [Value] {
+    data.get(key)
+        .map_or(&[], |v| v.as_array().unwrap().as_slice())
+}
+
+fn only<'a>(data: &'a Value, key: &str) -> &'a Value {
+    let [one] = rows(data, key) else {
+        panic!("expected one {key}: {data}")
+    };
+    one
+}
+
+fn file(item: &Value) -> &str {
+    let path = item["file"].as_str().unwrap();
+    path.strip_prefix("./").unwrap_or(path)
+}
+
+fn python(root: &Path, expr: &str) -> Output {
+    Command::new("python3")
+        .current_dir(root)
+        .env("PYTHONPATH", root)
+        .args(["-B", "-c", expr])
+        .output()
+        .unwrap()
+}
+
+fn behavior(root: &Path, expr: &str) {
+    let out = python(root, expr);
+    assert!(out.status.success(), "{expr}: {out:?}");
+}
+
+fn advisory(item: &Value, kind: &str) {
+    assert!(item["fix"].is_null(), "{item}");
+    assert_eq!(item["fix_plan"], kind, "{item}");
+}
+
+#[test]
+fn cli_modes() {
+    let out = xpd(Path::new(ROOT))
+        .args(["check", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(out.stdout).unwrap();
+    for flag in [
+        "--fix",
+        "--unsafe-fixes",
+        "--plan",
+        "--apply-plan",
+        "--strict-clean",
+        "--audit",
+    ] {
+        assert!(help.contains(flag), "{flag}");
+    }
+}
+
+#[test]
+fn ansi_reset() {
+    let out = xpd(Path::new(ROOT))
+        .args([
+            "check",
+            "samples/good.py",
+            "--format",
+            "text",
+            "--color",
+            "always",
+        ])
+        .output()
+        .unwrap();
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        err.contains("\x1b[") && err.contains("xpd:\x1b[0m "),
+        "{err}"
+    );
+}
+
+#[test]
+fn launch_guidance() {
+    for old in [
+        "present",
+        "charts",
+        "tables",
+        "views",
+        "data-prep",
+        "time-series",
+        "feature-engineering",
+        "modeling",
+        "math-opt",
+        "dspy",
+        "quest",
+    ] {
+        let launch = match old {
+            "present" | "charts" | "tables" | "views" => "uvx xpv@latest look".to_owned(),
+            "quest" => "uvx xpo@latest quest".to_owned(),
+            _ => format!("uvx xpo@latest workflow start {old}"),
+        };
+        let out = xpd(Path::new(ROOT)).arg(old).output().unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            !out.status.success() && err.contains(&launch) && !err.contains("uv tool install"),
+            "{old}: {err}"
+        );
+    }
+    for cmd in ["find", "check", "equiv"] {
+        let out = xpd(Path::new(ROOT)).args([cmd, "--help"]).output().unwrap();
+        let help = String::from_utf8(out.stdout).unwrap();
+        let examples = help.split_once("Examples:").unwrap().1.trim();
+        assert!(
+            !examples.is_empty()
+                && examples
+                    .lines()
+                    .all(|l| l.trim().starts_with(&format!("uvx xpd@latest {cmd} "))),
+            "{examples}"
+        );
+    }
+}
+
+#[test]
+fn audit_next_launches() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "bad.py",
+        r"import numpy as np
+
+def f(x, y):
+    return np.alltrue(x) and bool(y)
+",
+    );
+    let bare = regex::Regex::new(r"`xpd (check|fix|plan|apply-plan|audit|find|catalog)\b").unwrap();
+    let audit = check(root, &[".", "--strict-clean"]);
+    let step = &audit["next"];
+    assert!(
+        step["command"]
+            .as_str()
+            .unwrap()
+            .starts_with("uvx xpd@latest check ")
+    );
+    let then = step["then"].as_str().unwrap();
+    assert!(
+        then.contains("`uvx xpd@latest audit ") && !bare.is_match(then),
+        "{then}"
+    );
+    let hint = xpd(root)
+        .args(["check", "bad.py", "--rule", "no-such/rule"])
+        .output()
+        .unwrap();
+    let err = String::from_utf8(hint.stderr).unwrap();
+    assert!(
+        err.contains("`uvx xpd@latest find ") && !bare.is_match(&err),
+        "{err}"
+    );
+}
+
+#[test]
+fn convergence() {
+    let dir = project(
+        r#"[project]
+name = "sample"
+version = "0.1.0"
+"#,
+        &[(
+            "bad.py",
+            r"import numpy as np
+
+def f(x, y):
+    return np.alltrue(x) and bool(y)
+",
+        )],
+    );
+    let root = dir.path();
+    let target = root.join("bad.py");
+    let data = report(xpd(root).arg("check").arg(&target).arg("--fix"), &[0]);
+    assert!(
+        data["fixed"].as_u64().unwrap() >= 1 && rows(&data, "issues").is_empty(),
+        "{data}"
+    );
+    report(
+        xpd(root).arg("check").arg(target).arg("--strict-clean"),
+        &[0],
+    );
+}
+
+#[test]
+fn plan_mode() {
+    let dir = project(
+        r#"[project]
+name = "plandemo"
+version = "0.1.0"
+"#,
+        &[(
+            "merge.py",
+            r"import pandas as pd
+
+def join_frames(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
+    return pd.merge(a, b, on='k')
+",
+        )],
+    );
+    let root = dir.path();
+    let path = root.join("merge.py");
+    let target = path.to_str().unwrap();
+    let data = report(xpd(root).args(["check", target, "--plan"]), &[0]);
+    let first = &rows(&data, "plans")[0];
+    let out = apply(root, target, &[], &[answer(first, &first["candidates"][0])]);
+    assert!(out.status.success(), "{out:?}");
+    let applied: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(applied["applied"].as_u64().unwrap() >= 1 && read(root, target).contains("validate="));
+}
+
+#[test]
+fn zero_dead_zone() {
+    let root = Path::new(ROOT);
+    let data = check(root, &["samples", "--unsafe-fixes"]);
+    let mut count = 0;
+    for item in rows(&data, "issues") {
+        assert!(
+            !item["fix"].is_null() || !item["fix_plan"].is_null(),
+            "{item}"
+        );
+        if item["package"] == "optimize"
+            && item["fix"].is_null()
+            && item["fix_plan"].as_str().is_some_and(|s| !s.is_empty())
+        {
+            count += 1;
+        }
+    }
+    if count > 0 {
+        assert!(
+            plans(root, "samples", "optimize")["total_plans"]
+                .as_u64()
+                .unwrap()
+                >= count
+        );
+    }
+}

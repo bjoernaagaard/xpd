@@ -72,7 +72,6 @@ steps {
     glob = List(".github/scripts/**", "tools/**", "website/scripts/**")
     exclude = List(
       ".github/scripts/_gate_lib.py",
-      ".github/scripts/check_cli_check_modes.py",
       ".github/scripts/check_data_tools.py",
       ".github/scripts/check_deps_freshness_cases.py",
       ".github/scripts/check_rule_conflicts.py",
@@ -207,15 +206,6 @@ steps {
       effect = "read"
     }
   }
-  ["cli_check_modes"] {
-    profiles = List("ci")
-    depends = "build"
-    clean_git_env = true
-    check = new CommandSpec {
-      command = "python3 .github/scripts/check_cli_check_modes.py \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
-      effect = "read"
-    }
-  }
   ["verify_fixes"] {
     profiles = List("ci")
     depends = "build"
@@ -258,7 +248,6 @@ steps {
       "discovery_ranking",
       "preprocessing_coverage",
       "workflow_roles_coverage",
-      "cli_check_modes",
       "verify_fixes",
       "rule_admission",
       "rule_conflicts",
