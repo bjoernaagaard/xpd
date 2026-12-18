@@ -15,4 +15,4 @@ Destructive workspace deletions (`untangle/orphaned-module` and `untangle/unrefe
 4. Catalog rejection of `defaultValue: "pass"` and choice-less `call`/`statement`/`node` defaults on `replaceNode`.
 5. Rejection of stale `"no automatic fix"`, `"not automatically fixable"`, or `"cannot be fixed automatically"` text in rule `.md` docs when the rule has a fix or `fixPlan`.
 
-Evidence. See `src/scan.rs`, `src/verify_fixes.rs`, `src/zones.rs`, `src/untangle/python_facts.rs`, `src/fix_plan/plan.rs`, `src/fix_plan/plan_apply.rs`, `.github/scripts/check_cli_check_modes.py`, and `.github/scripts/check_protocol_surfaces.py`.
+Evidence. See `src/scan.rs`, `src/verify_fixes.rs`, `src/zones.rs`, `src/untangle/python_facts.rs`, `src/fix_plan/plan.rs`, `src/fix_plan/plan_apply.rs`, `tests/check_modes.rs`, and `tests/protocol_surfaces.rs`.
