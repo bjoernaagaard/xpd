@@ -6,7 +6,7 @@ Production docs follow PyPI publication. If promotion fails, rebuild and deploy 
 
 ## Release and build invariants
 
-Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and `jactionlint`. Mark any Bespoke script per ADR 0008 in `dynd/fleet`.
+Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and `jactionlint`. Mark any Bespoke script with a `Gap:` header line, then `Upstream: <url>`.
 
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 
