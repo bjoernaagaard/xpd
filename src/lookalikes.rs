@@ -318,7 +318,9 @@ impl SpanWalk<'_> {
         {
             return;
         }
-        if let Some(arg) = coerced_param_arg(node, current_params) {
+        if let Some(arg) = coerced_param_arg(node, current_params)
+            .or_else(|| crate::untangle::inline_expressions::stripped_wrapper(node))
+        {
             self.visit(&arg, enclosing_class, current_params, literal_mode);
             return;
         }

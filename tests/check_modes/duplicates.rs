@@ -539,3 +539,96 @@ allowed-duplicates = [
     }
     assert!(saw_other && saw_exact, "{data}");
 }
+
+#[test]
+fn algebraic_formulas_not_flagged_or_rewritten() {
+    let formulas_src = r#"import numpy as np
+
+
+def spot_proxy(average_forward, seasonal_premium):
+    """Implied spot proxy."""
+    fbar = np.asarray(average_forward, dtype=np.float64)
+    prem = np.asarray(seasonal_premium, dtype=np.float64)
+    return np.asarray(fbar * np.exp(prem), dtype=np.float64)
+
+
+def cost_of_carry_forward(spot, rate, convenience_yield, maturity):
+    """Cost-of-carry forward."""
+    s = np.asarray(spot, dtype=np.float64)
+    r = np.asarray(rate, dtype=np.float64)
+    y = np.asarray(convenience_yield, dtype=np.float64)
+    tau = np.asarray(maturity, dtype=np.float64)
+    return np.asarray(s * np.exp((r - y) * tau), dtype=np.float64)
+
+
+def generator_stationarity_residual(price, variable_cost, mu_lower, mu_upper):
+    return price - variable_cost + mu_lower - mu_upper
+
+
+def demand_stationarity_residual(marginal_utility, price, mu_lower, mu_upper):
+    return marginal_utility - price + mu_lower - mu_upper
+
+
+def generator_hourly_rent(a, mu_cap):
+    return np.vdot(a, mu_cap).item()
+
+
+def hadamard_quanto_series(rad, spot):
+    return np.asarray(rad * spot, dtype=np.float64)
+"#;
+    let other_src = r"import numpy as np
+
+
+def linear_lp_objective(c, x):
+    return np.vdot(c, x).item()
+
+
+def mvo_complementarity_residual(lam, slack):
+    return np.asarray(lam * slack, dtype=np.float64)
+
+
+def scale_shift_covariance(sigma, a, b):
+    return a * sigma + b
+
+
+def linear_trend(t, a0, a1):
+    return a0 + a1 * t
+";
+    let dir = project(
+        r#"[project]
+name = "demo"
+version = "0.1.0"
+"#,
+        &[
+            ("src/demo/__init__.py", ""),
+            ("src/demo/formulas.py", formulas_src),
+            ("src/demo/other.py", other_src),
+        ],
+    );
+    let root = dir.path();
+    let rules = [
+        "--rule",
+        "untangle/inline-exported-expression",
+        "--rule",
+        DUPLICATE,
+    ];
+    let data = check(
+        root,
+        &[
+            "src/demo",
+            "--rule",
+            "untangle/inline-exported-expression",
+            "--rule",
+            DUPLICATE,
+        ],
+    );
+    assert!(rows(&data, "issues").is_empty(), "{data}");
+    report(
+        xpd(root)
+            .args(["check", "src/demo", "--fix", "--unsafe-fixes"])
+            .args(rules),
+        &[0],
+    );
+    assert_eq!(read(root, "src/demo/formulas.py"), formulas_src);
+    assert_eq!(read(root, "src/demo/other.py"), other_src);
+}

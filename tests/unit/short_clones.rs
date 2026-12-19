@@ -70,6 +70,24 @@ const ROWS: &[Row] = &[
         "def count(y):\n    return len(y)\n",
         false,
     ),
+    (
+        "vdot with item wrapper drops below short-clone floor (generator_hourly_rent vs linear_lp_objective)",
+        "def generator_hourly_rent(a, mu_cap):\n    return np.vdot(a, mu_cap).item()\n",
+        "def linear_lp_objective(c, x):\n    return np.vdot(c, x).item()\n",
+        false,
+    ),
+    (
+        "asarray around product normalizes to pure arithmetic (hadamard_quanto_series vs mvo_complementarity_residual)",
+        "def hadamard_quanto_series(rad, spot):\n    return np.asarray(rad * spot, dtype=np.float64)\n",
+        "def mvo_complementarity_residual(lam, slack):\n    return np.asarray(lam * slack, dtype=np.float64)\n",
+        false,
+    ),
+    (
+        "non-parameter int vs str cast stays distinct",
+        "def int_dot_sum(a, b):\n    return int(np.vdot(a, b) + np.sum(a))\n",
+        "def str_dot_sum(x, y):\n    return str(np.vdot(x, y) + np.sum(x))\n",
+        false,
+    ),
 ];
 
 #[test]

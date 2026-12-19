@@ -67,10 +67,11 @@ type Row = (
 /// A site recomputes a formula when it equals it, or contains all terms of its sum or product,
 /// after coercions, `.item()`, validators and once-assigned locals unfold, reductions meet their
 /// method form, and sums, products and `np.maximum` arguments reorder (dynd/xpd#119). Two
-/// formula functions with the same formula are one pair. A pair naming one operation, another
-/// package, a two-operation
-/// formula from another subpackage, two parameters bound to one expression, another reduction,
-/// an operator-only formula under other names, plain clones, one-operation formulas and a
+/// formula functions with the same formula are one pair when the formula names enough distinct
+/// operations for their distance. A pair naming one operation, any operator-only pair, another
+/// package, a two-operation formula from another subpackage, two parameters bound to one
+/// expression, another reduction, an operator-only formula under other names, plain clones,
+/// one-named-operation formulas even when wrapped as a whole return (dynd/xpd#132), and a
 /// function's own body stay quiet. A hole binds a compound expression only in the formula's
 /// subpackage, when the site function shares a name or docstring word with the formula
 /// function, or with its parameter names when the site is the whole return of a formula
@@ -92,10 +93,10 @@ const ROWS: &[Row] = &[
         None,
     ),
     (
-        "compound premium in the whole return of a same-module formula (cost_of_carry_forward)",
+        "one-named-op formula in whole return of a same-module formula (cost_of_carry_forward)",
         "pkg.formulas",
         "\n\ndef cost_of_carry_forward(spot, rate, convenience_yield, maturity):\n    \"\"\"Cost-of-carry forward.\"\"\"\n    s = np.asarray(spot, dtype=np.float64)\n    r = np.asarray(rate, dtype=np.float64)\n    y = np.asarray(convenience_yield, dtype=np.float64)\n    tau = np.asarray(maturity, dtype=np.float64)\n    return np.asarray(s * np.exp((r - y) * tau), dtype=np.float64)\n",
-        Some("Call `spot_proxy(spot, (r - y) * tau)`"),
+        None,
     ),
     (
         "sign flip that normalization makes of a name",
@@ -122,10 +123,10 @@ const ROWS: &[Row] = &[
         Some("Call `capture_price(prices, generation)`"),
     ),
     (
-        "commuted maximum around another call (ram_with_minram)",
+        "one-named-op commuted maximum around another call (ram_with_minram)",
         "pkg.user",
         "def ram_with_minram(f_max, frm, fav, f_ref, min_ram):\n    fm = np.asarray(f_max, dtype=np.float64)\n    return np.maximum(min_ram * fm, ram_from_reference(fm, frm, fav, f_ref))\n",
-        Some("Call `minram_sfd(ram_from_reference(fm, frm, fav, f_ref), min_ram, f_max)`"),
+        None,
     ),
     (
         "operator-only formula with the same names (residual_load_error)",
@@ -134,10 +135,28 @@ const ROWS: &[Row] = &[
         Some("`residual_load` from `pkg.formulas` as part of a longer sum or product"),
     ),
     (
-        "pair across a no-op coercion (lp_constraint_slack)",
+        "operator-only pair in one module (lp_constraint_slack)",
         "pkg.formulas",
         "\n\ndef lp_constraint_slack(a_mat, x, b_vec):\n    return a_mat @ x - b_vec\n",
-        Some("`lp_equality_constraint` in `pkg.formulas` and `lp_constraint_slack`"),
+        None,
+    ),
+    (
+        "operator-only mirrored stationarity residuals in one module",
+        "pkg.user",
+        "def generator_stationarity_residual(price, variable_cost, mu_lower, mu_upper):\n    return price - variable_cost + mu_lower - mu_upper\n\n\ndef demand_stationarity_residual(marginal_utility, price, mu_lower, mu_upper):\n    return marginal_utility - price + mu_lower - mu_upper\n",
+        None,
+    ),
+    (
+        "operator-only affine pair in one module",
+        "pkg.user",
+        "def scale_shift_covariance(sigma, a, b):\n    return a * sigma + b\n\n\ndef linear_trend(t, a0, a1):\n    return a0 + a1 * t\n",
+        None,
+    ),
+    (
+        "two-named-op pair across coercions (weighted_avg_price)",
+        "pkg.formulas",
+        "\n\ndef weighted_avg_price(prices, weights):\n    return np.vdot(prices, weights) / np.sum(weights)\n",
+        Some("`capture_price` in `pkg.formulas` and `weighted_avg_price`"),
     ),
     (
         "pair with one named operation",
@@ -243,7 +262,7 @@ fn inline_exported_expression_boundary_table() {
 }
 
 /// One row: a label, the `allowed-duplicates` names listed together, and whether the
-/// `lp_equality_constraint`/`lp_constraint_slack` pair is still reported.
+/// `capture_price`/`weighted_avg_price` pair is still reported.
 type AllowedRow = (&'static str, &'static [&'static str], bool);
 
 /// Pairs honor `[tool.xpd] allowed-duplicates` like `duplicate-definition` and stay reported by
@@ -252,20 +271,20 @@ const ALLOWED_ROWS: &[AllowedRow] = &[
     ("no entry", &[], true),
     (
         "both functions in one entry",
-        &["lp_equality_constraint", "lp_constraint_slack"],
+        &["capture_price", "weighted_avg_price"],
         false,
     ),
     (
         "module-qualified names",
         &[
-            "pkg.formulas:lp_equality_constraint",
-            "pkg.formulas:lp_constraint_slack",
+            "pkg.formulas:capture_price",
+            "pkg.formulas:weighted_avg_price",
         ],
         false,
     ),
     (
         "one function with another name",
-        &["lp_equality_constraint", "residual_load"],
+        &["capture_price", "residual_load"],
         true,
     ),
 ];
@@ -273,7 +292,7 @@ const ALLOWED_ROWS: &[AllowedRow] = &[
 #[test]
 fn inline_exported_expression_allowed_duplicates_table() {
     let code = format!(
-        "{FORMULAS}\n\ndef lp_constraint_slack(a_mat, x, b_vec):\n    return a_mat @ x - b_vec\n"
+        "{FORMULAS}\n\ndef weighted_avg_price(prices, weights):\n    return np.vdot(prices, weights) / np.sum(weights)\n"
     );
     let expressions = file_expressions(&crate::syntax::parse(&code).root());
     let files = [("pkg/formulas.py", Some("pkg.formulas"), &expressions)];
@@ -369,11 +388,11 @@ const EDIT_ROWS: &[EditRow] = &[
         None,
     ),
     (
-        "compound binding the node spells",
+        "one-named-op formula stays untouched even when compound binding is spelled",
         "def spot_scale(x, a, b):\n    return x * np.exp(a + b)\n",
         2,
         "spot_proxy",
-        Some("    return spot_proxy(x, a + b)"),
+        None,
     ),
     (
         "longer product widened by a local",

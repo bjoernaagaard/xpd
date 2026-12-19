@@ -300,9 +300,12 @@ fn positional_arguments<'t>(call: &Node<'t>) -> Option<(Vec<Node<'t>>, Vec<Node<
     Some((positional, keywords))
 }
 
-/// The argument a no-op wrapper stands for: a coercion with one positional argument, `.item()`,
-/// or a plain-name validator of a parameter whose other positional arguments are strings.
-fn stripped<'t>(call: &Node<'t>, scope: &Scope<'_>) -> Option<Node<'t>> {
+/// The argument of a no-op numeric wrapper (`np.asarray`, `np.array`, `float`, and similar
+/// calls with one positional argument and only coercion keywords) or zero-argument `.item()`.
+pub(crate) fn stripped_wrapper<'t>(call: &Node<'t>) -> Option<Node<'t>> {
+    if call.kind() != "call" {
+        return None;
+    }
     let function = call.field("function")?;
     let (positional, keywords) = positional_arguments(call)?;
     if function.kind() == "attribute"
@@ -324,6 +327,18 @@ fn stripped<'t>(call: &Node<'t>, scope: &Scope<'_>) -> Option<Node<'t>> {
     {
         return Some(only.clone());
     }
+    None
+}
+
+/// The argument a no-op wrapper stands for: a coercion with one positional argument, `.item()`,
+/// or a plain-name validator of a parameter whose other positional arguments are strings.
+fn stripped<'t>(call: &Node<'t>, scope: &Scope<'_>) -> Option<Node<'t>> {
+    if let Some(inner) = stripped_wrapper(call) {
+        return Some(inner);
+    }
+    let function = call.field("function")?;
+    let (positional, _) = positional_arguments(call)?;
+    let callee = crate::python_ast::called_method_name(call)?;
     if function.kind() == "identifier"
         && !NOT_VALIDATORS.contains(&callee.as_str())
         && let [first, rest @ ..] = positional.as_slice()
@@ -1196,8 +1211,8 @@ pub(crate) fn inline_expressions(
                 equal.insert((a, b));
                 equal.insert((b, a));
                 if plain_clones(x.formula, y.formula)
+                    || x.formula.operator_only
                     || !is_distinctive(x, y.module)
-                    || (x.formula.operator_only && x.module != y.module)
                     || crate::lookalikes::pair_is_allowed_duplicate(
                         (x.path, None, &x.formula.name),
                         (y.path, None, &y.formula.name),
@@ -1235,6 +1250,7 @@ pub(crate) fn inline_expressions(
                 let formula = candidate.formula;
                 if package_of(candidate.module) != package_of(module)
                     || (candidate.module == module && site.owner == formula.name)
+                    || !is_distinctive(candidate, module)
                     || !formula.names.is_subset(&site.names)
                 {
                     continue;
@@ -1257,7 +1273,7 @@ pub(crate) fn inline_expressions(
                     context,
                     whole && root && owner_formula.is_some(),
                 );
-                if !(is_distinctive(candidate, module) || trust.wraps) || !trust.accepts(&binds) {
+                if !trust.accepts(&binds) {
                     continue;
                 }
                 if let Some(owner) = owner_formula
@@ -1551,6 +1567,9 @@ pub(crate) fn inline_expression_edit(
         template: template_of(&formula),
         formula: &formula,
     };
+    if !is_distinctive(&candidate, site_module) {
+        return None;
+    }
     let (function, owner, module_level) = function_at(site_root, line)?;
     if site_module == formula_module && owner == formula.name {
         return None;
