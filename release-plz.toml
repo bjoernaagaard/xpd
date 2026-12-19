@@ -1,0 +1,6 @@
+[workspace]
+git_only = true
+git_tag_name = "v{{ version }}"
+semver_check = false
+dependencies_update = false
+pr_labels = ["release"]
