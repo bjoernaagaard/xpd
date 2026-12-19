@@ -422,7 +422,9 @@ pub(crate) fn walked_repo_files(top: &Path) -> Vec<PathBuf> {
     {
         return files.clone();
     }
-    let files: Vec<PathBuf> = (ignore::WalkBuilder::new(top).build().flatten())
+    let mut walk = ignore::WalkBuilder::new(top);
+    walk.filter_entry(crate::source::is_not_venv_dir);
+    let files: Vec<PathBuf> = (walk.build().flatten())
         .filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()))
         .map(ignore::DirEntry::into_path)
         .collect();

@@ -113,6 +113,11 @@ pub(crate) fn python_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
     files_under(Path::new(""), paths, is_python)
 }
 
+/// Whether `entry` is outside a Python virtual environment (directories carrying `pyvenv.cfg`).
+pub(crate) fn is_not_venv_dir(entry: &ignore::DirEntry) -> bool {
+    !(entry.file_type().is_some_and(|t| t.is_dir()) && entry.path().join("pyvenv.cfg").is_file())
+}
+
 /// The files under `paths` that `wanted` keeps, each once. A path that is a file is always
 /// taken.
 pub(crate) fn files_under(
@@ -136,7 +141,9 @@ pub(crate) fn files_under(
             add(p, &disk)?;
             continue;
         }
-        for entry in ignore::WalkBuilder::new(&disk).build() {
+        let mut walk = ignore::WalkBuilder::new(&disk);
+        walk.filter_entry(is_not_venv_dir);
+        for entry in walk.build() {
             let entry = entry.with_context(|| cannot_read(p))?;
             if entry.file_type().is_some_and(|t| t.is_file()) && wanted(entry.path()) {
                 let tail = entry.path().strip_prefix(&disk).unwrap_or(entry.path());

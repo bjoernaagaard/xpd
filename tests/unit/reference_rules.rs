@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use super::{PythonString, extract_first_author_surnames, fold_ascii_letters};
+use super::{PythonString, extract_first_author_surnames};
 
 type SurnameRow = (&'static str, &'static str, &'static [&'static str]);
 
@@ -26,9 +26,9 @@ const SURNAME_ROWS: &[SurnameRow] = &[
         &["borenstein"],
     ),
     (
-        "accent folding sharp s and umlaut",
-        "- Thomaßen & Brückner (2024), *The Energy Journal*.\n- Brückner (2022), *Working Paper*.",
-        &["bruckner", "thomaen"],
+        "accent folding sharp s umlaut and acute hyphen",
+        "- Thomaßen & Brückner (2024), *The Energy Journal*.\n- Brückner (2022), *Working Paper*.\n- Gómez-Expósito (2009), *Power Systems*.",
+        &["bruckner", "gomezexposito", "thomaen"],
     ),
     (
         "apostrophe curly quote and hyphen in surnames",
@@ -60,6 +60,11 @@ const SURNAME_ROWS: &[SurnameRow] = &[
         "- Cournot (1838), *Recherches*.",
         &[],
     ),
+    (
+        "following numpydoc Examples section ignored",
+        ".. [1] Weron (2014), *Forecasting*.\n\nExamples\n--------\n    Period(2020, 'Y')\n    Optimal (2020 data)\n",
+        &["weron"],
+    ),
 ];
 
 #[test]
@@ -67,28 +72,6 @@ fn extract_first_author_surnames_boundary_table() {
     for &(label, text, expected) in SURNAME_ROWS {
         let want: BTreeSet<String> = expected.iter().map(|&s| s.to_owned()).collect();
         assert_eq!(extract_first_author_surnames(text), want, "{label}");
-    }
-}
-
-#[test]
-fn fold_ascii_letters_boundary_table() {
-    for &(label, raw, expected) in &[
-        ("plain ascii", "Cramton", "cramton"),
-        ("sharp s dropped after nfkd", "Thomaßen", "thomaen"),
-        ("umlaut folded to base letter", "Brückner", "bruckner"),
-        (
-            "acute accent and hyphen stripped",
-            "Gómez-Expósito",
-            "gomezexposito",
-        ),
-        (
-            "curly apostrophe stripped",
-            "D\u{2019}Aertrycke",
-            "daertrycke",
-        ),
-        ("ascii apostrophe stripped", "O'Neill", "oneill"),
-    ] {
-        assert_eq!(fold_ascii_letters(raw), expected, "{label}");
     }
 }
 

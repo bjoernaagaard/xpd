@@ -53,6 +53,12 @@ frame.sort_values("x", ascending=True)
         write(root, "pkg/__init__.py", "");
         write(root, "pkg/model.py", project);
         write(root, "tests/test_app.py", caller);
+        write(root, "venv/pyvenv.cfg", "home = /usr/bin\n");
+        write(
+            root,
+            "venv/lib/python3.13/site-packages/fake_pandas.py",
+            "def sort_values(self, by, ascending=True): return by\n",
+        );
         if sidecar {
             let out = xpd(root).args(["index", "pkg"]).output().unwrap();
             assert!(out.status.success(), "{label}: {out:?}");

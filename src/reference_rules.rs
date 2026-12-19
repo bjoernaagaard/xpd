@@ -18,6 +18,10 @@ use crate::text_edit::Replacement;
 static HEADING: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)^[ \t]*References[ \t]*\r?\n[ \t]*-{3,}").expect("References heading")
 });
+static NEXT_SECTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^[ \t]*[A-Za-z][A-Za-z ]*[ \t]*\r?\n[ \t]*-{3,}")
+        .expect("next numpydoc heading")
+});
 static CITATION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"et al\.|\b[A-Z][\w'’-]+(?:,? (?:&|and) [A-Z][\w'’-]+)*,? \(?(?:19|20)\d{2}[a-z]?\b",
@@ -57,10 +61,13 @@ fn fold_ascii_letters(text: &str) -> String {
 }
 
 /// Extracts NFKD ASCII-folded first-author surnames of at least four letters from NumPy-style
-/// `References` text.
+/// `References` text, stopping at any following numpydoc section heading.
 pub(crate) fn extract_first_author_surnames(text: &str) -> BTreeSet<String> {
+    let section = NEXT_SECTION
+        .find(text)
+        .map_or(text, |heading| &text[..heading.start()]);
     FIRST_AUTHOR_CITATION
-        .captures_iter(text)
+        .captures_iter(section)
         .map(|caps| fold_ascii_letters(&caps[1]))
         .filter(|surname| surname.len() >= SHORTEST_SURNAME)
         .collect()
