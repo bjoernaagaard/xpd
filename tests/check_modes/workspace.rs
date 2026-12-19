@@ -307,9 +307,16 @@ def defs():
             );
         }
     }
-    let out = Command::new("ruff")
+    let out = Command::new("uvx")
         .current_dir(root)
-        .args(["check", "--select", "F821", "--output-format", "json"])
+        .args([
+            "ruff==0.17.7",
+            "check",
+            "--select",
+            "F821",
+            "--output-format",
+            "json",
+        ])
         .arg(root.join("pkg"))
         .output()
         .unwrap();

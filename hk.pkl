@@ -244,7 +244,7 @@ steps {
     depends = "build"
     clean_git_env = true
     check = new CommandSpec {
-      command = "python3 .github/scripts/check_rule_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      command = "uv run --no-project --with ruff==0.17.7 -- python3 .github/scripts/check_rule_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
       effect = "read"
     }
   }
@@ -253,7 +253,7 @@ steps {
     depends = "build"
     clean_git_env = true
     check = new CommandSpec {
-      command = "python3 .github/scripts/check_ty_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
+      command = "uv run --no-project --with ty==1.5.0 -- python3 .github/scripts/check_ty_conflicts.py --xpd \"${CARGO_TARGET_DIR:-target}/debug/xpd\""
       effect = "read"
     }
   }
