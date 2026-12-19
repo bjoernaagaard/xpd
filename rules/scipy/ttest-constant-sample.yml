@@ -1,6 +1,7 @@
 id: ttest-constant-sample
 language: python
 severity: warning
+ignores: ["**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py"]
 message: $F warns RuntimeWarning ("Precision loss occurred in moment calculation") on constant input other than zeros. For ttest_1samp that is the sample, for ttest_rel the paired difference, and for ttest_ind either sample. ttest_1samp and ttest_rel then return an infinite statistic with p = 0, or nan when the mean equals popmean (zero for ttest_rel). ttest_ind returns inf or nan only when both samples are constant. Handle the constant case before the call, for example with np.ptp(sample) == 0.
 rule:
   kind: call

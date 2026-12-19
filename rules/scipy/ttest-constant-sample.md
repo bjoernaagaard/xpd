@@ -18,7 +18,7 @@ With a constant sample, `confidence_interval()` collapses to the point.
 
 ## What the rule reports
 
-The rule reports a call to `ttest_1samp`, `ttest_rel` or `ttest_ind` in a function that has no guard: no call to `ptp`, and no `warnings.catch_warnings`, `simplefilter` or `filterwarnings`. The `scipy.stats.mstats` versions are left alone, because they return the same results without the warning. Constant input of zeros does not warn, because its mean is zero, but any other constant input does on SciPy 1.18.1. `ttest_rel` with `a` equal to `b` returns `nan` without a warning.
+The rule reports a call to `ttest_1samp`, `ttest_rel` or `ttest_ind` in a production function that has no guard: no call to `ptp`, and no `warnings.catch_warnings`, `simplefilter` or `filterwarnings`. Test files (`tests/**`, `test_*.py`, `*_test.py`, `conftest.py`) are skipped, because test suites supply controlled inputs and typically run under pytest's `filterwarnings = ["error"]`. The `scipy.stats.mstats` versions are left alone, because they return the same results without the warning. Constant input of zeros does not warn, because its mean is zero, but any other constant input does on SciPy 1.18.1. `ttest_rel` with `a` equal to `b` returns `nan` without a warning.
 
 ## How to fix it
 

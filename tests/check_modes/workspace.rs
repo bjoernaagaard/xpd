@@ -486,3 +486,52 @@ class BaseModule:
         assert!(text.contains(kept) && text.contains(fixed), "{text}");
     }
 }
+
+#[test]
+fn ttest_constant_sample_skips_tests_but_checks_src() {
+    let dir = project(
+        r#"[project]
+name = "ttestdemo"
+version = "0.1.0"
+dependencies = ["scipy"]
+"#,
+        &[
+            (
+                "src/ttestdemo/stats.py",
+                r"from scipy import stats
+
+
+def compare(a, b):
+    return stats.ttest_ind(a, b)
+",
+            ),
+            (
+                "tests/test_stats.py",
+                r"from scipy import stats
+
+
+def test_compare(a, b):
+    return stats.ttest_ind(a, b)
+",
+            ),
+            (
+                "tests/conftest.py",
+                r"from scipy import stats
+
+
+def helper(a, b):
+    return stats.ttest_rel(a, b)
+",
+            ),
+        ],
+    );
+    let root = dir.path();
+    let data = check(root, &[".", "--rule", "scipy/ttest-constant-sample"]);
+    let files: Vec<&str> = rows(&data, "issues")
+        .iter()
+        .map(|i| i["file"].as_str().unwrap())
+        .collect();
+    assert_eq!(files, vec!["./src/ttestdemo/stats.py"], "{data}");
+    let tests_only = check(root, &["tests", "--rule", "scipy/ttest-constant-sample"]);
+    assert!(rows(&tests_only, "issues").is_empty(), "{tests_only}");
+}
