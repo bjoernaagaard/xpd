@@ -230,20 +230,24 @@ pub(crate) fn evaluate_workspace_graph(
 }
 
 /// Evaluates file-local `untangle/*` rules (`default-argument`, `duplicate-definition`) directly
-/// over explicitly passed files without walking the repository graph or git index.
+/// over explicitly passed files, each as its shown path, its path on disk, its language and its
+/// text, without building the repository graph. `default-argument` reads the function names of
+/// the other Python files that `listing` surveys only when a call would otherwise pass a library
+/// default.
 pub(crate) fn evaluate_file_local(
-    files: &[(String, SupportLang, &str)],
+    files: &[(String, PathBuf, SupportLang, &str)],
+    listing: &Listing,
     defaults: DefaultArgsMode,
     untangle_settings: &crate::settings::UntangleSettings,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let mut findings = Vec::new();
-    let mut default_facts: Vec<(String, redundancy::DefaultArgFacts)> = Vec::new();
+    let mut default_facts: Vec<(&str, &std::path::Path, redundancy::DefaultArgFacts)> = Vec::new();
     let mut lookalikes: Vec<(String, Vec<crate::lookalikes::Definition>)> = Vec::new();
     let mut helper_forms: Vec<(String, Option<String>, inline_helpers::FileForms)> = Vec::new();
     let mut expressions: Vec<(String, Option<String>, inline_expressions::FileExpressions)> =
         Vec::new();
 
-    for (shown, language, text) in files {
+    for (shown, absolute, language, text) in files {
         if *language != SupportLang::Python {
             continue;
         }
@@ -252,7 +256,8 @@ pub(crate) fn evaluate_file_local(
             let path = std::path::Path::new(shown);
             let module = crate::imports::module_name(path, std::path::Path::is_file);
             default_facts.push((
-                shown.clone(),
+                shown,
+                absolute,
                 redundancy::extract_default_arg_facts(&root, module.as_deref(), path),
             ));
         }
@@ -278,11 +283,15 @@ pub(crate) fn evaluate_file_local(
     }
 
     if !default_facts.is_empty() {
-        let default_inputs: Vec<(&str, Option<&str>, &redundancy::DefaultArgFacts)> = default_facts
-            .iter()
-            .map(|(shown, facts)| (shown.as_str(), None, facts))
-            .collect();
-        findings.extend(redundancy::default_arguments_from_facts(&default_inputs)?);
+        let default_inputs: Vec<(&str, &std::path::Path, &redundancy::DefaultArgFacts)> =
+            default_facts
+                .iter()
+                .map(|(shown, absolute, facts)| (*shown, *absolute, facts))
+                .collect();
+        findings.extend(redundancy::default_arguments_from_facts(
+            &default_inputs,
+            listing,
+        )?);
     }
 
     if !lookalikes.is_empty() {
@@ -440,18 +449,21 @@ fn collect_workspace_findings(
 ) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     if defaults == DefaultArgsMode::Include {
-        let default_inputs: Vec<(&str, Option<&str>, &redundancy::DefaultArgFacts)> = files
+        let default_inputs: Vec<(&str, &std::path::Path, &redundancy::DefaultArgFacts)> = files
             .iter()
             .filter_map(|file| {
                 Some((
                     file.shown.as_str(),
-                    file.tracked.as_deref(),
+                    file.absolute.as_path(),
                     file.defaults.as_ref()?,
                 ))
             })
             .collect();
         if !default_inputs.is_empty() {
-            findings.extend(redundancy::default_arguments_from_facts(&default_inputs)?);
+            findings.extend(redundancy::default_arguments_from_facts(
+                &default_inputs,
+                listing,
+            )?);
         }
     }
 

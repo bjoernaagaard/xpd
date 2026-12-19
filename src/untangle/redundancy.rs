@@ -1,13 +1,17 @@
 //! Redundant default-argument detector comparing call keywords against indexed library defaults.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
 
 use anyhow::Result;
+use ast_grep_language::SupportLang;
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::index::{self, Library, Method};
 use crate::python_ast::{called_method_name, imports_of, root_name};
 use crate::repo_tree::FindingPlace;
+use crate::repo_tree::gix_source::Listing;
 use crate::syntax::{Node, Root};
 
 use super::{Finding, UntangleKind};
@@ -130,18 +134,46 @@ fn same_value(passed: &str, default: &str) -> bool {
     }
 }
 
+/// The names of the functions in the Python files of the repository that `listing` surveys,
+/// leaving out the files in `scanned`.
+fn functions_outside(listing: &Listing, scanned: &HashSet<&Path>) -> HashSet<String> {
+    let texts = listing.repo_texts(|path| {
+        path.extension().is_some_and(|extension| extension == "py") && !scanned.contains(path)
+    });
+    texts
+        .into_par_iter()
+        .filter(|(_, text)| text.contains("def "))
+        .flat_map_iter(|(_, text)| {
+            let root = crate::syntax::parse_as(&text, SupportLang::Python);
+            (root.root().dfs())
+                .filter(|node| node.kind() == "function_definition")
+                .filter_map(|node| node.field("name").map(|name| name.text().into_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The defaults of the library functions that the files call.
-struct Defaults {
+struct Defaults<'a> {
     library: Library,
     /// The parameters of each name that was looked up. `None` for a name the index lacks.
     symbols: HashMap<String, Option<Vec<String>>>,
     methods: HashMap<String, Vec<Method>>,
     /// The functions that the project defines, whose calls are not calls of a library.
     own: HashSet<String>,
+    /// The repository whose other files `own` reads on the first call that a library default
+    /// would match, so that the scanned paths do not change which names are the project's.
+    /// `None` once read.
+    unread: Option<(&'a Listing, HashSet<&'a Path>)>,
 }
 
-impl Defaults {
-    fn from_facts(facts_list: &[&DefaultArgFacts]) -> Result<Self> {
+impl<'a> Defaults<'a> {
+    fn from_facts(
+        files: &[(&str, &'a Path, &DefaultArgFacts)],
+        listing: &'a Listing,
+    ) -> Result<Self> {
+        let facts_list: Vec<&DefaultArgFacts> = files.iter().map(|(_, _, facts)| *facts).collect();
+        let scanned = files.iter().map(|(_, absolute, _)| *absolute).collect();
         let packages: BTreeSet<String> = facts_list
             .iter()
             .flat_map(|facts| facts.packages.iter().cloned())
@@ -171,7 +203,18 @@ impl Defaults {
                 .iter()
                 .flat_map(|facts| facts.functions.iter().cloned())
                 .collect(),
+            unread: Some((listing, scanned)),
         })
+    }
+
+    /// Whether the project defines a function named `name`.
+    fn defines(&mut self, name: &str) -> bool {
+        if !self.own.contains(name)
+            && let Some((listing, scanned)) = self.unread.take()
+        {
+            self.own.extend(functions_outside(listing, &scanned));
+        }
+        self.own.contains(name)
     }
 
     fn symbol(&mut self, name: &str) -> Result<Option<&[String]>> {
@@ -225,13 +268,16 @@ impl Defaults {
             .collect();
         let agree = !classes.is_empty()
             && (classes.iter()).all(|(_, parameters)| parameters.iter().any(is_default));
-        Ok(agree.then(|| {
-            let mut names: Vec<String> = (classes.iter().take(CLASSES_SHOWN))
-                .map(|(class, _)| class.clone())
-                .collect();
-            if classes.len() > CLASSES_SHOWN {
-                names.push(format!("{} more", classes.len() - CLASSES_SHOWN));
-            }
+        if !agree {
+            return Ok(None);
+        }
+        let mut names: Vec<String> = (classes.iter().take(CLASSES_SHOWN))
+            .map(|(class, _)| class.clone())
+            .collect();
+        if classes.len() > CLASSES_SHOWN {
+            names.push(format!("{} more", classes.len() - CLASSES_SHOWN));
+        }
+        Ok((!self.defines(method)).then(|| {
             format!(
                 "{written} passes the default that `{method}` has in {}.",
                 names.join(", ")
@@ -345,17 +391,20 @@ pub(super) fn extract_default_arg_facts(
     facts
 }
 
+/// The findings of `files`, each as its shown path, its path on disk and its facts. The names
+/// of the functions in the other files of the repository that `listing` surveys count as the
+/// project's.
 pub(super) fn default_arguments_from_facts(
-    files: &[(&str, Option<&str>, &DefaultArgFacts)],
+    files: &[(&str, &Path, &DefaultArgFacts)],
+    listing: &Listing,
 ) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     let mut defaults = None;
-    let fact_refs: Vec<&DefaultArgFacts> = files.iter().map(|(_, _, facts)| *facts).collect();
-    for &(shown, _tracked, facts) in files {
+    for &(shown, _, facts) in files {
         for keyword in &facts.keywords {
             let defaults = match &mut defaults {
                 Some(defaults) => defaults,
-                None => defaults.insert(Defaults::from_facts(&fact_refs)?),
+                None => defaults.insert(Defaults::from_facts(files, listing)?),
             };
             let Some(evidence) = defaults.passed(keyword, &facts.packages)? else {
                 continue;

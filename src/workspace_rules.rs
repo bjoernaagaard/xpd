@@ -242,8 +242,15 @@ pub(crate) fn run_with_parsed(
         return Ok(WorkspacePass::default());
     }
     if !has_dir {
+        let top = resolve_repo_top(root, &paths[0]);
+        let tree = Tree {
+            top: top.as_deref(),
+            shown_from: None,
+        };
+        let listing = Listing::of(&[], tree, top.as_deref(), "HEAD")?;
         return run_file_local_entries(
             root,
+            &listing,
             pack,
             catalog,
             &active_rules,
@@ -331,10 +338,12 @@ pub(crate) fn run_with_parsed(
     })
 }
 
+/// The top of the repository that holds `first`, a path below `root`. Outside a repository the
+/// top is `root`, or `first` when it is a folder outside `root`.
 fn resolve_repo_top(root: &Path, first: &Path) -> Option<PathBuf> {
     let target = root.join(first);
     repo_tree::git_repository(&target).or_else(|| {
-        let base = if target.is_dir() {
+        let base = if target.is_dir() && !target.starts_with(root) {
             target
         } else {
             root.to_path_buf()
@@ -438,6 +447,7 @@ impl InMemoryWorkspaceSession {
             }
             return run_file_local_entries(
                 &self.root,
+                &self.listing,
                 pack,
                 catalog,
                 &active_rules,
@@ -503,6 +513,7 @@ pub(crate) fn run_in_memory(
 )]
 fn run_file_local_entries(
     root: &Path,
+    listing: &Listing,
     pack: &Pack,
     catalog: &Catalog,
     active_rules: &HashMap<&str, &Rule>,
@@ -517,11 +528,16 @@ fn run_file_local_entries(
     } else {
         untangle::DefaultArgsMode::Skip
     };
-    let local_inputs: Vec<(String, ast_grep_language::SupportLang, &str)> = entries
+    let local_inputs: Vec<(String, PathBuf, ast_grep_language::SupportLang, &str)> = entries
         .iter()
         .map(|entry| {
+            let disk = root.join(entry.path);
+            let absolute = fs::canonicalize(&disk)
+                .or_else(|_| std::path::absolute(&disk))
+                .unwrap_or(disk);
             (
                 entry.shown.clone(),
+                absolute,
                 source::language_of(entry.path),
                 entry.text,
             )
@@ -532,7 +548,7 @@ fn run_file_local_entries(
         || active_rules.contains_key("inline-project-helper")
         || active_rules.contains_key("inline-exported-expression")
     {
-        untangle::evaluate_file_local(&local_inputs, defaults_mode, untangle_settings)?
+        untangle::evaluate_file_local(&local_inputs, listing, defaults_mode, untangle_settings)?
     } else {
         Vec::new()
     };

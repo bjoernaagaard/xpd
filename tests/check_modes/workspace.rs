@@ -5,6 +5,75 @@ use super::{
 use std::path::Path;
 use std::process::Command;
 
+/// `untangle/default-argument` reports the same lines in `tests/test_app.py` whether the scan
+/// names the project, its tests folder or the file alone.
+#[test]
+fn default_argument_scan_scope() {
+    for (label, project, caller, sidecar, expected) in [
+        (
+            "indexed project method",
+            r"class Game:
+    def play(self, rounds=10): return rounds
+",
+            r"from pkg.model import Game
+game = Game()
+game.play(rounds=10)
+",
+            true,
+            vec![],
+        ),
+        (
+            "project method named like a library method",
+            r"class Table:
+    def sort_values(self, by, ascending=True): return by
+",
+            r#"import pandas as pd
+from pkg.model import Table
+table = Table()
+table.sort_values("x", ascending=True)
+"#,
+            false,
+            vec![],
+        ),
+        (
+            "library method",
+            r"class Table:
+    def unrelated(self): return 1
+",
+            r#"import pandas as pd
+frame = pd.DataFrame()
+frame.sort_values("x", ascending=True)
+"#,
+            false,
+            vec![3],
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "pkg/__init__.py", "");
+        write(root, "pkg/model.py", project);
+        write(root, "tests/test_app.py", caller);
+        if sidecar {
+            let out = xpd(root).args(["index", "pkg"]).output().unwrap();
+            assert!(out.status.success(), "{label}: {out:?}");
+        }
+        for scope in [".", "tests", "tests/test_app.py"] {
+            let data = report(
+                xpd(root).args(["check", scope, "--rule", "untangle/default-argument"]),
+                &[0],
+            );
+            assert_eq!(
+                rows(&data, "issues")
+                    .iter()
+                    .map(|i| i["line"].as_i64().unwrap())
+                    .collect::<Vec<_>>(),
+                expected,
+                "{label} under `{scope}`: {data}"
+            );
+        }
+    }
+}
+
 #[test]
 fn workspace_apis() {
     let dir = tempfile::tempdir().unwrap();
