@@ -1,0 +1,77 @@
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+        exclude: ^indexes/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 38633d9dcfcefeec97cfd6ca7d3466f08dd696d4 # frozen: v0.17.7
+    hooks:
+      - id: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
+        files: ^(py|\.github/scripts|tools)/[^/]+\.py$
+        require_serial: true
+        priority: 1
+      - id: ruff-format
+        files: ^(py|\.github/scripts|tools)/[^/]+\.py$
+        priority: 0
+
+  - repo: https://github.com/tombi-toml/tombi-pre-commit
+    rev: 5cc0c4cc287dae6446dfa03319daaa93bce5568f # frozen: v1.12.1
+    hooks:
+      - id: tombi-lint
+        args: [--offline]
+
+  - repo: https://github.com/errata-ai/vale
+    rev: 25540b75b3156918ac8b83da064c1db8ce318141 # frozen: v3.32.0
+    hooks:
+      - id: vale
+        files: |
+          (?x)^(
+            README\.md
+            | rules/README\.md
+            | rules/[^/]+/pack\.md
+            | website/src/content/docs/index\.md
+            | website/src/content/docs/guides/[^/]+\.md
+            | website/reference/.*\.md
+          )$
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8 # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: local
+    hooks:
+      - id: rustfmt
+        name: rustfmt
+        entry: cargo fmt --check --
+        language: system
+        types: [rust]
+      - id: comments
+        name: comment policy
+        entry: uv run --quiet tools/comments.py lint
+        language: system
+        files: (^|/)\.gitignore$|\.(rs|py|mjs|js|jsx|cjs|ts|tsx|toml|ya?ml|svg)$
+      - id: bespoke-script-header
+        name: bespoke script header
+        language: pygrep
+        entry: '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+'
+        args: [--multiline, --negate]
+        files: ^(\.github/scripts|tools|website/scripts)/
+        exclude: |
+          (?x)^(
+            \.github/scripts/(_gate_lib|check_rule_conflicts|check_ty_conflicts)\.py
+            | tools/stress-monoliths\.py
+            | website/scripts/module-ratchet\.mjs
+          )$

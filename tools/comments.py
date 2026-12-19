@@ -165,16 +165,16 @@ def protection(path: Path, text: str, kind: str, row: int, source: bytes) -> str
         and re.fullmatch(r"# xpd: [\w-]+(?:, *[\w-]+)*", text)
     ):
         return "expected diagnostic read by the sample validators"
-    if path.parts[0] == ".github" and re.fullmatch(
-        r"# v[0-9]+(?:\.[0-9]+)*(?: # jactionlint ignore=[\w-]+)?", text
-    ):
+    if path.parts[0] == ".github" and re.fullmatch(r"# v[0-9]+(?:\.[0-9]+)*", text):
         line = source.split(b"\n")[row - 1]
         if re.search(rb"uses: [\w./-]+@[a-f0-9]{40} +#", line):
-            return (
-                "Dependabot version for a pinned action; jactionlint reads an attached suppression"
-            )
-    if path.parts[0] == ".github" and re.fullmatch(r"# jactionlint ignore=[\w-]+", text):
-        return "jactionlint suppression"
+            return "version of a pinned action that Renovate reads"
+    if path.name == ".pre-commit-config.yaml" and re.fullmatch(
+        r"# frozen: v?[0-9]+(?:\.[0-9]+)*", text
+    ):
+        line = source.split(b"\n")[row - 1]
+        if re.search(rb"rev: [a-f0-9]{40} +#", line):
+            return "frozen hook version that prek auto-update and Renovate read"
     if path.suffix == ".toml" and re.fullmatch(r"#:schema https?://\S+", text):
         return "TOML schema directive"
     if re.fullmatch(r"(?:#|//) (?:Gap: .+|Upstream: https?://\S+)", text):
