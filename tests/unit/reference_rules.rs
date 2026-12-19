@@ -27,8 +27,13 @@ const SURNAME_ROWS: &[SurnameRow] = &[
     ),
     (
         "accent folding sharp s umlaut and acute hyphen",
-        "- Thomaßen & Brückner (2024), *The Energy Journal*.\n- Brückner (2022), *Working Paper*.\n- Gómez-Expósito (2009), *Power Systems*.",
-        &["bruckner", "gomezexposito", "thomaen"],
+        "- Thomaßen & Brückner (2024), *The Energy Journal*.\n- Brückner (2022), *Working Paper*.\n- Gómez-Expósito (2009), *Power Systems*.\n- Önder, J. (2020), *Forecasting*.",
+        &["bruckner", "gomezexposito", "onder", "thomassen"],
+    ),
+    (
+        "apa comma-ampersand and oxford comma-and citations",
+        "Bandara, K., Hyndman, R. J., & Bergmeir, C. (2021), *MSTL*.\nHyndman, R. J., & Athanasopoulos, G. (2021), *FPP3*.\nAlcantara, A., and Ruiz, C. (2024), *Optimal*.\nSmith, Jones, and Brown (2020), *Markets*.",
+        &["alcantara", "bandara", "hyndman", "smith"],
     ),
     (
         "apostrophe curly quote and hyphen in surnames",

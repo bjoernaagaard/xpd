@@ -44,17 +44,18 @@ static SURNAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z]{4,})\d{4}").expect("first author surname"));
 const SHORTEST_SURNAME: usize = 4;
 static FIRST_AUTHOR_CITATION: LazyLock<Regex> = LazyLock::new(|| {
-    let surname = r"[A-Z][a-zA-Z\u{00C0}-\u{024F}\u{2019}'-]{1,}";
+    let surname = r"[[\p{Lu}]&&[A-Z\u{00C0}-\u{024F}]][a-zA-Z\u{00C0}-\u{024F}\u{2019}'-]{1,}";
     let initials = r"(?:,\s*[A-Z]\.(?:\s*-?[A-Z]\.)*)";
     Regex::new(&format!(
-        r"(?:(?:^|[;\n])\s*(?:[-*]\s+|(?:\.\.\s+\[\d+\]\s+))?|(?:``[^`]+``:\s+))({surname})(?:{initials})?(?:(?:,\s*{surname}(?:{initials})?)*\s*(?:,|&|and)\s*{surname}(?:{initials})?|\s+et\s+al\.)?,?\s*\((?:19|20)\d{{2}}[a-z]?"
+        r"(?:(?:^|[;\n])\s*(?:[-*]\s+|(?:\.\.\s+\[\d+\]\s+))?|(?:``[^`]+``:\s+))({surname})(?:{initials})?(?:(?:,\s*{surname}(?:{initials})?)*\s*(?:,\s*(?:&|and)|,|&|and)\s*{surname}(?:{initials})?|\s+et\s+al\.)?,?\s*\((?:19|20)\d{{2}}[a-z]?"
     ))
     .expect("first-author citation")
 });
 
 fn fold_ascii_letters(text: &str) -> String {
     use unicode_normalization::UnicodeNormalization as _;
-    text.nfkd()
+    text.replace(['ß', 'ẞ'], "ss")
+        .nfkd()
         .filter(char::is_ascii_alphabetic)
         .map(|ch| ch.to_ascii_lowercase())
         .collect()

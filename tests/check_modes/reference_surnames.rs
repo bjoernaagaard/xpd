@@ -23,6 +23,7 @@ References
 - Cramton & Stoft (2006), "MSTL: Market Structure."
 - Boiteux (1960), *Peak-Load Pricing*.
 - Thomaßen & Brückner (2024), *The Energy Journal*.
+Bandara, K., Hyndman, R. J., & Bergmeir, C. (2021). 'MSTL.'
 Newbery, D. (2023). 'Renewable Support.'
 Zuo, J. et al. (2026). 'Investment.'
 Alpha and Billion-Dollar Capacity in Gold Futures (2015).
@@ -35,7 +36,11 @@ def cramton_bid(x: float) -> float:
     return x
 
 
-def thomaen_spread(x: float) -> float:
+def thomassen_spread(x: float) -> float:
+    return x
+
+
+def bandara_decomp(x: float) -> float:
     return x
 
 
@@ -81,7 +86,8 @@ def test_clean_behavior() -> None:
         .collect();
     for (needle, expected) in [
         ("`cramton_bid`", true),
-        ("`thomaen_spread`", true),
+        ("`thomassen_spread`", true),
+        ("`bandara_decomp`", true),
         ("`mstl_trend`", true),
         ("`boiteux`", true),
         ("`test_cramton_behavior`", true),
