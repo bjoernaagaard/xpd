@@ -1,0 +1,12 @@
+id: single-use-helper
+language: python
+severity: warning
+message: This statement holds the only call of a short unexported helper. Inline the helper body here, then remove the helper with explicit confirmation.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "ramped = [level + step * index for index, level in enumerate(levels)]"

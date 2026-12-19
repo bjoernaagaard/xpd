@@ -9,6 +9,8 @@ use tempfile::TempDir;
 mod duplicates;
 #[path = "check_modes/hardening.rs"]
 mod hardening;
+#[path = "check_modes/shallow_forwarders.rs"]
+mod shallow_forwarders;
 #[path = "check_modes/wayfinder.rs"]
 mod wayfinder;
 #[path = "check_modes/workspace.rs"]

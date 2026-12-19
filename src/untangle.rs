@@ -2,6 +2,7 @@
 
 mod dependency_cycles;
 mod facade_bypass;
+mod forwarders;
 mod go_graph;
 mod go_symbols;
 pub(crate) mod inline_expressions;
@@ -49,6 +50,8 @@ pub(super) enum UntangleKind {
     OrphanedModule,
     SingleUseModule,
     SingleUseWrapper,
+    SingleUseHelper,
+    DualSurfaceForwarder,
     DuplicateDefinition,
     InlineProjectHelper,
     InlineExportedExpression,
@@ -401,6 +404,8 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 UntangleKind::OrphanedModule => "orphaned-module",
                 UntangleKind::SingleUseModule => "single-use-module",
                 UntangleKind::SingleUseWrapper => "single-use-wrapper",
+                UntangleKind::SingleUseHelper => "single-use-helper",
+                UntangleKind::DualSurfaceForwarder => "dual-surface-forwarder",
                 UntangleKind::DuplicateDefinition => "duplicate-definition",
                 UntangleKind::InlineProjectHelper => "inline-project-helper",
                 UntangleKind::InlineExportedExpression => "inline-exported-expression",

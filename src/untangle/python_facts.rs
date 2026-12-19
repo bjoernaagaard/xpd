@@ -87,6 +87,20 @@ pub(super) struct ModuleFacts {
     /// contains only re-export imports, `__all__`, aliases, `pass`, or `warnings.warn`.
     #[serde(default)]
     pub(super) compat_reexport_import_lines: Option<Vec<usize>>,
+    /// Methods and functions whose whole body forwards to a function or class of this module.
+    #[serde(default)]
+    pub(super) forwarders: Vec<super::forwarders::Forwarder>,
+}
+
+impl ModuleFacts {
+    /// Whether the module exports `name`: listed in a static `__all__`, or public in a module
+    /// without `__all__`. A dynamic `__all__` exports nothing this analysis can prove.
+    pub(super) fn exports(&self, name: &str) -> bool {
+        match &self.static_all {
+            Some(names) => names.iter().any(|exported| exported == name),
+            None => !self.has_dunder_all && !name.starts_with('_'),
+        }
+    }
 }
 
 /// One top-level untyped `left = module_binding.attr` assignment candidate.
@@ -124,6 +138,10 @@ pub(super) struct TopLevelDefinition {
     /// Whether this top-level definition carries `@overload` or a route/CLI/tool decorator.
     #[serde(default)]
     pub(super) route_or_overload_decorated: bool,
+    /// Executable statements in the body of a plain function, without its docstring. `None` for
+    /// a class and for a generator, whose body cannot move to a call site.
+    #[serde(default)]
+    pub(super) body_statements: Option<usize>,
 }
 
 /// One formal parameter of a top-level Python function.
@@ -140,6 +158,9 @@ pub(super) struct FunctionParameter {
 pub(super) struct ParsedCall {
     pub(super) name: String,
     pub(super) line: usize,
+    /// The first line of the statement that holds the call, where an edit of the call begins.
+    #[serde(default)]
+    pub(super) statement_line: usize,
     /// The text of each argument that is a literal, and `None` for any other argument.
     pub(super) positional: Vec<Option<String>>,
     pub(super) keywords: Vec<(String, Option<String>)>,
@@ -157,7 +178,7 @@ pub(super) fn node_line(node: &Node<'_>) -> usize {
     node.start_pos().line() + 1
 }
 
-/// Counts executable Python statements in a parsed module, skipping comments and docstrings.
+/// Counts executable Python statements under `root`, skipping comments and docstrings.
 fn count_module_statements(root: &Node<'_>) -> usize {
     let mut total = 0;
     for node in root.dfs() {
@@ -260,6 +281,7 @@ pub(super) fn extract_module_facts(
         class_bases: Vec::new(),
         dotted_aliases: top_summary.dotted_aliases,
         compat_reexport_import_lines: top_summary.compat_reexport_import_lines,
+        forwarders: super::forwarders::forwarders(&module_root),
     };
     let class_init = extract_class_init_facts(&module_root, zone);
     facts.unread_init_candidates = class_init.candidates;
@@ -318,6 +340,8 @@ pub(super) fn cross_module_findings(
     findings.extend(graph.single_use(entry_points));
     findings.extend(project.unreferenced(entry_points));
     findings.extend(project.single_use_wrappers(entry_points));
+    findings.extend(project.single_use_helpers(entry_points));
+    findings.extend(super::forwarders::dual_surface_forwarders(modules));
     findings.extend(super::reexport::private_import_reexport_findings(
         modules, &graph,
     ));
@@ -626,6 +650,14 @@ pub(super) fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
                 thin_wrapper_target(&definition, &name, parsed_params.as_deref())
             };
             let route_or_overload_decorated = decorated && has_route_or_overload_decorator(&item);
+            let body_statements = if is_class {
+                None
+            } else {
+                definition.field("body").and_then(|body| {
+                    let generator = body.dfs().any(|node| node.kind() == "yield");
+                    (!generator).then(|| count_module_statements(&body))
+                })
+            };
             Some(TopLevelDefinition {
                 name,
                 line: node_line(&definition),
@@ -634,6 +666,7 @@ pub(super) fn definitions(root: &Root) -> Vec<TopLevelDefinition> {
                 references,
                 thin_wrapper_callee,
                 route_or_overload_decorated,
+                body_statements,
             })
         })
         .collect()
@@ -756,9 +789,18 @@ fn parse_call(node: &Node<'_>) -> Option<ParsedCall> {
         "attribute" => function.field("attribute")?.text().into_owned(),
         _ => return None,
     };
+    let statement = std::iter::once(node.clone())
+        .chain(node.ancestors())
+        .find(|item| {
+            item.parent()
+                .is_some_and(|parent| matches!(parent.kind().as_ref(), "module" | "block"))
+        });
     let mut call = ParsedCall {
         name,
         line: node_line(node),
+        statement_line: statement
+            .as_ref()
+            .map_or_else(|| node_line(node), node_line),
         positional: Vec::new(),
         keywords: Vec::new(),
         splat: false,

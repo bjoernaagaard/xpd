@@ -2,7 +2,7 @@
 //!
 //! Runs after per-file scanning when the target includes a directory and at least one workspace
 //! rule is active in the catalog. Stores per-file facts and corpus-level results under
-//! `$XDG_CACHE_HOME/xpd/workspace-facts-v13/`, keyed by the xpd build
+//! `$XDG_CACHE_HOME/xpd/workspace-facts-v14/`, keyed by the xpd build
 //! (`check_cache::append_binary_stamp`) so a rebuilt binary never reads facts from older code.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -33,7 +33,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v13";
+const CACHE_SUBDIR: &str = "workspace-facts-v14";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.

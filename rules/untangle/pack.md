@@ -13,6 +13,7 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 - orphaned-module
 - single-use-module
 - single-use-wrapper
+- single-use-helper
 - duplicate-definition
 - inline-project-helper
 - inline-exported-expression
@@ -22,3 +23,4 @@ Workspace graph and library-index rules that detect unreferenced definitions, ci
 - unread-init-param
 - dotted-symbol-alias
 - reexport-compat-module
+- dual-surface-forwarder

@@ -1,0 +1,12 @@
+id: dual-surface-forwarder
+language: python
+severity: warning
+message: This method or function only forwards to an exported function or class of the same module, so one behavior has two public entry points. Keep one.
+rule:
+  kind: module
+metadata:
+  rustAnalyzer: true
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "def bids(self, prices):\n    return [price - self.step for price in prices]"

@@ -9,6 +9,9 @@ use super::python_facts::{ParsedCall, SurveyedModule, is_init_py};
 use super::{Finding, UntangleKind};
 use crate::zones::{EntryPoints, Zone};
 
+/// The most statements a helper body may hold for `untangle/single-use-helper` to report it.
+const SHALLOW_HELPER_STATEMENTS: usize = 5;
+
 /// Cross-module symbol index counted over all surveyed Python modules.
 pub(super) struct ProjectSymbolIndex<'m> {
     modules: &'m [SurveyedModule],
@@ -246,6 +249,71 @@ impl<'m> ProjectSymbolIndex<'m> {
                     evidence: format!(
                         "`{name}` wraps `{callee}` and is called only once ({}:{}). Call `{callee}` there instead, then remove `{name}` only with explicit confirmation (`confirm_delete: true`).",
                         caller_mod.shown, caller_call.line
+                    ),
+                    symbol: Some(name.to_owned()),
+                });
+            }
+        }
+        findings
+    }
+
+    /// Unexported top-level production functions of at most [`SHALLOW_HELPER_STATEMENTS`]
+    /// statements called from exactly one place in their own module and named nowhere else: not
+    /// passed as a callback, not recursive, not decorated, and not named by tests or files outside
+    /// the survey.
+    pub(super) fn single_use_helpers(&self, entry_points: &EntryPoints) -> Vec<Finding> {
+        let mut findings = Vec::new();
+        for module in self.modules {
+            if module.facts.zone != Zone::Production || is_init_py(&module.file) {
+                continue;
+            }
+            for definition in &module.facts.definitions {
+                let Some(statements) = definition.body_statements else {
+                    continue;
+                };
+                let name = definition.name.as_str();
+                let declared_entry = module
+                    .facts
+                    .module_name
+                    .as_deref()
+                    .is_some_and(|dotted| entry_points.is_callable(dotted, name));
+                let excluded = statements > SHALLOW_HELPER_STATEMENTS
+                    || definition.decorated
+                    || definition.thin_wrapper_callee.is_some()
+                    || module.facts.has_dunder_all && module.facts.static_all.is_none()
+                    || module.facts.exports(name)
+                    || name == "main"
+                    || name.starts_with("__")
+                    || declared_entry
+                    || entry_points.is_named_outside(name)
+                    || self.quoted.contains(name)
+                    || self.test_mentions.contains_key(name)
+                    || module.facts.top_level_mentions.contains(name)
+                    || self.defined.get(name).copied().unwrap_or(0) != 1;
+                if excluded {
+                    continue;
+                }
+                let Some([(caller_mod, caller_call)]) = self.calls.get(name).map(Vec::as_slice)
+                else {
+                    continue;
+                };
+                if !std::ptr::eq(*caller_mod, module) {
+                    continue;
+                }
+                let total_mentions = self.mentions.get(name).copied().unwrap_or(0);
+                let import_mentions = self.import_mentions.get(name).copied().unwrap_or(0);
+                if total_mentions.saturating_sub(import_mentions) != 2 {
+                    continue;
+                }
+                findings.push(Finding {
+                    kind: UntangleKind::SingleUseHelper,
+                    places: vec![
+                        FindingPlace::line(&module.shown, caller_call.statement_line),
+                        FindingPlace::line(&module.shown, definition.line),
+                    ],
+                    evidence: format!(
+                        "`{name}` (line {}) is an unexported {statements}-statement helper, and this statement holds its only call. Inline its body here, then remove `{name}` only with explicit confirmation (`confirm_delete: true`).",
+                        definition.line
                     ),
                     symbol: Some(name.to_owned()),
                 });
