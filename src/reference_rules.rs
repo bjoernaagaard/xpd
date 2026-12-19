@@ -1,6 +1,6 @@
 //! Docstring citation analysis and automatic `References` section rewrites for Python code.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::ops::Range;
@@ -38,6 +38,33 @@ static TITLE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SURNAME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z]{4,})\d{4}").expect("first author surname"));
+const SHORTEST_SURNAME: usize = 4;
+static FIRST_AUTHOR_CITATION: LazyLock<Regex> = LazyLock::new(|| {
+    let surname = r"[A-Z][a-zA-Z\u{00C0}-\u{024F}\u{2019}'-]{1,}";
+    let initials = r"(?:,\s*[A-Z]\.(?:\s*-?[A-Z]\.)*)";
+    Regex::new(&format!(
+        r"(?:(?:^|[;\n])\s*(?:[-*]\s+|(?:\.\.\s+\[\d+\]\s+))?|(?:``[^`]+``:\s+))({surname})(?:{initials})?(?:(?:,\s*{surname}(?:{initials})?)*\s*(?:,|&|and)\s*{surname}(?:{initials})?|\s+et\s+al\.)?,?\s*\((?:19|20)\d{{2}}[a-z]?"
+    ))
+    .expect("first-author citation")
+});
+
+fn fold_ascii_letters(text: &str) -> String {
+    use unicode_normalization::UnicodeNormalization as _;
+    text.nfkd()
+        .filter(char::is_ascii_alphabetic)
+        .map(|ch| ch.to_ascii_lowercase())
+        .collect()
+}
+
+/// Extracts NFKD ASCII-folded first-author surnames of at least four letters from NumPy-style
+/// `References` text.
+pub(crate) fn extract_first_author_surnames(text: &str) -> BTreeSet<String> {
+    FIRST_AUTHOR_CITATION
+        .captures_iter(text)
+        .map(|caps| fold_ascii_letters(&caps[1]))
+        .filter(|surname| surname.len() >= SHORTEST_SURNAME)
+        .collect()
+}
 
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub(crate) struct ReferenceRules {
@@ -79,6 +106,7 @@ impl ReferenceRules {
                         | "allowed-names"
                         | "surname-directory"
                         | "title-acronym-paths"
+                        | "surname-reference-paths"
                 ),
                 "unknown [tool.xpd.references] setting in {}: {key}",
                 file.display()
@@ -124,9 +152,16 @@ impl ReferenceRules {
                 }
             }
         }
+        let mut scan_modes: BTreeMap<PathBuf, (bool, bool)> = BTreeMap::new();
         for path in python_files(&paths("title-acronym-paths")?)? {
+            scan_modes.entry(path).or_default().0 = true;
+        }
+        for path in python_files(&paths("surname-reference-paths")?)? {
+            scan_modes.entry(path).or_default().1 = true;
+        }
+        for (path, (want_titles, want_surnames)) in scan_modes {
             let source = fs::read_to_string(&path)
-                .with_context(|| format!("cannot read title acronyms from {}", path.display()))?;
+                .with_context(|| format!("cannot read references from {}", path.display()))?;
             for doc in parse(&source)
                 .root()
                 .dfs()
@@ -135,11 +170,13 @@ impl ReferenceRules {
             {
                 let text = doc.value;
                 if let Some(heading) = HEADING.find(&text) {
-                    banned_words.extend(
-                        TITLE
-                            .captures_iter(&text[heading.end()..])
-                            .map(|m| m[1].to_lowercase()),
-                    );
+                    let refs = &text[heading.end()..];
+                    if want_titles {
+                        banned_words.extend(TITLE.captures_iter(refs).map(|m| m[1].to_lowercase()));
+                    }
+                    if want_surnames {
+                        banned_words.extend(extract_first_author_surnames(refs));
+                    }
                 }
             }
         }
@@ -471,3 +508,7 @@ fn decoded_escape(raw: &str) -> Option<char> {
         s => char::from_u32(u32::from_str_radix(s, 8).ok()?),
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/reference_rules.rs"]
+mod tests;

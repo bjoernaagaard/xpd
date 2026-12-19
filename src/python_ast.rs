@@ -244,17 +244,23 @@ pub(crate) fn call_receiver<'t>(call: &Node<'t>) -> Option<Node<'t>> {
 /// Whether `node` is a docstring: the first named statement of a module, class or function body
 /// holding only a string literal.
 pub(crate) fn is_docstring(node: &Node<'_>) -> bool {
-    if node.kind() != "expression_statement" {
-        return false;
-    }
-    let mut named = node.children().filter(Node::is_named);
-    if named.next().is_none_or(|child| child.kind() != "string") || named.next().is_some() {
+    if node.kind() != "expression_statement" || !is_docstring_expression(node) {
         return false;
     }
     let Some(parent) = node.parent() else {
         return false;
     };
-    if !matches!(parent.kind().as_ref(), "block" | "module") {
+    let is_doc_container = match parent.kind().as_ref() {
+        "module" => true,
+        "block" => parent.parent().is_some_and(|owner| {
+            matches!(
+                owner.kind().as_ref(),
+                "class_definition" | "function_definition"
+            )
+        }),
+        _ => false,
+    };
+    if !is_doc_container {
         return false;
     }
     parent
@@ -303,14 +309,27 @@ pub(crate) fn imported_python_modules(root: &crate::syntax::Root) -> Vec<String>
 }
 
 fn is_docstring_expression(statement: &Node<'_>) -> bool {
-    let Some(mut value) = statement.named_children().next() else {
+    let mut named = statement.named_children();
+    let Some(mut value) = named.next() else {
         return false;
     };
+    if named.next().is_some() {
+        return false;
+    }
     while value.kind() == "parenthesized_expression" {
-        let Some(inside) = value.named_children().find(|node| node.kind() != "comment") else {
-            return false;
+        let inner = {
+            let mut inside = value
+                .named_children()
+                .filter(|node| node.kind() != "comment");
+            let Some(inner) = inside.next() else {
+                return false;
+            };
+            if inside.next().is_some() {
+                return false;
+            }
+            inner
         };
-        value = inside;
+        value = inner;
     }
     matches!(value.kind().as_ref(), "string" | "concatenated_string")
 }
