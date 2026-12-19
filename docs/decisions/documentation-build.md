@@ -8,4 +8,4 @@ The reference build uses Python 3.14 for a common build interpreter with the glo
 
 Consequences. The old mdBook paths remain valid for released xpd versions, editors and bookmarks. A URL fragment never reaches the host, so the static replacement page reads it in the browser and opens the corresponding new page. An unknown fragment opens the new chapter page.
 
-Evidence. See `website/scripts/reference.mjs`, `website/scripts/mcp_listing.py`, `website/scripts/mcp_server.py`, `website/scripts/rules.mjs`, `website/src/legacy.mjs` and the `docs_build` step in `hk.pkl`.
+Evidence. See `website/scripts/reference.mjs`, `website/scripts/mcp_listing.py`, `website/scripts/mcp_server.py`, `website/scripts/rules.mjs`, `website/src/legacy.mjs` and the `docs` job in `.github/workflows/ci.yml`.

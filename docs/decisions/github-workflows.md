@@ -1,13 +1,17 @@
 # Verify workflow inputs and published release artifacts
 
-Status. Superseded (2026-12-17). The GitCafe `pre-push` hook runs the full `ci` gate. GitHub Actions on the public mirror runs hk for CI and manual artifact builds. Publication follows `docs/releasing.md`. The Pkl contract rejects `self-hosted` jobs. Before that (2026-12-15), CI, Documentation, and Releases ran on GitCafe Actions self-hosted runners (`vps` for Linux/daily CI, `mini` for tagged macOS wheels), linted with `jactionlint`, staging release assets on GitCafe Draft Releases (`.github/actions/gitcafe-release`) instead of GitHub Pages/OIDC.
+Status. Accepted (2026-12-19). GitHub (`github.com/bjoernaagaard/xpd`) is the forge, and GitHub Actions is the gate. This supersedes the `hk` pre-push gate (2026-12-17 to 2026-12-19) and the GitCafe Actions self-hosted runners before it (to 2026-12-15).
 
-CI runs the repository hooks across all files, including on pull requests. The formatting hooks can rewrite and stage files, so CI compares both the index and working tree with `HEAD` after the hooks. Dependabot groups updates to pinned action commits into a weekly pull request and waits seven days after each release. The delay gives maintainers time to discover faulty or compromised releases.
+Context. The pre-push hook ran the full gate on the pusher's machine, two of the maintainer's machines built and published each release by hand, and about 1,200 lines of bespoke scripts covered pin freshness, performance budgets and release plumbing. Comparable maturin projects (ruff, uv, pydantic-core) run fast hooks locally and everything else in hosted CI, release from a version PR, and publish with PyPI Trusted Publishing, which accepts GitHub Actions but not GitCafe.
 
-Documentation builds on pull requests and deploys after a push to main. A new Pages deployment waits while the current deployment finishes, so an upload does not interrupt publication halfway through.
+Decision.
 
-Since 2026-12-16 (xpd#98) `ci.yml` calls `docs.yml` as a reusable workflow after its `check` job passes, instead of `docs.yml` triggering on the same push. On `vps` the two jobs share 16 CPUs and both compile and run the same xpd commit. `check` took 108 to 204 s with no job on the other runner and up to 331 s beside Documentation, and every budget failure overlapped another heavy job. GitCafe Actions does not start `workflow_run` or `schedule` events, so the call keeps the order without a second trigger.
+- `prek` runs `.pre-commit-config.yaml` before each commit and in the `prek` CI job. Hook repositories are pinned by commit with a `# frozen:` version that prek and Renovate read.
+- `ci.yml` runs prek, clippy and rustdoc, nextest and doctests, the self-checks against the built binary, `cargo deny` and the docs build as parallel jobs. Branch protection requires only the aggregate `required` job.
+- `release-plz.yml` keeps a version PR open. After it merges, `release.yml` builds, smoke-tests and publishes, `verify-published` smokes the live package, `docs` deploys the site, and `release-plz release` tags last.
+- Renovate replaces the pin freshness script, CodSpeed (`codspeed.yml`) replaces the paired-run performance budget, and `nightly.yml` runs the slow checks that the runbook listed.
+- Every action is pinned by commit, every job declares its permissions, and zizmor and actionlint lint the workflows.
 
-Consequences. The release publish job alone uses the PyPI environment for Trusted Publishing. It publishes only the wheel and source artifacts from the release build and leaves the uv cache disabled. A publish failure adds an annotation to the run page. The install job checks the published version and retries so the package index has time to expose it. The GitHub Release job uses OIDC to attest the same artifacts before creating the release.
+Consequences. A release needs no local machine, no host-local PyPI token and no manual docs deploy. The `jobs = 4` cap and the serial Cargo stages are gone, because each CI job has its own runner. The dependency-count ceiling (`check_dependency_ceiling.py`) is dropped; `cargo deny` still bans duplicate and disallowed crates. Behavioral monolith stress stays manual because it needs a prepared DSPy checkout.
 
-Evidence. See `hk.pkl`, `ci-contract.pkl` and `docs/releasing.md`; the deleted workflows are in git history before 2026-12-17.
+Evidence. See `.pre-commit-config.yaml`, `.github/workflows/`, `release-plz.toml`, `codspeed.yml` and `docs/releasing.md`. The `hk.pkl` and `ci-contract.pkl` gate is in git history before 2026-12-19.

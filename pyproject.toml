@@ -19,7 +19,7 @@ dependencies = []
 
 [project.urls]
 Documentation = "https://xpd.dynd.ai/"
-Repository = "https://git.cafe/dynd/xpd"
+Repository = "https://github.com/bjoernaagaard/xpd"
 
 [tool.maturin]
 bindings = "bin"

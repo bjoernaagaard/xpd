@@ -1,4 +1,4 @@
-export const REPO_URL = 'https://git.cafe/dynd/xpd';
+export const REPO_URL = 'https://github.com/bjoernaagaard/xpd';
 export const siteUrl = new URL(process.env.XPD_DOCS_URL ?? 'https://xpd.dynd.ai/');
 
 export const editUrl = (path) => `${REPO_URL}/blob/main/${path}`;

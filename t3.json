@@ -3,12 +3,12 @@
   "scripts": [
     {
       "name": "Quick lint",
-      "command": "hk check --all --profile '!ci'",
+      "command": "uvx prek run --all-files",
       "icon": "lint"
     },
     {
-      "name": "Full CI",
-      "command": "hk check --all --profile ci",
+      "name": "Tests",
+      "command": "cargo nextest run --locked",
       "icon": "test"
     },
     {

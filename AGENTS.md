@@ -6,14 +6,14 @@ Production docs follow PyPI publication. If promotion fails, rebuild and deploy 
 
 ## Release and build invariants
 
-Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `hk` builtins and `jactionlint`. Mark any Bespoke script per ADR 0008 in `dynd/fleet`.
+Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, prek hooks, `actionlint`, `zizmor`, release-plz, Renovate and CodSpeed. Mark any Bespoke script per ADR 0008 in `dynd/fleet`.
 
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 
 1. **No unvendored system-header C crates in default builds.** Linux and musllinux wheels cross-compile with `maturin build --release --zig`, where system headers such as `/usr/include/openssl` are unavailable. Any C dependency (including transitive proc-macro build dependencies) must build from source it ships or stay behind an opt-in feature. A `-sys` crate that links a system library by default needs its vendored feature enabled in both `[target.'cfg(target_os = "linux")'.dependencies]` and `[target.'cfg(target_os = "linux")'.build-dependencies]`.
-2. **Keep the pre-push gate and use hosted agents only.** GitCafe Actions stays disabled. GitHub Actions on the public push mirror delegates to hk. Do not register runners or wait on forge CI. Use the Cargo and sccache caches for releases with `lto = "thin"` and `codegen-units = 16`. Clear native linker flags only for Zig builds.
-3. **Push only after a green `pre-push` hook.** `hk.pkl` enables the `ci` profile by default, so `pre-push` and `hk check --all` run the full gate (`hk check --all --profile ci`), including `cargo deny check`, `npm audit` and the docs build; `--profile '!ci'` is the fast check. `pre-commit` runs only the fast checks (`check_dependency_ceiling.py`, `bespoke-script-header`, `vale`, `comments`, `cargo fmt`, `tombi`, `ruff`, `jactionlint`, `clippy`, `ci_contract`). Never bypass it with `HK=0` or `--no-verify`. Fix any failure locally before pushing.
-4. **Ship through the release runbook and tag last.** Follow [docs/releasing.md](docs/releasing.md): Linux wheels, sdist, PyPI and docs promotion on `vps`, the macOS arm64 wheel on `mini`, and the slow pre-release checks (monolith stress, preprocessing drift, pin freshness).
+2. **GitHub is the forge; CI is the gate.** `github.com/bjoernaagaard/xpd` holds PRs, issues and Actions. `.github/workflows/ci.yml` runs prek, clippy, rustdoc, nextest, doctests, the self-checks, `cargo deny` and the docs build, and its `required` job guards `main`. Merge only on green CI, and fix failures rather than rerunning them.
+3. **prek runs the fast checks before each commit.** Run `uvx prek install` once per checkout. `.pre-commit-config.yaml` holds ruff, tombi, vale, zizmor, actionlint, rustfmt, the comment policy and the bespoke-script header. Run `uvx prek run --all-files` before pushing. Never bypass it with `--no-verify`.
+4. **Release by merging the release-plz PR.** `release-plz.yml` keeps a version-bump PR open. Merging it builds the six distributions (`release.yml`), smoke-tests them, publishes to PyPI through Trusted Publishing, verifies the live package, deploys the docs, and tags last. Never publish by hand. `nightly.yml` runs monolith stress, preprocessing drift and the newest-library docs build, and Renovate tracks pin freshness. See [docs/releasing.md](docs/releasing.md).
 
 ## Agent work on code
 
