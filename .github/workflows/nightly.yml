@@ -1,0 +1,72 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+  XPD_EMBED_BACKEND: cpu
+  XPD_CACHE_DIR: ${{ github.workspace }}/.xpd-cache
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: monolith stress
+            run: uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero
+          - name: preprocessing drift
+            run: uv run --no-project --python 3.14 tools/report-preprocessing-drift.py
+          - name: docs with newest example libraries
+            run: npm ci --prefix website && npm run build --prefix website
+            newest: "1"
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: website/package.json
+      - uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        with:
+          aqua_version: v2.66.1
+        env:
+          AQUA_CONFIG: ${{ github.workspace }}/.github/aqua.yaml
+      - run: ${{ matrix.run }}
+        env:
+          AQUA_CONFIG: ${{ github.workspace }}/.github/aqua.yaml
+          XPD_NEWEST_LIBRARIES: ${{ matrix.newest }}
+
+  report:
+    needs: check
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          issue=$(gh issue list --label nightly --state open --json number --jq '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "Nightly failed again: $RUN_URL"
+          else
+            gh issue create --label nightly --title "Nightly checks failing" --body "Nightly failed: $RUN_URL"
+          fi

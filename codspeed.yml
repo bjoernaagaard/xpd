@@ -1,0 +1,7 @@
+benchmarks:
+  - name: check samples
+    exec: sh -c 'XPD_NO_CACHE=1 ./target/release/xpd check samples --format json >/dev/null; test $? -le 1'
+  - name: untangle samples
+    exec: sh -c 'XPD_NO_CACHE=1 ./target/release/xpd check samples --rule untangle --format json >/dev/null; test $? -le 1'
+  - name: check examples
+    exec: sh -c 'XPD_NO_CACHE=1 ./target/release/xpd check examples --format json >/dev/null; test $? -le 1'
