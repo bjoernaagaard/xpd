@@ -9,6 +9,7 @@ Ask before deleting code or adding suppressions. A static scan can miss referenc
 Deletion needs a confirmed plan even when a caller opts into unsafe fixes.
 Verify that each plan clears its own diagnostic. A successful edit can still leave the original problem in place.
 Keep rule descriptions and `indexes/vectors.bin` in sync because the binary embeds the search index.
+After editing rule docs, run `target/debug/xpd find --write-vectors indexes/vectors.bin` and rebuild before running `find --check`.
 
 The mode tests launch the compiled xtask. On homelab, uv supplies CMake for the native build.
 
