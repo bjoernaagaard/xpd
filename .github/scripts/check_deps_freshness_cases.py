@@ -6,12 +6,22 @@ that only a transitive dependency pulls in. Each row is a named `cargo metadata`
 Usage: check_deps_freshness_cases.py
 """
 
+import json
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_deps_freshness import direct_crate_versions
+import check_deps_freshness
+from check_deps_freshness import (
+    ISSUE_TITLE,
+    DriftItem,
+    direct_crate_versions,
+    parse_created_issue_number,
+    render_issue_body,
+    upsert_tracking_issue,
+)
 
 ROOT_ID = "path+file:///work/app#app@1.0.0"
 
@@ -83,6 +93,78 @@ CASES = [
 ]
 
 
+def check_gh_issue_upsert() -> list[str]:
+    failures: list[str] = []
+    item = DriftItem("cargo", "serde", "1.0.230", "1.0.231")
+    body = render_issue_body([item])
+
+    if parse_created_issue_number("https://github.com/bjoernaagaard/xpd/issues/142\n") != "142":
+        failures.append("parse_created_issue_number failed on GitHub issue URL")
+
+    calls: list[list[str]] = []
+
+    def fake_create(args: list[str]) -> str:
+        calls.append(args)
+        if args[:2] == ["issue", "list"]:
+            return "[]"
+        return "https://github.com/bjoernaagaard/xpd/issues/42\n"
+
+    with patch.object(check_deps_freshness, "run_gh", side_effect=fake_create):
+        status = upsert_tracking_issue([item], repo="bjoernaagaard/xpd")
+    if status != "created #42 (1 lagging items)":
+        failures.append(f"create status mismatch: {status}")
+    if len(calls) != 2 or calls[1][:4] != ["issue", "create", "-R", "bjoernaagaard/xpd"]:
+        failures.append(f"unexpected create calls: {calls}")
+
+    existing_payload = json.dumps(
+        [{"number": 42, "title": ISSUE_TITLE, "body": body, "state": "OPEN"}]
+    )
+    calls.clear()
+
+    def fake_unchanged(args: list[str]) -> str:
+        calls.append(args)
+        return existing_payload
+
+    with patch.object(check_deps_freshness, "run_gh", side_effect=fake_unchanged):
+        status = upsert_tracking_issue([item])
+    if status != "unchanged #42 (1 lagging items)" or len(calls) != 1:
+        failures.append(f"unchanged mismatch: status={status!r}, calls={calls}")
+
+    stale_payload = json.dumps(
+        [{"number": 42, "title": ISSUE_TITLE, "body": "old body", "state": "OPEN"}]
+    )
+    calls.clear()
+
+    def fake_update(args: list[str]) -> str:
+        calls.append(args)
+        return stale_payload if args[:2] == ["issue", "list"] else ""
+
+    with patch.object(check_deps_freshness, "run_gh", side_effect=fake_update):
+        status = upsert_tracking_issue([item], repo="bjoernaagaard/xpd")
+    if status != "updated #42 (1 lagging items)" or calls[1][:5] != [
+        "issue",
+        "edit",
+        "42",
+        "-R",
+        "bjoernaagaard/xpd",
+    ]:
+        failures.append(f"update mismatch: status={status!r}, calls={calls}")
+
+    calls.clear()
+    with patch.object(check_deps_freshness, "run_gh", side_effect=fake_update):
+        status = upsert_tracking_issue([], repo="bjoernaagaard/xpd")
+    if status != "closed #42 (0 lagging items)" or calls[1] != [
+        "issue",
+        "close",
+        "42",
+        "-R",
+        "bjoernaagaard/xpd",
+    ]:
+        failures.append(f"close mismatch: status={status!r}, calls={calls}")
+
+    return failures
+
+
 def main() -> int:
     failures = 0
     for name, payload, expected in CASES:
@@ -90,7 +172,11 @@ def main() -> int:
         if actual != expected:
             failures += 1
             print(f"FAIL {name}: expected {expected}, got {actual}", file=sys.stderr)
-    print(f"deps freshness cases: {len(CASES)} rows, {failures} failures")
+    gh_failures = check_gh_issue_upsert()
+    for failure in gh_failures:
+        failures += 1
+        print(f"FAIL {failure}", file=sys.stderr)
+    print(f"deps freshness cases: {len(CASES)} rows + gh upsert checks, {failures} failures")
     return 1 if failures else 0
 
 

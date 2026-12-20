@@ -1,6 +1,6 @@
 # xpd
 
-`xpd` is a fast static analyzer, autofix engine, and bundled API search engine for Python codebases, data pipelines, and coding agents. Run `uvx xpd@latest check .` to catch slow or wrong library calls without running Python, or run `uvx xpd@latest audit .` for a unified read-only health report with `--since` regression deltas. Companion tools [`xpv`](https://git.cafe/dynd/xpv) and [`xpo`](https://git.cafe/dynd/xpo) handle visual presentation inspection and durable Duroxide analysis workflows.
+`xpd` is a fast static analyzer, autofix engine, and bundled API search engine for Python codebases, data pipelines, and coding agents. Run `uvx xpd@latest check .` to catch slow or wrong library calls without running Python, or run `uvx xpd@latest audit .` for a unified read-only health report with `--since` regression deltas. Companion tools [`xpv`](https://github.com/bjoernaagaard/xpv) and [`xpo`](https://github.com/bjoernaagaard/xpo) handle visual presentation inspection and durable Duroxide analysis workflows.
 
 Read the full documentation at <https://xpd.dynd.ai/>.
 

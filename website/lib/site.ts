@@ -5,7 +5,7 @@ export const site = {
   domain: 'xpd.dynd.ai',
   origin: (process.env.XPD_DOCS_URL ?? 'https://xpd.dynd.ai').replace(/\/$/, ''),
   tagline: 'Static Python linter, autofixer, and library index for data science and ML.',
-  repoUrl: 'https://git.cafe/dynd/xpd',
+  repoUrl: 'https://github.com/bjoernaagaard/xpd',
   branch: 'main',
   accentLight: '#1d4ed8',
   accentDark: '#60a5fa',

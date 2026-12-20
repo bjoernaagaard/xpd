@@ -1,4 +1,4 @@
-# Gap: aggregates npm and crates.io pin drift and upserts one deduplicated GitCafe tracking issue via cafe; no off-the-shelf tool manages single-issue GitCafe upserts across both ecosystems.
+# Gap: aggregates npm and crates.io pin drift and upserts one deduplicated GitHub tracking issue via gh; no single local CLI combines both checks with a deduplicated issue upsert.
 # Upstream: https://github.com/renovatebot/renovate
 """Check npm and Cargo dependency pin freshness without silent skips.
 
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,8 +27,9 @@ from typing import NoReturn
 
 ROOT = Path(__file__).resolve().parents[2]
 ISSUE_TITLE = "[deps-audit] Upstream dependency and tool pin drift"
-USER_AGENT = "xpd-deps-audit/1.0 (+https://git.cafe/dynd/xpd)"
+USER_AGENT = "xpd-deps-audit/1.0 (+https://github.com/bjoernaagaard/xpd)"
 STABLE_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+ISSUE_URL_RE = re.compile(r"/issues/(\d+)$")
 CRATE_LEN_ONE = 1
 CRATE_LEN_TWO = 2
 CRATE_LEN_THREE = 3
@@ -216,60 +218,73 @@ def render_issue_body(items: list[DriftItem]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def run_cafe(args: list[str]) -> str:
-    """Invoke `cafe` non-interactively and fail loudly on non-zero exit."""
-    cmd = [resolve_bin("cafe"), *args, "--no-input", "--no-update-check"]
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, check=False)
+def run_gh(args: list[str]) -> str:
+    """Invoke `gh` non-interactively and fail loudly on non-zero exit."""
+    cmd = [resolve_bin("gh"), *args]
+    env = {
+        **os.environ,
+        "GH_PROMPT_DISABLED": "1",
+        "GH_NO_UPDATE_NOTIFIER": "1",
+    }
+    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip() or f"exit {proc.returncode}"
         abort(f"{' '.join(cmd)} failed: {detail}")
     return proc.stdout
 
 
+def parse_created_issue_number(output: str) -> str:
+    """Extract the issue number from the URL printed by `gh issue create`."""
+    match = ISSUE_URL_RE.search(output.strip())
+    return match.group(1) if match else "?"
+
+
 def find_open_tracking_issue(*, repo_flags: list[str]) -> dict[str, object] | None:
-    """Paginate open GitCafe issues until the deduplicated tracking issue is found."""
-    cursor: str | None = None
-    while True:
-        cmd = ["issue", "list", *repo_flags, "--state", "open", "--limit", "50", "--format", "json"]
-        if cursor:
-            cmd.extend(["--cursor", cursor])
-        payload = json.loads(run_cafe(cmd))
-        data = payload.get("data", {})
-        for issue in data.get("items", []):
-            if issue.get("title") != ISSUE_TITLE:
-                continue
-            if issue.get("closedAt") is not None:
-                continue
-            if issue.get("stateType") in {"completed", "canceled"}:
-                continue
-            return issue
-        next_cursor = data.get("page", {}).get("next")
-        if not isinstance(next_cursor, str) or not next_cursor:
-            return None
-        cursor = next_cursor
+    """Query open GitHub issues for the deduplicated tracking issue."""
+    cmd = [
+        "issue",
+        "list",
+        *repo_flags,
+        "--state",
+        "open",
+        "--limit",
+        "100",
+        "--search",
+        f'"{ISSUE_TITLE}" in:title',
+        "--json",
+        "number,title,body,state",
+    ]
+    payload = json.loads(run_gh(cmd))
+    for issue in payload:
+        if issue.get("title") != ISSUE_TITLE:
+            continue
+        if str(issue.get("state") or "").upper() != "OPEN":
+            continue
+        return issue
+    return None
 
 
 def upsert_tracking_issue(items: list[DriftItem], *, repo: str | None = None) -> str:
-    """Create, update, or close the single deduplicated GitCafe freshness tracking issue."""
+    """Create, update, or close the single deduplicated GitHub freshness tracking issue."""
     repo_flags = ["-R", repo] if repo else []
     existing = find_open_tracking_issue(repo_flags=repo_flags)
 
     if not items:
         if existing is not None:
             number = str(existing["number"])
-            run_cafe(["issue", "close", number, *repo_flags])
+            run_gh(["issue", "close", number, *repo_flags])
             return f"closed #{number} (0 lagging items)"
         return "no open tracking issue and 0 lagging items"
 
     body = render_issue_body(items)
     if existing is not None:
         number = str(existing["number"])
-        if str(existing.get("description") or "").strip() == body.strip():
+        if str(existing.get("body") or "").strip() == body.strip():
             return f"unchanged #{number} ({len(items)} lagging items)"
-        run_cafe(["issue", "edit", number, *repo_flags, "--body", body])
+        run_gh(["issue", "edit", number, *repo_flags, "--body", body])
         return f"updated #{number} ({len(items)} lagging items)"
 
-    created = run_cafe(
+    created = run_gh(
         [
             "issue",
             "create",
@@ -278,19 +293,14 @@ def upsert_tracking_issue(items: list[DriftItem], *, repo: str | None = None) ->
             ISSUE_TITLE,
             "--body",
             body,
-            "--state",
-            "triage",
-            "--format",
-            "json",
         ]
     )
-    created_data = json.loads(created).get("data", {})
-    number = created_data.get("number", "?")
+    number = parse_created_issue_number(created)
     return f"created #{number} ({len(items)} lagging items)"
 
 
 def main() -> int:
-    """Run all freshness checks, emit structured output, and optionally upsert a GitCafe issue."""
+    """Run all freshness checks, emit structured output, and optionally upsert a GitHub issue."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="Emit structured JSON report.")
     parser.add_argument(
@@ -301,12 +311,12 @@ def main() -> int:
     parser.add_argument(
         "--upsert-issue",
         action="store_true",
-        help="Create, update, or close the deduplicated GitCafe tracking issue.",
+        help="Create, update, or close the deduplicated GitHub tracking issue.",
     )
     parser.add_argument(
         "--repo",
         default=None,
-        help="Optional GitCafe owner/repo override for `cafe`.",
+        help="Optional GitHub owner/repo override for `gh`.",
     )
     args = parser.parse_args()
 

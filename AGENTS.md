@@ -11,7 +11,7 @@ Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin` and `jactionlint`.
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 
 1. **No unvendored system-header C crates in default builds.** Linux and musllinux wheels cross-compile with `maturin build --release --zig`, where system headers such as `/usr/include/openssl` are unavailable. Any C dependency (including transitive proc-macro build dependencies) must build from source it ships or stay behind an opt-in feature. A `-sys` crate that links a system library by default needs its vendored feature enabled in both `[target.'cfg(target_os = "linux")'.dependencies]` and `[target.'cfg(target_os = "linux")'.build-dependencies]`.
-2. **Use hosted agents only.** GitCafe Actions stays disabled. Do not register runners or wait on forge CI. Use the Cargo and sccache caches for releases with `lto = "thin"` and `codegen-units = 16`. Clear native linker flags only for Zig builds.
+2. **Use hosted agents only.** Do not register self-hosted runners or wait on forge CI. Use the Cargo and sccache caches for releases with `lto = "thin"` and `codegen-units = 16`. Clear native linker flags only for Zig builds.
 3. **Ship through the release runbook and tag last.** Follow [docs/releasing.md](docs/releasing.md): Linux wheels, sdist, PyPI and docs promotion on `vps`, the macOS arm64 wheel on `mini`, and the slow pre-release checks (monolith stress, preprocessing drift, pin freshness).
 
 ## Agent work on code
