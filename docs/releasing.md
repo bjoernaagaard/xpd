@@ -25,35 +25,39 @@ Run the build and smoke steps on each host, in parallel if available. On `vps`, 
 The Linux build keeps its pinned maturin and Zig tools outside the checkout so bindgen can resolve Zig headers. It builds manylinux2014 and musllinux 1.2 wheels for x86_64 and aarch64 plus the sdist. Only Zig builds clear the native linker flags. The x86_64 manylinux executable must fit in 152,000,000 bytes.
 
 ```bash
-set -eu
-cargo deny check
-tools="${XDG_CACHE_HOME:-$HOME/.cache}/xpd/release"
-uv venv --allow-existing "$tools" --python 3.13
-uv pip install --python "$tools/bin/python" maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
-export PATH="$tools/bin:$PATH" CARGO_ZIGBUILD_PYTHON_PATH="$tools/bin/python"
-for spec in x86_64-unknown-linux-gnu:2014 aarch64-unknown-linux-gnu:2014 \
-            x86_64-unknown-linux-musl:musllinux_1_2 aarch64-unknown-linux-musl:musllinux_1_2; do
-  target=${spec%%:*}
-  rustup target add "$target"
-  case "$target" in
-    x86_64-*) set -- GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON ;;
-    *) set -- ;;
-  esac
-  env "$@" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="" CARGO_BUILD_RUSTFLAGS="" RUSTFLAGS="" \
-    maturin build --locked --release --zig --target "$target" --manylinux "${spec#*:}" --out dist
-done
-maturin sdist --out dist
-python3 .github/scripts/check_binary_size.py dist/*manylinux*x86_64*.whl --max-bytes 152000000
-sccache --show-stats
+(
+  set -eu
+  cargo deny check
+  tools="${XDG_CACHE_HOME:-$HOME/.cache}/xpd/release"
+  uv venv --allow-existing "$tools" --python 3.13
+  uv pip install --python "$tools/bin/python" maturin==1.16.0 ziglang==0.17.1 patchelf==0.19.3.0
+  export PATH="$tools/bin:$PATH" CARGO_ZIGBUILD_PYTHON_PATH="$tools/bin/python"
+  for spec in x86_64-unknown-linux-gnu:2014 aarch64-unknown-linux-gnu:2014 \
+              x86_64-unknown-linux-musl:musllinux_1_2 aarch64-unknown-linux-musl:musllinux_1_2; do
+    target=${spec%%:*}
+    rustup target add "$target"
+    case "$target" in
+      x86_64-*) set -- GGML_SSE42=ON GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON ;;
+      *) set -- ;;
+    esac
+    env "$@" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="" CARGO_BUILD_RUSTFLAGS="" RUSTFLAGS="" \
+      maturin build --locked --release --zig --target "$target" --manylinux "${spec#*:}" --out dist
+  done
+  maturin sdist --out dist
+  python3 .github/scripts/check_binary_size.py dist/*manylinux*x86_64*.whl --max-bytes 152000000
+  sccache --show-stats
+)
 ```
 
 ### macOS arm64 (`mini`)
 
 ```bash
-set -eu
-cargo deny check
-MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 maturin build --locked --release --out dist
-sccache --show-stats
+(
+  set -eu
+  cargo deny check
+  MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 maturin build --locked --release --out dist
+  sccache --show-stats
+)
 ```
 
 ### Smoke-test the built wheels
@@ -61,23 +65,24 @@ sccache --show-stats
 Run on both `vps` and `mini`. On Linux, Podman first checks the aarch64 manylinux wheel. Then each host tests its native wheel in an isolated uv environment with the CLI and MCP discovery, tool listing, and a `fix_plan` call. Set `XPD_PACKAGE` to test a published package instead of a local wheel.
 
 ```bash
-set -eu
-if [ -z "${XPD_PACKAGE:-}" ]; then
-  case "$(uname -s)" in
-    Darwin) set -- dist/*macosx_11_0_arm64.whl ;;
-    Linux)
-      set -- dist/*manylinux*aarch64*.whl
-      test "$#" -eq 1 && test -f "$1" || exit 1
-      podman run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
-        ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
-        uv run --isolated --no-project --with "$1" -- xpd check samples/good.py --format text
-      set -- dist/*manylinux*x86_64*.whl
-      ;;
-  esac
-  test "$#" -eq 1 && test -f "$1" || exit 1
-  XPD_PACKAGE=$1
-fi
-uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "$XPD_PACKAGE" -- python - <<'PY'
+(
+  set -eu
+  if [ -z "${XPD_PACKAGE:-}" ]; then
+    case "$(uname -s)" in
+      Darwin) set -- dist/*macosx_11_0_arm64.whl ;;
+      Linux)
+        set -- dist/*manylinux*aarch64*.whl
+        test "$#" -eq 1 && test -f "$1" || exit 1
+        podman run --rm --platform linux/arm64 -v "$PWD:/src:ro" -w /src \
+          ghcr.io/astral-sh/uv:python3.13-bookworm-slim@sha256:d5e34701320b43e3f110543e96d8ee5e676b9a716d9f6868a0d02e525fd30ded \
+          uv run --isolated --no-project --with "$1" -- xpd check samples/good.py --format text
+        set -- dist/*manylinux*x86_64*.whl
+        ;;
+    esac
+    test "$#" -eq 1 && test -f "$1" || exit 1
+    XPD_PACKAGE=$1
+  fi
+  uv run --isolated --no-project --python 3.13 --refresh-package xpd --with "$XPD_PACKAGE" -- python - <<'PY'
 import json, os, pathlib, subprocess, sys
 META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientInfo": {"name": "xpd-protocol-gate", "version": "1.0"}, "io.modelcontextprotocol/clientCapabilities": {"extensions": {"io.modelcontextprotocol/tasks": {}}, "roots": {}}}
 class McpClient:
@@ -121,6 +126,7 @@ finally:
     status = client.close()
 sys.exit(status)
 PY
+)
 ```
 
 Copy the Mac wheel to `dist/` on `vps` and verify the six filenames and version before publishing.

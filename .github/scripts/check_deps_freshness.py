@@ -236,11 +236,13 @@ def run_gh(args: list[str]) -> str:
 def parse_created_issue_number(output: str) -> str:
     """Extract the issue number from the URL printed by `gh issue create`."""
     match = ISSUE_URL_RE.search(output.strip())
-    return match.group(1) if match else "?"
+    if not match:
+        abort(f"could not parse issue number from gh output: {output.strip()!r}")
+    return match.group(1)
 
 
 def find_open_tracking_issue(*, repo_flags: list[str]) -> dict[str, object] | None:
-    """Query open GitHub issues for the deduplicated tracking issue."""
+    """List open GitHub issues without search index lag to find the tracking issue."""
     cmd = [
         "issue",
         "list",
@@ -248,9 +250,7 @@ def find_open_tracking_issue(*, repo_flags: list[str]) -> dict[str, object] | No
         "--state",
         "open",
         "--limit",
-        "100",
-        "--search",
-        f'"{ISSUE_TITLE}" in:title',
+        "1000",
         "--json",
         "number,title,body,state",
     ]
