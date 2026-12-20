@@ -6,12 +6,15 @@ Build from the exact `main` commit you intend to release. The release commands r
 
 ## 1. Prepare `main`
 
+Pull requests and pushes to `main` run `.github/workflows/ci.yml` and `.github/workflows/docs.yml` on GitHub-hosted `ubuntu-latest` runners.
+
 1. Bump `Cargo.toml` and `Cargo.lock` together in one commit on `main` and verify the local checks (`cargo deny check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo nextest run --no-fail-fast`, `npm audit --prefix website --audit-level=high`, and the website build) before pushing.
 2. Confirm the tag is free: `git ls-remote --tags origin "refs/tags/v$VERSION"` prints nothing.
 3. Run the slow and reporting checks and fix or file what they find:
    - Monolith stress, static then behavioral: `uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero`, then the `behavioral` mode against DSPy at a pinned revision (see `tools/stress-monoliths.py --help`; set `UV_CONCURRENT_BUILDS=2 UV_CONCURRENT_INSTALLS=2`).
    - Upstream preprocessing drift: `uv run --no-project --python 3.14 tools/report-preprocessing-drift.py`.
    - Dependency pin freshness: `python3 .github/scripts/check_deps_freshness.py` (add `--upsert-issue` to refresh the GitHub tracking issue).
+   - Paired performance budget against `BASE_REV` on a quiet local host (omitted from shared hosted CI runners because wall-clock variance is noisy): `cargo build --bin xpd && python3 .github/scripts/check_perf_budget.py target/debug/xpd`.
    - Docs against the newest example libraries: `XPD_NEWEST_LIBRARIES=1 npm run build --prefix website`.
 
 ## 2. Build and smoke-test the artifacts
@@ -135,7 +138,13 @@ Copy the Mac wheel to `dist/` on `vps` and verify the six filenames and version 
 
 1. Publish all six files from `vps`: `uv publish dist/*` with the host-local `UV_PUBLISH_TOKEN`.
 2. Smoke-test the published package once PyPI serves it by running the smoke-test block above with `XPD_PACKAGE="xpd==$VERSION"` on both `vps` and `mini`. Retry while the index catches up; never publish again.
-3. Promote the docs only after `uvx xpd@latest --version` reports `$VERSION` built from the release commit. Build at the release commit and deploy with the host-local Cloudflare token:
+3. Promote the docs only after `uvx xpd@latest --version` reports `$VERSION` built from the release commit. `.github/workflows/docs.yml` skips deployment on `push` to `main` whenever `Cargo.toml` or the commit differs from the published PyPI `xpd@latest` build. While `main` HEAD is still the exact published release commit, trigger `.github/workflows/docs.yml` on `main`. The workflow requires repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`:
+
+   ```bash
+   gh workflow run docs.yml --ref main
+   ```
+
+   If `main` has moved past the release commit or you are promoting from a local checkout, build at the exact published revision and deploy with the host-local Cloudflare token:
 
    ```bash
    npm ci --prefix website && npm run build --prefix website

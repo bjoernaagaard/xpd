@@ -2,17 +2,17 @@
 
 Use `uvx xpd@latest`, `uvx xpo@latest` and `uvx xpv@latest` for published tools, including companion calls and MCP. To verify unreleased changes, use the checkout binary or staged wheel explicitly. Build the docs against the checkout with `npm ci --prefix website && npm run build --prefix website`.
 
-Production docs follow PyPI publication. If promotion fails, rebuild and deploy the docs at the exact published revision, verify the public pages, then complete tagging. Do not retry publication.
+Production docs follow PyPI publication. `.github/workflows/docs.yml` deploys docs on `push` to `main` and `workflow_dispatch` only when `Cargo.toml` and the commit match the published PyPI `xpd@latest` build, using repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. If promotion fails or `main` has moved past the published revision, rebuild and deploy the docs locally at the exact published revision per [docs/releasing.md](docs/releasing.md), verify the public pages, then complete tagging. Do not retry publication.
 
 ## Release and build invariants
 
-Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin` and `jactionlint`. Mark any Bespoke script with a `Gap:` header line, then `Upstream: <url>`.
+Prior Art: `cargo deny`, `cargo nextest`, `clippy`, `maturin`, `actionlint`, `zizmor`, `aqua` and `cf`. Mark any Bespoke script with a `Gap:` header line, then `Upstream: <url>`.
 
 Rust lints follow the Astral uv/ruff baseline in Cargo.toml `[lints]`; toolchain is pinned by rust-toolchain.toml (stock rustup).
 
 1. **No unvendored system-header C crates in default builds.** Linux and musllinux wheels cross-compile with `maturin build --release --zig`, where system headers such as `/usr/include/openssl` are unavailable. Any C dependency (including transitive proc-macro build dependencies) must build from source it ships or stay behind an opt-in feature. A `-sys` crate that links a system library by default needs its vendored feature enabled in both `[target.'cfg(target_os = "linux")'.dependencies]` and `[target.'cfg(target_os = "linux")'.build-dependencies]`.
-2. **Use hosted agents only.** Do not register self-hosted runners or wait on forge CI. Use the Cargo and sccache caches for releases with `lto = "thin"` and `codegen-units = 16`. Clear native linker flags only for Zig builds.
-3. **Ship through the release runbook and tag last.** Follow [docs/releasing.md](docs/releasing.md): Linux wheels, sdist, PyPI and docs promotion on `vps`, the macOS arm64 wheel on `mini`, and the slow pre-release checks (monolith stress, preprocessing drift, pin freshness).
+2. **Use hosted runners only.** `github.com/bjoernaagaard/xpd` runs CI in `.github/workflows/ci.yml` and docs builds and deploys in `.github/workflows/docs.yml` on GitHub-hosted `ubuntu-latest` runners only. Never register self-hosted runners. Use the Cargo and sccache caches for releases with `lto = "thin"` and `codegen-units = 16`. Clear native linker flags only for Zig builds.
+3. **Ship through the release runbook and tag last.** Follow [docs/releasing.md](docs/releasing.md) for Linux wheels, sdist and PyPI publication on `vps`, the macOS arm64 wheel on `mini`, docs promotion through `.github/workflows/docs.yml` or the local `cf deploy` fallback, and the slow pre-release checks for monolith stress, preprocessing drift and pin freshness.
 
 ## Agent work on code
 

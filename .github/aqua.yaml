@@ -1,0 +1,7 @@
+registries:
+  - type: standard
+    ref: v4.607.0
+packages:
+  - name: BurntSushi/ripgrep@16.0.0
+  - name: vale-cli/vale@v3.32.0
+  - name: lycheeverse/lychee@lychee-v0.24.2
