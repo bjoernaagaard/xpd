@@ -1,0 +1,184 @@
+name: Docs
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  XPD_EMBED_BACKEND: cpu
+  XPD_CACHE_DIR: ${{ github.workspace }}/.xpd-cache
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: website/package.json
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - uses: aquaproj/aqua-installer@966f80266c2191b1b85ff936343ebb7b6d5b9ac1 # v4.2.1
+        env:
+          AQUA_CONFIG: ${{ github.workspace }}/.github/aqua.yaml
+        with:
+          aqua_version: v2.66.6
+      - name: Install website dependencies
+        run: npm ci --prefix website
+      - name: Audit website dependencies
+        run: npm audit --prefix website --audit-level=high
+      - name: Build docs site
+        env:
+          AQUA_CONFIG: ${{ github.workspace }}/.github/aqua.yaml
+        run: npm run build --prefix website
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site
+          path: website/out
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: website/package.json
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-site
+          path: website/out
+      - name: Install website dependencies
+        run: npm ci --prefix website
+      - name: Check PyPI release parity
+        id: release-parity
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          import tomllib
+          import urllib.request
+          from pathlib import Path
+
+          cargo_version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+          request = urllib.request.Request(
+              "https://pypi.org/pypi/xpd/json",
+              headers={"Cache-Control": "no-cache", "User-Agent": "xpd-docs-deploy/1.0"},
+          )
+          with urllib.request.urlopen(request, timeout=20) as response:
+              pypi_version = json.loads(response.read().decode("utf-8"))["info"]["version"]
+
+          launched = subprocess.check_output(
+              ["uvx", "--python", ">=3.13", "xpd@latest", "--version"],
+              text=True,
+          ).strip()
+          match = re.fullmatch(r"xpd\s+(\S+)\s+\(([0-9a-f]{7,40})\)", launched)
+          if not match:
+              print(f"Unexpected uvx xpd@latest --version output: {launched}", file=sys.stderr)
+              sys.exit(1)
+          published_version, published_commit = match.groups()
+          target_sha = os.environ["TARGET_SHA"]
+          matches = (
+              cargo_version == pypi_version
+              and published_version == pypi_version
+              and target_sha.startswith(published_commit)
+          )
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as handle:
+              handle.write(f"version={cargo_version}\n")
+              handle.write(f"matches={'true' if matches else 'false'}\n")
+
+          if not matches:
+              detail = (
+                  f"Cargo.toml ({cargo_version} at {target_sha[:8]}) does not match "
+                  f"published PyPI xpd@latest ({pypi_version} / {published_version} at {published_commit})."
+              )
+              if os.environ["EVENT_NAME"] == "workflow_dispatch":
+                  print(
+                      f"{detail} Publish the release at this commit before dispatching Docs, "
+                      "or deploy from the published commit locally.",
+                      file=sys.stderr,
+                  )
+                  sys.exit(1)
+              print(f"::notice::Skipping docs deploy because {detail}")
+          PY
+      - name: Deploy to Cloudflare Workers
+        if: steps.release-parity.outputs.matches == 'true'
+        working-directory: website
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VERSION: ${{ steps.release-parity.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          missing=()
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            missing+=(CLOUDFLARE_API_TOKEN)
+          fi
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            missing+=(CLOUDFLARE_ACCOUNT_ID)
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Missing required repository secret(s): %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
+          npx --yes cf@1.2.0 deploy ./out --force --tag "v${VERSION}" --message "xpd ${VERSION} ${SHA}"
+      - name: Install Rust toolchain
+        if: steps.release-parity.outputs.matches == 'true'
+        run: rustup show
+      - name: Verify public docs
+        if: steps.release-parity.outputs.matches == 'true'
+        working-directory: website
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            if node scripts/check-version.mjs --live --release; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 6 ]; then
+              exit 1
+            fi
+            sleep 20
+          done
