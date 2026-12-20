@@ -1,0 +1,5 @@
+# Exclude generated vector/API indexes and lockfiles from default grep.
+indexes/vectors.bin
+indexes/*.json
+Cargo.lock
+website/package-lock.json
