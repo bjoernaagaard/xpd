@@ -1,7 +1,7 @@
 //! Persistent pure-Rust content-addressed cache for per-file `xpd check` and `--review` scans.
 //!
 //! Entries live under `$XDG_CACHE_HOME/xpd/check-v3/`. Writes use an atomic temp-file rename and
-//! every read error degrades cleanly to a cache miss.
+//! every read error degrades cleanly to a cache miss. `trim_cache` limits the total size.
 
 use std::collections::HashMap;
 use std::env;
@@ -10,7 +10,7 @@ use std::fs;
 use std::io::Write as _;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -30,6 +30,8 @@ use crate::venv::Distributions;
 
 const CACHE_SUBDIR: &str = "check-v3";
 const MAX_CHECK_ENTRIES: usize = 8192;
+const VERSIONED_CACHE_PREFIXES: [&str; 2] = ["check-v", "workspace-facts-v"];
+pub(crate) const MAX_CACHE_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 
 /// Whether `XPD_NO_CACHE` turns the persistent caches off.
 pub(crate) fn cache_disabled() -> bool {
@@ -50,6 +52,45 @@ pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) {
     };
     if file.write_all(bytes).is_ok() {
         let _ = file.persist(path);
+    }
+}
+
+/// Marks a cache file as used, so `trim_cache` removes it after files that no run has read.
+pub(crate) fn mark_used(path: &Path) {
+    if let Ok(file) = fs::File::options().append(true).open(path) {
+        let _ = file.set_modified(SystemTime::now());
+    }
+}
+
+/// Deletes the least recently used check and workspace files under `base` until the rest fit in
+/// `max_bytes`. It covers every schema version, because each project path has its own files and
+/// nothing else removes them when the project or the version is gone. The newest file always stays.
+pub(crate) fn trim_cache(base: &Path, max_bytes: u64) {
+    let Ok(folders) = fs::read_dir(base) else {
+        return;
+    };
+    let mut files: Vec<(SystemTime, u64, PathBuf)> = folders
+        .flatten()
+        .filter(|folder| {
+            let name = folder.file_name();
+            VERSIONED_CACHE_PREFIXES
+                .iter()
+                .any(|prefix| name.to_string_lossy().starts_with(prefix))
+        })
+        .filter_map(|folder| fs::read_dir(folder.path()).ok())
+        .flat_map(Iterator::flatten)
+        .filter_map(|entry| {
+            let meta = entry.metadata().ok().filter(fs::Metadata::is_file)?;
+            Some((meta.modified().ok()?, meta.len(), entry.path()))
+        })
+        .collect();
+    files.sort_unstable_by(|left, right| right.cmp(left));
+    let mut kept = 0_u64;
+    for (index, (_, len, path)) in files.iter().enumerate() {
+        kept = kept.saturating_add(*len);
+        if index > 0 && kept > max_bytes {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -197,6 +238,7 @@ impl CheckCache {
             .and_then(|bytes| serde_json::from_slice::<StoredCheckCache>(&bytes).ok())
             .filter(|stored| stored.rules_fingerprint == rules_fingerprint)
             .map_or_else(HashMap::new, |stored| stored.entries);
+        mark_used(&path);
         Self {
             path: Some(path),
             rules_fingerprint,
@@ -318,3 +360,7 @@ fn compute_fingerprint(
     }
     crate::fix_plan::plan::sha256_hex(fp.as_bytes())
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/cache_trim.rs"]
+mod tests;
