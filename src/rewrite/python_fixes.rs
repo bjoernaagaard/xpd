@@ -1,5 +1,9 @@
 //! Structural Python autofixes for general language, standard library, and import rules.
 
+use std::sync::LazyLock;
+
+use regex::Regex;
+
 use super::call_edit::target_call;
 use super::python_edit::{
     callee_leaf, delete_full_line, delete_statement_or_pass, find_binding_in_scope,
@@ -165,8 +169,46 @@ pub(super) fn unalias_import(
     )
 }
 
-/// Returns whether a class body consists solely of optional docstring and simple annotated fields.
+/// Accepts the frozen decorators whose options a `NamedTuple` can preserve.
+fn is_frozen_record_decorator(decorator: &Node<'_>) -> bool {
+    let Some(expr) = decorator.named_children().next() else {
+        return false;
+    };
+    let name = expr.field("function").unwrap_or_else(|| expr.clone());
+    let name = name.text();
+    let mut frozen = match name.rsplit_once('.').unwrap_or(("", &name)) {
+        ("" | "attr" | "attrs", "frozen") => true,
+        ("" | "dataclasses" | "pydantic.dataclasses", "dataclass")
+        | ("" | "attr" | "attrs", "define" | "s" | "attrs") => false,
+        _ => return false,
+    };
+    let Some(args) = expr.field("arguments") else {
+        return frozen;
+    };
+    for arg in non_comment_children(&args) {
+        if arg.kind() != "keyword_argument" {
+            return false;
+        }
+        let (Some(key), Some(value)) = (arg.field("name"), arg.field("value")) else {
+            return false;
+        };
+        match (key.text().as_ref(), value.text().as_ref()) {
+            ("frozen", "True") => frozen = true,
+            ("init" | "eq" | "repr" | "match_args", "True")
+            | ("order" | "kw_only" | "unsafe_hash" | "weakref_slot", "False")
+            | ("slots", "True" | "False") => {}
+            _ => return false,
+        }
+    }
+    frozen
+}
+
+/// Returns whether the class has one to four plain fields and an optional docstring.
 fn is_simple_record_body(body: &Node<'_>) -> bool {
+    static EXCLUDED_TYPE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\b(ClassVar|InitVar|KW_ONLY|NDArray|ndarray|DataFrame|Series|list|dict|set|List|Dict|Set)\b")
+            .expect("record field types")
+    });
     let mut field_count = 0usize;
     let mut first_stmt = true;
     for stmt in body.named_children() {
@@ -199,12 +241,10 @@ fn is_simple_record_body(body: &Node<'_>) -> bool {
         let Some(ty) = assign.field("type") else {
             return false;
         };
-        if left.kind() != "identifier" || left.text().starts_with("__") {
+        if left.kind() != "identifier" || left.text().starts_with('_') {
             return false;
         }
-        if ty.dfs().any(|n| {
-            n.kind() == "identifier" && matches!(n.text().as_ref(), "ClassVar" | "InitVar")
-        }) {
+        if EXCLUDED_TYPE.is_match(&ty.text()) {
             return false;
         }
         if let Some(rhs) = assign.field("right")
@@ -217,7 +257,7 @@ fn is_simple_record_body(body: &Node<'_>) -> bool {
         }
         field_count += 1;
     }
-    field_count > 0
+    (1..=4).contains(&field_count)
 }
 
 /// Rewrites a simple frozen `@dataclass(...)` record class to `class Name(NamedTuple):`.
@@ -226,7 +266,10 @@ pub(super) fn dataclass_to_namedtuple(
     source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
-    if matched.kind() != "class_definition" || matched.field("superclasses").is_some() {
+    if matched.kind() != "class_definition"
+        || matched.field("superclasses").is_some()
+        || matched.field("type_parameters").is_some()
+    {
         return None;
     }
     let decorated = matched.parent()?;
@@ -240,7 +283,7 @@ pub(super) fn dataclass_to_namedtuple(
     let [decorator] = decorators.as_slice() else {
         return None;
     };
-    if !decorator.text().contains("frozen") {
+    if !is_frozen_record_decorator(decorator) {
         return None;
     }
     let body = matched.field("body")?;
@@ -291,7 +334,8 @@ fn remove_orphaned_dataclass_import(
         return None;
     }
     for import_node in &index.import_nodes {
-        if import_node.kind() != "import_from_statement" {
+        if import_node.kind() != "import_from_statement" || import_node.parent()?.kind() != "module"
+        {
             continue;
         }
         if import_node
@@ -299,6 +343,12 @@ fn remove_orphaned_dataclass_import(
             .is_none_or(|m| m.text() != "dataclasses")
         {
             continue;
+        }
+        if !index.occurrences("NamedTuple").iter().any(|occ| {
+            occ.range().end <= import_node.range().start
+                && import_binding(occ).as_deref() == Some("typing.NamedTuple")
+        }) {
+            return None;
         }
         let names: Vec<Node<'_>> = import_node.field_children("name").collect();
         let target_idx = names
@@ -308,9 +358,9 @@ fn remove_orphaned_dataclass_import(
             return delete_full_line(import_node, source);
         }
         let range = names[target_idx].range();
-        let after = &source[range.end..];
-        if let Some(comma) = after.find(',') {
-            let mut end = range.end + comma + 1;
+        let is_comma = |node: &Node<'_>| node.kind() == ",";
+        if let Some(comma) = names[target_idx].next_all().find(is_comma) {
+            let mut end = comma.range().end;
             while source.as_bytes().get(end).is_some_and(|b| *b == b' ') {
                 end += 1;
             }
@@ -319,10 +369,9 @@ fn remove_orphaned_dataclass_import(
                 text: String::new(),
             });
         }
-        let before = &source[import_node.range().start..range.start];
-        if let Some(comma) = before.rfind(',') {
+        if let Some(comma) = names[target_idx].prev_all().find(is_comma) {
             return Some(Replacement {
-                range: (import_node.range().start + comma)..range.end,
+                range: comma.range().start..range.end,
                 text: String::new(),
             });
         }

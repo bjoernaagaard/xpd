@@ -1,28 +1,71 @@
 id: record-without-namedtuple
 language: python
 severity: warning
-message: This frozen record can be a NamedTuple. Write class Name(NamedTuple), which holds the same fields, is cheaper to define and to build, and needs no decorator.
+message: This small frozen record can be a NamedTuple. Write class Name(NamedTuple) to keep the fields without the decorator.
 rule:
   kind: class_definition
   inside:
     kind: decorated_definition
     has:
       kind: decorator
-      any:
-        - regex: ^@((dataclasses|pydantic\.dataclasses)\.)?dataclass\(.*\bfrozen\s*=\s*True
-        - regex: ^@(attrs?\.)?frozen\b
-        - regex: ^@(attrs?\.)?(define|s|attrs)\(.*\bfrozen\s*=\s*True
+      has:
+        any:
+          - regex: ^(attrs?\.)?frozen$
+          - kind: call
+            any:
+              - has: { field: function, regex: '^(attrs?\.)?frozen$' }
+              - all:
+                  - has: { field: function, regex: '^(((dataclasses|pydantic\.dataclasses)\.)?dataclass|(attrs?\.)?(define|s|attrs))$' }
+                  - has:
+                      field: arguments
+                      has: { kind: keyword_argument, regex: '^frozen\s*=\s*True$' }
+            has:
+              field: arguments
+              not:
+                has:
+                  nthChild: n
+                  not:
+                    any:
+                      - kind: comment
+                      - kind: keyword_argument
+                        regex: '^((frozen|init|eq|repr|match_args)\s*=\s*True|(order|kw_only|unsafe_hash|weakref_slot)\s*=\s*False|slots\s*=\s*(True|False))$'
+  has:
+    field: body
+    has: { matches: annotated-field }
+    not:
+      has:
+        any:
+          - nthChild:
+              position: 5
+              ofRule: { matches: annotated-field }
+          - kind: expression_statement
+            has:
+              kind: assignment
+              any:
+                - all:
+                    - has: { field: type, kind: type }
+                    - has: { field: left, regex: '^_' }
+                - has: { field: type, regex: '\b(ClassVar|InitVar|KW_ONLY|NDArray|ndarray|DataFrame|Series|list|dict|set|List|Dict|Set)\b' }
+                - has:
+                    stopBy: end
+                    kind: call
+                    has: { field: function, regex: '(^|\.)(field|ib)$' }
+          - matches: post-init
+          - kind: decorated_definition
+            has: { matches: post-init }
   not:
     any:
       - has: { field: superclasses, kind: argument_list }
-      - has:
-          stopBy: end
-          any:
-            - pattern: field($$$ARGS)
-            - pattern: dataclasses.field($$$ARGS)
-            - pattern: attrs.field($$$ARGS)
-            - pattern: attr.ib($$$ARGS)
-            - { kind: identifier, regex: ^(__post_init__|__attrs_post_init__|InitVar)$ }
+      - has: { field: type_parameters, kind: type_parameter }
+utils:
+  annotated-field:
+    kind: expression_statement
+    has:
+      kind: assignment
+      has: { field: type, kind: type }
+  post-init:
+    kind: function_definition
+    has: { field: name, regex: '^(__post_init__|__attrs_post_init__)$' }
 metadata:
   fix: unsafe
   structuralFix: dataclass-to-named-tuple
