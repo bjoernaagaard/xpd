@@ -17,7 +17,9 @@ use sha2::{Digest as _, Sha256};
 
 use crate::catalog::Catalog;
 use crate::category::RuleCategory;
-use crate::check_cache::{append_binary_stamp, atomic_write, cache_disabled};
+use crate::check_cache::{
+    MAX_CACHE_BYTES, append_binary_stamp, atomic_write, cache_disabled, mark_used, trim_cache,
+};
 use crate::embed::cache_folder;
 use crate::fix_safety::Applicability;
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
@@ -274,9 +276,11 @@ pub(crate) fn run_with_parsed(
     let corpus_key = compute_corpus_key(&rules_fp, &keyed_refs, defaults_mode)?;
     let cache_paths = workspace_cache_paths(root);
 
-    if let Some((corpus_path, _)) = cache_paths.as_ref()
+    if let Some((corpus_path, facts_path)) = cache_paths.as_ref()
         && let Some(hit) = load_corpus_cache(corpus_path, &rules_fp, &corpus_key)
     {
+        mark_used(corpus_path);
+        mark_used(facts_path);
         return Ok(workspace_pass_from_cache(hit));
     }
 
@@ -389,6 +393,9 @@ fn save_workspace_cache(
         && let Ok(bytes) = serde_json::to_vec(stored_facts)
     {
         atomic_write(facts_path, &bytes);
+        if let Ok(base) = cache_folder() {
+            trim_cache(&base, MAX_CACHE_BYTES);
+        }
     }
 }
 
