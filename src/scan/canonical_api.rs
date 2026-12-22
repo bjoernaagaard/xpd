@@ -8,16 +8,25 @@ use crate::imports;
 use crate::python_ast::{imports_of, resolved_name};
 use crate::zones::{Zone, classify_file_zone};
 
+/// The dotted name of the file at `path`, read from the project's source folders so that PEP 420
+/// namespace packages count. Elsewhere, `__init__.py` files mark where a regular package starts.
 fn project_module_name(path: &Path) -> Option<String> {
-    let Some(manifest) = crate::package_check::nearest_pyproject(path.parent()?) else {
-        return imports::module_name(path, Path::is_file);
-    };
-    let relative = path.strip_prefix(manifest.parent()?).ok()?;
-    let module = imports::SOURCE_DIRS
-        .iter()
-        .find_map(|dir| relative.strip_prefix(dir).ok())
-        .unwrap_or(relative);
-    imports::relative_module_name(module)
+    let package = path.parent()?;
+    let relative = crate::package_check::nearest_pyproject(package)
+        .and_then(|manifest| path.strip_prefix(manifest.parent()?).ok());
+    if let Some(module) = relative.and_then(|relative| {
+        imports::SOURCE_DIRS
+            .iter()
+            .find_map(|dir| relative.strip_prefix(dir).ok())
+    }) {
+        return imports::relative_module_name(module);
+    }
+    match relative {
+        Some(relative) if !package.join("__init__.py").is_file() => {
+            imports::relative_module_name(relative)
+        }
+        _ => imports::module_name(path, Path::is_file),
+    }
 }
 
 fn within(name: &str, module: &str) -> bool {
