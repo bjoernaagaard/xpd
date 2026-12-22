@@ -358,9 +358,9 @@ fn remove_orphaned_dataclass_import(
             return delete_full_line(import_node, source);
         }
         let range = names[target_idx].range();
-        let after = &source[range.end..import_node.range().end];
-        if let Some(comma) = after.find(',') {
-            let mut end = range.end + comma + 1;
+        let is_comma = |node: &Node<'_>| node.kind() == ",";
+        if let Some(comma) = names[target_idx].next_all().find(is_comma) {
+            let mut end = comma.range().end;
             while source.as_bytes().get(end).is_some_and(|b| *b == b' ') {
                 end += 1;
             }
@@ -369,10 +369,9 @@ fn remove_orphaned_dataclass_import(
                 text: String::new(),
             });
         }
-        let before = &source[import_node.range().start..range.start];
-        if let Some(comma) = before.rfind(',') {
+        if let Some(comma) = names[target_idx].prev_all().find(is_comma) {
             return Some(Replacement {
-                range: (import_node.range().start + comma)..range.end,
+                range: comma.range().start..range.end,
                 text: String::new(),
             });
         }
