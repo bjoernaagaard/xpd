@@ -10,7 +10,9 @@ Declare exact dotted names in the project's `pyproject.toml`. Each quoted key na
 "scipy.stats.norm" = "billing.distributions.Normal"
 ```
 
-With this mapping, production modules in the `billing` package receive one warning per external API per file. The implementation module `billing.distributions` and its descendants can still use those primitives. Package boundaries follow Python packages with `__init__.py`. Tests and other packages are outside the policy.
+With this mapping, production modules in the `billing` package receive one warning per external API per file. The implementation module `billing.distributions` and its descendants can still use those primitives. Tests and other packages are outside the policy.
+
+xpd looks for packages next to `pyproject.toml` and in the project's `src/` and `python/` directories. Namespace packages count even without `__init__.py`. For example, the policy covers `src/billing/sub/use.py` and leaves `src/other/billing/use.py` alone because it belongs to `other`.
 
 The rule checks explicit imports, including renamed imports, and qualified references such as `stats.norm.ppf` after `from scipy import stats`. Unrelated names such as `scipy.linalg.norm` are unaffected. Dynamic imports and wildcard bindings are outside this check. The mapping is authoritative and works without an index. No equivalences are inferred from similar names.
 
