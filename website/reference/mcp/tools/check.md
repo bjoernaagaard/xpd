@@ -15,5 +15,5 @@ The call below lints `samples/good.py` and reports zero issues.
 
 ## Errors
 
-Paths outside the project root and invalid rule or severity selectors return MCP errors before
+Paths outside the project root and invalid rule or severity selectors return tool results with `isError: true` before
 scanning.

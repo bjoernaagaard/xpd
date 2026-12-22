@@ -20,4 +20,4 @@ The call below indexes `samples/good.py` into a sidecar JSON index.
 ## Errors
 
 Empty targets, paths outside the project root, and packages missing from disk and `.venv` return
-MCP errors.
+tool results with `isError: true`.

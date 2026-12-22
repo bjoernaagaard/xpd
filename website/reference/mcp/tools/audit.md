@@ -17,4 +17,4 @@ issues.
 
 ## Errors
 
-Paths outside the project root or unknown `since` commits return MCP errors.
+Paths outside the project root or unknown `since` commits return tool results with `isError: true`.

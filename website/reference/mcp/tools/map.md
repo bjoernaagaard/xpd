@@ -17,4 +17,4 @@ The call below maps `samples/good.py`.
 
 ## Errors
 
-Paths outside the project root return MCP errors before scanning.
+Paths outside the project root return tool results with `isError: true` before scanning.
