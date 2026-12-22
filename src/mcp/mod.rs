@@ -5,6 +5,11 @@
 //! SEP-2549 caching, JSON Schema 2020-12 structured outputs, SEP-2322 MRTR roots, and opt-in
 //! Streamable HTTP with bearer-token enforcement off loopback).
 
+#[expect(
+    deprecated,
+    reason = "supports client roots on both MCP 2026-07-28 MRTR and legacy <= 2025-11-25 sessions"
+)]
+mod client_roots;
 mod root;
 mod surfaces;
 mod tools;

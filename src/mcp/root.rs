@@ -4,23 +4,14 @@
 //! whether configured via `--root` / `XPD_MCP_ROOT`, client roots (`XPD_MCP_USE_CLIENT_ROOTS`),
 //! or the working directory.
 
-use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use rmcp::RoleServer;
-#[expect(
-    deprecated,
-    reason = "supports client roots on both MCP 2026-07-28 MRTR and legacy <= 2025-11-25 sessions"
-)]
-use rmcp::model::{
-    InputRequest, InputRequiredResult, InputResponses, ListRootsRequest, ListRootsResult,
-    ProtocolVersion,
-};
+use rmcp::model::{InputRequiredResult, InputResponses};
 use rmcp::service::RequestContext;
 
-const ROOTS_INPUT_KEY: &str = "project_roots";
-const NO_ROOTS_MSG: &str = "xpd does not know the project root, because the client names no folder as a root. Start the server with --root or XPD_MCP_ROOT.";
+use super::client_roots;
 
 /// Canonicalized project directory bounding all local file reads and writes.
 #[derive(Debug, Clone)]
@@ -93,7 +84,9 @@ impl ProjectRoot {
 /// Strategy determining where a request's project root comes from.
 #[derive(Debug, Clone)]
 pub(crate) enum ProjectPolicy {
+    /// Folder from `--root`, `XPD_MCP_ROOT` or the working directory.
     Fixed(ProjectRoot),
+    /// Deprecated by SEP-2577: folder from MCP client roots, set by `XPD_MCP_USE_CLIENT_ROOTS`.
     ClientRoots,
 }
 
@@ -119,10 +112,6 @@ impl ProjectPolicy {
     /// # Errors
     ///
     /// Returns an error if client roots cannot be retrieved or contain no local directory.
-    #[expect(
-        deprecated,
-        reason = "supports client roots on both MCP 2026-07-28 MRTR and legacy <= 2025-11-25 sessions"
-    )]
     pub(crate) async fn resolve(
         &self,
         context: &RequestContext<RoleServer>,
@@ -130,52 +119,9 @@ impl ProjectPolicy {
     ) -> Result<RootResolution> {
         match self {
             Self::Fixed(root) => Ok(RootResolution::Ready(root.clone())),
-            Self::ClientRoots => {
-                if uses_mrtr(context) {
-                    let Some(val) = input_responses.and_then(|map| map.get(ROOTS_INPUT_KEY)) else {
-                        let mut requests = BTreeMap::new();
-                        requests.insert(
-                            ROOTS_INPUT_KEY.to_owned(),
-                            InputRequest::ListRoots(ListRootsRequest::default()),
-                        );
-                        return Ok(RootResolution::InputRequired(InputRequiredResult::new(
-                            Some(requests),
-                            None,
-                        )));
-                    };
-                    let listed: ListRootsResult = serde_json::from_value(val.clone())
-                        .context("xpd-mcp: invalid roots/list response in inputResponses")?;
-                    Ok(RootResolution::Ready(first_local_root(&listed)?))
-                } else {
-                    let listed = context
-                        .peer
-                        .list_roots()
-                        .await
-                        .map_err(|err| anyhow::anyhow!("{NO_ROOTS_MSG} ({err})"))?;
-                    Ok(RootResolution::Ready(first_local_root(&listed)?))
-                }
-            }
+            Self::ClientRoots => client_roots::resolve(context, input_responses).await,
         }
     }
-}
-
-fn uses_mrtr(context: &RequestContext<RoleServer>) -> bool {
-    context
-        .protocol_version()
-        .is_some_and(|v| v.as_str() >= ProtocolVersion::V_2026_07_28.as_str())
-}
-
-#[expect(
-    deprecated,
-    reason = "reads Root::uri from ListRootsResult for client root resolution"
-)]
-fn first_local_root(listed: &ListRootsResult) -> Result<ProjectRoot> {
-    for entry in &listed.roots {
-        if let Some(dir) = crate::lsp::uri::parse_path(&entry.uri).filter(|dir| dir.is_dir()) {
-            return ProjectRoot::at(&dir);
-        }
-    }
-    bail!("{NO_ROOTS_MSG}")
 }
 
 fn canonicalize_allowing_missing(path: &Path) -> Result<PathBuf> {
