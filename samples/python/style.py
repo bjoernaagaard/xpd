@@ -118,8 +118,13 @@ def price(payload: dict[str, Any]) -> float:  # xpd: dict-str-any
     return payload["price"]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, slots=True)
 class Record:  # xpd: record-without-namedtuple
+    price: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class KeywordRecord:
     price: float
 
 
