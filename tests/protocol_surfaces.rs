@@ -26,6 +26,7 @@ const EXPECTED_MCP_TOOLS: &[&str] = &[
     "equiv",
     "discovery_gate",
 ];
+const SUBSCRIPTION_DEADLINE: Duration = Duration::from_secs(15);
 const EDIT_MCP_TOOLS: &[&str] = &["fix", "fix_apply_plan", "index"];
 const CLI_ONLY_COMMANDS: &[&str] = &["commands", "completions", "lsp", "mcp"];
 const EXPECTED_MCP_PROMPTS: &[&str] = &[
@@ -302,6 +303,29 @@ impl McpClient {
                 .expect("timed out waiting for MCP message");
             if msg.get("id").and_then(Value::as_u64) == Some(req_id)
                 && (msg.get("result").is_some() || msg.get("error").is_some())
+            {
+                return msg;
+            }
+        }
+    }
+
+    fn listen(&mut self, notifications: &Value) -> u64 {
+        self.request(
+            "subscriptions/listen",
+            Some(json!({"notifications": notifications})),
+            true,
+        )
+    }
+
+    fn next_on_subscription(&self, listen_id: u64) -> Value {
+        let deadline = Instant::now() + SUBSCRIPTION_DEADLINE;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let msg = self.rx.recv_timeout(remaining).unwrap_or_else(|err| {
+                panic!("MCP subscription {listen_id} sent nothing in time: {err}")
+            });
+            if subscription_id(&msg) == Some(listen_id)
+                || msg.get("id").and_then(Value::as_u64) == Some(listen_id)
             {
                 return msg;
             }
@@ -1887,5 +1911,369 @@ fn mcp_http_legacy_client_keeps_session() {
     assert!(
         !list_body.contains("resultType"),
         "MCP HTTP legacy tools/list must keep the wire shape without resultType"
+    );
+}
+
+fn subscription_id(msg: &Value) -> Option<u64> {
+    msg.get("params")?
+        .get("_meta")?
+        .get("io.modelcontextprotocol/subscriptionId")?
+        .as_u64()
+}
+
+fn method_of(msg: &Value) -> Option<&str> {
+    msg.get("method").and_then(Value::as_str)
+}
+
+fn rule_yaml(id: &str, message: &str) -> String {
+    format!(
+        "id: {id}\nlanguage: Python\nseverity: warning\nmessage: {message}\nrule:\n  pattern: foo()\n"
+    )
+}
+
+/// Moves complete contents into place, so that the server sees each change exactly once. Edits in
+/// quick succession need different lengths, because file times advance only every few milliseconds.
+fn swap_file(root: &Path, relative: &str, text: &str) {
+    let staged = root.join("staged.tmp");
+    write_file(&staged, text);
+    fs::rename(&staged, root.join(relative)).unwrap();
+}
+
+fn rules_root() -> TempDir {
+    let dir = TempDir::new().unwrap();
+    write_file(
+        &dir.path().join("sgconfig.yml"),
+        "ruleDirs:\n  - local-rules\n",
+    );
+    write_file(
+        &dir.path().join("local-rules/custom-check.yml"),
+        &rule_yaml("custom-check", "v1"),
+    );
+    dir
+}
+
+fn assert_acknowledged(msg: &Value, listen_id: u64, accepted: &Value) {
+    assert_eq!(
+        method_of(msg),
+        Some("notifications/subscriptions/acknowledged"),
+        "MCP subscriptions/listen must first acknowledge the subscription: {msg}"
+    );
+    assert_eq!(
+        subscription_id(msg),
+        Some(listen_id),
+        "MCP acknowledgment must carry the listen request ID: {msg}"
+    );
+    assert_eq!(
+        msg.pointer("/params/notifications"),
+        Some(accepted),
+        "MCP acknowledgment must echo the accepted filter: {msg}"
+    );
+}
+
+fn assert_catalog_change(messages: &[Value; 2], listen_id: u64, change: &str) {
+    let [listed, updated] = messages;
+    assert_eq!(
+        method_of(listed),
+        Some("notifications/resources/list_changed"),
+        "MCP subscription must report the resource list after {change}: {listed}"
+    );
+    assert_eq!(
+        method_of(updated),
+        Some("notifications/resources/updated"),
+        "MCP subscription must report the resource after {change}: {updated}"
+    );
+    assert_eq!(
+        updated.pointer("/params/uri").and_then(Value::as_str),
+        Some("xpd://rules"),
+        "MCP subscription must name the changed resource after {change}: {updated}"
+    );
+    for msg in messages {
+        assert_eq!(
+            subscription_id(msg),
+            Some(listen_id),
+            "MCP notification after {change} must carry the listen request ID: {msg}"
+        );
+    }
+}
+
+#[test]
+fn mcp_subscription_capabilities_are_advertised() {
+    let dir = rules_root();
+    let mut client = McpClient::stdio(dir.path());
+    let resp = client.call("server/discover", None);
+    assert_eq!(
+        resp.pointer("/result/capabilities/resources"),
+        Some(&json!({"listChanged": true, "subscribe": true})),
+        "MCP server/discover must advertise resource subscriptions: {resp}"
+    );
+    client.close();
+}
+
+#[test]
+fn mcp_legacy_client_is_not_offered_subscriptions() {
+    let dir = rules_root();
+    let mut client = McpClient::stdio(dir.path());
+    let init = client.call_no_meta(
+        "initialize",
+        Some(json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "xpd-legacy-gate", "version": "1.0"}
+        })),
+    );
+    client.notify("notifications/initialized");
+    let subscribe = client.call_no_meta("resources/subscribe", Some(json!({"uri": "xpd://rules"})));
+    assert_eq!(
+        init.pointer("/result/capabilities/resources"),
+        Some(&json!({})),
+        "MCP 2025-11-25 initialize must not advertise subscriptions: {init}"
+    );
+    assert_eq!(
+        subscribe.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32601),
+        "MCP 2025-11-25 resources/subscribe is not served: {subscribe}"
+    );
+    client.close();
+}
+
+#[test]
+fn mcp_subscription_needs_a_fixed_root() {
+    let dir = rules_root();
+    let mut client = McpClient::spawn(&["mcp".to_owned()], dir.path(), &|cmd: &mut Command| {
+        clean_env(cmd);
+        cmd.env("XPD_MCP_USE_CLIENT_ROOTS", "1");
+    });
+    let discover = client.call("server/discover", None);
+    let listen = client.call(
+        "subscriptions/listen",
+        Some(json!({"notifications": {"resourcesListChanged": true}})),
+    );
+    assert_eq!(
+        discover.pointer("/result/capabilities/resources"),
+        Some(&json!({})),
+        "MCP client roots leave no folder to watch, so discover must not offer it: {discover}"
+    );
+    assert_eq!(
+        listen.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32601),
+        "MCP client roots leave no folder to watch, so listen must be refused: {listen}"
+    );
+    client.close();
+}
+
+#[test]
+fn mcp_subscription_reports_rule_changes() {
+    let dir = rules_root();
+    let root = dir.path();
+    let mut client = McpClient::stdio(root);
+    let filter = json!({"resourcesListChanged": true, "resourceSubscriptions": ["xpd://rules"]});
+    let id = client.listen(&filter);
+    assert_acknowledged(&client.next_on_subscription(id), id, &filter);
+    let next = |client: &McpClient| [(); 2].map(|()| client.next_on_subscription(id));
+
+    swap_file(
+        root,
+        "local-rules/custom-check.yml",
+        &rule_yaml("custom-check", "edited"),
+    );
+    assert_catalog_change(&next(&client), id, "editing a rule");
+    swap_file(
+        root,
+        "local-rules/second-check.yml",
+        &rule_yaml("second-check", "v1"),
+    );
+    assert_catalog_change(&next(&client), id, "adding a rule");
+    let listed = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
+    assert!(
+        listed.to_string().contains("second-check"),
+        "MCP catalog must hold the rule that the notification announced"
+    );
+    fs::remove_file(root.join("local-rules/second-check.yml")).unwrap();
+    assert_catalog_change(&next(&client), id, "deleting a rule");
+    swap_file(root, "sgconfig.yml", "ruleDirs: []\n");
+    assert_catalog_change(&next(&client), id, "editing sgconfig.yml");
+    client.close();
+}
+
+#[test]
+fn mcp_subscription_keeps_a_change_made_right_after_the_acknowledgment() {
+    let dir = rules_root();
+    let root = dir.path();
+    let mut client = McpClient::stdio(root);
+    let filter = json!({"resourceSubscriptions": ["xpd://rules"]});
+    for round in 0..8 {
+        let id = client.listen(&filter);
+        assert_acknowledged(&client.next_on_subscription(id), id, &filter);
+        swap_file(
+            root,
+            "local-rules/custom-check.yml",
+            &rule_yaml("custom-check", &"x".repeat(10 + round)),
+        );
+        let updated = client.next_on_subscription(id);
+        assert_eq!(
+            method_of(&updated),
+            Some("notifications/resources/updated"),
+            "MCP subscription lost the change of round {round}: {updated}"
+        );
+    }
+    client.close();
+}
+
+#[test]
+fn mcp_subscription_accepts_only_what_xpd_serves() {
+    let dir = rules_root();
+    let mut client = McpClient::stdio(dir.path());
+    let served = json!([
+        "xpd://rules",
+        "xpd://rules/pandas",
+        "xpd://rules/pandas/no-inplace"
+    ]);
+    let mut uris = served.as_array().unwrap().clone();
+    for unserved in [
+        "xpd://version",
+        "xpd://rules/",
+        "xpd://rules/pandas/",
+        "xpd://rules//no-inplace",
+        "xpd://rules/pandas/no-inplace/extra",
+        "file:///etc/hosts",
+    ] {
+        uris.push(json!(unserved));
+    }
+    let mixed = client.listen(&json!({
+        "toolsListChanged": true,
+        "promptsListChanged": true,
+        "resourceSubscriptions": uris
+    }));
+    assert_acknowledged(
+        &client.next_on_subscription(mixed),
+        mixed,
+        &json!({"resourceSubscriptions": served}),
+    );
+    let nothing = client.listen(&json!({"resourceSubscriptions": ["file:///etc/hosts"]}));
+    assert_acknowledged(&client.next_on_subscription(nothing), nothing, &json!({}));
+    client.close();
+}
+
+#[test]
+fn mcp_cancelled_subscription_goes_silent() {
+    let dir = rules_root();
+    let root = dir.path();
+    let mut client = McpClient::stdio(root);
+    let filter = json!({"resourceSubscriptions": ["xpd://rules"]});
+    let cancelled = client.listen(&filter);
+    assert_acknowledged(&client.next_on_subscription(cancelled), cancelled, &filter);
+    let open = client.listen(&filter);
+    assert_acknowledged(&client.next_on_subscription(open), open, &filter);
+    client.send(&json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": {"requestId": cancelled}
+    }));
+    client.call("server/discover", None);
+    for message in ["second", "third edit"] {
+        swap_file(
+            root,
+            "local-rules/custom-check.yml",
+            &rule_yaml("custom-check", message),
+        );
+        let msg = client
+            .rx
+            .recv_timeout(SUBSCRIPTION_DEADLINE)
+            .expect("the open MCP subscription must report the change");
+        assert_eq!(
+            (method_of(&msg), subscription_id(&msg)),
+            (Some("notifications/resources/updated"), Some(open)),
+            "MCP must send nothing for a cancelled subscription: {msg}"
+        );
+    }
+    client.close();
+}
+
+#[test]
+fn mcp_stdin_close_ends_an_open_subscription() {
+    let dir = rules_root();
+    let mut client = McpClient::stdio(dir.path());
+    let filter = json!({"resourcesListChanged": true});
+    let id = client.listen(&filter);
+    assert_acknowledged(&client.next_on_subscription(id), id, &filter);
+    drop(client.stdin.take());
+    let closed = client.next_on_subscription(id);
+    assert_eq!(
+        closed.pointer("/result/resultType").and_then(Value::as_str),
+        Some("complete"),
+        "MCP must end the subscription gracefully when stdin closes: {closed}"
+    );
+    assert_eq!(
+        wait_child(client.child, Duration::from_secs(3)),
+        Some(0),
+        "an open MCP subscription must not hold up server shutdown"
+    );
+}
+
+fn next_sse_message(reader: &mut BufReader<TcpStream>) -> Value {
+    let deadline = Instant::now() + SUBSCRIPTION_DEADLINE;
+    let mut line = String::new();
+    loop {
+        assert!(
+            Instant::now() < deadline,
+            "MCP HTTP subscription sent no message in time"
+        );
+        line.clear();
+        let read = reader.read_line(&mut line).unwrap();
+        assert!(read > 0, "MCP HTTP subscription stream ended early");
+        if let Some(data) = line.trim().strip_prefix("data:")
+            && !data.trim().is_empty()
+        {
+            return serde_json::from_str(data).unwrap();
+        }
+    }
+}
+
+#[test]
+fn mcp_http_subscription_reports_changes_until_the_stream_closes() {
+    let dir = rules_root();
+    let root = dir.path();
+    let port = free_port();
+    let proc = start_mcp_http(root, "127.0.0.1", port, &clean_env);
+    let filter = json!({"resourcesListChanged": true, "resourceSubscriptions": ["xpd://rules"]});
+    let payload = json!({
+        "jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen",
+        "params": {"_meta": meta_2026(), "notifications": filter}
+    })
+    .to_string();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(SUBSCRIPTION_DEADLINE))
+        .unwrap();
+    write!(
+        stream,
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n\
+         Accept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2026-07-28\r\n\
+         Mcp-Method: subscriptions/listen\r\nContent-Length: {}\r\n\r\n{payload}",
+        payload.len()
+    )
+    .unwrap();
+    let mut reader = BufReader::new(stream);
+    let mut status = String::new();
+    reader.read_line(&mut status).unwrap();
+    assert!(
+        status.starts_with("HTTP/1.1 200"),
+        "MCP HTTP subscriptions/listen must open a stream, got {status:?}"
+    );
+    assert_acknowledged(&next_sse_message(&mut reader), 7, &filter);
+    swap_file(
+        root,
+        "local-rules/custom-check.yml",
+        &rule_yaml("custom-check", "edited"),
+    );
+    let change = [(); 2].map(|()| next_sse_message(&mut reader));
+    assert_catalog_change(&change, 7, "editing a rule over HTTP");
+    drop(reader);
+    let (payload, headers) = discover_2026_request();
+    let (code, body) = http_post(port, &payload, &headers);
+    stop_proc(proc);
+    assert_eq!(
+        code, 200,
+        "MCP HTTP must keep serving after a subscriber leaves: {body}"
     );
 }

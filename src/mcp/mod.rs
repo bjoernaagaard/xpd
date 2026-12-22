@@ -710,3 +710,7 @@ fn extract_request_authority(
 #[cfg(test)]
 #[path = "../../tests/unit/mcp_http_security.rs"]
 mod http_security_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/mcp_subscriptions.rs"]
+mod subscription_tests;
