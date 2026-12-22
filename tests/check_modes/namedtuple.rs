@@ -257,3 +257,31 @@ assert Three(1, 'a', 2.0) == (1, 'a', 2.0)
 assert Four(1, 'a', 2.0) == (1, 'a', 2.0, True)",
     );
 }
+
+#[test]
+fn ignores_commas_in_import_comments() {
+    let dir = project(
+        "",
+        &[(
+            "record.py",
+            r"from typing import NamedTuple
+from dataclasses import (
+    dataclass  # a, b
+    , field
+)
+
+@dataclass(frozen=True)
+class Record:
+    x: int
+",
+        )],
+    );
+    check(
+        dir.path(),
+        &[".", "--rule", RULE, "--fix", "--unsafe-fixes"],
+    );
+    behavior(
+        dir.path(),
+        "from record import Record, field\nassert Record(1) == (1,)",
+    );
+}
