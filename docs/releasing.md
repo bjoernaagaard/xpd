@@ -2,7 +2,9 @@
 
 Format: Diátaxis (how-to)
 
-Build from the exact `main` commit you intend to release. The release commands run the dependency audit, build the distributions, and test the resulting wheels.
+xpd is released to PyPI, and its docs are served at https://xpd.dynd.ai. Build from the exact `main` commit you intend to release. The release commands run the dependency audit, build the distributions, and test the resulting wheels.
+
+The PyPI token and the Cloudflare token are stored encrypted in `fnox` on every fleet machine, so no step needs a token from anywhere else.
 
 ## 1. Prepare `main`
 
@@ -136,23 +138,17 @@ Copy the Mac wheel to `dist/` on `vps` and verify the six filenames and version 
 
 ## 3. Publish, promote the docs, then tag
 
-1. Publish all six files from `vps`: `uv publish dist/*` with the host-local `UV_PUBLISH_TOKEN`.
+1. Publish all six files from `vps`: `fnox -P pypi --no-defaults exec -- uv publish dist/*`.
 2. Smoke-test the published package once PyPI serves it by running the smoke-test block above with `XPD_PACKAGE="xpd==$VERSION"` on both `vps` and `mini`. Retry while the index catches up; never publish again.
-3. Promote the docs only after `uvx xpd@latest --version` reports `$VERSION` built from the release commit. `.github/workflows/docs.yml` skips deployment on `push` to `main` whenever `Cargo.toml` or the commit differs from the published PyPI `xpd@latest` build. While `main` HEAD is still the exact published release commit, trigger `.github/workflows/docs.yml` on `main`. The workflow requires repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`:
-
-   ```bash
-   gh workflow run docs.yml --ref main
-   ```
-
-   If `main` has moved past the release commit or you are promoting from a local checkout, build at the exact published revision and deploy with the host-local Cloudflare token:
+3. Deploy the docs only after `uvx --refresh --python '>=3.13' xpd@latest --version` reports `$VERSION` built from the release commit. GitHub Actions builds the site to check it but never deploys it. Deploy from the checkout of the release commit:
 
    ```bash
    npm ci --prefix website && npm run build --prefix website
-   (cd website && cf deploy ./out --force --tag "v$VERSION" --message "xpd $VERSION $(git rev-parse HEAD)")
+   (cd website && fnox exec -- cf deploy ./out --force --tag "v$VERSION" --message "xpd $VERSION $(git rev-parse HEAD)")
    (cd website && node scripts/check-version.mjs --live --release)
    ```
 
-   If promotion fails, rebuild and deploy at the exact published revision, verify the public pages, then tag. Do not publish again.
+   If this step fails, repeat it at the same commit and check the public pages before you tag. Do not publish again.
 4. Create the tag last, with the GitHub Release (wheels and sdist live on PyPI):
 
    ```bash
