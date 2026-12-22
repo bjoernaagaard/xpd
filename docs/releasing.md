@@ -138,7 +138,7 @@ Copy the Mac wheel to `dist/` on `vps` and verify the six filenames and version 
 
 ## 3. Publish, promote the docs, then tag
 
-1. Publish all six files from `vps`: `fnox -P pypi exec -- uv publish dist/*`.
+1. Publish all six files from `vps`: `fnox -P pypi --no-defaults exec -- uv publish dist/*`.
 2. Smoke-test the published package once PyPI serves it by running the smoke-test block above with `XPD_PACKAGE="xpd==$VERSION"` on both `vps` and `mini`. Retry while the index catches up; never publish again.
 3. Deploy the docs only after `uvx --refresh --python '>=3.13' xpd@latest --version` reports `$VERSION` built from the release commit. GitHub Actions builds the site to check it but never deploys it. Deploy from the checkout of the release commit:
 
