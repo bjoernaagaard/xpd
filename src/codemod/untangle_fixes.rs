@@ -663,6 +663,21 @@ fn can_plan_single_use_module_indexed(
     edits_accepted(caller_tree.source(), edits)
 }
 
+/// Whether the workspace fix of `untangle/<rule_name>` rewrites only Python. The rule can also
+/// report on other languages, where its fix is never feasible.
+fn is_python_codemod(rule_name: &str) -> bool {
+    matches!(
+        rule_name,
+        "default-argument"
+            | "bypassed-package-facade"
+            | "import-cycle"
+            | "single-use-wrapper"
+            | "single-use-module"
+            | "inline-project-helper"
+            | "inline-exported-expression"
+    )
+}
+
 /// Evaluates `untangle/*` workspace-fix feasibility in parallel with per-file parse reuse and
 /// batched `libcst` validation.
 pub(crate) fn evaluate_feasibility_batch(
@@ -681,6 +696,13 @@ pub(crate) fn evaluate_feasibility_batch(
     let mut wrapper_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     let mut module_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     for (idx, check) in checks.iter().enumerate() {
+        if is_python_codemod(check.rule_name)
+            && crate::source::language_of(&files[check.primary_idx])
+                != ast_grep_language::SupportLang::Python
+        {
+            results[idx] = false;
+            continue;
+        }
         let call_fix: Option<CallFix> = match check.rule_name {
             "inline-project-helper" => Some(fix_inline_project_helper),
             "inline-exported-expression" => Some(fix_inline_exported_expression),

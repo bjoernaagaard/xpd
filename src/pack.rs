@@ -553,16 +553,23 @@ impl PackSource {
     }
 }
 
-/// Candidate modules for one scanned source, before AST import and alsoOn checks.
-pub(crate) fn source_modules(text: &str) -> impl Iterator<Item = &'static str> + '_ {
+/// Candidate modules for one scanned source of `language`, before AST import and alsoOn checks.
+/// Library packs run only on Python ([`Pack::applies`]), so other languages get only the packs
+/// that run on every file.
+pub(crate) fn source_modules(
+    text: &str,
+    language: SupportLang,
+) -> impl Iterator<Item = &'static str> + '_ {
+    let python = language == SupportLang::Python;
     SOURCES
         .iter()
         .filter(move |pack| {
             pack.every_file
-                || pack.import_tokens.iter().any(|token| text.contains(token))
-                || (pack.has_also_on
-                    && (pack.also_on_tokens.is_empty()
-                        || pack.also_on_tokens.iter().any(|token| text.contains(token))))
+                || (python
+                    && (pack.import_tokens.iter().any(|token| text.contains(token))
+                        || (pack.has_also_on
+                            && (pack.also_on_tokens.is_empty()
+                                || pack.also_on_tokens.iter().any(|token| text.contains(token))))))
         })
         .map(|pack| pack.module)
 }

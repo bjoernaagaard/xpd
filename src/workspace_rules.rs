@@ -292,16 +292,15 @@ pub(crate) fn run_with_parsed(
     let resolved_paths: Vec<PathBuf> = paths.iter().map(|path| root.join(path)).collect();
     let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
 
-    let mut stored_facts = load_facts_cache(
-        cache_paths.as_ref().map(|(_, facts)| facts.as_path()),
-        &rules_fp,
-    );
+    let mut stored_facts = cache_paths
+        .as_ref()
+        .map(|(_, facts)| load_facts_cache(facts, &rules_fp));
     let (all_facts, facts_dirty) = resolve_workspace_facts(
         root,
         &entries,
         tree,
         &listing,
-        &mut stored_facts,
+        stored_facts.as_mut(),
         preparsed.as_ref(),
     );
     drop(preparsed);
@@ -332,7 +331,7 @@ pub(crate) fn run_with_parsed(
             corpus_key,
             &issues,
             &consumed_suppressions,
-            facts_dirty.then_some(&stored_facts),
+            stored_facts.as_ref().filter(|_| facts_dirty),
         );
     }
 
@@ -662,8 +661,9 @@ fn load_corpus_cache(path: &Path, rules_fp: &str, corpus_key: &str) -> Option<St
     (stored.rules_fingerprint == rules_fp && stored.corpus_key == corpus_key).then_some(stored)
 }
 
-fn load_facts_cache(path: Option<&Path>, rules_fp: &str) -> StoredFactsCache {
-    path.and_then(|file| fs::read(file).ok())
+fn load_facts_cache(path: &Path, rules_fp: &str) -> StoredFactsCache {
+    fs::read(path)
+        .ok()
         .and_then(|bytes| serde_json::from_slice::<StoredFactsCache>(&bytes).ok())
         .filter(|cache| cache.rules_fingerprint == rules_fp)
         .unwrap_or_else(|| StoredFactsCache {
@@ -732,13 +732,16 @@ fn resolve_workspace_facts(
     entries: &[WorkspaceEntry<'_>],
     tree: Tree<'_>,
     listing: &Listing,
-    stored: &mut StoredFactsCache,
+    mut stored: Option<&mut StoredFactsCache>,
     preparsed: Option<&crate::codemod::python_workspace::ParsedPythonWorkspace>,
 ) -> (Vec<WorkspaceFileFacts>, bool) {
     let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
     let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
     for (slot, entry) in entries.iter().enumerate() {
-        if let Some(hit) = stored.file_facts.get(&entry.key) {
+        if let Some(hit) = stored
+            .as_deref()
+            .and_then(|cache| cache.file_facts.get(&entry.key))
+        {
             facts_slots[slot] = Some(hit.clone());
         } else {
             misses.push((slot, entry));
@@ -764,7 +767,8 @@ fn resolve_workspace_facts(
                 let language = source::language_of(entry.path);
                 let reused_root = (language == ast_grep_language::SupportLang::Python)
                     .then(|| preparsed.and_then(|ws| ws.sources.get(&absolute)))
-                    .flatten();
+                    .flatten()
+                    .filter(|tree| tree.source() == entry.text);
                 let facts = untangle::extract_workspace_file_with_root(
                     entry.shown.clone(),
                     tracked,
@@ -778,11 +782,15 @@ fn resolve_workspace_facts(
                 (slot, entry.key.clone(), facts)
             },
         );
-        if stored.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
-            stored.file_facts.clear();
+        if let Some(cache) = stored.as_deref_mut()
+            && cache.file_facts.len() + computed.len() > MAX_FACT_ENTRIES
+        {
+            cache.file_facts.clear();
         }
         for (slot, key, facts) in computed {
-            stored.file_facts.insert(key, facts.clone());
+            if let Some(cache) = stored.as_deref_mut() {
+                cache.file_facts.insert(key, facts.clone());
+            }
             facts_slots[slot] = Some(facts);
         }
     }
