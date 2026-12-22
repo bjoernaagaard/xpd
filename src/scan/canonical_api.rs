@@ -8,24 +8,29 @@ use crate::imports;
 use crate::python_ast::{imports_of, resolved_name};
 use crate::zones::{Zone, classify_file_zone};
 
-/// The dotted name of the file at `path`, read from the project's source folders so that PEP 420
-/// namespace packages count. Elsewhere, `__init__.py` files mark where a regular package starts.
-fn project_module_name(path: &Path) -> Option<String> {
-    let package = path.parent()?;
-    let relative = crate::package_check::nearest_pyproject(package)
-        .and_then(|manifest| path.strip_prefix(manifest.parent()?).ok());
-    if let Some(module) = relative.and_then(|relative| {
-        imports::SOURCE_DIRS
-            .iter()
-            .find_map(|dir| relative.strip_prefix(dir).ok())
-    }) {
-        return imports::relative_module_name(module);
-    }
-    match relative {
-        Some(relative) if !package.join("__init__.py").is_file() => {
-            imports::relative_module_name(relative)
-        }
-        _ => imports::module_name(path, Path::is_file),
+/// The dotted names that the file at `path` can have, the likeliest first. A source folder settles
+/// the name. Elsewhere, both the project folder and the outermost `__init__.py` can start a package.
+fn project_module_names(path: &Path) -> Vec<String> {
+    let regular = imports::module_name(path, Path::is_file);
+    let manifest = path
+        .parent()
+        .and_then(crate::package_check::nearest_pyproject);
+    let project = manifest.as_deref().and_then(Path::parent);
+    let Some((project, relative)) =
+        project.and_then(|project| Some((project, path.strip_prefix(project).ok()?)))
+    else {
+        return regular.into_iter().collect();
+    };
+    let in_source = imports::SOURCE_DIRS.iter().find_map(|dir| {
+        let module = relative.strip_prefix(dir).ok()?;
+        (!project.join(dir).join("__init__.py").is_file()).then_some(module)
+    });
+    match in_source {
+        Some(module) => imports::relative_module_name(module).into_iter().collect(),
+        None => imports::relative_module_name(relative)
+            .into_iter()
+            .chain(regular)
+            .collect(),
     }
 }
 
@@ -54,17 +59,17 @@ pub(super) fn check(
     else {
         return;
     };
-    let Some(module) = project_module_name(file.disk.unwrap_or(file.path)) else {
-        return;
-    };
+    let names = project_module_names(file.disk.unwrap_or(file.path));
     let index = parsed.index();
     for (external, canonical) in mapping {
         let Some((owner, _)) = canonical.rsplit_once('.') else {
             continue;
         };
         let package = owner.split('.').next().unwrap_or(owner);
-        let implementation = module == owner || (owner != package && within(&module, owner));
-        if !within(&module, package) || implementation {
+        let Some(module) = names.iter().find(|name| within(name, package)) else {
+            continue;
+        };
+        if module == owner || (owner != package && within(module, owner)) {
             continue;
         }
 
