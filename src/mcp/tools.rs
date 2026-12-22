@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::Result;
 use rmcp::ErrorData as McpError;
 use rmcp::RoleServer;
-use rmcp::handler::server::tool::schema_for_input;
+use rmcp::handler::server::tool::{IntoCallToolResult, schema_for_input};
 use rmcp::model::{
     CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, CreateTaskResult,
     InputRequiredResult, InputResponses, JsonObject, ListToolsResult, Tool, ToolAnnotations,
@@ -754,13 +754,51 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
     ]
 }
 
-/// Dispatches `tools/call` with root sandboxing, in-process execution, and SEP-2663 tasks.
+/// Why a `tools/call` produced no regular tool output.
+enum ToolFailure {
+    /// SEP-1303: returned as an `isError` tool result, so the agent can correct its arguments.
+    InvalidArguments(String),
+    /// Returned as a JSON-RPC error, such as `-32601` for an unknown tool.
+    Protocol(McpError),
+}
+
+impl From<McpError> for ToolFailure {
+    fn from(err: McpError) -> Self {
+        Self::Protocol(err)
+    }
+}
+
+impl IntoCallToolResult for ToolFailure {
+    fn into_call_tool_result(self) -> Result<CallToolResponse, McpError> {
+        match self {
+            Self::InvalidArguments(detail) => {
+                tool_error(&anyhow::anyhow!("xpd-mcp: validation error: {detail}"))
+                    .into_call_tool_result()
+            }
+            Self::Protocol(err) => Err(err),
+        }
+    }
+}
+
+/// Runs one `tools/call` and maps its outcome to a tool result or a JSON-RPC error.
 pub(crate) async fn call_tool(
     request: CallToolRequestParams,
     context: RequestContext<RoleServer>,
     policy: &ProjectPolicy,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, McpError> {
+    dispatch_tool(request, context, policy, tasks)
+        .await
+        .into_call_tool_result()
+}
+
+/// Dispatches `tools/call` with root sandboxing, in-process execution, and SEP-2663 tasks.
+async fn dispatch_tool(
+    request: CallToolRequestParams,
+    context: RequestContext<RoleServer>,
+    policy: &ProjectPolicy,
+    tasks: &Arc<TaskManager>,
+) -> Result<CallToolResponse, ToolFailure> {
     let args = Value::Object(request.arguments.unwrap_or_default());
     let responses = request.input_responses.as_ref();
 
@@ -854,11 +892,11 @@ pub(crate) async fn call_tool(
             };
             run_discovery_gate(&root, input).await
         }
-        other => Err(McpError::new(
+        other => Err(ToolFailure::Protocol(McpError::new(
             rmcp::model::ErrorCode::METHOD_NOT_FOUND,
             format!("xpd-mcp: unknown tool '{other}'"),
             None,
-        )),
+        ))),
     }
 }
 
@@ -885,7 +923,7 @@ async fn run_blocking_or_task<T, F>(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
     work: F,
-) -> Result<CallToolResponse, McpError>
+) -> Result<CallToolResponse, ToolFailure>
 where
     T: Serialize + Send + 'static,
     F: FnOnce() -> Result<T> + Send + 'static,
@@ -918,7 +956,7 @@ async fn run_check(
     input: CheckInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -963,7 +1001,7 @@ async fn run_fix(
     input: FixInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -1008,12 +1046,11 @@ async fn run_index(
     input: IndexInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let target = input.target.trim().to_owned();
     if target.is_empty() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `target` must not be empty",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`target` must not be empty".to_owned(),
         ));
     }
     let looks_like_path = target.contains('/')
@@ -1069,7 +1106,7 @@ async fn run_audit(
     input: AuditInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -1101,7 +1138,7 @@ async fn run_map(
     input: MapInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -1131,20 +1168,17 @@ async fn run_find(
     input: FindInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let role = match input.role.as_deref() {
         Some(raw) => {
             if let Some(parsed) = WorkflowRole::parse(raw) {
                 Some(parsed)
             } else {
                 let valid: Vec<&str> = WorkflowRole::ALL.iter().map(|r| r.cli_name()).collect();
-                return Err(McpError::invalid_params(
-                    format!(
-                        "xpd-mcp: validation error: unknown role '{raw}' (expected one of: {})",
-                        valid.join(", ")
-                    ),
-                    None,
-                ));
+                return Err(ToolFailure::InvalidArguments(format!(
+                    "unknown role '{raw}' (expected one of: {})",
+                    valid.join(", ")
+                )));
             }
         }
         None => None,
@@ -1162,25 +1196,22 @@ async fn run_find(
         + usize::from(has_duplicates)
         > 1
     {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: provide at most one of `query`, `code`, `similar_to`, or `duplicates`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "provide at most one of `query`, `code`, `similar_to`, or `duplicates`".to_owned(),
         ));
     }
     if (input.min_similarity.is_some() || input.modules.is_some() || input.offset.is_some())
         && !has_duplicates
     {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `min_similarity`, `modules`, and `offset` require `duplicates`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`min_similarity`, `modules`, and `offset` require `duplicates`".to_owned(),
         ));
     }
     if let Some(threshold) = input.min_similarity
         && !(threshold.is_finite() && threshold > 0.0 && threshold <= 1.0)
     {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `min_similarity` must be a finite number in (0.0, 1.0]",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`min_similarity` must be a finite number in (0.0, 1.0]".to_owned(),
         ));
     }
     if (has_code || has_similar || has_duplicates)
@@ -1190,15 +1221,13 @@ async fn run_find(
             || role.is_some()
             || input.include_categories)
     {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `code`, `similar_to`, and `duplicates` cannot be combined with `exact`, `kind`, `category`, `role`, or `include_categories`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`code`, `similar_to`, and `duplicates` cannot be combined with `exact`, `kind`, `category`, `role`, or `include_categories`".to_owned(),
         ));
     }
     if input.exact && !has_query {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `exact: true` requires a non-empty `query`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`exact: true` requires a non-empty `query`".to_owned(),
         ));
     }
     if input.exact
@@ -1208,15 +1237,13 @@ async fn run_find(
             || role.is_some()
             || input.limit.is_some())
     {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `exact: true` cannot be combined with `package`, `kind`, `category`, `role`, or `limit`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`exact: true` cannot be combined with `package`, `kind`, `category`, `role`, or `limit`".to_owned(),
         ));
     }
     if !has_query && !has_code && !has_similar && !has_duplicates && role.is_none() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: provide `query`, `code`, `similar_to`, `duplicates`, or `role`",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "provide `query`, `code`, `similar_to`, `duplicates`, or `role`".to_owned(),
         ));
     }
     let mode = if input.background {
@@ -1418,7 +1445,7 @@ fn annotate_installed_from(root: &Path, found: &mut index::Matches) {
 async fn run_catalog(
     root: &ProjectRoot,
     input: CatalogInput,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let root_path = root.path().to_path_buf();
     let res = tokio::task::spawn_blocking(move || execute_catalog(&root_path, input))
         .await
@@ -1484,11 +1511,10 @@ async fn run_equiv(
     input: EquivInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     if input.scripts.is_empty() || input.scripts.len() > 2 {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: `scripts` must contain 1 path (with `since`) or 2 paths",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "`scripts` must contain 1 path (with `since`) or 2 paths".to_owned(),
         ));
     }
     let resolved_scripts = match root.all_inside(&input.scripts) {
@@ -1555,7 +1581,7 @@ async fn run_fix_plan(
     input: FixPlanInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -1586,7 +1612,7 @@ async fn run_fix_apply_plan(
     input: FixApplyPlanInput,
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
     let resolved = match root.all_inside(&raw_paths) {
         Ok(paths) => paths,
@@ -1615,29 +1641,25 @@ async fn run_fix_apply_plan(
     .await
 }
 
-fn validate_discovery(discovery: &Discovery) -> Result<(), McpError> {
+fn validate_discovery(discovery: &Discovery) -> Result<(), ToolFailure> {
     if discovery.question.task.is_empty() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: discovery.question.task must not be empty",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "discovery.question.task must not be empty".to_owned(),
         ));
     }
     if discovery.choice.name.is_empty() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: discovery.choice.name must not be empty",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "discovery.choice.name must not be empty".to_owned(),
         ));
     }
     if discovery.choice.reason.is_empty() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: discovery.choice.reason must not be empty",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "discovery.choice.reason must not be empty".to_owned(),
         ));
     }
     if discovery.choice.symbols.is_empty() {
-        return Err(McpError::invalid_params(
-            "xpd-mcp: validation error: discovery.choice.symbols must contain at least one symbol",
-            None,
+        return Err(ToolFailure::InvalidArguments(
+            "discovery.choice.symbols must contain at least one symbol".to_owned(),
         ));
     }
     Ok(())
@@ -1646,7 +1668,7 @@ fn validate_discovery(discovery: &Discovery) -> Result<(), McpError> {
 async fn run_discovery_gate(
     root: &ProjectRoot,
     input: DiscoveryGateInput,
-) -> Result<CallToolResponse, McpError> {
+) -> Result<CallToolResponse, ToolFailure> {
     let resolved = match root.all_inside(&input.paths) {
         Ok(paths) => paths,
         Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
@@ -1875,9 +1897,8 @@ fn client_supports_tasks(context: &RequestContext<RoleServer>) -> bool {
         .is_some_and(|caps| caps.supports_tasks())
 }
 
-fn parse_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, McpError> {
-    serde_json::from_value(args)
-        .map_err(|err| McpError::invalid_params(format!("xpd-mcp: validation error: {err}"), None))
+fn parse_args<T: serde::de::DeserializeOwned>(args: Value) -> Result<T, ToolFailure> {
+    serde_json::from_value(args).map_err(|err| ToolFailure::InvalidArguments(err.to_string()))
 }
 
 fn structured_ok<T: Serialize>(value: &T) -> Result<CallToolResult, McpError> {

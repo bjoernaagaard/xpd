@@ -1391,6 +1391,11 @@ fn decode_chunked(body: &[u8]) -> Vec<u8> {
 }
 
 fn http_post(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, String) {
+    let (status, _, body) = http_exchange(port, payload, headers);
+    (status, body)
+}
+
+fn http_exchange(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -1432,7 +1437,7 @@ fn http_post(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, Stri
     {
         body = decode_chunked(&body);
     }
-    (status, String::from_utf8_lossy(&body).to_string())
+    (status, head, String::from_utf8_lossy(&body).to_string())
 }
 
 fn start_mcp_http(root: &Path, host: &str, port: u16, configure: &dyn Fn(&mut Command)) -> Child {
@@ -1636,4 +1641,251 @@ fn mcp_http() {
         "MCP HTTP wildcard+token allowed Origin returned {code}, expected 200: {body}"
     );
     stop_proc(proc);
+}
+
+#[test]
+fn mcp_2026_results_are_complete() {
+    let dir = sample_root();
+    let mut client = McpClient::stdio(dir.path());
+    for (method, params) in [
+        ("server/discover", None),
+        ("tools/list", None),
+        ("resources/list", None),
+        ("resources/templates/list", None),
+        ("prompts/list", None),
+        (
+            "tools/call",
+            Some(json!({"name": "catalog", "arguments": {"rules": ["pandas"]}})),
+        ),
+        ("resources/read", Some(json!({"uri": "xpd://rules"}))),
+        (
+            "prompts/get",
+            Some(json!({"name": "review", "arguments": {"target": "sample.py"}})),
+        ),
+        (
+            "completion/complete",
+            Some(json!({
+                "ref": {"type": "ref/prompt", "name": "review"},
+                "argument": {"name": "target", "value": "sam"}
+            })),
+        ),
+    ] {
+        let resp = client.call(method, params);
+        assert_eq!(
+            resp.pointer("/result/resultType").and_then(Value::as_str),
+            Some("complete"),
+            "MCP 2026-07-28 {method} must return resultType=complete: {resp}"
+        );
+    }
+    client.close();
+}
+
+#[test]
+fn mcp_2026_discover_has_cache_hints() {
+    let dir = sample_root();
+    let mut client = McpClient::stdio(dir.path());
+    let resp = client.call("server/discover", None);
+    assert!(
+        resp.pointer("/result/ttlMs").is_some_and(Value::is_u64),
+        "MCP server/discover must carry ttlMs: {resp}"
+    );
+    assert!(
+        matches!(
+            resp.pointer("/result/cacheScope").and_then(Value::as_str),
+            Some("public" | "private")
+        ),
+        "MCP server/discover must carry cacheScope: {resp}"
+    );
+    client.close();
+}
+
+#[test]
+fn mcp_tool_argument_errors_are_tool_results() {
+    let dir = sample_root();
+    let mut client = McpClient::stdio(dir.path());
+    for (tool_name, arguments, expected) in [
+        (
+            "find",
+            json!({"query": "merge dataframes", "code": "def f(): return 1"}),
+            "at most one of `query`, `code`",
+        ),
+        ("find", json!({"role": "no-such-role"}), "unknown role"),
+        ("find", json!({}), "provide `query`"),
+        ("fix_plan", json!({"paths": 123}), "invalid type"),
+        ("fix_apply_plan", json!({}), "missing field `answers`"),
+        (
+            "index",
+            json!({"target": " "}),
+            "`target` must not be empty",
+        ),
+        ("equiv", json!({"scripts": []}), "`scripts` must contain"),
+        (
+            "discovery_gate",
+            json!({
+                "paths": ["sample.py"],
+                "discovery": {
+                    "question": {"task": ""},
+                    "candidates": {},
+                    "choice": {"name": "a.b", "reason": "r", "symbols": ["a.b"]}
+                }
+            }),
+            "discovery.question.task must not be empty",
+        ),
+    ] {
+        let resp = tool_call(&mut client, tool_name, &arguments);
+        assert_eq!(
+            resp.pointer("/result/isError").and_then(Value::as_bool),
+            Some(true),
+            "MCP SEP-1303 `{tool_name}` {arguments} must return an isError tool result: {resp}"
+        );
+        assert_eq!(
+            resp.pointer("/result/resultType").and_then(Value::as_str),
+            Some("complete"),
+            "MCP SEP-1303 `{tool_name}` result must be complete: {resp}"
+        );
+        let text = mcp_error_text(&resp);
+        assert!(
+            text.contains("validation error") && text.contains(expected),
+            "MCP SEP-1303 `{tool_name}` error must explain {expected:?}: {text:?}"
+        );
+    }
+    client.close();
+}
+
+#[test]
+fn mcp_unknown_tool_is_method_not_found() {
+    let dir = sample_root();
+    let mut client = McpClient::stdio(dir.path());
+    let resp = tool_call(&mut client, "xpd_unknown_tool", &json!({}));
+    assert_eq!(
+        resp.pointer("/error/code").and_then(Value::as_i64),
+        Some(-32601),
+        "MCP unknown tool must stay a JSON-RPC method-not-found error: {resp}"
+    );
+    client.close();
+}
+
+fn discover_2026_request() -> (String, Vec<(&'static str, String)>) {
+    let payload = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta_2026()}
+    })
+    .to_string();
+    let headers = vec![
+        ("Content-Type", "application/json".to_owned()),
+        ("Accept", "application/json, text/event-stream".to_owned()),
+        ("MCP-Protocol-Version", "2026-07-28".to_owned()),
+        ("Mcp-Method", "server/discover".to_owned()),
+    ];
+    (payload, headers)
+}
+
+#[test]
+fn mcp_http_2026_post_has_no_session() {
+    let dir = sample_root();
+    let port = free_port();
+    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
+    let (payload, headers) = discover_2026_request();
+    let (code, head, body) = http_exchange(port, &payload, &headers);
+    stop_proc(proc);
+    assert_eq!(code, 200, "MCP HTTP 2026-07-28 POST failed: {body}");
+    assert!(
+        !head.to_ascii_lowercase().contains("mcp-session-id"),
+        "MCP HTTP 2026-07-28 POST must not create a session: {head}"
+    );
+}
+
+#[test]
+fn mcp_http_duplicate_protocol_version_is_rejected() {
+    let dir = sample_root();
+    let port = free_port();
+    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
+    let (payload, mut headers) = discover_2026_request();
+    headers.push(("MCP-Protocol-Version", "2026-07-28".to_owned()));
+    let (code, body) = http_post(port, &payload, &headers);
+    stop_proc(proc);
+    assert_eq!(
+        code, 400,
+        "MCP HTTP duplicate MCP-Protocol-Version must return 400: {body}"
+    );
+}
+
+#[test]
+fn mcp_http_2026_requires_protocol_metadata() {
+    let dir = sample_root();
+    let port = free_port();
+    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
+    let list = |params: Value| {
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": params}).to_string()
+    };
+    let base = vec![
+        ("Content-Type", "application/json".to_owned()),
+        ("Accept", "application/json, text/event-stream".to_owned()),
+        ("Mcp-Method", "tools/list".to_owned()),
+    ];
+    let mut versioned = base.clone();
+    versioned.push(("MCP-Protocol-Version", "2026-07-28".to_owned()));
+    let no_meta = http_post(port, &list(json!({})), &versioned);
+    let no_header = http_post(port, &list(json!({"_meta": meta_2026()})), &base);
+    stop_proc(proc);
+    assert_eq!(
+        no_meta.0, 400,
+        "MCP HTTP 2026-07-28 request without _meta must return 400: {}",
+        no_meta.1
+    );
+    assert_eq!(
+        no_header.0, 400,
+        "MCP HTTP 2026-07-28 request without MCP-Protocol-Version must return 400: {}",
+        no_header.1
+    );
+}
+
+#[test]
+fn mcp_http_legacy_client_keeps_session() {
+    let dir = sample_root();
+    let port = free_port();
+    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
+    let base = vec![
+        ("Content-Type", "application/json".to_owned()),
+        ("Accept", "application/json, text/event-stream".to_owned()),
+    ];
+    let init = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "xpd-legacy-http-gate", "version": "1.0"}
+        }
+    })
+    .to_string();
+    let (init_code, init_head, init_body) = http_exchange(port, &init, &base);
+    let session = init_head
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("mcp-session-id"))
+        .map(|(_, value)| value.trim().to_owned());
+    let mut in_session = base.clone();
+    in_session.push(("Mcp-Session-Id", session.clone().unwrap_or_default()));
+    let (ready_code, _) = http_post(
+        port,
+        &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
+        &in_session,
+    );
+    let (list_code, list_body) = http_post(
+        port,
+        &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}).to_string(),
+        &in_session,
+    );
+    stop_proc(proc);
+    assert!(
+        init_code == 200 && session.is_some(),
+        "MCP HTTP 2025-11-25 initialize must open a session, got {init_code}: {init_head} {init_body}"
+    );
+    assert_eq!(ready_code, 202, "MCP HTTP legacy initialized failed");
+    assert!(
+        list_code == 200 && list_body.contains("discovery_gate"),
+        "MCP HTTP legacy tools/list returned {list_code}: {list_body}"
+    );
+    assert!(
+        !list_body.contains("resultType"),
+        "MCP HTTP legacy tools/list must keep the wire shape without resultType"
+    );
 }

@@ -65,12 +65,14 @@ project root resolution
 └── otherwise                                 use the server's starting working directory
 ```
 
+MCP [deprecates client roots](https://github.com/modelcontextprotocol/modelcontextprotocol/pull/2577) (SEP-2577). Use `--root` or `XPD_MCP_ROOT` instead of `XPD_MCP_USE_CLIENT_ROOTS`.
+
 When running over Streamable HTTP, set a server-side root with `--root` or `XPD_MCP_ROOT`. Binding a non-loopback `--host` or widening `XPD_MCP_ALLOWED_HOSTS` beyond loopback requires `XPD_MCP_AUTH_TOKEN` for bearer authentication. Inbound `Host` and `Origin` validation stay enforced by default.
 
 | Flag | Environment variable | Default | Effect |
 | --- | --- | --- | --- |
 | `--root PATH` | `XPD_MCP_ROOT` | Working directory or client root | Sets the project root boundary |
-| None | `XPD_MCP_USE_CLIENT_ROOTS` | Unset | Uses MCP client roots on stdio when no fixed root is set |
+| None | `XPD_MCP_USE_CLIENT_ROOTS` | Unset | Deprecated. Uses MCP client roots on stdio when no fixed root is set |
 | None | `XPD_MCP_AUTH_TOKEN` | Unset | Bearer token for HTTP clients, required on non-loopback hosts |
 | None | `XPD_MCP_ALLOWED_HOSTS` | Loopback hosts | Comma-separated extra `Host` authorities allowed over HTTP |
 | None | `XPD_MCP_ALLOWED_ORIGINS` | Empty (rejects browser `Origin`) | Comma-separated RFC 6454 browser origins allowed over HTTP |
