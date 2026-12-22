@@ -27,7 +27,7 @@ use super::STATIC_CACHE_TTL_MS;
 const DYNAMIC_CACHE_TTL_MS: u64 = 0;
 
 const VERSION_URI: &str = "xpd://version";
-const RULES_URI: &str = "xpd://rules";
+pub(super) const RULES_URI: &str = "xpd://rules";
 const PACK_TEMPLATE: &str = "xpd://rules/{package}";
 const RULE_TEMPLATE: &str = "xpd://rules/{package}/{rule}";
 
@@ -57,7 +57,7 @@ struct CachedCatalog {
     source: CatalogSource,
 }
 
-type InputStamp = (PathBuf, u128, u64);
+pub(super) type InputStamp = (PathBuf, u128, u64);
 type RootCatalogEntry = (Vec<InputStamp>, Arc<CachedCatalog>);
 
 /// Cached per-root rule catalogs invalidated whenever local rule or config mtime/size changes.
@@ -214,7 +214,8 @@ impl CachedCatalog {
     }
 }
 
-fn collect_rule_inputs(root: &Path) -> Vec<InputStamp> {
+/// Stamps every file that decides the rule catalog of `root`.
+pub(super) fn collect_rule_inputs(root: &Path) -> Vec<InputStamp> {
     let Ok(boundary) = root.canonicalize() else {
         return Vec::new();
     };
