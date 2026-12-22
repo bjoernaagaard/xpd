@@ -133,6 +133,31 @@ fn canonical_api_namespace_packages() {
 }
 
 #[test]
+fn canonical_api_package_roots() {
+    let import = "from scipy.stats import norm\n";
+    for (package, init) in [
+        ("src", "src/__init__.py"),
+        ("python", "python/__init__.py"),
+        ("billing", "billing/sub/__init__.py"),
+    ] {
+        let nested = format!("{package}/sub/use.py");
+        let dir = project(
+            &format!(
+                "[tool.xpd.canonical-apis]\n\"scipy.stats.norm\" = \"{package}.distributions.Normal\"\n"
+            ),
+            &[
+                (init, ""),
+                (&nested, import),
+                (&format!("{package}/distributions.py"), import),
+            ],
+        );
+        let data = check(dir.path(), &[".", "--rule", "python/canonical-api"]);
+        let files: Vec<_> = rows(&data, "issues").iter().map(file).collect();
+        assert_eq!(files, [nested], "{init}");
+    }
+}
+
+#[test]
 fn workspace_apis() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
