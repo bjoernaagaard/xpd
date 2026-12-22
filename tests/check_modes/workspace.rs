@@ -95,6 +95,8 @@ fn canonical_api_namespace_packages() {
             ("tests/test_use.py", import),
             ("src/other/use.py", import),
             ("src/other/billing/use.py", import),
+            ("lib/billing/__init__.py", ""),
+            ("lib/billing/use.py", import),
         ],
     );
     let root = dir.path();
@@ -110,6 +112,7 @@ fn canonical_api_namespace_packages() {
             files,
             [
                 "billing/sub/use.py",
+                "lib/billing/use.py",
                 "python/billing/sub/use.py",
                 "src/billing/sub/use.py",
             ],
