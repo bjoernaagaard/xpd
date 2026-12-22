@@ -14,7 +14,7 @@ use crate::package_check::{self, Calls};
 use crate::report::Issue;
 use crate::scan::{self, Fixed, Linted, Scanned};
 use crate::settings::Settings;
-use crate::source::File;
+use crate::source::{File, language_of};
 use crate::style::Style;
 use crate::venv::{Distributions, Venv};
 use crate::version::Version;
@@ -49,7 +49,7 @@ impl Workspace {
             &ctx.sources,
         );
         let misses = cache_miss_indices(&ctx.sources, &preloaded);
-        let (mut needed, corpus_tokens) = collect_corpus_hints(&ctx.sources, &misses);
+        let (mut needed, corpus_tokens) = collect_corpus_hints(&ctx.files, &ctx.sources, &misses);
         let local = ctx.catalog.packs.clone();
         if misses.is_empty() {
             ctx.catalog
@@ -144,7 +144,7 @@ impl Workspace {
                 .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
             ctx.catalog.add_untangle_pack(ctx.selected.as_ref())?;
         } else {
-            let (needed, corpus_tokens) = collect_corpus_hints(&ctx.sources, &misses);
+            let (needed, corpus_tokens) = collect_corpus_hints(&ctx.files, &ctx.sources, &misses);
             let local = ctx.catalog.packs.clone();
             ctx.catalog.add_check_packs_for_corpus(
                 &local,
@@ -223,7 +223,8 @@ impl Workspace {
         let mut ctx = prepare_check_context(root, config, filters, paths)?;
         let installed = distributions(&ctx.environment);
         let all_indices: Vec<usize> = (0..ctx.files.len()).collect();
-        let (mut needed, initial_borrowed) = collect_corpus_hints(&ctx.sources, &all_indices);
+        let (mut needed, initial_borrowed) =
+            collect_corpus_hints(&ctx.files, &ctx.sources, &all_indices);
         let mut corpus_tokens: Option<HashSet<String>> =
             initial_borrowed.map(|tokens| tokens.into_iter().map(str::to_owned).collect());
         let local = ctx.catalog.packs.clone();
@@ -263,10 +264,12 @@ impl Workspace {
                         &cache,
                         &ctx.settings,
                         &mut |after| {
-                            missing.extend(pack::source_modules(after).filter(|module| {
-                                !needed.contains(module)
-                                    && ctx.selected.as_ref().is_none_or(|s| s.contains(module))
-                            }));
+                            missing.extend(pack::source_modules(after, language_of(path)).filter(
+                                |module| {
+                                    !needed.contains(module)
+                                        && ctx.selected.as_ref().is_none_or(|s| s.contains(module))
+                                },
+                            ));
                             if let Some(before) = borrowed_tokens.as_ref() {
                                 let mut after_toks = HashSet::new();
                                 scan::collect_ident_tokens(after, &mut after_toks);
@@ -414,10 +417,11 @@ pub(crate) fn attach_workspace_rules(
         issue.fix == Some(Applicability::Unsafe)
             && crate::fix_spec::is_python_workspace_fix_rule(issue.id.package(), issue.id.name())
     });
-    let has_generic_verb = scanned
-        .issues
-        .iter()
-        .any(|issue| issue.id.package() == "python" && issue.id.name() == "generic-verb-name");
+    let has_generic_verb = scanned.issues.iter().any(|issue| {
+        issue.id.package() == "python"
+            && issue.id.name() == "generic-verb-name"
+            && language_of(&issue.file) == ast_grep_language::SupportLang::Python
+    });
     let run_untangle = !files.is_empty() && crate::workspace_rules::has_active_rules(catalog);
     if !run_untangle && !has_py_ws_candidates && !has_generic_verb {
         return Ok(scanned);
@@ -474,6 +478,9 @@ pub(crate) fn attach_workspace_rules(
     Ok(scanned)
 }
 
+/// Checks Python findings against the whole project. With `keep_parsed`, returns the parsed files
+/// for the workspace rules. Its `abs_by_shown` is empty when the project folder is not `root`,
+/// because its keys would then name other files than the paths of the run do.
 #[expect(
     clippy::too_many_arguments,
     clippy::fn_params_excessive_bools,
@@ -523,7 +530,7 @@ fn reconcile_python_workspace_issues(
             .par_iter()
             .map(|p| std::fs::read_to_string(p).ok())
             .collect();
-        let parsed_ws = crate::codemod::python_workspace::parse_python_workspace(
+        let mut parsed_ws = crate::codemod::python_workspace::parse_python_workspace(
             &ws_root,
             &ws_files,
             &ws_sources,
@@ -538,6 +545,10 @@ fn reconcile_python_workspace_issues(
                 &ws_root, &parsed_ws, issues,
             );
         }
+        if ws_root != root {
+            parsed_ws.abs_by_shown.clear();
+        }
+        return keep_parsed.then_some(parsed_ws);
     }
     None
 }
@@ -617,7 +628,11 @@ fn cache_miss_indices(sources: &[Option<String>], preloaded: &[Option<Linted>]) 
         .collect()
 }
 
+/// Bundled packs that the files at `indices` can activate, and the identifiers their rules can
+/// match. Identifiers come from every language, because `python/generic-verb-name` and other
+/// rules that a token prefilter can drop also report on JavaScript, Go and Rust.
 fn collect_corpus_hints<'a>(
+    files: &[PathBuf],
     sources: &'a [Option<String>],
     indices: &[usize],
 ) -> (HashSet<&'static str>, Option<HashSet<&'a str>>) {
@@ -628,7 +643,12 @@ fn collect_corpus_hints<'a>(
     }
     let needed: HashSet<&'static str> = indices
         .par_iter()
-        .flat_map_iter(|&idx| pack::source_modules(sources[idx].as_deref().unwrap_or_default()))
+        .flat_map_iter(|&idx| {
+            pack::source_modules(
+                sources[idx].as_deref().unwrap_or_default(),
+                language_of(&files[idx]),
+            )
+        })
         .collect();
     let has_suppressions = indices.par_iter().any(|&idx| {
         sources[idx]

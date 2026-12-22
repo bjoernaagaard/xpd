@@ -17,7 +17,7 @@ use crate::fix_safety::Applicability;
 use crate::pack::Pack;
 use crate::scan::{self, EditBatch, Fix, Linted, ScanCache, Scanned, ScannedFile};
 use crate::settings::Settings;
-use crate::source::File;
+use crate::source::{File, language_of};
 use crate::venv::Distributions;
 
 /// Context needed to lazily activate newly imported packs after reviewed writes.
@@ -81,7 +81,8 @@ pub(crate) fn review_with_lazy_packs(
             );
             return Ok(assemble_scanned(outcome.results, outcome.fixed));
         }
-        let needs_reload = had_all_hits || needs_pack_reload(&outcome.modified, lazy);
+        let needs_reload =
+            had_all_hits || needs_pack_reload(request.files, &outcome.modified, lazy);
         if !needs_reload {
             rescan_modified(
                 request.root,
@@ -108,11 +109,11 @@ pub(crate) fn review_with_lazy_packs(
     } else {
         lazy.corpus_tokens.cloned()
     };
-    for (_, rewritten) in &outcome.modified {
+    for (idx, rewritten) in &outcome.modified {
         if rewritten.contains("ast-grep-ignore") {
             expanded_tokens = None;
         }
-        for module in crate::pack::source_modules(rewritten) {
+        for module in crate::pack::source_modules(rewritten, language_of(&request.files[*idx])) {
             if lazy.selected.is_none_or(|s| s.contains(module)) {
                 lazy.needed.insert(module);
             }
@@ -184,10 +185,14 @@ fn save_review_cache(
     check_cache.save_updates(updates);
 }
 
-fn needs_pack_reload(modified: &[(usize, String)], lazy: &LazyPacks<'_>) -> bool {
-    modified.iter().any(|(_, rewritten)| {
+fn needs_pack_reload(
+    files: &[PathBuf],
+    modified: &[(usize, String)],
+    lazy: &LazyPacks<'_>,
+) -> bool {
+    modified.iter().any(|(idx, rewritten)| {
         rewritten.contains("ast-grep-ignore")
-            || crate::pack::source_modules(rewritten).any(|module| {
+            || crate::pack::source_modules(rewritten, language_of(&files[*idx])).any(|module| {
                 !lazy.needed.contains(module) && lazy.selected.is_none_or(|s| s.contains(module))
             })
             || lazy.corpus_tokens.is_some_and(|before| {

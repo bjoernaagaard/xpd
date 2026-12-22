@@ -181,16 +181,18 @@ impl MapOptions {
                     .top
                     .and_then(|git_root| abs.strip_prefix(git_root).ok())
                     .map(|rel| rel.to_string_lossy().replace('\\', "/"));
-                let pipelines = steps::read_parsed(&crate::syntax::parse(&text))
+                let syntax_root = crate::syntax::parse(&text);
+                let pipelines = steps::read_parsed(&syntax_root)
                     .iter()
                     .map(|pipeline| PipelineMap::new(&shown, pipeline))
                     .collect();
-                let facts = untangle::extract_workspace_file(
+                let facts = untangle::extract_workspace_file_with_root(
                     shown,
                     tracked,
                     abs,
                     SupportLang::Python,
                     &text,
+                    Some(&syntax_root),
                     tree,
                     &listing,
                 );

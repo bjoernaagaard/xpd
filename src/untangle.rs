@@ -103,25 +103,12 @@ pub(crate) struct WorkspaceFileFacts {
     rust: Option<rust_graph::RustModule>,
 }
 
-/// Extracts serializable workspace-rule facts from one source file without touching git history.
-pub(crate) fn extract_workspace_file(
-    shown: String,
-    tracked: Option<String>,
-    absolute: PathBuf,
-    language: SupportLang,
-    text: &str,
-    tree: Tree<'_>,
-    listing: &Listing,
-) -> WorkspaceFileFacts {
-    extract_workspace_file_with_root(
-        shown, tracked, absolute, language, text, None, tree, listing,
-    )
-}
-
-/// Extracts workspace-rule facts from one source file, reusing `preparsed` when available.
+/// Extracts serializable workspace-rule facts from one source file without touching git history,
+/// reusing `preparsed` when available. Clone, helper and expression facts stay empty outside
+/// production Python, because every rule that reads them skips other files.
 #[expect(
     clippy::too_many_arguments,
-    reason = "mirrors extract_workspace_file with an optional pre-parsed AST"
+    reason = "one file's identity, text, optional pre-parsed AST and repository context"
 )]
 pub(crate) fn extract_workspace_file_with_root(
     shown: String,
@@ -152,17 +139,20 @@ pub(crate) fn extract_workspace_file_with_root(
     let defaults = python.as_ref().map(|facts| {
         redundancy::extract_default_arg_facts(root, facts.module_name.as_deref(), &absolute)
     });
-    let lookalikes = if language == SupportLang::Python {
+    let production = python
+        .as_ref()
+        .is_some_and(|facts| facts.zone == crate::zones::Zone::Production);
+    let lookalikes = if production {
         crate::lookalikes::definitions(&root.root())
     } else {
         Vec::new()
     };
-    let helper_forms = if language == SupportLang::Python {
+    let helper_forms = if production {
         inline_helpers::file_forms(&root.root())
     } else {
         inline_helpers::FileForms::default()
     };
-    let expressions = if language == SupportLang::Python {
+    let expressions = if production {
         inline_expressions::file_expressions(&root.root())
     } else {
         inline_expressions::FileExpressions::default()
