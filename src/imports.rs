@@ -16,6 +16,8 @@ use crate::syntax::{self, Node, Root};
 /// The file that makes a folder a package.
 const INIT: &str = "__init__.py";
 
+pub(crate) const SOURCE_DIRS: [&str; 2] = ["src", "python"];
+
 /// Whether `found` holds for a module that the file at `path` loads. `root` is the parsed file,
 /// which may be newer than the one on disk. The nearest modules are read first.
 pub(crate) fn any_loaded(path: &Path, root: &Root, found: impl Fn(&Root) -> bool) -> bool {
@@ -135,7 +137,11 @@ pub(crate) struct Import {
 pub(crate) fn module_name(path: &Path, is_file: impl Fn(&Path) -> bool) -> Option<String> {
     let package = path.parent().unwrap_or(Path::new(""));
     let top = import_root(package, is_file);
-    let relative = path.strip_prefix(top).ok()?;
+    relative_module_name(path.strip_prefix(top).ok()?)
+}
+
+/// The dotted name of a Python file relative to its import root.
+pub(crate) fn relative_module_name(relative: &Path) -> Option<String> {
     let mut parts: Vec<String> = relative
         .components()
         .filter_map(|part| part.as_os_str().to_str().map(str::to_owned))
@@ -206,7 +212,7 @@ fn resolve_absolute_module(
         {
             return Some(found);
         }
-        for sub in ["src", "python"] {
+        for sub in SOURCE_DIRS {
             let root = ancestor.join(sub);
             if root != top
                 && let Some(found) = module_file(&root, parts, is_file)

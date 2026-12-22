@@ -1,10 +1,24 @@
 //! Project-declared API equivalents, checked without importing the project.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
 
 use super::{AnalyzerLocation, Parsed, RustAnalyzerSink, active_pack_rules};
+use crate::imports;
 use crate::python_ast::{imports_of, resolved_name};
 use crate::zones::{Zone, classify_file_zone};
+
+fn project_module_name(path: &Path) -> Option<String> {
+    let Some(manifest) = crate::package_check::nearest_pyproject(path.parent()?) else {
+        return imports::module_name(path, Path::is_file);
+    };
+    let relative = path.strip_prefix(manifest.parent()?).ok()?;
+    let module = imports::SOURCE_DIRS
+        .iter()
+        .find_map(|dir| relative.strip_prefix(dir).ok())
+        .unwrap_or(relative);
+    imports::relative_module_name(module)
+}
 
 fn within(name: &str, module: &str) -> bool {
     name == module
@@ -31,9 +45,7 @@ pub(super) fn check(
     else {
         return;
     };
-    let Some(module) =
-        crate::imports::module_name(file.disk.unwrap_or(file.path), std::path::Path::is_file)
-    else {
+    let Some(module) = project_module_name(file.disk.unwrap_or(file.path)) else {
         return;
     };
     let index = parsed.index();
