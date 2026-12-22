@@ -22,4 +22,4 @@ sequenceDiagram
 
 ## Errors
 
-Paths outside the project root and invalid arguments return MCP errors. Failing discovery gate checks return as normal structured results.
+Paths outside the project root and invalid arguments return tool results with `isError: true` and a message that says what to change, so an agent can correct the call. An unknown tool name returns the JSON-RPC error `-32601`. Failing discovery gate checks return as normal structured results.

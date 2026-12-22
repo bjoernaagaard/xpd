@@ -15,4 +15,4 @@ The call below returns the metadata and Markdown documentation for `pandas/chain
 
 ## Errors
 
-Invalid severity or category arguments return MCP validation errors.
+Invalid severity or category arguments return a tool result with `isError: true`.
