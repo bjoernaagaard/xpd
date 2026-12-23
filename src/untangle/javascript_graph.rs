@@ -718,7 +718,8 @@ fn eager_import(node: &Node<'_>) -> bool {
     })
 }
 
-fn normalized_path(path: &Path) -> PathBuf {
+/// `path` without `.` and `..` parts, read as text so that symbolic links stay as they are.
+pub(crate) fn normalized_path(path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
     for component in path.components() {
         match component {

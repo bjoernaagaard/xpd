@@ -11,6 +11,8 @@ use crate::zones::{Zone, classify_file_zone};
 /// The dotted names that the file at `path` can have, the likeliest first. A source folder settles
 /// the name. Elsewhere, both the project folder and the outermost `__init__.py` can start a package.
 fn project_module_names(path: &Path) -> Vec<String> {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = &crate::untangle::normalized_path(&absolute);
     let regular = imports::module_name(path, Path::is_file);
     let manifest = path
         .parent()
