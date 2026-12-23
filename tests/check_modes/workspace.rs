@@ -122,10 +122,14 @@ fn canonical_api_namespace_packages() {
 
     let sub = root.join("src/billing/sub");
     let absolute = sub.join("use.py");
+    let other = root.join("src/other");
     for (cwd, target) in [
         (root, "src/billing/sub/use.py"),
         (&sub, "use.py"),
         (root, absolute.to_str().unwrap()),
+        (root, "src/other/../billing/sub/use.py"),
+        (&other, "../billing/sub/use.py"),
+        (&other, ".."),
     ] {
         let data = check(cwd, &[target, "--rule", "python/canonical-api"]);
         assert_eq!(rows(&data, "issues").len(), 1, "{cwd:?} {target:?}: {data}");
