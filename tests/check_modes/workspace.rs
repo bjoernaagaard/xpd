@@ -81,6 +81,87 @@ frame.sort_values("x", ascending=True)
 }
 
 #[test]
+fn canonical_api_namespace_packages() {
+    let import = "from scipy.stats import norm\n";
+    let dir = project(
+        r#"[tool.xpd.canonical-apis]
+"scipy.stats.norm" = "billing.distributions.Normal"
+"#,
+        &[
+            ("src/billing/sub/use.py", import),
+            ("billing/sub/use.py", import),
+            ("python/billing/sub/use.py", import),
+            ("src/billing/distributions/helpers.py", import),
+            ("tests/test_use.py", import),
+            ("src/other/use.py", import),
+            ("src/other/billing/use.py", import),
+            ("lib/billing/__init__.py", ""),
+            ("lib/billing/use.py", import),
+        ],
+    );
+    let root = dir.path();
+    for with_init in [false, true] {
+        if with_init {
+            write(root, "src/billing/__init__.py", "");
+            write(root, "src/other/__init__.py", "");
+        }
+        let data = check(root, &[".", "--rule", "python/canonical-api"]);
+        let mut files = rows(&data, "issues").iter().map(file).collect::<Vec<_>>();
+        files.sort_unstable();
+        assert_eq!(
+            files,
+            [
+                "billing/sub/use.py",
+                "lib/billing/use.py",
+                "python/billing/sub/use.py",
+                "src/billing/sub/use.py",
+            ],
+            "with_init={with_init}"
+        );
+    }
+
+    let sub = root.join("src/billing/sub");
+    let absolute = sub.join("use.py");
+    let other = root.join("src/other");
+    for (cwd, target) in [
+        (root, "src/billing/sub/use.py"),
+        (&sub, "use.py"),
+        (root, absolute.to_str().unwrap()),
+        (root, "src/other/../billing/sub/use.py"),
+        (&other, "../billing/sub/use.py"),
+        (&other, ".."),
+    ] {
+        let data = check(cwd, &[target, "--rule", "python/canonical-api"]);
+        assert_eq!(rows(&data, "issues").len(), 1, "{cwd:?} {target:?}: {data}");
+    }
+}
+
+#[test]
+fn canonical_api_package_roots() {
+    let import = "from scipy.stats import norm\n";
+    for (package, init) in [
+        ("src", "src/__init__.py"),
+        ("python", "python/__init__.py"),
+        ("billing", "billing/sub/__init__.py"),
+    ] {
+        let nested = format!("{package}/sub/use.py");
+        let dir = project(
+            &format!(
+                "[tool.xpd.canonical-apis]\n\"scipy.stats.norm\" = \"{package}.distributions.Normal\"\n"
+            ),
+            &[
+                (init, ""),
+                (&nested, import),
+                (&format!("{package}/distributions.py"), import),
+            ],
+        );
+        let data = check(dir.path(), &[".", "--rule", "python/canonical-api"]);
+        let files: Vec<_> = rows(&data, "issues").iter().map(file).collect();
+        assert_eq!(files, [nested], "{init}");
+    }
+}
+
+#[test]
 fn workspace_apis() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

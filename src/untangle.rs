@@ -18,6 +18,8 @@ mod rust_graph;
 mod symbol_reach;
 mod validators;
 
+pub(crate) use javascript_graph::normalized_path;
+
 use std::collections::HashSet;
 use std::path::PathBuf;
 

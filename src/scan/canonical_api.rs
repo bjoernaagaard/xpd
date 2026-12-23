@@ -1,10 +1,40 @@
 //! Project-declared API equivalents, checked without importing the project.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
 
 use super::{AnalyzerLocation, Parsed, RustAnalyzerSink, active_pack_rules};
+use crate::imports;
 use crate::python_ast::{imports_of, resolved_name};
 use crate::zones::{Zone, classify_file_zone};
+
+/// The dotted names that the file at `path` can have, the likeliest first. A source folder settles
+/// the name. Elsewhere, both the project folder and the outermost `__init__.py` can start a package.
+fn project_module_names(path: &Path) -> Vec<String> {
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = &crate::untangle::normalized_path(&absolute);
+    let regular = imports::module_name(path, Path::is_file);
+    let manifest = path
+        .parent()
+        .and_then(crate::package_check::nearest_pyproject);
+    let project = manifest.as_deref().and_then(Path::parent);
+    let Some((project, relative)) =
+        project.and_then(|project| Some((project, path.strip_prefix(project).ok()?)))
+    else {
+        return regular.into_iter().collect();
+    };
+    let in_source = imports::SOURCE_DIRS.iter().find_map(|dir| {
+        let module = relative.strip_prefix(dir).ok()?;
+        (!project.join(dir).join("__init__.py").is_file()).then_some(module)
+    });
+    match in_source {
+        Some(module) => imports::relative_module_name(module).into_iter().collect(),
+        None => imports::relative_module_name(relative)
+            .into_iter()
+            .chain(regular)
+            .collect(),
+    }
+}
 
 fn within(name: &str, module: &str) -> bool {
     name == module
@@ -31,19 +61,17 @@ pub(super) fn check(
     else {
         return;
     };
-    let Some(module) =
-        crate::imports::module_name(file.disk.unwrap_or(file.path), std::path::Path::is_file)
-    else {
-        return;
-    };
+    let names = project_module_names(file.disk.unwrap_or(file.path));
     let index = parsed.index();
     for (external, canonical) in mapping {
         let Some((owner, _)) = canonical.rsplit_once('.') else {
             continue;
         };
         let package = owner.split('.').next().unwrap_or(owner);
-        let implementation = module == owner || (owner != package && within(&module, owner));
-        if !within(&module, package) || implementation {
+        let Some(module) = names.iter().find(|name| within(name, package)) else {
+            continue;
+        };
+        if module == owner || (owner != package && within(module, owner)) {
             continue;
         }
 
