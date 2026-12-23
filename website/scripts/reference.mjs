@@ -23,7 +23,7 @@ const PYTHON_VERSION = '3.14';
 
 const runInRepository = (command, args, options = {}) => run(command, args, { cwd: repository, ...options });
 
-const SAMPLE_LIBRARIES = ['pandas==3.1.1', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5', 'plotly==7.1.0'].map((pin) =>
+const SAMPLE_LIBRARIES = ['pandas==3.1.2', 'pyarrow==26.0.1', 'scikit-learn==1.9.1', 'joblib==1.6.0', 'numpy==2.5.5', 'plotly==7.2.0'].map((pin) =>
   process.env.XPD_NEWEST_LIBRARIES ? pin.split('==')[0] : pin,
 );
 

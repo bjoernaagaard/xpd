@@ -5,9 +5,9 @@ Run `uvx xpd@latest find "<task>"` before choosing a library function to search 
 ```console
 $ uvx xpd@latest find "rounded bars" --kind recipe --format text
 Recipes
-plotly/recipe/rounded-bars [recipe] [installed 7.1]
+plotly/recipe/rounded-bars [recipe] [installed 7.2]
 Rounded Bars
-pandas/recipe/round-each-value-in-the-index-to-the [recipe] [installed 3.1.1]
+pandas/recipe/round-each-value-in-the-index-to-the [recipe] [installed 3.1.2]
 Round each value in the Index to the given number of decimals.
 numpy/recipe/round-to-nearest-integer-towards-zero [recipe] [installed 2.5.5]
 Round to nearest integer towards zero.
