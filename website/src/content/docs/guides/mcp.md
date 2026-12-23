@@ -54,6 +54,34 @@ Browse live schemas and examples in the [MCP reference](../../mcp/).
 
 The server also exposes four workflow [prompts](../../mcp/prompts/) and live rule catalog [resources](../../mcp/resources/) with argument completion.
 
+## Get told when rules change
+
+A client that speaks MCP `2026-07-28` can open one `subscriptions/listen` request and learn when the project's rules change, so it does not have to read them again and again.
+
+```json
+{
+  "notifications": {
+    "resourcesListChanged": true,
+    "resourceSubscriptions": ["xpd://rules", "xpd://rules/pandas"]
+  }
+}
+```
+
+xpd first sends `notifications/subscriptions/acknowledged` with the part of the request that it accepts. While the subscription is open, xpd checks `sgconfig.yml`, `xpd.yml`, `pyproject.toml` and the project's rule files once per second. When one of them is added, edited or deleted, xpd sends these notifications.
+
+| You ask for | xpd sends |
+| --- | --- |
+| `resourcesListChanged` | `notifications/resources/list_changed` |
+| `resourceSubscriptions` | `notifications/resources/updated` for each URI you listed |
+
+A notification means that the resource may have changed. xpd does not work out which rule an edit touched, so read the resource again to see its current text.
+
+- You can subscribe to `xpd://rules`, `xpd://rules/{package}` and `xpd://rules/{package}/{rule}`. The package or rule does not have to exist yet.
+- xpd leaves every other URI out of the acknowledgment, such as `xpd://version`, which never changes while the server runs.
+- To stop, send `notifications/cancelled` with the ID of the listen request on stdio, or close the response stream on HTTP.
+- With `XPD_MCP_USE_CLIENT_ROOTS` and no fixed root, xpd does not know which folder to watch. It then does not offer subscriptions and answers `subscriptions/listen` with the error `-32601`. Set `--root` or `XPD_MCP_ROOT` to use them.
+- Clients on older MCP versions are not offered subscriptions, and `resources/subscribe` is not available.
+
 ## Project root and security
 
 Every file path passed to a tool must stay inside the resolved project root.

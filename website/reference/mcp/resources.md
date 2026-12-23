@@ -9,6 +9,8 @@ Every rule as a JSON list, with the same fields as `uvx xpd@latest catalog --for
 It lists the project's own rules as well, and reads them again after the project's
 `sgconfig.yml`, `xpd.yml` or a rule file has changed.
 
+A client can [subscribe](../../guides/mcp/#get-told-when-rules-change) to the list, to one pack or to one rule.
+
 ## xpd://version
 
 The resource holds the installed xpd version and nothing else.

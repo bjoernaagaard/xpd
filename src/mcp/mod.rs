@@ -2,8 +2,8 @@
 //!
 //! Spawns a Tokio runtime only inside `xpd mcp`, keeping CLI commands synchronous while serving
 //! MCP `2026-07-28` (`server/discover`, full tool parity, SEP-2663 background tasks,
-//! SEP-2549 caching, JSON Schema 2020-12 structured outputs, SEP-2322 MRTR roots, and opt-in
-//! Streamable HTTP with bearer-token enforcement off loopback).
+//! SEP-2549 caching, SEP-2575 rule catalog subscriptions, JSON Schema 2020-12 structured outputs,
+//! SEP-2322 MRTR roots, and opt-in Streamable HTTP with bearer-token enforcement off loopback).
 
 #[expect(
     deprecated,
@@ -11,6 +11,7 @@
 )]
 mod client_roots;
 mod root;
+mod subscriptions;
 mod surfaces;
 mod tools;
 
@@ -35,20 +36,23 @@ use rmcp::handler::server::common::reject_cursor;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CancelTaskParams, CompleteRequestParams,
     CompleteResult, GetPromptRequestParams, GetPromptResponse, GetTaskParams, GetTaskResult,
-    Implementation, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
-    ListToolsResult, PaginatedRequestParams, ProtocolVersion, ReadResourceRequestParams,
-    ReadResourceResponse, ServerCapabilities, ServerConfig, Tool, UpdateTaskParams,
+    Implementation, InitializeRequestParams, InitializeResult, ListPromptsResult,
+    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ProtocolVersion, ReadResourceRequestParams, ReadResourceResponse, ResourcesCapability,
+    ServerCapabilities, ServerConfig, SubscriptionFilter, Tool, UpdateTaskParams,
 };
-use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
+use rmcp::service::{RequestContext, RoleServer, ServerInitializeError, SubscriptionContext};
 use rmcp::task_manager::TaskManager;
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{ServerHandler, ServiceExt as _};
 use tokio::net::TcpListener;
+use tokio_util::io::InspectReader;
 use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 
 use self::root::{ProjectPolicy, ProjectRoot};
+use self::subscriptions::Subscriptions;
 use self::surfaces::CatalogCache;
 
 const WEBSITE_URL: &str = "https://xpd.dynd.ai/";
@@ -142,6 +146,7 @@ struct XpdMcpServer {
     policy: Arc<ProjectPolicy>,
     tasks: Arc<TaskManager>,
     catalogs: Arc<CatalogCache>,
+    subscriptions: Subscriptions,
 }
 
 impl fmt::Debug for XpdMcpServer {
@@ -163,19 +168,25 @@ impl XpdMcpServer {
             policy,
             tasks,
             catalogs,
+            subscriptions: Subscriptions::default(),
         }
     }
 }
 
 impl ServerHandler for XpdMcpServer {
     fn get_info(&self) -> ServerConfig {
-        let capabilities = ServerCapabilities::builder()
+        let mut capabilities = ServerCapabilities::builder()
             .enable_tools()
             .enable_resources()
+            .enable_resources_list_changed()
+            .enable_resources_subscribe()
             .enable_prompts()
             .enable_completions()
             .enable_tasks()
             .build();
+        if self.policy.fixed_root().is_none() {
+            capabilities.resources = Some(ResourcesCapability::default());
+        }
         let info = Implementation::new("xpd", env!("XPD_BUILD_VERSION"))
             .with_title("xpd — Python Data & ML Linter")
             .with_website_url(WEBSITE_URL);
@@ -183,6 +194,37 @@ impl ServerHandler for XpdMcpServer {
             .with_server_info(info)
             .with_instructions(server_instructions())
             .with_protocol_version(ProtocolVersion::LATEST)
+    }
+
+    /// Answers clients older than `2026-07-28`, which cannot call `subscriptions/listen`, without
+    /// the resource subscription capabilities.
+    fn initialize(
+        &self,
+        request: InitializeRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<InitializeResult, McpError>> + Send + '_ {
+        context.peer.set_peer_info(request.clone());
+        std::future::ready(self.negotiate_initialize(&request).map(|mut info| {
+            info.capabilities.resources = Some(ResourcesCapability::default());
+            info
+        }))
+    }
+
+    /// Refuses subscriptions without a fixed root: on `2026-07-28` client roots arrive only as
+    /// answers to single requests, so there is no known folder to watch.
+    fn accepted_subscription_filter(
+        &self,
+        requested: &SubscriptionFilter,
+    ) -> Option<SubscriptionFilter> {
+        let root = self.policy.fixed_root()?;
+        Some(self.subscriptions.accept(root.path(), requested))
+    }
+
+    async fn listen(&self, context: SubscriptionContext) -> Result<(), McpError> {
+        let Some(root) = self.policy.fixed_root() else {
+            return Ok(());
+        };
+        self.subscriptions.serve(root.path(), &context).await
     }
 
     fn list_tools(
@@ -349,7 +391,14 @@ async fn run_mcp_async(policy: ProjectPolicy, options: McpOptions) -> Result<()>
                 Arc::clone(&tasks),
                 Arc::clone(&catalogs),
             );
-            match server.serve(rmcp::transport::stdio()).await {
+            let input_closed = server.subscriptions.input_closed.clone();
+            let (stdin, stdout) = rmcp::transport::stdio();
+            let stdin = InspectReader::new(stdin, move |read: &[u8]| {
+                if read.is_empty() {
+                    input_closed.cancel();
+                }
+            });
+            match server.serve((stdin, stdout)).await {
                 Ok(running) => {
                     let _ = running.waiting().await;
                     tasks.shutdown();
@@ -710,3 +759,7 @@ fn extract_request_authority(
 #[cfg(test)]
 #[path = "../../tests/unit/mcp_http_security.rs"]
 mod http_security_tests;
+
+#[cfg(test)]
+#[path = "../../tests/unit/mcp_subscriptions.rs"]
+mod subscription_tests;
