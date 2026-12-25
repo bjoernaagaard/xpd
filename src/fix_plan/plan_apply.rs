@@ -53,7 +53,7 @@ pub(crate) fn apply_answers(
         .map(|p| (p.plan_id.as_str(), p))
         .collect();
     let spec_lookup = build_spec_lookup(workspace);
-    let scan_cache = crate::scan::ScanCache::new(&workspace.catalog);
+    let scan_cache = crate::scan::ScanCache::new(&workspace.catalog).in_project(root);
     let mut spec_resolver = PlanSpecResolver {
         per_file_specs: BTreeMap::new(),
         scan_cache: &scan_cache,

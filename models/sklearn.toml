@@ -17,3 +17,10 @@ names = [
   "pipeline.make_pipeline",
   "pipeline.make_union",
 ]
+
+[[slots]]
+names = ["utils.validation.validate_data"]
+values = [
+  { slot = 0, dtype = "keyword", ndim = 2 },
+  { slot = 1, dtype = "keyword", ndim = 1 },
+]

@@ -107,6 +107,8 @@ pub enum DtypeRule {
     BothArguments,
     /// The dtype that the first argument names.
     Cast,
+    /// The `dtype=` argument, without which nothing is known about the result.
+    Keyword,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,7 +129,7 @@ pub enum NdimRule {
 /// What a `NumPy` call or array method makes from its arguments.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ArrayTransfer {
-    /// The name below `numpy` for a function, such as `linalg.inv`, or the name of the method.
+    /// The dotted path of a function, such as `numpy.linalg.inv`, or the name of a method.
     pub name: &'static str,
     /// The place in the returned tuple, for a function that returns several arrays.
     pub slot: Option<u8>,

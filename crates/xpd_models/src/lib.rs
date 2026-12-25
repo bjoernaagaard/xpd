@@ -48,8 +48,8 @@ pub fn attribute(library: Library, on: Shape, name: &str) -> Option<&'static Mem
     })
 }
 
-/// What the `NumPy` function `name`, such as `linalg.inv`, makes. `slot` is the place in the
-/// tuple that it returns.
+/// What the function with the dotted path `name`, such as `numpy.linalg.inv`, makes. `slot` is the
+/// place in the tuple that it returns.
 pub fn array_function(name: &str, slot: Option<u8>) -> Option<&'static ArrayTransfer> {
     find(generated::ARRAY_FUNCTIONS, |entry| {
         (entry.name, entry.slot).cmp(&(name, slot))

@@ -1,0 +1,23 @@
+[package]
+name = "xpd_facts"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "What the values of a Python file are, as Salsa queries over its definitions"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+ruff_db.workspace = true
+ruff_python_ast.workspace = true
+ruff_text_size.workspace = true
+salsa.workspace = true
+serde.workspace = true
+xpd_db.workspace = true
+xpd_models.workspace = true
+xpd_python = { workspace = true, features = ["semantics"] }
+
+[lints]
+workspace = true

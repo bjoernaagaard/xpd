@@ -8,12 +8,16 @@
 #[cfg(feature = "semantics")]
 mod database;
 #[cfg(feature = "semantics")]
+mod flow;
+#[cfg(feature = "semantics")]
 mod semantics;
 mod syntax;
 pub mod syntax_view;
 
 #[cfg(feature = "semantics")]
-pub use database::ProjectDatabase;
+pub use database::{Db, ProjectDatabase};
+#[cfg(feature = "semantics")]
+pub use flow::Source;
 #[cfg(feature = "semantics")]
 pub use semantics::{QualifiedName, Reaching, Resolution, Semantics};
 pub use syntax::{parse_python, parses_python, parses_python_cells};

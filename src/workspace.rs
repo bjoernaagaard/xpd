@@ -141,7 +141,7 @@ impl Workspace {
                 installed,
                 Some(&Demand::union(demands)),
             )?;
-            let cache = scan::ScanCache::for_env(&ctx.catalog, installed);
+            let cache = scan::ScanCache::for_env(&ctx.catalog, installed).in_project(&ctx.root);
             let work: Vec<_> = misses.iter().copied().zip(detected).collect();
             let scanned_misses: Vec<(usize, Linted)> = scan::par_map_lpt(
                 &work,
@@ -225,7 +225,7 @@ impl Workspace {
                 installed,
                 Some(&demand),
             )?;
-            let cache = scan::ScanCache::for_env(&ctx.catalog, installed);
+            let cache = scan::ScanCache::for_env(&ctx.catalog, installed).in_project(&ctx.root);
             let pass = pending
                 .into_par_iter()
                 .map(|idx| {
@@ -306,16 +306,16 @@ impl Workspace {
     }
 
     pub(crate) fn analyze(&self, file: File<'_>, source: &str) -> Linted {
-        scan::analyze(file, source, &self.catalog, &self.settings)
+        scan::analyze(&self.root, file, source, &self.catalog, &self.settings)
     }
 
     /// Creates a reusable scanner cache shared across all files in one survey.
     pub(crate) fn scan_cache(&self) -> scan::ScanCache<'_> {
-        scan::ScanCache::new(&self.catalog)
+        scan::ScanCache::new(&self.catalog).in_project(&self.root)
     }
 
     pub(crate) fn fix(&self, file: File<'_>, source: String, allowed: Applicability) -> Fixed {
-        scan::fix_source(file, source, &self.catalog, allowed)
+        scan::fix_source(&self.root, file, source, &self.catalog, allowed)
     }
 
     /// `untangle/unused-dependency` warnings for the nearest `pyproject.toml`, silent without a venv.

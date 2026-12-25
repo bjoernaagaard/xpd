@@ -39,6 +39,7 @@ ty_python_semantic = "=0.0.25"
 ty_site_packages = "=0.0.25"
 ty_vendored = "=0.0.25"
 xpd_db = { path = "crates/xpd_db" }
+xpd_facts = { path = "crates/xpd_facts" }
 xpd_lint = { path = "crates/xpd_lint" }
 xpd_models = { path = "crates/xpd_models" }
 xpd_python = { path = "crates/xpd_python", default-features = false }
@@ -140,6 +141,7 @@ unicode-normalization = "0.1.26"
 sha2 = "0.11.3"
 faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
+xpd_facts.workspace = true
 xpd_lint.workspace = true
 xpd_models.workspace = true
 xpd_python = { workspace = true, features = ["semantics"] }
@@ -191,6 +193,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.ty_python_core]
+opt-level = 3
+
+[profile.release.package.xpd_facts]
 opt-level = 3
 
 [profile.release.package.xpd_lint]

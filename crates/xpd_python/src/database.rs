@@ -19,6 +19,10 @@ use ty_python_semantic::lint::{LintRegistry, RuleSelection};
 use ty_python_semantic::{AnalysisSettings, PythonVersionWithSource, default_lint_registry};
 use xpd_db::{Environment, OverlaySystem, ProjectInput};
 
+/// What a query needs to ask both about the project and about its code.
+#[salsa::db]
+pub trait Db: ty_python_semantic::Db + xpd_db::Db {}
+
 /// Everything that queries about one Python project read. A clone is a cheap handle for another
 /// thread, and a write waits until every clone is dropped.
 #[salsa::db]
@@ -34,16 +38,20 @@ pub struct ProjectDatabase {
 }
 
 impl ProjectDatabase {
-    /// Opens the project at `root`, which also resolves its own imports, with the packages of
-    /// `environment`.
+    /// Opens the project at `root` with the packages of `environment`. The project's own imports
+    /// resolve from `root` and from its `src` and `python` folders.
     pub fn new(
         system: OverlaySystem,
         root: &SystemPath,
         environment: Environment,
     ) -> Result<Self, SearchPathSettingsError> {
+        let sources = std::iter::once(root.to_path_buf())
+            .chain(["src", "python"].map(|folder| root.join(folder)))
+            .filter(|folder| system.is_directory(folder))
+            .collect();
         let search_paths = SearchPathSettings {
             site_packages_paths: environment.site_packages,
-            ..SearchPathSettings::new(vec![root.to_path_buf()])
+            ..SearchPathSettings::new(sources)
         }
         .to_search_paths(&system, ty_vendored::file_system(), &FallibleStrategy)?;
         let mut db = Self {
@@ -111,6 +119,9 @@ impl ruff_db::Db for ProjectDatabase {
         &self.files
     }
 }
+
+#[salsa::db]
+impl Db for ProjectDatabase {}
 
 #[salsa::db]
 impl ty_module_resolver::Db for ProjectDatabase {}

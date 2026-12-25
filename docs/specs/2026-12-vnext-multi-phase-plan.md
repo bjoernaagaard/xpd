@@ -51,7 +51,7 @@ Every future agent picking up one PR below MUST respect these verified repositor
 PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [MERGED #39]
   ├──► PR-02 (#37, CI: weekly Astral canary + release perf budget + macOS wheel)  [MERGED #40]
   └──► PR-03 (#28, Phase 2: SyntaxView + xpd_rule_compiler + xpd_lint + 3 oracles) [MERGED #41]
-         └──► PR-04 (#29, Phase 3: xpd_models + xpd_facts + mutations/effects)
+         └──► PR-04 (#29, Phase 3: xpd_models + xpd_facts + mutations/effects) [PR-04a: #42]
                 ├──► PR-05 (#30, Phase 4a: xpd_fix core + overlay Verifier + Transaction + templates/plans)
                 │      └──► PR-06 (#30, Phase 4b: family-by-family structuralFix port)
                 │             └──► PR-07 (#31, Phase 5: xpd_graph + untangle + workspaceFix + notebooks + cache gate)
@@ -119,7 +119,9 @@ PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [MERGED 
 
 ### `PR-04` — Phase 3: Salsa Domain Fact Engine (`xpd_facts`), Dual-Output `xpd_models` & Mutations/Effects ([#29](https://github.com/bjoernaagaard/xpd/issues/29))
 
-- [ ] **Depends on:** `PR-03`.
+- [x] **`PR-04a` (#42):** `models/*.toml`, `xpd_models`, `xpd_facts`, and the metadata predicates `holds`, `frame`, `array`, `frameScript` and `unlessKeysProven` on `xpd_facts`. The report of `samples/` is byte-identical, and the `Registry` probe has `0` false positives. `frames`, `arrays` and `key_guarantees` have no callers left and wait for owner-confirmed deletion.
+- [ ] **Rest of `PR-04`:** port the file-level `rustAnalyzer` rules, and move the last callers of `names`, `python_effects` and `return_identity`.
+- [x] **Depends on:** `PR-03`.
 - [ ] **Files it may edit:** `Cargo.toml`, `Cargo.lock`, `models/*.toml` (new), `crates/xpd_models/**` (new), `crates/xpd_facts/**` (new), `crates/xpd_python/**` (`Semantics` extensions), `crates/xpd_lint/**`, `crates/xpd_rules/**` (port `optimize`, `harden`, `bloat`, `lookalikes`, `math_opt_static`, `mock_echo`, `steps`), `examples/xtask.rs` (model codegen + layers).
 - [ ] **The one change it builds:** Author `models/*.toml` generating both `.pyi` overlays for `ty` and static transfer tables for `xpd_facts`; implement `DomainFact`, `Truth`, `definition_fact`, `function_effects`, `mutations` (for `inplace=True` / subscript aliasing), `exported_fact`, and on-demand `ty_python_semantic` evidence; port file-level `rustAnalyzer` Python rules onto `xpd_facts`.
 - [ ] **The result you see:** One Salsa fact engine replaces `names`, `frames`, `arrays`, `python_effects`, `key_guarantees`, and `return_identity` with zero hardcoded depth/node cutoffs and deterministic no-`.venv` behavior.

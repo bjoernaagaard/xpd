@@ -474,9 +474,10 @@ impl Output {
         member_rows(&mut self.attributes, library, &model.attributes)?;
         for group in &model.arrays {
             for name in &group.names {
+                let path = format!("{library}.{name}");
                 self.array_functions.add(
-                    (name.clone(), None),
-                    transfer_row(name, None, &group.transfer),
+                    (path.clone(), None),
+                    transfer_row(&path, None, &group.transfer),
                 )?;
                 let returned = match group.transfer.array.as_str() {
                     "always" => stubs.annotation("array"),
@@ -487,10 +488,11 @@ impl Output {
         }
         for group in &model.slots {
             for name in &group.names {
+                let path = format!("{library}.{name}");
                 for value in &group.values {
                     self.array_functions.add(
-                        (name.clone(), value.slot),
-                        transfer_row(name, group.requires_ndim, value),
+                        (path.clone(), value.slot),
+                        transfer_row(&path, group.requires_ndim, value),
                     )?;
                 }
             }

@@ -4200,6 +4200,7 @@ dependencies = [
  "toml_edit",
  "tower-service",
  "unicode-normalization",
+ "xpd_facts",
  "xpd_lint",
  "xpd_models",
  "xpd_python",
@@ -4220,6 +4221,20 @@ dependencies = [
  "tempfile",
  "ty_module_resolver",
  "ty_site_packages",
+]
+
+[[package]]
+name = "xpd_facts"
+version = "0.0.0"
+dependencies = [
+ "ruff_db",
+ "ruff_python_ast",
+ "ruff_text_size",
+ "salsa",
+ "serde",
+ "xpd_db",
+ "xpd_models",
+ "xpd_python",
 ]
 
 [[package]]
@@ -4305,6 +4320,7 @@ dependencies = [
  "bit-set",
  "rayon",
  "serde_json",
+ "xpd_facts",
  "xpd_lint",
  "xpd_python",
  "xpd_rule_ir",

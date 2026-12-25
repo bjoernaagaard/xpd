@@ -1,7 +1,12 @@
 //! The limits on the work of the compiled engine.
 
+use std::ops::Range;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use rayon::ThreadPoolBuilder;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use xpd_facts::{FactsHost, is_modelled};
 use xpd_lint::{ScanStats, Scratch};
 use xpd_python::SyntaxView;
 use xpd_rules::bundled_linter;
@@ -52,6 +57,74 @@ fn samples_scan_within_the_limits() {
             f64::from(lines) / time.as_secs_f64() >= 45_000.0,
             "{lines} lines in {time:?}"
         );
+    }
+}
+
+/// Matches the bundled documents in `files` and then asks what every value is that a match of a
+/// modelled library captured, which is more than the metadata of the rules asks. Counts the nodes
+/// that no document matched, the values, and the values that needed a type from ty.
+fn scan_with_facts(files: &[(PathBuf, String)]) -> (u64, usize, usize) {
+    let linter = bundled_linter();
+    let host = FactsHost::new(&corpus::repository());
+    let program = linter.program();
+    files
+        .par_iter()
+        .map_init(Scratch::default, |scratch, (path, source)| {
+            let view = SyntaxView::parse(source);
+            let (matches, stats) = linter.scan(&view, source, &gated_packs(source), scratch);
+            let modelled: Vec<_> = (matches.iter())
+                .filter(|found| {
+                    let pack = program.documents[found.document.index()].pack;
+                    is_modelled(&program.packs[usize::from(pack.0)])
+                })
+                .collect();
+            let unmatched = stats.nodes_visited - matches.len() as u64;
+            if modelled.is_empty() {
+                return (unmatched, 0, 0);
+            }
+            let facts = host.file(Some(path), source);
+            let bytes = |range: &Range<u32>| range.start as usize..range.end as usize;
+            let mut asked = 0;
+            for found in modelled {
+                facts.calls_foreign_method(&bytes(&(found.start..found.end)));
+                for captured in found.captures.iter().filter(|captured| !captured.multiple) {
+                    if let Some(range) = &captured.range {
+                        facts.fact(&bytes(range));
+                        asked += 1;
+                    }
+                }
+            }
+            (unmatched, asked, facts.type_queries())
+        })
+        .reduce(|| (0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2))
+}
+
+#[test]
+fn facts_answer_within_the_limits() {
+    let threads = ThreadPoolBuilder::new().num_threads(8).build().unwrap();
+    let samples = corpus::samples();
+    let only = |name: &str| -> Vec<_> {
+        (samples.iter().filter(|(path, _)| path.ends_with(name)))
+            .cloned()
+            .collect()
+    };
+    let limits = [
+        ("samples", samples.clone(), 150),
+        ("samples/good.py", only("samples/good.py"), 15),
+        (
+            "samples/pandas/chaining.py",
+            only("samples/pandas/chaining.py"),
+            15,
+        ),
+    ];
+    for (name, files, limit) in limits {
+        let ((unmatched, asked, typed), time) =
+            fastest(|| threads.install(|| scan_with_facts(&files)));
+        println!("{name}: {asked} values, {typed} types, {unmatched} nodes in {time:?}");
+        assert!(typed as u64 * 20 <= unmatched, "{typed} of {unmatched}");
+        if TIMED {
+            assert!(time <= Duration::from_millis(limit), "{name}: {time:?}");
+        }
     }
 }
 

@@ -213,7 +213,7 @@ fn run_python_workspace_passes(
             .map(|name| format!("python/{name}"))
             .collect(),
     );
-    let cache = crate::scan::ScanCache::new(&py_catalog);
+    let cache = crate::scan::ScanCache::new(&py_catalog).in_project(root);
     let resolved: Vec<(&PathBuf, PathBuf)> = selected
         .iter()
         .filter_map(|path| {
