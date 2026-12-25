@@ -48,9 +48,9 @@ Every future agent picking up one PR below MUST respect these verified repositor
 ## 3. PR Landing Order & Dependency Graph
 
 ```text
-PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [IN PROGRESS]
-  ├──► PR-02 (#37, CI: weekly Astral canary + release perf budget + macOS wheel)  [parallel after PR-01]
-  └──► PR-03 (#28, Phase 2: SyntaxView + xpd_rule_compiler + xpd_lint + 3 oracles)
+PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [MERGED #39]
+  ├──► PR-02 (#37, CI: weekly Astral canary + release perf budget + macOS wheel)  [MERGED #40]
+  └──► PR-03 (#28, Phase 2: SyntaxView + xpd_rule_compiler + xpd_lint + 3 oracles) [IN PROGRESS #41]
          └──► PR-04 (#29, Phase 3: xpd_models + xpd_facts + mutations/effects)
                 ├──► PR-05 (#30, Phase 4a: xpd_fix core + overlay Verifier + Transaction + templates/plans)
                 │      └──► PR-06 (#30, Phase 4b: family-by-family structuralFix port)
@@ -78,29 +78,29 @@ PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [IN PROG
 
 ## 4. Per-PR Execution Checklists
 
-### `PR-01` — Phase 1: Workspace Foundation, `libcst` Removal, Quarantine & `Session` ([#27](https://github.com/bjoernaagaard/xpd/issues/27)) *(in progress)*
+### `PR-01` — Phase 1: Workspace Foundation, `libcst` Removal, Quarantine & `Session` ([#27](https://github.com/bjoernaagaard/xpd/issues/27)) *(merged in #39 at `74deb5f3`)*
 
-- [ ] **Depends on:** `main` (`1baff2ad`).
-- [ ] **Files it may edit:** `Cargo.toml`, `Cargo.lock`, `deny.toml`, `pyproject.toml`, `.github/scripts/check_dependency_ceiling.py`, `examples/xtask.rs`, `rules/sklearn/pinball-linprog.yml`, `rules/numpy/unpackbits-popcount.yml`, `crates/{xpd_wire,xpd_rule_ir,xpd_db,xpd_python}/**`, `src/{lib,syntax,service,cli,lsp,workflow_id,fix_safety,severity,rule_id}.rs`, `src/mcp/tools.rs`, `src/fix_plan/plan_apply.rs`, `src/codemod/{files,python_workspace,untangle_fixes}.rs`, `src/scan/mod.rs`.
-- [ ] **The one change it builds:** Fix the 2 broken YAML patterns, establish the layered Cargo workspace (`xpd_wire`, `xpd_rule_ir`, `xpd_db`, `xpd_python`) with `deny.toml` quarantine + `xtask check-layers`, replace all 5 `libcst` call sites with `xpd_python`, and add `src/service.rs` (`Session`).
-- [ ] **The result you see:** Zero `libcst` in `Cargo.lock`, zero `RUSTSEC-2024-0436` / `PSF-2.0` (`libcst`), live `xpd_python` parsing & `ProjectDatabase` unit tests, enforced layer DAG.
-- [ ] **Unit verification:** `cargo fmt --all -- --check`, `uvx tombi==1.12.1 lint --offline`, `tools/comments.py lint`, `check_dependency_ceiling.py`, `cargo deny check --all-features`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps`, `cargo test --locked --workspace`, `xtask check-layers`, `xtask check-rule-admission`.
-- [ ] **Live surface verification:** `xtask verify-fixes samples --unsafe-fixes --verify-plans` exits 0; `xpd find --check indexes/questions.json` exits 0; `XPD_NO_CACHE=1 xpd check samples --format json` matches `12.4.0` baseline (except documented fixes from the 2 repaired rules); `tests/protocol_surfaces.rs` and `tests/check_modes.rs` pass.
-- [ ] **Perf verification:** Paired release `XPD_NO_CACHE=1 xpd check samples -j 1` vs `12.4.0` baseline; fail if wall/CPU regresses (expected `-15%` to `-21%` CPU win from `libcst` removal).
-- [ ] **Review gate:** Cross-model review before merge. No legacy `src/` module deletion yet.
+- [x] **Depends on:** `main` (`1baff2ad`).
+- [x] **Files it may edit:** `Cargo.toml`, `Cargo.lock`, `deny.toml`, `pyproject.toml`, `.github/scripts/check_dependency_ceiling.py`, `examples/xtask.rs`, `rules/sklearn/pinball-linprog.yml`, `rules/numpy/unpackbits-popcount.yml`, `crates/{xpd_wire,xpd_rule_ir,xpd_db,xpd_python}/**`, `src/{lib,syntax,service,cli,lsp,workflow_id,fix_safety,severity,rule_id}.rs`, `src/mcp/tools.rs`, `src/fix_plan/plan_apply.rs`, `src/codemod/{files,python_workspace,untangle_fixes}.rs`, `src/scan/mod.rs`.
+- [x] **The one change it builds:** Fix the 2 broken YAML patterns, establish the layered Cargo workspace (`xpd_wire`, `xpd_rule_ir`, `xpd_db`, `xpd_python`) with `deny.toml` quarantine + `xtask check-layers`, replace all 5 `libcst` call sites with `xpd_python`, and add `src/service.rs` (`Session`).
+- [x] **The result you see:** Zero `libcst` in `Cargo.lock`, zero `RUSTSEC-2024-0436` / `PSF-2.0` (`libcst`), live `xpd_python` parsing & `ProjectDatabase` unit tests, enforced layer DAG.
+- [x] **Unit verification:** `cargo fmt --all -- --check`, `uvx tombi==1.12.1 lint --offline`, `tools/comments.py lint`, `check_dependency_ceiling.py`, `cargo deny check --all-features`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`, `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps`, `cargo test --locked --workspace`, `xtask check-layers`, `xtask check-rule-admission`.
+- [x] **Live surface verification:** `xtask verify-fixes samples --unsafe-fixes --verify-plans` exits 0; `xpd find --check indexes/questions.json` exits 0; `XPD_NO_CACHE=1 xpd check samples --format json` matches `12.4.0` baseline (except documented fixes from the 2 repaired rules); `tests/protocol_surfaces.rs` and `tests/check_modes.rs` pass.
+- [x] **Perf verification:** Paired release `XPD_NO_CACHE=1 xpd check samples -j 1` vs `12.4.0` baseline; fail if wall/CPU regresses (expected `-15%` to `-21%` CPU win from `libcst` removal).
+- [x] **Review gate:** Cross-model review before merge. No legacy `src/` module deletion yet.
 
 ---
 
-### `PR-02` — CI Hardening, Astral Canary, Release Perf Budget & macOS Wheel ([#37](https://github.com/bjoernaagaard/xpd/issues/37))
+### `PR-02` — CI Hardening, Astral Canary, Release Perf Budget & macOS Wheel ([#37](https://github.com/bjoernaagaard/xpd/issues/37)) *(merged in #40 at `99c5b41b`)*
 
-- [ ] **Depends on:** `PR-01`. Independent of `PR-03`.
-- [ ] **Files it may edit:** `.github/workflows/astral-canary.yml` (new), `.github/scripts/check_perf_budget.py`, `docs/releasing.md`.
-- [ ] **The one change it builds:** Add non-gating weekly Astral `0.0.x` canary workflow, switch `check_perf_budget.py` from debug to paired release builds (`-j 1`, `-j 8`, RSS, finding count), and add macOS arm64 + wheel-from-sdist smoke verification notes.
-- [ ] **The result you see:** Automated weekly warning on upstream `0.0.x` churn and trustworthy paired release benchmarks.
-- [ ] **Unit verification:** `actionlint`, `zizmor`, `ruff check`, `tools/comments.py lint`, bespoke `Gap:`/`Upstream:` script header check.
-- [ ] **Live surface verification:** Run `python3 .github/scripts/check_perf_budget.py` against a paired release build; verify macOS arm64 wheel build on `mini` (via T3 linked environment) and wheel-from-sdist on `vps`.
-- [ ] **Perf verification:** Confirm paired release comparison completes with `< 5%` run-to-run variance and prints wall ms, CPU s, peak RSS, and finding count.
-- [ ] **Review gate:** Cross-model review before merge.
+- [x] **Depends on:** `PR-01`. Independent of `PR-03`.
+- [x] **Files it may edit:** `.github/workflows/astral-canary.yml` (new), `.github/scripts/check_perf_budget.py`, `docs/releasing.md`.
+- [x] **The one change it builds:** Add non-gating weekly Astral `0.0.x` canary workflow, switch `check_perf_budget.py` from debug to paired release builds (`-j 1`, `-j 8`, RSS, finding count), and add macOS arm64 + wheel-from-sdist smoke verification notes.
+- [x] **The result you see:** Automated weekly warning on upstream `0.0.x` churn and trustworthy paired release benchmarks.
+- [x] **Unit verification:** `actionlint`, `zizmor`, `ruff check`, `tools/comments.py lint`, bespoke `Gap:`/`Upstream:` script header check.
+- [x] **Live surface verification:** Run `python3 .github/scripts/check_perf_budget.py` against a paired release build; verify macOS arm64 wheel build on `mini` (via T3 linked environment) and wheel-from-sdist on `vps`.
+- [x] **Perf verification:** Confirm paired release comparison completes with `< 5%` run-to-run variance and prints wall ms, CPU s, peak RSS, and finding count.
+- [x] **Review gate:** Cross-model review before merge.
 
 ---
 

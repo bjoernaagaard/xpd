@@ -26,7 +26,7 @@ fn kind_set(kinds: &[SynKind]) -> KindSet {
     kinds.iter().map(|kind| kind_number(*kind)).collect()
 }
 
-/// The kinds whose text can hold any word, so a word at their end need not be a node.
+/// The kinds whose text can hold any word, so a word at their end need not be a leaf token.
 fn prose() -> KindSet {
     kind_set(&[
         SynKind::StringContent,
@@ -37,8 +37,39 @@ fn prose() -> KindSet {
 }
 
 fn is_word(text: &str) -> bool {
-    text.bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    !text.is_empty()
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Whether `text` is a valid Python identifier leaf token without whitespace or punctuation.
+fn is_ident(text: &str) -> bool {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first == '_' || first.is_alphabetic()) && chars.all(|ch| ch == '_' || ch.is_alphanumeric())
+}
+
+/// Whether `text` could appear right after `.` inside a single Python float or imaginary literal
+/// token (such as `1.j` or `1.e5`), where the suffix is not a separate leaf token.
+fn is_float_tail(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if matches!(bytes, [b'j' | b'J']) {
+        return true;
+    }
+    let Some((b'e' | b'E', rest)) = bytes.split_first() else {
+        return false;
+    };
+    let digits = rest
+        .strip_suffix(b"j")
+        .or_else(|| rest.strip_suffix(b"J"))
+        .unwrap_or(rest);
+    !digits.is_empty()
+        && digits
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || *byte == b'_')
 }
 
 fn merged(sets: impl IntoIterator<Item = Vec<AtomId>>) -> Vec<AtomId> {
@@ -127,6 +158,27 @@ impl Shared {
             .collect();
     }
 
+    /// The anchor identifier of each text in `set` for a node whose kind ends with an
+    /// identifier leaf (`identifier`, `attribute`, or `dotted_name`). Returns `None` if any
+    /// member's trailing segment is not a bare identifier, falling back safely to kind dispatch.
+    fn anchor_tails(&mut self, set: TextSetId) -> Anchors {
+        let members: Vec<String> = self.program.text_sets[set.index()]
+            .members
+            .iter()
+            .map(|member| self.program.atoms.text(*member).to_owned())
+            .collect();
+        let atoms = &mut self.program.atoms;
+        let mut found = Vec::with_capacity(members.len());
+        for text in members {
+            let tail = text.rsplit('.').next().unwrap_or_default().trim();
+            if !is_ident(tail) {
+                return None;
+            }
+            found.push(atoms.intern(tail));
+        }
+        Some(merged([found]))
+    }
+
     /// The last dotted part of each text of a set, and with `whole` the texts themselves.
     fn tails(&mut self, set: TextSetId, whole: bool) -> Vec<AtomId> {
         let atoms = &mut self.program.atoms;
@@ -178,7 +230,7 @@ impl Shared {
             MatcherOp::TextIn(set) | MatcherOp::TailIn { names: set, .. }
                 if ends_with_anchor(kind) =>
             {
-                Some(self.tails(set, false))
+                self.anchor_tails(set)
             }
             MatcherOp::Has {
                 then,
@@ -304,16 +356,32 @@ impl Shared {
                 }
             }
             MatcherOp::TailIn { names, .. }
-                if kinds.is_some_and(|kinds| kinds.intersection(prose()).is_empty()) =>
+                if kinds.is_some_and(|kinds| {
+                    !kinds.is_empty() && kinds.intersection(prose()).is_empty()
+                }) && self.program.text_sets[names.index()]
+                    .members
+                    .iter()
+                    .all(|member| {
+                        let text = self.program.atoms.text(*member);
+                        is_ident(text) && !is_float_tail(text)
+                    }) =>
             {
                 vec![self.tails(names, false)]
             }
             MatcherOp::Inside { then, .. }
             | MatcherOp::Precedes { then, .. }
             | MatcherOp::Follows { then, .. } => self.required(then, None, checks),
-            MatcherOp::Has { then, field, .. } => {
-                let kinds = field.map(|_| KindSet::ALL.difference(prose()));
-                self.required(then, kinds, checks)
+            MatcherOp::Has { then, stop, field } => {
+                let child_kinds = match (stop, field) {
+                    (Stop::Neighbor, Some(field))
+                        if xpd_python::field_id("format_specifier").map(|id| FieldId(id.id()))
+                            != Some(field) =>
+                    {
+                        Some(KindSet::ALL.difference(prose()))
+                    }
+                    _ => None,
+                };
+                self.required(then, child_kinds, checks)
             }
             MatcherOp::Pattern(pattern) => {
                 let node = self.program.patterns[pattern.index()].node.clone();

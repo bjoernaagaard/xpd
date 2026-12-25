@@ -121,3 +121,28 @@ fn a_rust_rule_runs_in_the_same_pass() {
     assert_eq!(view.node(node).kind, SynKind::ExceptClause);
     assert_eq!((matches.len(), stats.candidates_tried), (0, 0));
 }
+
+#[test]
+fn dispatch_prefilters_stay_sound_on_strings_floats_and_spaced_attributes() {
+    let csv = "rule: { kind: assignment, has: { field: right, stopBy: end, regex: '\\.csv$' } }";
+    assert_eq!(
+        matches(csv, "", "path = \"data.csv\"\n"),
+        ["path = \"data.csv\""]
+    );
+
+    let float = "rule: { kind: float, regex: '\\.0$' }";
+    assert_eq!(matches(float, "", "num = 1.0\n"), ["1.0"]);
+
+    let exp_float = "rule: { kind: float, regex: '\\.e5$' }";
+    assert_eq!(matches(exp_float, "", "num = 1.e5\n"), ["1.e5"]);
+
+    let imag = "rule: { kind: float, regex: '\\.j$' }";
+    assert_eq!(matches(imag, "", "num = 1.j\n"), ["1.j"]);
+
+    let fmt_spec =
+        "rule: { kind: interpolation, has: { field: format_specifier, regex: '\\.foo$' } }";
+    assert_eq!(matches(fmt_spec, "", "s = f\"{x:.foo}\"\n"), ["{x:.foo}"]);
+
+    let spaced = "rule: { kind: attribute, regex: '^x \\. y$' }";
+    assert_eq!(matches(spaced, "", "x . y\n"), ["x . y"]);
+}

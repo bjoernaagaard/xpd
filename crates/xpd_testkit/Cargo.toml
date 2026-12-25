@@ -14,13 +14,13 @@ ast-grep-config.workspace = true
 ast-grep-core.workspace = true
 ast-grep-language.workspace = true
 bit-set.workspace = true
-rayon.workspace = true
 serde_json.workspace = true
 xpd_lint.workspace = true
 xpd_python.workspace = true
 xpd_rules.workspace = true
 
 [dev-dependencies]
+rayon.workspace = true
 xpd_rule_ir.workspace = true
 
 [lints]
