@@ -2,23 +2,36 @@
 # Upstream: https://github.com/sharkdp/hyperfine
 """Gate the median paired slowdown against the pre-migration main revision.
 
-Advance BASE_REV only after reviewing the ratios. Both binaries use the locked dev profile.
+Advance BASE_REV only after reviewing the ratios. Both binaries are locked release builds;
+pass a release build as the candidate.
 """
 
 import argparse
+import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 from _gate_lib import ROOT, git, write
 
-BASE_REV = "64955d10ffbfc2804c1ca5a598b518c3ae37826a"
+BASE_REV = "74deb5f37a3d800cb83d5c935e8e8ec333ff179c"
 SLOWDOWN = 1.5
 PACKAGES, FILES = 120, 8
+SAMPLE_PAIRS, FIXTURE_PAIRS = 8, 40
+GNU_TIME = Path("/usr/bin/time")
+
+
+class Sample(NamedTuple):
+    wall_ms: float
+    cpu_s: float | None
+    rss_mb: float | None
+    findings: int
 
 
 def monorepo(repo: Path) -> None:
@@ -63,14 +76,15 @@ def build_baseline(target: Path) -> Path:
     common = subprocess.check_output(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, text=True
     ).strip()
+    cmake = [] if shutil.which("cmake") else ["uv", "run", "--no-project", "--with", "cmake"]
     subprocess.run(
         [
+            *cmake,
             "cargo",
             "install",
             "--quiet",
             "--locked",
             "--force",
-            "--debug",
             "--git",
             Path(common).as_uri(),
             "--rev",
@@ -108,26 +122,43 @@ def check_cases() -> None:
         raise AssertionError("isolated scheduling delay")
 
 
-def measure(
-    root: Path, args: list[str], baseline: Path, candidate: Path
-) -> list[tuple[float, float]]:
-    env = {**os.environ, "XPD_NO_CACHE": "1"}
+def run_check(root: Path, args: list[str], binary: Path, report: Path) -> Sample:
+    timed = GNU_TIME.is_file() and sys.platform == "linux"
+    prefix = [GNU_TIME, "-v", "-o", report] if timed else []
+    start = time.perf_counter()
+    done = subprocess.run(
+        [*prefix, binary, "check", *args, "--format", "json"],
+        cwd=root,
+        env={**os.environ, "XPD_NO_CACHE": "1"},
+        stdout=subprocess.PIPE,
+        check=False,
+    )
+    wall_ms = (time.perf_counter() - start) * 1000
+    if done.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(done.returncode, done.args)
+    findings = len(json.loads(done.stdout)["issues"])
+    if not timed:
+        return Sample(wall_ms, None, None, findings)
+    stats = dict(
+        line.strip().rsplit(": ", 1) for line in report.read_text().splitlines() if ": " in line
+    )
+    cpu_s = float(stats["User time (seconds)"]) + float(stats["System time (seconds)"])
+    rss_mb = int(stats["Maximum resident set size (kbytes)"]) / 1024
+    return Sample(wall_ms, cpu_s, rss_mb, findings)
 
-    def timed(binary: Path) -> float:
-        start = time.perf_counter()
-        subprocess.run(
-            [binary, "check", *args, "--format", "json"],
-            cwd=root,
-            env=env,
-            stdout=subprocess.DEVNULL,
-            check=True,
-        )
-        return time.perf_counter() - start
+
+def measure(
+    root: Path, args: list[str], binaries: tuple[Path, Path], report: Path, count: int
+) -> list[tuple[Sample, Sample]]:
+    baseline, candidate = binaries
+
+    def timed(binary: Path) -> Sample:
+        return run_check(root, args, binary, report)
 
     timed(baseline)
     timed(candidate)
     pairs = []
-    for i in range(8):
+    for i in range(count):
         if i % 2:
             current = timed(candidate)
             pairs.append((timed(baseline), current))
@@ -136,24 +167,58 @@ def measure(
     return pairs
 
 
+def summarize(label: str, samples: tuple[Sample, ...]) -> str:
+    counts = {sample.findings for sample in samples}
+    if len(counts) != 1:
+        raise AssertionError(f"{label}: finding count varies between runs: {sorted(counts)}")
+    walls = [sample.wall_ms for sample in samples]
+    wall = statistics.median(walls)
+    cpu = rss = "n/a"
+    if samples[0].cpu_s is not None:
+        cpu = f"{statistics.median(sample.cpu_s for sample in samples):.2f} s"
+        rss = f"{statistics.median(sample.rss_mb for sample in samples):.1f} MB"
+    return (
+        f"  {label:9} wall {wall:.1f} ms (range {min(walls):.1f}-{max(walls):.1f}, "
+        f"spread {(max(walls) - min(walls)) / wall:.1%})  CPU {cpu}  peak RSS {rss}  "
+        f"findings {counts.pop()}"
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("xpd", type=Path)
+    parser.add_argument("xpd", type=Path, help="candidate release binary")
+    parser.add_argument(
+        "--baseline", type=Path, help="prebuilt release binary to use instead of building BASE_REV"
+    )
     args = parser.parse_args()
     check_cases()
     candidate = args.xpd.resolve()
-    baseline = build_baseline(candidate.parents[1] / "perf-baseline")
+    if args.baseline:
+        baseline, base_name = args.baseline.resolve(), str(args.baseline)
+    else:
+        baseline = build_baseline(candidate.parents[1] / "perf-baseline")
+        base_name = BASE_REV[:8]
     failed = False
     with tempfile.TemporaryDirectory(prefix="xpd-perf-budget-") as tmp:
         for name, setup, flags in [
-            ("untangle-subpath", monorepo, ["internal", "--rule", "untangle"]),
-            ("check-python", adapter_project, ["."]),
+            ("samples-j1", None, ["samples", "-j", "1"]),
+            ("samples-j8", None, ["samples", "-j", "8"]),
+            ("untangle-subpath", monorepo, ["internal", "--rule", "untangle", "-j", "8"]),
+            ("check-python", adapter_project, [".", "-j", "8"]),
         ]:
-            root = Path(tmp) / name
-            root.mkdir()
-            setup(root)
-            ratio, regression = compare(measure(root, flags, baseline, candidate))
-            print(f"perf budget: {name} vs {BASE_REV[:8]} {ratio:.3f}x (limit {SLOWDOWN}x)")
+            root = ROOT
+            if setup:
+                root = Path(tmp) / name
+                root.mkdir()
+                setup(root)
+            count = FIXTURE_PAIRS if setup else SAMPLE_PAIRS
+            pairs = measure(root, flags, (baseline, candidate), Path(tmp) / "time.txt", count)
+            ratio, regression = compare([(old.wall_ms, new.wall_ms) for old, new in pairs])
+            print(f"perf budget: {name} vs {base_name} {ratio:.3f}x wall (limit {SLOWDOWN}x)")
+            for label, samples in zip(
+                ("baseline", "candidate"), zip(*pairs, strict=True), strict=True
+            ):
+                print(summarize(label, samples))
             failed |= regression
     return int(failed)
 
