@@ -1,0 +1,19 @@
+library = "sklearn"
+
+[seed]
+classes_with_method = "fit"
+returns = "estimator"
+
+[[methods]]
+on = ["estimator"]
+returns = "receiver"
+names = ["fit", "set_params"]
+
+[[functions]]
+returns = "estimator"
+names = [
+  "clone",
+  "compose.make_column_transformer",
+  "pipeline.make_pipeline",
+  "pipeline.make_union",
+]

@@ -1,0 +1,38 @@
+library = "plotly"
+
+[classes]
+"graph_objs.Figure" = "figure"
+"graph_objects.Figure" = "figure"
+
+[seed]
+functions_with_parameter = "data_frame"
+within = "express"
+returns = "figure"
+
+[[functions]]
+returns = "figure"
+names = ["subplots.make_subplots"]
+
+[[methods]]
+on = ["figure"]
+returns = "receiver"
+names = [
+  "add_annotation",
+  "add_hline",
+  "add_hrect",
+  "add_shape",
+  "add_trace",
+  "add_traces",
+  "add_vline",
+  "add_vrect",
+  "for_each_trace",
+  "for_each_xaxis",
+  "for_each_yaxis",
+  "update_annotations",
+  "update_coloraxes",
+  "update_layout",
+  "update_shapes",
+  "update_traces",
+  "update_xaxes",
+  "update_yaxes",
+]

@@ -39,6 +39,7 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("xpd_wire", 0),
     ("xpd_rule_ir", 1),
     ("xpd_db", 2),
+    ("xpd_models", 2),
     ("xpd_python", 3),
     ("xpd_rule_compiler", 5),
     ("xpd_lint", 6),

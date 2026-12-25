@@ -32,6 +32,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.0.0"
 serde_json = "1.0.157"
 tempfile = { version = "3.27.0", default-features = false }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ty_module_resolver = "=0.0.25"
 ty_python_core = "=0.0.25"
 ty_python_semantic = "=0.0.25"
@@ -39,6 +40,7 @@ ty_site_packages = "=0.0.25"
 ty_vendored = "=0.0.25"
 xpd_db = { path = "crates/xpd_db" }
 xpd_lint = { path = "crates/xpd_lint" }
+xpd_models = { path = "crates/xpd_models" }
 xpd_python = { path = "crates/xpd_python", default-features = false }
 xpd_rule_compiler = { path = "crates/xpd_rule_compiler" }
 xpd_rule_ir = { path = "crates/xpd_rule_ir" }
@@ -94,7 +96,7 @@ homepage.workspace = true
 readme = "README.md"
 keywords = ["pandas", "python", "linter", "ast-grep", "agents"]
 categories = ["command-line-utilities", "development-tools"]
-include = ["/src", "/crates", "/.cargo/config.toml", "/indexes", "/licenses", "/rules", "/py", "/build.rs", "/.github/rule-admission-ratchet.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
+include = ["/src", "/crates", "/.cargo/config.toml", "/indexes", "/licenses", "/models", "/rules", "/py", "/build.rs", "/.github/rule-admission-ratchet.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
 
 [[bin]]
 name = "xpd"
@@ -139,6 +141,7 @@ sha2 = "0.11.3"
 faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
 xpd_lint.workspace = true
+xpd_models.workspace = true
 xpd_python = { workspace = true, features = ["semantics"] }
 xpd_rule_compiler.workspace = true
 xpd_rule_ir.workspace = true

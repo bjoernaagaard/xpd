@@ -50,7 +50,7 @@ Every future agent picking up one PR below MUST respect these verified repositor
 ```text
 PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [MERGED #39]
   ├──► PR-02 (#37, CI: weekly Astral canary + release perf budget + macOS wheel)  [MERGED #40]
-  └──► PR-03 (#28, Phase 2: SyntaxView + xpd_rule_compiler + xpd_lint + 3 oracles) [IN PROGRESS #41]
+  └──► PR-03 (#28, Phase 2: SyntaxView + xpd_rule_compiler + xpd_lint + 3 oracles) [MERGED #41]
          └──► PR-04 (#29, Phase 3: xpd_models + xpd_facts + mutations/effects)
                 ├──► PR-05 (#30, Phase 4a: xpd_fix core + overlay Verifier + Transaction + templates/plans)
                 │      └──► PR-06 (#30, Phase 4b: family-by-family structuralFix port)
@@ -104,16 +104,16 @@ PR-01 (#27, Phase 1: Workspace + libcst->ruff + quarantine + Session)   [MERGED 
 
 ---
 
-### `PR-03` — Phase 2: `SyntaxView`, `xpd_rule_compiler`, `xpd_lint` & 3 Differential Oracles ([#28](https://github.com/bjoernaagaard/xpd/issues/28))
+### `PR-03` — Phase 2: `SyntaxView`, `xpd_rule_compiler`, `xpd_lint` & 3 Differential Oracles ([#28](https://github.com/bjoernaagaard/xpd/issues/28)) *(merged in #41 at `2fb9c077`)*
 
-- [ ] **Depends on:** `PR-01`.
-- [ ] **Files it may edit:** `Cargo.toml`, `Cargo.lock`, `deny.toml`, `.github/scripts/check_dependency_ceiling.py`, `examples/xtask.rs` (layer table), `crates/xpd_python/**` (`SyntaxView`), `crates/xpd_rule_ir/**`, `crates/xpd_rule_compiler/**` (new), `crates/xpd_lint/**` (new), `crates/xpd_rules/**` (new), `crates/xpd_testkit/**` (new dev crate), `src/scan/**` (temporary range bridge).
-- [ ] **The one change it builds:** Implement `SyntaxView` (with graceful error-node handling on broken syntax), AOT + JIT `xpd_rule_compiler` for existing YAML syntax unchanged, `xpd_lint` single-pass executor with `(SynKind, anchor_atom)` dispatch + `FixedBitSet` pack gating, `ast-grep` fallback for unsupported user Python rules, and the 3 dev-only oracles (Tree, Match, Report) + shrinking `Unsupported` ratchet.
-- [ ] **The result you see:** All `2,571` bundled Python docs compile at build time (`Unsupported = 0`) and match `ast-grep-core` across `samples/` and held-out OSS repos.
-- [ ] **Unit verification:** Full CI lint/deny/clippy/doc/layer suite + `xpd_testkit` Tree Oracle (`>= 99.5%` files equal, `100%` on `samples/`, zero panics on broken syntax like `x = = 1`) + Match Oracle (`0` unexplained diffs across all `2,571` docs on `samples/` and held-out pandas/sklearn files) + `candidates_tried / nodes_visited < 2.0` assertion.
-- [ ] **Live surface verification:** `xpd check samples --format json` Report Oracle is byte-identical to `PR-01`; `xpd catalog` reports engine (`compiled` vs `ast-grep`) for user rules; `tests/check_modes.rs` and `tests/protocol_surfaces.rs` pass.
-- [ ] **Perf verification:** Detection-only `check samples -j 1 <= 450 ms` (`>= 45k lines/s`, fail if `> 450 ms`), peak RSS `<= 150 MB` (fail if `> 150 MB`), 5-import empty file `-j 1 <= 12 ms` (trunk baseline `460–534 ms`), program decode `<= 5 ms`.
-- [ ] **Review gate:** Cross-model review before merge. No legacy deletions yet.
+- [x] **Depends on:** `PR-01`.
+- [x] **Files it may edit:** `Cargo.toml`, `Cargo.lock`, `deny.toml`, `.github/scripts/check_dependency_ceiling.py`, `examples/xtask.rs` (layer table), `crates/xpd_python/**` (`SyntaxView`), `crates/xpd_rule_ir/**`, `crates/xpd_rule_compiler/**` (new), `crates/xpd_lint/**` (new), `crates/xpd_rules/**` (new), `crates/xpd_testkit/**` (new dev crate), `src/scan/**` (temporary range bridge).
+- [x] **The one change it builds:** Implement `SyntaxView` (with graceful error-node handling on broken syntax), AOT + JIT `xpd_rule_compiler` for existing YAML syntax unchanged, `xpd_lint` single-pass executor with `(SynKind, anchor_atom)` dispatch + `FixedBitSet` pack gating, `ast-grep` fallback for unsupported user Python rules, and the 3 dev-only oracles (Tree, Match, Report) + shrinking `Unsupported` ratchet.
+- [x] **The result you see:** All `2,571` bundled Python docs compile at build time (`Unsupported = 0`) and match `ast-grep-core` across `samples/` and held-out OSS repos.
+- [x] **Unit verification:** Full CI lint/deny/clippy/doc/layer suite + `xpd_testkit` Tree Oracle (`>= 99.5%` files equal, `100%` on `samples/`, zero panics on broken syntax like `x = = 1`) + Match Oracle (`0` unexplained diffs across all `2,571` docs on `samples/` and held-out pandas/sklearn files) + `candidates_tried / nodes_visited < 2.0` assertion.
+- [x] **Live surface verification:** `xpd check samples --format json` Report Oracle is byte-identical to `PR-01`; `xpd catalog` reports engine (`compiled` vs `ast-grep`) for user rules; `tests/check_modes.rs` and `tests/protocol_surfaces.rs` pass.
+- [x] **Perf verification:** Detection-only `check samples -j 1 <= 450 ms` (`>= 45k lines/s`, fail if `> 450 ms`), peak RSS `<= 150 MB` (fail if `> 150 MB`), 5-import empty file `-j 1 <= 12 ms` (trunk baseline `460–534 ms`), program decode `<= 5 ms`.
+- [x] **Review gate:** Cross-model review before merge. No legacy deletions yet.
 
 ---
 
