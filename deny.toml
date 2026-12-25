@@ -5,16 +5,14 @@ all-features = true
 yanked = "deny"
 unmaintained = "all"
 unused-ignored-advisory = "deny"
-ignore = [
-    { id = "RUSTSEC-2024-0436", allow = ["libcst"], reason = "libcst compile-time macro; unmaintained-only advisory" },
-]
 
 [licenses]
 allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MIT-0", "NCSA", "Unicode-3.0", "Zlib"]
 confidence-threshold = 0.8
 exceptions = [
-    { crate = "libcst@1.9.0", allow = ["PSF-2.0"] },
-    { crate = "xpd", allow = ["MPL-2.0", "PSF-2.0"] },
+    { crate = "colored", allow = ["MPL-2.0"] },
+    { crate = "ruff_unicode_names2", allow = ["Unicode-DFS-2016"] },
+    { crate = "xpd", allow = ["MPL-2.0", "Unicode-DFS-2016"] },
 ]
 
 [bans]
@@ -22,9 +20,10 @@ multiple-versions = "deny"
 wildcards = "deny"
 allow-wildcard-paths = true
 skip = [
-    { crate = "annotate-snippets@0.11.5", reason = "transitive duplicate pinned during ADR 0008 migration" },
     { crate = "bitflags@1.3.2", reason = "transitive duplicate pinned during ADR 0008 migration" },
+    { crate = "hashbrown@0.14.5", reason = "dashmap 6.2.1, used by ruff_db" },
     { crate = "hashbrown@0.16.1", reason = "transitive duplicate pinned during ADR 0008 migration" },
+    { crate = "itertools@0.13.0", reason = "bindgen 0.72.1, a build dependency; ruff and ty use 0.15" },
     { crate = "lock_api@0.4.14", reason = "transitive duplicate pinned during ADR 0008 migration" },
     { crate = "parking_lot@0.12.5", reason = "transitive duplicate pinned during ADR 0008 migration" },
     { crate = "parking_lot_core@0.9.12", reason = "transitive duplicate pinned during ADR 0008 migration" },
@@ -40,6 +39,14 @@ deny = [
     { crate = "openssl", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },
     { crate = "openssl-sys", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },
     { crate = "native-tls", reason = "No unvendored system-header TLS crate in cross-compiled zig wheels" },
+    { crate = "libcst", reason = "Replaced by xpd_python; keep one Python parser" },
+    { crate = "ty_combine", wrappers = ["ty_python_core", "ty_python_semantic"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_module_resolver", wrappers = ["ty_python_core", "ty_python_semantic", "xpd_db", "xpd_python"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_python_core", wrappers = ["ty_python_semantic", "xpd_python"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_python_semantic", wrappers = ["xpd_python"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_site_packages", wrappers = ["ty_python_core", "ty_python_semantic", "xpd_db"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_static", wrappers = ["ruff_db", "ty_python_semantic", "ty_site_packages"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ty_vendored", wrappers = ["xpd_python"], reason = "ty stays behind xpd_db and xpd_python" },
 ]
 
 [sources]

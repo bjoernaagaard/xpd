@@ -12,9 +12,9 @@ use serde_json::Value;
 
 use super::move_module::{apply_move_plan, plan_move_module};
 use super::plan::{
-    AnswerBundle, FixPlanSpec, PlanAnswer, PlanItem, SchemaTargetMode,
-    collect_plans_with_workspace, enclosing_refactor_target, node_at_range, resolve_replace_target,
-    sha256_hex, top_level_statement,
+    AnswerBundle, FixPlanSpec, PlanAnswer, PlanBundle, PlanItem, SchemaTargetMode,
+    enclosing_refactor_target, node_at_range, resolve_replace_target, sha256_hex,
+    top_level_statement,
 };
 use super::plan_ops::{
     apply_add_newtypes, apply_cast_binary, apply_chain_method, apply_enum_dtype,
@@ -22,7 +22,6 @@ use super::plan_ops::{
     apply_rename_symbol, apply_replace_call_args, apply_rewrite_call_target,
     apply_route_sample_weight, apply_scale_comparison,
 };
-use crate::catalog::Filters;
 use crate::codemod::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
 use crate::rewrite::call_edit::{
     insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
@@ -41,21 +40,19 @@ pub(crate) struct ApplyPlanReport {
     pub(crate) moved: Vec<(String, String)>,
 }
 
-/// Applies all answered plans atomically with `file_sha256`, `libcst`, and `Journal` protection.
+/// Applies the answered plans of `planned` atomically with `file_sha256`, syntax, and `Journal` protection.
 pub(crate) fn apply_answers(
     root: &Path,
-    config: Option<&Path>,
-    filters: &Filters,
-    paths: &[PathBuf],
+    workspace: &Workspace,
+    planned: &PlanBundle,
     bundle: &AnswerBundle,
 ) -> Result<ApplyPlanReport> {
-    let (workspace, planned) = collect_plans_with_workspace(root, config, filters, paths)?;
     let by_id: BTreeMap<&str, &PlanItem> = planned
         .plans
         .iter()
         .map(|p| (p.plan_id.as_str(), p))
         .collect();
-    let spec_lookup = build_spec_lookup(&workspace);
+    let spec_lookup = build_spec_lookup(workspace);
     let scan_cache = crate::scan::ScanCache::new(&workspace.catalog);
     let mut spec_resolver = PlanSpecResolver {
         per_file_specs: BTreeMap::new(),
@@ -1087,7 +1084,7 @@ pub(crate) fn validate_identifier(name: &str) -> Result<()> {
 
 pub(crate) fn validate_python_expr(expr: &str) -> Result<()> {
     ensure!(
-        !expr.is_empty() && libcst_native::parse_module(&format!("_x = ({expr})\n"), None).is_ok(),
+        !expr.is_empty() && xpd_python::parses_python(&format!("_x = ({expr})\n")),
         "invalid Python expression `{expr}`"
     );
     Ok(())

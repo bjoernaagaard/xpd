@@ -15,13 +15,12 @@ pub(crate) struct ByteEdit {
 }
 
 pub(crate) fn validate_python_syntax(path: &Path, source: &str) -> Result<()> {
-    libcst_native::parse_module(source, None).map_err(|error| {
+    xpd_python::parse_python(source).map_err(|error| {
         anyhow::anyhow!(
-            "rewritten {} failed libcst syntax validation: {error:?}",
+            "rewritten {} failed Python syntax validation: {error}",
             path.display()
         )
-    })?;
-    Ok(())
+    })
 }
 
 /// Checks whether `name` is a syntactically valid non-keyword Python identifier.

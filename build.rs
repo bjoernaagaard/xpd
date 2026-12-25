@@ -24,6 +24,7 @@ use pack_names::{
 };
 use pack_prefilter::{doc_dispatch_literal, doc_tokens_literal, extract_doc_groups};
 use serde_json::Value;
+use xpd_wire::WorkflowId;
 
 #[path = "src/pack_names.rs"]
 mod pack_names;
@@ -31,12 +32,6 @@ mod pack_names;
 mod pack_prefilter;
 #[path = "src/search.rs"]
 mod search;
-#[expect(
-    dead_code,
-    reason = "build.rs reads WorkflowId metadata without calling every runtime policy helper"
-)]
-#[path = "src/workflow_id.rs"]
-mod workflow_registry;
 #[expect(
     dead_code,
     reason = "build.rs uses WorkflowRole parsing and search terms without calling every CLI helper"
@@ -132,7 +127,7 @@ fn main() -> Result<()> {
     let mut library_packs = BTreeSet::new();
     let mut own = None;
     let mut owners = BTreeMap::new();
-    let mut workflow_packs: BTreeMap<workflow_registry::WorkflowId, Vec<String>> = BTreeMap::new();
+    let mut workflow_packs: BTreeMap<WorkflowId, Vec<String>> = BTreeMap::new();
     let mut rules_digest: u64 = 0xcbf2_9ce4_8422_2325;
     for pack in sorted_entries(root)?.iter().filter(|path| path.is_dir()) {
         let module = utf8_name(pack)?;
@@ -164,11 +159,9 @@ fn main() -> Result<()> {
     write(&out.join("own_docs.rs"), &format!("&[\n{own}]"))
 }
 
-fn pack_workflows_source(
-    workflow_packs: &BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
-) -> String {
-    let mut grouped: BTreeMap<&[String], Vec<workflow_registry::WorkflowId>> = BTreeMap::new();
-    for &id in workflow_registry::WorkflowId::ALL {
+fn pack_workflows_source(workflow_packs: &BTreeMap<WorkflowId, Vec<String>>) -> String {
+    let mut grouped: BTreeMap<&[String], Vec<WorkflowId>> = BTreeMap::new();
+    for &id in WorkflowId::ALL {
         let packs = workflow_packs.get(&id).map_or(&[][..], Vec::as_slice);
         grouped.entry(packs).or_default().push(id);
     }
@@ -193,7 +186,7 @@ fn pack_workflows_source(
 fn record_pack_workflows(
     module: &str,
     data: &Value,
-    workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
+    workflow_packs: &mut BTreeMap<WorkflowId, Vec<String>>,
 ) -> Result<()> {
     let Some(workflows) = data.get("workflows") else {
         return Ok(());
@@ -206,7 +199,7 @@ fn record_pack_workflows(
         let slug = entry.as_str().with_context(|| {
             format!("rules/{module}/{MANIFEST}: each `workflows` entry must be a string")
         })?;
-        let workflow: workflow_registry::WorkflowId = slug.parse().with_context(|| {
+        let workflow: WorkflowId = slug.parse().with_context(|| {
             format!("rules/{module}/{MANIFEST}: unknown workflow `{slug}` in `workflows`")
         })?;
         ensure!(
@@ -236,7 +229,7 @@ struct BuiltPack {
 fn pack_source<'a>(
     pack: &'a Path,
     owners: &mut BTreeMap<String, &'a str>,
-    workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
+    workflow_packs: &mut BTreeMap<WorkflowId, Vec<String>>,
     admission: &mut Admission,
 ) -> Result<BuiltPack> {
     let module = utf8_name(pack)?;
@@ -343,7 +336,7 @@ fn parse_manifest<'a>(
     file: &Path,
     yaml: &str,
     owners: &mut BTreeMap<String, &'a str>,
-    workflow_packs: &mut BTreeMap<workflow_registry::WorkflowId, Vec<String>>,
+    workflow_packs: &mut BTreeMap<WorkflowId, Vec<String>>,
     selectors: &mut Vec<String>,
     ids: &mut Vec<String>,
 ) -> Result<Value> {
@@ -1222,14 +1215,14 @@ fn encode(
 /// Verifies that every `WorkflowId` variant is listed in `WorkflowId::ALL` and round-trips through
 /// `FromStr`.
 fn verify_workflows() -> Result<()> {
-    let registry_path = "src/workflow_id.rs";
+    let registry_path = "crates/xpd_wire/src/workflow_id.rs";
     println!("cargo:rerun-if-changed={registry_path}");
 
     let source = fs::read_to_string(registry_path)
         .with_context(|| format!("cannot read {registry_path}"))?;
     let declared = parse_workflow_variants(&source)?;
     let mut registered = BTreeSet::new();
-    for &id in workflow_registry::WorkflowId::ALL {
+    for &id in WorkflowId::ALL {
         let variant = format!("{id:?}");
         ensure!(
             registered.insert(variant.clone()),
@@ -1243,8 +1236,8 @@ fn verify_workflows() -> Result<()> {
         );
     }
 
-    for &id in workflow_registry::WorkflowId::ALL {
-        let parsed: workflow_registry::WorkflowId = id.as_str().parse().with_context(|| {
+    for &id in WorkflowId::ALL {
+        let parsed: WorkflowId = id.as_str().parse().with_context(|| {
             format!(
                 "{registry_path}: WorkflowId::from_str({:?}) failed",
                 id.as_str()
@@ -1263,15 +1256,15 @@ fn verify_workflows() -> Result<()> {
 fn parse_workflow_variants(source: &str) -> Result<Vec<String>> {
     let start = source
         .find("enum WorkflowId")
-        .context("src/workflow_id.rs does not declare `enum WorkflowId`")?;
+        .context("crates/xpd_wire/src/workflow_id.rs does not declare `enum WorkflowId`")?;
     let after_header = &source[start..];
     let open = after_header
         .find('{')
-        .context("src/workflow_id.rs: `enum WorkflowId` has no `{`")?;
+        .context("crates/xpd_wire/src/workflow_id.rs: `enum WorkflowId` has no `{`")?;
     let body = &after_header[open + 1..];
     let close = body
         .find('}')
-        .context("src/workflow_id.rs: `enum WorkflowId` has no `}`")?;
+        .context("crates/xpd_wire/src/workflow_id.rs: `enum WorkflowId` has no `}`")?;
     let mut variants = Vec::new();
     for line in body[..close].lines() {
         let trimmed = line.trim();
@@ -1294,7 +1287,7 @@ fn parse_workflow_variants(source: &str) -> Result<Vec<String>> {
     }
     ensure!(
         !variants.is_empty(),
-        "src/workflow_id.rs: `enum WorkflowId` declares no variants"
+        "crates/xpd_wire/src/workflow_id.rs: `enum WorkflowId` declares no variants"
     );
     Ok(variants)
 }

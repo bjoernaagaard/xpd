@@ -6,12 +6,6 @@
 )]
 #[path = "../src/pack_names.rs"]
 mod pack_names;
-#[expect(
-    dead_code,
-    reason = "xtask reads the workflow registry to prevent duplicate slugs"
-)]
-#[path = "../src/workflow_id.rs"]
-mod workflow_registry;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -23,8 +17,8 @@ use clap::{Parser, Subcommand};
 use serde_json::Value;
 
 use pack_names::{OWN_PACK, is_module_name};
-use workflow_registry::WorkflowId;
 use xpd::pack_tools;
+use xpd_wire::WorkflowId;
 
 const VALID_CATEGORIES: &[&str] = &[
     "data",
@@ -36,6 +30,16 @@ const VALID_CATEGORIES: &[&str] = &[
     "optimization",
     "visualization",
     "workflow",
+];
+
+/// The layer of each workspace crate. A crate may depend only on workspace crates of lower layers.
+/// Layers 4 to 10 are free for the crates that later phases split out of `xpd`.
+const CRATE_LAYERS: &[(&str, u8)] = &[
+    ("xpd_wire", 0),
+    ("xpd_rule_ir", 1),
+    ("xpd_db", 2),
+    ("xpd_python", 3),
+    ("xpd", 11),
 ];
 
 /// Repository automation commands for xpd.
@@ -97,6 +101,8 @@ enum XtaskCommand {
     },
     /// Enforce AST-root indexing, `severity: error` admission, and Ruff overlap ratchets.
     CheckRuleAdmission,
+    /// Check that every workspace crate depends only on workspace crates of lower layers.
+    CheckLayers,
     /// Verify that rule fixes produce valid code and converge in memory.
     VerifyFixes(xpd::verify_fixes::Args),
 }
@@ -188,6 +194,7 @@ fn main() -> Result<()> {
             pack_tools::check_workflow_roles(&inventory)
         }
         XtaskCommand::CheckRuleAdmission => check_rule_admission(),
+        XtaskCommand::CheckLayers => check_layers(),
         XtaskCommand::VerifyFixes(args) => {
             if let Some(jobs) = args.jobs {
                 let _ = rayon::ThreadPoolBuilder::new()
@@ -206,10 +213,71 @@ fn main() -> Result<()> {
 fn repo_root() -> Result<PathBuf> {
     let cwd = std::env::current_dir().context("cannot determine current directory")?;
     ensure!(
-        cwd.join("Cargo.toml").is_file() && cwd.join("src/workflow_id.rs").is_file(),
+        cwd.join("Cargo.toml").is_file() && cwd.join("crates/xpd_wire").is_dir(),
         "run `cargo xtask` from the xpd repository root"
     );
     Ok(cwd)
+}
+
+fn check_layers() -> Result<()> {
+    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .args(["metadata", "--no-deps", "--format-version", "1"])
+        .current_dir(repo_root()?)
+        .output()
+        .context("cannot run cargo metadata")?;
+    ensure!(
+        output.status.success(),
+        "cargo metadata failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let metadata: Value =
+        serde_json::from_slice(&output.stdout).context("cannot read the cargo metadata output")?;
+    let packages = metadata["packages"]
+        .as_array()
+        .context("cargo metadata lists no packages")?;
+    let violations = layer_violations(packages);
+    ensure!(
+        violations.is_empty(),
+        "crate layers are broken:\n  {}",
+        violations.join("\n  ")
+    );
+    println!("crate layers: {} crates, 0 violations", packages.len());
+    Ok(())
+}
+
+/// Compares the workspace crates in `packages` with [`CRATE_LAYERS`]. Dev-dependencies are free.
+fn layer_violations(packages: &[Value]) -> Vec<String> {
+    let layers: BTreeMap<&str, u8> = CRATE_LAYERS.iter().copied().collect();
+    let names: BTreeSet<&str> = packages
+        .iter()
+        .filter_map(|package| package["name"].as_str())
+        .collect();
+    let mut violations: Vec<String> = layers
+        .keys()
+        .filter(|name| !names.contains(*name))
+        .map(|name| format!("CRATE_LAYERS names `{name}`, which is not a workspace crate"))
+        .collect();
+    for package in packages {
+        let name = package["name"].as_str().unwrap_or_default();
+        let Some(layer) = layers.get(name) else {
+            violations.push(format!("`{name}` has no layer in CRATE_LAYERS"));
+            continue;
+        };
+        for dependency in package["dependencies"].as_array().into_iter().flatten() {
+            let target = dependency["name"].as_str().unwrap_or_default();
+            if dependency["kind"] == "dev" {
+                continue;
+            }
+            if let Some(below) = layers.get(target)
+                && below >= layer
+            {
+                violations.push(format!(
+                    "`{name}` (layer {layer}) depends on `{target}` (layer {below})"
+                ));
+            }
+        }
+    }
+    violations
 }
 
 fn write_file(path: &Path, content: &str) -> Result<()> {

@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::output::Format;
 use crate::repo_tree::gix_source::Listing;
 use crate::repo_tree::{self, Tree};
+use crate::service::Session;
 use crate::source;
 use crate::steps;
 use crate::untangle::{self, PythonMapFile};
@@ -139,18 +140,16 @@ pub(crate) struct CodebaseMap {
     pub(crate) pipelines: Vec<PipelineMap>,
 }
 
-impl MapOptions {
-    /// Collects a deterministic structural map anchored at `root`.
-    pub(crate) fn collect_in(&self, root: &Path) -> Result<CodebaseMap> {
-        let resolved_paths: Vec<PathBuf> = self
+impl Session {
+    /// Describes the structure of the Python files in the paths of `options`. The map reads no
+    /// rules, so the config and the filters of the session do not change it.
+    pub(crate) fn map(&self, options: &MapOptions) -> Result<CodebaseMap> {
+        let root = self.root.as_path();
+        let resolved_paths: Vec<PathBuf> = options
             .paths
             .iter()
             .map(|path| {
-                let joined = if path.is_absolute() {
-                    path.clone()
-                } else {
-                    root.join(path)
-                };
+                let joined = root.join(path);
                 fs::canonicalize(&joined).unwrap_or(joined)
             })
             .collect();
@@ -162,21 +161,17 @@ impl MapOptions {
         };
         let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
 
-        let mut py_files = source::files_under(root, &self.paths, source::is_python)?;
+        let mut py_files = source::files_under(root, &options.paths, source::is_python)?;
         py_files.sort();
         py_files.dedup();
 
         let read: Vec<(untangle::WorkspaceFileFacts, Vec<PipelineMap>)> = py_files
             .par_iter()
             .filter_map(|path| {
-                let disk = if path.is_absolute() {
-                    path.clone()
-                } else {
-                    root.join(path)
-                };
+                let disk = root.join(path);
                 let text = fs::read_to_string(&disk).ok()?;
                 let abs = fs::canonicalize(&disk).unwrap_or(disk);
-                let shown = display_path(&abs, root, path, &self.paths);
+                let shown = display_path(&abs, root, path, &options.paths);
                 let tracked = tree
                     .top
                     .and_then(|git_root| abs.strip_prefix(git_root).ok())
@@ -209,7 +204,7 @@ impl MapOptions {
         let mut oversized: Vec<OversizedModule> = snapshot
             .files
             .iter()
-            .filter(|file| file.lines > self.oversized_lines)
+            .filter(|file| file.lines > options.oversized_lines)
             .map(|file| OversizedModule {
                 path: file.path.clone(),
                 lines: file.lines,
@@ -220,7 +215,7 @@ impl MapOptions {
 
         Ok(CodebaseMap {
             schema_version: 1,
-            paths: self
+            paths: options
                 .paths
                 .iter()
                 .map(|path| path.display().to_string())
@@ -230,7 +225,7 @@ impl MapOptions {
             total_statements,
             files: snapshot.files,
             leads: MapLeads {
-                oversized_threshold_lines: self.oversized_lines,
+                oversized_threshold_lines: options.oversized_lines,
                 oversized,
                 orphaned: snapshot.orphaned,
                 single_use: snapshot.single_use,
@@ -240,11 +235,12 @@ impl MapOptions {
             pipelines: pipelines.into_iter().flatten().collect(),
         })
     }
+}
 
+impl MapOptions {
     /// Scans Python files under `self.paths` and prints a deterministic structural map.
     pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
-        let cwd = std::env::current_dir()?;
-        let report = self.collect_in(&cwd)?;
+        let report = Session::new(std::env::current_dir()?).map(&self)?;
 
         match format {
             Format::Json => println!("{}", serde_json::to_string(&report)?),

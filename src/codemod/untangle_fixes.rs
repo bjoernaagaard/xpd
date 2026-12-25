@@ -679,7 +679,7 @@ fn is_python_codemod(rule_name: &str) -> bool {
 }
 
 /// Evaluates `untangle/*` workspace-fix feasibility in parallel with per-file parse reuse and
-/// batched `libcst` validation.
+/// batched syntax validation.
 pub(crate) fn evaluate_feasibility_batch(
     root: &Path,
     files: &[PathBuf],

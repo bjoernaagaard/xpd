@@ -18,9 +18,9 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use serde_json::Value;
 
-use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::Catalog;
 use crate::mcp::root::{ProjectPolicy, RootResolution};
-use crate::settings::Settings;
+use crate::service::Session;
 use crate::style::Style;
 
 use super::STATIC_CACHE_TTL_MS;
@@ -77,7 +77,7 @@ impl CatalogCache {
         if let Some(cached) = self.fallback.get() {
             return Ok(Arc::clone(cached));
         }
-        let catalog = Catalog::embedded_filtered(None, Style::Default, &Filters::default())
+        let catalog = Catalog::embedded(None, Style::Default)
             .map_err(|err| McpError::internal_error(err.to_string(), None))?;
         let built = Arc::new(CachedCatalog::from_catalog(
             &catalog,
@@ -97,19 +97,10 @@ impl CatalogCache {
         {
             return Ok(Arc::clone(cached));
         }
-        let settings =
-            Settings::find(root).map_err(|err| McpError::internal_error(err.to_string(), None))?;
-        let config = Catalog::config(root, None)
+        let catalog = Session::new(root.to_path_buf())
+            .catalog(false)
             .map_err(|err| McpError::internal_error(err.to_string(), None))?;
-        let catalog = Catalog::load_filtered(
-            config.as_deref(),
-            None,
-            settings.style,
-            LocalRuleLanguages::All,
-            &Filters::default(),
-        )
-        .map_err(|err| McpError::internal_error(err.to_string(), None))?;
-        let source = if config.is_some() {
+        let source = if catalog.project.is_some() {
             CatalogSource::Project
         } else {
             CatalogSource::Builtin

@@ -1,4 +1,4 @@
-Apply answered fix plans atomically through the libcst validator and rollback journal. Pass the
+Apply answered fix plans atomically through the syntax validator and rollback journal. Pass the
 `plan_id`, `params`, and optional `file_sha256` guard returned by `fix_plan`.
 
 ## Example
@@ -16,5 +16,5 @@ returns zero applied edits.
 
 ## Errors
 
-If any target file changed since `file_sha256` was recorded, or if an answer fails libcst
+If any target file changed since `file_sha256` was recorded, or if an answer fails syntax
 validation, the entire batch rolls back and no files are modified.

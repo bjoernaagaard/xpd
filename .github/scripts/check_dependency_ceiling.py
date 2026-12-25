@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-MAX_PACKAGES = 310
+MAX_PACKAGES = 409
 
 
 def main() -> int:

@@ -1392,7 +1392,7 @@ enum PythonHint {
 /// How much diagnostic metadata a report scan computes per matched rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReportMode {
-    /// Compute autofixes, libcst validation, labels, and package-check calls.
+    /// Compute autofixes, syntax validation, labels, and package-check calls.
     Full,
     /// Compute only issue IDs, positions, severities, and messages for ledger surveys.
     FindingsOnly,
@@ -2294,7 +2294,7 @@ pub(super) struct Parsed<'s> {
     language: SupportLang,
     /// The number of syntax errors that tree-sitter finds in `src`.
     errors: usize,
-    /// Whether libcst parses `src` as Python, found out for the first fix that asks.
+    /// Whether `src` is valid Python, found out for the first fix that asks.
     python: OnceCell<bool>,
     /// How often `src` imports a name that it has imported already.
     repeats: OnceCell<usize>,
@@ -2433,10 +2433,10 @@ impl<'s> Parsed<'s> {
     }
 
     /// Whether `after`, the file with some fixes applied, is still valid code. Python is parsed
-    /// with libcst, which reads the grammar of Python itself, so a file that libcst cannot
-    /// parse before the fixes gets no fix. The magic lines of a file that runs cell by cell are
-    /// hidden from libcst first ([`hide_magics`]). tree-sitter recovers from errors that Python does
-    /// not accept, so it is the check only for the other languages, which libcst does not read.
+    /// with the parser of Ruff, so a file with a syntax error before the fixes gets no fix. The
+    /// magic lines of a file that runs cell by cell do not count ([`parses_python_cells`]).
+    /// tree-sitter recovers from errors that Python does not accept, so it is the check only for
+    /// the other languages.
     /// A fix that renames an imported name to one the file imports already would import it
     /// twice, so Python code may not repeat more imports than it did.
     fn accepts(&self, after: &str, fixes: Option<&[&Fix]>) -> bool {

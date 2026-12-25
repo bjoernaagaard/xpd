@@ -1,0 +1,16 @@
+[package]
+name = "xpd_rule_ir"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Plain data types for compiled xpd rules"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+xpd_wire.workspace = true
+
+[lints]
+workspace = true

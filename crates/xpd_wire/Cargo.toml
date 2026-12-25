@@ -1,0 +1,18 @@
+[package]
+name = "xpd_wire"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Contract types shared by the xpd command line, MCP server and language server"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap = { workspace = true, optional = true }
+serde.workspace = true
+
+[lints]
+workspace = true

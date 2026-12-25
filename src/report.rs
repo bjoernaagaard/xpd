@@ -11,27 +11,14 @@ use annotate_snippets::{AnnotationKind, Level, Renderer, Snippet};
 use anstyle::{AnsiColor, Style};
 use clap::ValueEnum;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::category::RuleCategory;
 use crate::fix_safety::Applicability;
 use crate::rule_id::RuleId;
 
-/// Where in a file an issue starts. Lines and columns count from 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub(crate) struct Position {
-    pub(crate) line: usize,
-    pub(crate) column: usize,
-}
-
-/// One secondary file location related to an [`Issue`], such as the other modules in an import cycle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct RelatedLocation {
-    pub(crate) file: PathBuf,
-    pub(crate) position: Option<Position>,
-    pub(crate) message: String,
-}
+pub(crate) use xpd_wire::{Position, RelatedLocation};
 
 /// Controls ANSI color and rich source-snippet rendering for text diagnostics.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]

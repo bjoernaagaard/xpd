@@ -3,12 +3,12 @@
   "scripts": [
     {
       "name": "Format & clippy",
-      "command": "cargo fmt --all -- --check && uv run --no-project --with cmake cargo clippy --locked --all-targets --all-features -- -D warnings",
+      "command": "cargo fmt --all -- --check && uv run --no-project --with cmake cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
       "icon": "lint"
     },
     {
       "name": "Test",
-      "command": "uv run --no-project --with cmake cargo test --locked",
+      "command": "uv run --no-project --with cmake cargo test --locked --workspace",
       "icon": "test"
     },
     {

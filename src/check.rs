@@ -1,4 +1,4 @@
-//! Top-level `xpd check` orchestration across single-file fixes, workspace rewrites, and review.
+//! The part of a run after the file scan: workspace fixes, and the checks of the project itself.
 
 use std::path::PathBuf;
 
@@ -8,13 +8,6 @@ use crate::catalog;
 use crate::fix_safety::Applicability;
 use crate::report::Report;
 use crate::workspace::Workspace;
-
-/// Whether a lint run writes fixes, and up to which level.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum FixMode {
-    Apply(Option<Applicability>),
-    Review(Applicability),
-}
 
 impl Workspace {
     pub(crate) fn fix_workspace(
@@ -60,14 +53,11 @@ impl Workspace {
                 break;
             }
         }
-        self.check_report(scanned, total_fixed)
+        scanned.fixed = total_fixed;
+        self.check_report(scanned)
     }
 
-    pub(crate) fn check_report(
-        &self,
-        scanned: crate::scan::Scanned,
-        fixed: usize,
-    ) -> Result<Report> {
+    pub(crate) fn check_report(&self, scanned: crate::scan::Scanned) -> Result<Report> {
         let mut issues = scanned.issues;
         issues.extend(self.package_issues(&scanned.calls)?);
         issues.extend(self.dependency_issues()?);
@@ -87,7 +77,7 @@ impl Workspace {
         }
         Ok(Report {
             issues,
-            fixed,
+            fixed: scanned.fixed,
             skipped: scanned.skipped,
         })
     }

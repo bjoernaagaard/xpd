@@ -69,6 +69,7 @@ mod rule;
 mod rule_id;
 mod scan;
 mod search;
+mod service;
 mod settings;
 mod severity;
 mod source;

@@ -12,13 +12,12 @@ use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::catalog::Filters;
 use crate::git;
 use crate::output::Format;
 use crate::repo_tree::{self, Tree};
 use crate::report::{Issue, Position};
+use crate::service::Session;
 use crate::severity::Severity;
-use crate::workspace::Workspace;
 
 mod next_step;
 
@@ -126,20 +125,16 @@ pub(crate) enum NextStepSurface {
     Mcp,
 }
 
-impl AuditOptions {
-    /// Collects the read-only static audit report anchored at `root`.
-    pub(crate) fn collect_in(&self, root: &Path, surface: NextStepSurface) -> Result<AuditReport> {
-        let resolved: Vec<PathBuf> = self
-            .paths
-            .iter()
-            .map(|p| {
-                if p.is_absolute() {
-                    p.clone()
-                } else {
-                    root.join(p)
-                }
-            })
-            .collect();
+impl Session {
+    /// Counts the issues in the paths of `options`, and compares them with the commit `since`.
+    /// An audit reads every rule of the project that holds the paths, whatever the session names.
+    pub(crate) fn audit(
+        &self,
+        options: &AuditOptions,
+        surface: NextStepSurface,
+    ) -> Result<AuditReport> {
+        let root = self.root.as_path();
+        let resolved: Vec<PathBuf> = options.paths.iter().map(|path| root.join(path)).collect();
         let first_path = resolved.first().map_or(root, PathBuf::as_path);
         let top = repo_tree::git_repository(first_path);
         let shown_from = match surface {
@@ -151,7 +146,7 @@ impl AuditOptions {
             shown_from,
         };
         let current = run_tree_audit(&resolved, current_tree)?;
-        let baseline = match &self.since {
+        let baseline = match &options.since {
             Some(commit) => {
                 let repo = top.as_deref().with_context(|| {
                     format!(
@@ -164,18 +159,20 @@ impl AuditOptions {
             }
             None => None,
         };
-        let mut report = build_report(&self.paths, &current, baseline);
+        let mut report = build_report(&options.paths, &current, baseline);
         report.next = match surface {
             NextStepSurface::Mcp => next_step::mcp_next_step(&report),
             NextStepSurface::Cli => next_step::next_step(&report),
         };
         Ok(report)
     }
+}
 
+impl AuditOptions {
     /// Runs the read-only static audit and prints text or JSON output.
     pub(crate) fn run(self, format: Format) -> Result<ExitCode> {
-        let cwd = std::env::current_dir()?;
-        let report = self.collect_in(&cwd, NextStepSurface::Cli)?;
+        let session = Session::new(std::env::current_dir()?);
+        let report = session.audit(&self, NextStepSurface::Cli)?;
         match format {
             Format::Json => println!("{}", serde_json::to_string(&report)?),
             Format::Text => print!("{}", format_text(&report)),
@@ -266,11 +263,8 @@ fn at_commit<T>(
 }
 
 fn run_tree_audit(paths: &[PathBuf], tree: Tree<'_>) -> Result<TreeAudit> {
-    let root = rules_workspace_root(paths, tree);
-    let (workspace, scanned) =
-        Workspace::scan_check_with_fix(root, None, &Filters::default(), paths, None)?;
-    let check_report = workspace.check_report(scanned, 0)?;
-    let (issues, severities) = summarize_issues(&check_report.issues, tree);
+    let checked = Session::new(rules_workspace_root(paths, tree)).check(paths)?;
+    let (issues, severities) = summarize_issues(&checked.report.issues, tree);
     Ok(TreeAudit { issues, severities })
 }
 

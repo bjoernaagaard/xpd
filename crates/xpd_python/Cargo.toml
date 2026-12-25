@@ -1,0 +1,26 @@
+[package]
+name = "xpd_python"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Python syntax and semantics for xpd, and the only crate that calls ty"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+ruff_db.workspace = true
+ruff_python_ast.workspace = true
+ruff_python_parser.workspace = true
+ruff_source_file.workspace = true
+ruff_text_size.workspace = true
+salsa.workspace = true
+ty_module_resolver.workspace = true
+ty_python_core.workspace = true
+ty_python_semantic.workspace = true
+ty_vendored.workspace = true
+xpd_db.workspace = true
+
+[lints]
+workspace = true

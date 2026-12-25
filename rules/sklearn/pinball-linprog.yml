@@ -12,7 +12,7 @@ rule:
           kind: keyword_argument
           all:
             - has: { field: name, regex: '^bounds$' }
-            - has: { field: value, pattern: ($P - 1, $P) }
+            - has: { field: value, pattern: '($P - 1, $P)' }
 metadata:
   fixPlan:
     kind: refactorBrief

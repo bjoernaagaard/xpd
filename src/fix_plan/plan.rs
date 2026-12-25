@@ -18,9 +18,9 @@ use super::plan_ops::{
     prepend_prefix_details, rename_symbol_details, replace_call_args_details,
     rewrite_call_target_details, route_sample_weight_details, scale_comparison_details,
 };
-use crate::catalog::Filters;
 use crate::rewrite::call_edit::target_call;
 use crate::rewrite::rng_migrate::summarize_scope;
+use crate::service::Session;
 use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
@@ -89,37 +89,20 @@ pub(crate) fn plan_id_for(rule: &str, file: &Path, range: &Range<usize>) -> Stri
     sha256_hex(key.as_bytes())[..16].to_owned()
 }
 
-/// Scans `paths` under `root` and extracts every parameterized fix plan.
-pub(crate) fn collect_plans(
-    root: &Path,
-    config: Option<&Path>,
-    filters: &Filters,
-    paths: &[PathBuf],
-) -> Result<PlanBundle> {
-    collect_plans_with_workspace(root, config, filters, paths).map(|(_, bundle)| bundle)
-}
-
-/// Scans `paths` under `root` and returns both the opened [`Workspace`] and extracted [`PlanBundle`].
+/// Scans `paths` and returns both the opened [`Workspace`] and extracted [`PlanBundle`].
 pub(crate) fn collect_plans_with_workspace(
-    root: &Path,
-    config: Option<&Path>,
-    filters: &Filters,
+    session: &Session,
     paths: &[PathBuf],
 ) -> Result<(Workspace, PlanBundle)> {
-    let (workspace, files, per_file) = Workspace::map_check_sources(
-        root.to_owned(),
-        config,
-        filters,
-        paths,
-        |file, source, cache, settings, _| {
+    let (workspace, files, per_file) =
+        Workspace::map_check_sources(session, paths, |file, source, cache, settings, _| {
             let Some(source) = source else {
                 return Ok((Vec::new(), crate::package_check::Calls::default(), None));
             };
             let (file_plans, calls) =
-                extract_file_plans_with_calls(root, file, source, cache, settings);
+                extract_file_plans_with_calls(&session.root, file, source, cache, settings);
             Ok((file_plans, calls, Some(source.to_owned())))
-        },
-    )?;
+        })?;
     let mut plans: Vec<PlanItem> = Vec::new();
     let mut merged_calls = crate::package_check::Calls::default();
     let mut sources: Vec<Option<String>> = Vec::with_capacity(per_file.len());

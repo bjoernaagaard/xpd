@@ -10,7 +10,6 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
 
 use crate::severity::Severity;
 use crate::source;
@@ -54,7 +53,7 @@ use crate::fix_safety::Applicability;
 use crate::package_check::Calls;
 use crate::report::Issue;
 use crate::scan::{self, Found, Replacement};
-use crate::workspace::Workspace;
+use crate::service::DocumentCheck;
 
 /// The name on every diagnostic, and the last part of the fix-all kind.
 const SOURCE: &str = "xpd";
@@ -368,14 +367,7 @@ struct Document {
     place: Place,
     /// The issues of `text` at `place`, once something asked for them. `None` after the text,
     /// the place or the project's rules changed.
-    linted: Option<Linted>,
-}
-
-/// A document's issues, with the rules that found them.
-#[derive(Debug)]
-struct Linted {
-    workspace: Arc<Workspace>,
-    analysis: scan::Linted,
+    linted: Option<DocumentCheck>,
 }
 
 /// The issues of `document`, linted now unless the document still holds them. Diagnostics, a
@@ -383,38 +375,15 @@ struct Linted {
 fn lint<'d>(
     workspace: &mut OpenProjects,
     document: &'d mut Document,
-) -> Result<(&'d Document, &'d Linted)> {
+) -> Result<(&'d Document, &'d DocumentCheck)> {
     if document.linted.is_none() {
         let project = workspace.get_or_load_project(&document.place.root)?;
-        let workspace = Arc::clone(&project.workspace);
-        let disk = document.place.disk();
-        let file = source::File {
-            path: &document.place.path,
-            disk: Some(&disk),
-        };
-        let mut analysis = workspace.analyze(file, &document.text);
-        if disk
-            .extension()
-            .is_some_and(|ext| ext == "yml" || ext == "yaml")
-        {
-            let error = workspace
-                .catalog
-                .validate_document(&disk, &document.text)
-                .err()
-                .map(|error| format!("{error:#}"))
-                .or_else(|| project.error.clone());
-            if let Some(message) = error {
-                analysis.found.push(Found::invalid_rule(
-                    document.place.path.clone(),
-                    &document.text,
-                    message,
-                ));
-            }
-        }
-        document.linted = Some(Linted {
-            workspace,
-            analysis,
-        });
+        document.linted = Some(DocumentCheck::new(
+            project,
+            &document.place.path,
+            &document.place.disk(),
+            &document.text,
+        ));
     }
     let document: &'d Document = document;
     let linted = document
@@ -471,7 +440,7 @@ fn found_diagnostic(catalog: &Catalog, found: &Found, range: lsp_types::Range) -
     diagnostic(&found.issue(), range, url.as_deref())
 }
 
-fn diagnostics(document: &Document, linted: &Linted, encoding: Encoding) -> Vec<Diagnostic> {
+fn diagnostics(document: &Document, linted: &DocumentCheck, encoding: Encoding) -> Vec<Diagnostic> {
     let lines = Lines::new(&document.text, encoding);
     linted
         .analysis
@@ -1154,7 +1123,7 @@ impl<'c> Server<'c> {
                 path: &document.place.path,
                 disk: Some(&disk),
             };
-            let plans_for_doc = collect_doc_plans(linted, file, &document.text);
+            let plans_for_doc = linted.plans(file, &document.text);
             for found in &linted.analysis.found {
                 let marked = marked(found, &lines);
                 if marked.start > asked.end || asked.start > marked.end {
@@ -1187,7 +1156,7 @@ impl<'c> Server<'c> {
                         linted,
                         lines: &lines,
                         file,
-                        plans: plans_for_doc.as_deref(),
+                        plans: &plans_for_doc,
                     };
                     ctx.push_plan_quick_fixes(&mut actions, found, &marked, spec);
                 }
@@ -1231,35 +1200,13 @@ impl<'c> Server<'c> {
     }
 }
 
-fn collect_doc_plans(
-    linted: &Linted,
-    file: source::File<'_>,
-    text: &str,
-) -> Option<Vec<crate::fix_plan::plan::PlanItem>> {
-    linted
-        .analysis
-        .found
-        .iter()
-        .any(|f| f.fix.is_none() && f.fix_plan.is_some())
-        .then(|| {
-            let cache = linted.workspace.scan_cache();
-            crate::fix_plan::plan::extract_file_plans(
-                &linted.workspace.root,
-                file,
-                text,
-                &cache,
-                &linted.workspace.settings,
-            )
-        })
-}
-
 struct QuickFixCtx<'a> {
     form: EditForm,
     document: &'a Document,
-    linted: &'a Linted,
+    linted: &'a DocumentCheck,
     lines: &'a Lines<'a>,
     file: source::File<'a>,
-    plans: Option<&'a [crate::fix_plan::plan::PlanItem]>,
+    plans: &'a [crate::fix_plan::plan::PlanItem],
 }
 
 impl QuickFixCtx<'_> {
@@ -1280,11 +1227,11 @@ impl QuickFixCtx<'_> {
             return;
         }
         let name = found.id().to_string();
-        let Some(item) = self.plans.and_then(|items| {
-            items
-                .iter()
-                .find(|p| p.range == found.range && p.rule == name)
-        }) else {
+        let Some(item) = self
+            .plans
+            .iter()
+            .find(|p| p.range == found.range && p.rule == name)
+        else {
             return;
         };
         for candidate in item.candidates.iter().take(4) {
