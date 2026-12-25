@@ -11,11 +11,9 @@ use serde_json::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
-/// Results that are not the shape of a value by themselves.
 const RETURN_RULES: [&str; 4] = ["receiver", "concat", "reset", "levels"];
 const DTYPES: [&str; 5] = ["bool", "int", "real-float", "float64", "real"];
 
-/// One file of `models/`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Model {
@@ -39,7 +37,6 @@ struct Model {
     sets: BTreeMap<String, Vec<String>>,
 }
 
-/// Which symbols of the library's index have a shape without being listed.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Seed {
@@ -114,8 +111,6 @@ fn never() -> String {
     "never".to_owned()
 }
 
-/// The Rust variant for a word of a model, such as `RealFloat` for `real-float`. A word without a
-/// variant stops the build of the generated file.
 fn variant(word: &str) -> String {
     word.split('-')
         .map(|part| {
@@ -133,7 +128,6 @@ fn returns(word: &str) -> String {
     }
 }
 
-/// The rows of one sorted table, by the key that a lookup compares.
 struct Table<K>(BTreeMap<K, String>);
 
 impl<K: Ord + std::fmt::Debug> Table<K> {
@@ -179,7 +173,6 @@ fn transfer_row(name: &str, requires_ndim: Option<u8>, transfer: &Transfer) -> S
     )
 }
 
-/// The classes and functions of the index at `path` that `seed` gives a shape.
 fn seeded(path: &Path, library: &str, seed: &Seed) -> Result<(Vec<String>, Vec<String>)> {
     let index: Value = serde_json::from_str(&fs::read_to_string(path)?)?;
     let within = match &seed.within {
@@ -215,11 +208,9 @@ fn is_name(part: &str) -> bool {
     !part.is_empty() && (part.chars()).all(|sign| sign == '_' || sign.is_alphanumeric())
 }
 
-/// The stub modules of one library, by dotted path, each with the lines that it holds.
 struct Stubs<'m> {
     model: &'m Model,
     modules: BTreeMap<String, String>,
-    /// The first class of each shape, which stands for the shape in a signature.
     named: BTreeMap<&'m str, String>,
 }
 
@@ -240,7 +231,6 @@ impl<'m> Stubs<'m> {
         stubs
     }
 
-    /// The text of the module `path`, with the packages around it.
     fn module(&mut self, path: &str) -> &mut String {
         if let Some((package, _)) = path.rsplit_once('.') {
             self.module(package);
@@ -248,7 +238,6 @@ impl<'m> Stubs<'m> {
         self.modules.entry(path.to_owned()).or_default()
     }
 
-    /// The annotation for what a model says a call returns.
     fn annotation(&self, word: &str) -> String {
         match word {
             "receiver" => "Self".to_owned(),
@@ -344,7 +333,6 @@ impl<'m> Stubs<'m> {
         Ok(())
     }
 
-    /// The module and the name of `path`, which is relative to the library.
     fn split(&self, path: &str) -> (String, String) {
         let library = &self.model.library;
         match path.rsplit_once('.') {
@@ -353,7 +341,6 @@ impl<'m> Stubs<'m> {
         }
     }
 
-    /// Writes one row for each module, with the imports that its annotations need.
     fn write(&self, out: &mut String) -> Result<()> {
         let imports: BTreeSet<&str> = (self.named.values())
             .filter_map(|path| path.rsplit_once('.'))
@@ -373,7 +360,6 @@ impl<'m> Stubs<'m> {
     }
 }
 
-/// Every output of the build, filled from one model after another.
 struct Output {
     functions: Table<String>,
     classes: Table<String>,
@@ -385,7 +371,6 @@ struct Output {
     sets: String,
 }
 
-/// The shapes in the order that `Shape` derives, which a lookup compares.
 const SHAPES: [&str; 9] = [
     "frame",
     "series",

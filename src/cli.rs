@@ -607,7 +607,6 @@ pub fn run() -> ExitCode {
         .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// Runs the command the arguments name.
 fn run_command() -> ExitCode {
     let default_format = terminal_format();
     let cli = Cli::parse();

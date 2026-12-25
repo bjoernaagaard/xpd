@@ -12,6 +12,7 @@ homepage.workspace = true
 [dependencies]
 ruff_db.workspace = true
 ruff_python_ast.workspace = true
+ruff_python_stdlib.workspace = true
 ruff_text_size.workspace = true
 salsa.workspace = true
 serde.workspace = true

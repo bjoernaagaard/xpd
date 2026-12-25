@@ -25,7 +25,7 @@ pub use lattice::{
     ArrayFact, Columns, DomainFact, EstimatorFact, Grouping, Key, Names, Strength, TableFact, Truth,
 };
 pub use queries::{
-    ClassKind, EffectSummary, Evidence, Export, Exported, Reach, class_kind, definition_fact,
-    exported_fact, function_effects, return_fact,
+    ClassEvidence, ClassKind, EffectSummary, Evidence, Export, Exported, Reach, class_kind,
+    definition_fact, exported_fact, function_effects, return_fact,
 };
 pub use uses::{Effect, Mutations, Use, mutations};

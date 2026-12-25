@@ -16,13 +16,11 @@ struct Asked {
 }
 
 impl Asked {
-    /// The bytes of the last `part` in the file.
     fn last(&self, part: &str) -> Range<usize> {
         let start = self.text.rfind(part).expect("the text holds the part");
         start..start + part.len()
     }
 
-    /// The fact of the argument of the last `show(...)` in the file.
     fn shown(&self) -> DomainFact {
         self.facts.fact(&self.shown_range())
     }
@@ -49,7 +47,6 @@ fn ask(text: &str) -> Asked {
     }
 }
 
-/// `text` after imports, with what its last `show(...)` gets.
 fn shown(text: &str) -> DomainFact {
     ask(&format!(
         "import numpy as np\nimport pandas as pd\nimport polars as pl\n\n{text}"
@@ -108,6 +105,24 @@ fn a_long_chain_of_names_needs_no_limit() {
         steps.collect::<String>()
     );
     assert_eq!(shape(&shown(&text)), FRAME);
+}
+
+#[test]
+fn a_cached_function_returns_what_its_body_does() {
+    let returned = |decorator: &str| {
+        shown(&format!(
+            "import functools\n\n\n{decorator}\ndef load():\n    return pd.DataFrame()\n\n\nshow(load())\n"
+        ))
+    };
+    assert_eq!(shape(&returned("@functools.cache")), FRAME);
+    assert_eq!(shape(&returned("@functools.lru_cache(maxsize=1)")), FRAME);
+    assert_eq!(shape(&returned("@other")), None);
+}
+
+#[test]
+fn a_number_stays_what_it_is_in_a_call() {
+    let fact = shown("x = float(y)\nchange(x)\nshow(x)\n");
+    assert_eq!(array(&fact).ndim, Some(0));
 }
 
 #[test]
@@ -194,6 +209,9 @@ fn only_a_frame_that_nothing_else_reaches_is_owned() {
     assert!(!owned("df = pd.read_csv('a')\nkeep.append(df)\nshow(df)\n"));
     assert!(!owned("df = pd.read_csv('a')\nf = lambda: df\nshow(df)\n"));
     assert!(!owned("def f(df: pd.DataFrame):\n    show(df)\n"));
+    assert!(!owned("a = df = pd.read_csv('a')\nshow(df)\n"));
+    assert!(!owned("keep.append(df := pd.read_csv('a'))\nshow(df)\n"));
+    assert!(owned("a = pd.read_csv('a')\ndf = a[['b']]\nshow(df)\n"));
 }
 
 #[test]
@@ -209,14 +227,24 @@ class Registry:
 class Special(pd.DataFrame): ...
 
 
-def use(pd: Registry, own: Special, other):
+class Failure(ValueError): ...
+
+
+class Open(Undefined): ...
+
+
+def use(pd: Registry, own: Special, failure: Failure, open: Open, other):
     pd.merge(other, on='k')
     own.merge(other, on='k')
     other.merge(own, on='k')
+    failure.merge(own)
+    open.merge(own)
 ";
     let asked = ask(text);
     let foreign = |call: &str| asked.facts.calls_foreign_method(&asked.last(call));
     assert!(foreign("pd.merge(other, on='k')"));
+    assert!(foreign("failure.merge(own)"));
+    assert!(!foreign("open.merge(own)"));
     assert!(!foreign("own.merge(other, on='k')"));
     assert!(!foreign("other.merge(own, on='k')"));
 }
@@ -274,6 +302,146 @@ fn a_join_on_a_unique_key_keeps_its_rows() {
     assert!(!keeps("b = b.drop_duplicates('other')"));
     assert!(!keeps("b = b.drop_duplicates('k')\n    b['k'] = 1"));
     assert!(!keeps("pass"));
+    assert!(keeps("b = b.groupby('k').sum().reset_index()"));
+    assert!(!keeps(
+        "b = b.groupby('k').quantile([0.2, 0.7]).reset_index()"
+    ));
+    assert!(!keeps(
+        "b = b.drop_duplicates('k')\n    b.drop(columns='k', **options)"
+    ));
+    assert!(!keeps(
+        "c = b.groupby('k').sum()\n    c.index = x\n    b = c.reset_index()"
+    ));
+    assert!(!keeps(
+        "c = b.groupby('k').sum()\n    change(c)\n    b = c.reset_index()"
+    ));
+}
+
+#[test]
+fn a_change_inside_another_function_counts() {
+    let keeps = |helper: &str, body: &str| {
+        let asked = ask(&format!(
+            "import pandas as pd\n\n\n{helper}\n\n\ndef f(a: pd.DataFrame, b: pd.DataFrame):\n    b = b.drop_duplicates('k')\n    {body}\n    return a.merge(b, on='k', how='left')\n"
+        ));
+        (asked.facts).join_keeps_rows(&asked.last("a.merge(b, on='k', how='left')"))
+    };
+    for (helper, body, kept) in [
+        ("def g(x):\n    print(x)", "g(b)", true),
+        ("def g(x):\n    print(x)", "g(x=b)", true),
+        ("def g(x):\n    x['k'] = 1", "g(b)", false),
+        ("def g(**x):\n    x['b']['k'] = 1", "g(b=b)", false),
+        (
+            "def g(x):\n    def h():\n        x['k'] = 1\n    h()",
+            "g(b)",
+            false,
+        ),
+        (
+            "def g(x):\n    x.drop(columns='k', **options)",
+            "g(b)",
+            false,
+        ),
+        ("", "def h():\n        b['k'] = 1\n    h()", false),
+        ("", "def h(b):\n        b['k'] = 1\n    h({})", true),
+        ("", "def h():\n        print(b)\n    h()", true),
+    ] {
+        assert_eq!(keeps(helper, body), kept, "{helper}\n{body}");
+    }
+}
+
+#[test]
+fn an_object_that_the_project_keeps_is_not_owned() {
+    let store = "import pandas as pd\n\nKEPT = [pd.DataFrame()]\n\n\ndef get() -> pd.DataFrame:\n    return KEPT[0]\n";
+    let class = "class Store:\n    def __init__(self):\n        self.df = pd.DataFrame()\n\n    def get(self) -> pd.DataFrame:\n        return self.df\n";
+    for text in [
+        "import pandas as pd\nimport store\n\ndf = store.get()\nshow(df)\n".to_owned(),
+        format!("import pandas as pd\n\n\n{class}\n\ns = Store()\ndf = s.get()\nshow(df)\n"),
+    ] {
+        let facts = host(&[("/main.py", &text), ("/store.py", store)])
+            .file(Some(Path::new("/main.py")), &text);
+        let asked = Asked { facts, text };
+        let range = asked.shown_range();
+        assert_eq!(asked.facts.frame(&range, Role::Frame), Truth::Yes);
+        assert_eq!(asked.facts.frame(&range, Role::Owned), Truth::Unknown);
+    }
+}
+
+#[test]
+fn only_a_plain_method_gets_its_own_object_first() {
+    let shown = |decorator: &str| {
+        shown(&format!(
+            "class Loader:\n    df: pd.DataFrame\n\n    {decorator}\n    def use(x):\n        show(x.df)\n"
+        ))
+    };
+    assert_eq!(shape(&shown("")), FRAME);
+    assert_eq!(shape(&shown("@staticmethod")), None);
+}
+
+#[test]
+fn a_guard_holds_until_the_array_changes() {
+    let asked = |between: &str| {
+        ask(&format!(
+            "import numpy as np\n\n\ndef f(a: np.ndarray):\n    if a.ndim != 1 or len(a) < 5:\n        return\n    {between}\n    show(a)\n"
+        ))
+    };
+    for (between, ndim, guarded) in [
+        ("pass", true, true),
+        ("print(np.sum(a))", true, true),
+        ("a[0] = 1", true, false),
+        ("a.resize(0)", false, false),
+        ("a.shape = (1, -1)", false, false),
+        ("change(a)", true, false),
+    ] {
+        let asked = asked(between);
+        let meets =
+            |required: ArrayReq| (asked.facts).array(&asked.shown_range(), &required, Some(-3));
+        let flat = ArrayReq {
+            ndim: Some(1),
+            ..ArrayReq::default()
+        };
+        assert_eq!(meets(flat), ndim, "{between}");
+        let long_enough = ArrayReq {
+            guarded_index: Some("-$K".to_owned()),
+            ..ArrayReq::default()
+        };
+        assert_eq!(meets(long_enough), guarded, "{between}");
+    }
+}
+
+#[test]
+fn a_base_class_in_another_file_counts_as_that_file() {
+    let main = "from base import Base\n\n\nclass Local(Base): ...\n\n\nx = Local()\nx.merge(y)\n";
+    let host = host(&[
+        ("/main.py", main),
+        ("/base.py", "class Base:\n    def merge(self, other): ...\n"),
+    ]);
+    let facts = host.file(Some(Path::new("/main.py")), main);
+    let start = main.find("x.merge").unwrap();
+    assert!(facts.calls_foreign_method(&(start..start + "x.merge(y)".len())));
+    assert!(facts.depends_on_other_files());
+}
+
+#[test]
+fn any_frame_is_one_that_the_statements_around_it_show() {
+    let any = |text: &str| {
+        let asked = ask(&format!(
+            "import pandas as pd\n\n\ndef load():\n    return pd.DataFrame()\n\n\nclass Loader:\n    def get(self) -> pd.DataFrame:\n        return pd.DataFrame()\n\n\n{text}\nshow(df)\n"
+        ));
+        asked.facts.frame(&asked.shown_range(), Role::Any) == Truth::Yes
+    };
+    assert!(any("df = pd.DataFrame()"));
+    assert!(any("df: pd.DataFrame = load()"));
+    assert!(!any("df = load()"));
+    assert!(!any("df = Loader().get()"));
+}
+
+#[test]
+fn a_comment_inside_parentheses_changes_nothing() {
+    let text =
+        "import pandas as pd\n\ndf = pd.DataFrame()\nx = (\n    # Kept (as it is).\n    df\n)\n";
+    let asked = ask(text);
+    let start = text.find("(\n").unwrap();
+    let range = start..text.trim_end().len();
+    assert_eq!(shape(&asked.facts.flow(&range)), FRAME);
 }
 
 #[test]

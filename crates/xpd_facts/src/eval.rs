@@ -10,32 +10,27 @@ use ruff_db::parsed::ParsedModuleRef;
 use ruff_db::source::source_text;
 use ruff_python_ast::name::Name;
 use ruff_python_ast::visitor::{Visitor, walk_expr, walk_stmt};
-use ruff_python_ast::{self as ast, Expr, Stmt};
+use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
+use ruff_python_stdlib::builtins::is_python_builtin;
 use ruff_text_size::{Ranged, TextRange, TextSize};
 use xpd_models::{Dtype, Library, Returns};
 use xpd_python::{Db, Definition, Reaching, Resolution, Semantics, Source};
 
-use crate::code::{self, Level};
+use crate::code::{self, Nesting};
 use crate::lattice::{ArrayFact, DomainFact, EstimatorFact, TableFact};
 use crate::queries::{
-    Evidence, Export, Exported, Reach, class_kind, definition_fact, exported_fact, return_fact,
+    Evidence, Export, Exported, Reach, definition_fact, exported_fact, return_fact,
 };
-use crate::uses::{Effect, between, loops_around, mutations};
+use crate::uses::{Effect, loops_around, mutations, uses_between};
 
-/// What the callee of a call is.
 pub(crate) enum Callee<'db> {
-    /// A function or a class of this file.
     Local(Definition<'db>),
-    /// What another file of the project exports.
     Project(Exported),
-    /// The dotted path of anything else that an import names.
     Library(String),
     Builtin,
-    /// Not a name that an import, a `def` or a `class` binds, such as a method of a value.
-    Value,
+    Unresolved,
 }
 
-/// Reads facts from one file.
 pub(crate) struct Eval<'db> {
     pub(crate) db: &'db dyn Db,
     pub(crate) file: File,
@@ -53,7 +48,7 @@ impl<'db> Eval<'db> {
             file,
             sem,
             parsed,
-            reach: Cell::new(Reach::Statements),
+            reach: Cell::default(),
         }
     }
 
@@ -64,18 +59,16 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// The farthest that an answer so far was looked for.
     pub(crate) fn reach(&self) -> Reach {
         self.reach.get()
     }
 
-    fn widen(&self, reach: Reach) {
-        self.reach.set(self.reach.get().max(reach));
+    pub(crate) fn widen(&self, reach: Reach) {
+        self.reach.set(self.reach.get().join(reach));
     }
 
-    /// What a call of the function `definition` returns.
     fn returned(&self, definition: Definition<'db>, slot: Option<usize>) -> DomainFact {
-        self.widen(Reach::Functions);
+        self.widen(Reach::FUNCTION);
         self.take(return_fact(self.db, definition, slot))
     }
 
@@ -92,7 +85,7 @@ impl<'db> Eval<'db> {
         &self.parsed.syntax().body
     }
 
-    pub(crate) fn levels(&self, at: TextSize) -> Vec<Level<'_>> {
+    pub(crate) fn levels(&self, at: TextSize) -> Vec<Nesting<'_>> {
         code::levels(self.module(), at)
     }
 
@@ -125,15 +118,16 @@ impl<'db> Eval<'db> {
         let found = finder.found?;
         let text = source_text(self.db, self.file);
         let wraps = |range: TextRange| {
-            (text.as_str()[range].chars())
-                .all(|sign| sign.is_whitespace() || matches!(sign, '(' | ')'))
+            (text.as_str()[range].lines())
+                .map(|line| line.split('#').next().unwrap_or(line))
+                .flat_map(str::chars)
+                .all(|sign| sign.is_whitespace() || matches!(sign, '(' | ')' | '\\'))
         };
         let before = TextRange::new(range.start(), found.start());
         let after = TextRange::new(found.end(), range.end());
         (wraps(before) && wraps(after)).then_some(found)
     }
 
-    /// The name and the definition of the import alias whose name is at `range`.
     pub(crate) fn alias_at(&self, range: TextRange) -> Option<(Name, Definition<'db>)> {
         struct Finder<'a> {
             range: TextRange,
@@ -159,13 +153,22 @@ impl<'db> Eval<'db> {
         Some((name.id.clone(), self.sem.alias_definition(alias)?))
     }
 
-    /// What the name that `definition` binds holds right after it.
     pub(crate) fn defined(&self, definition: Definition<'db>) -> DomainFact {
         match self.source(definition) {
             Source::Assigned { value, annotation } => {
                 let hint = annotation.map_or(DomainFact::Unknown, |hint| self.annotated(hint));
-                match (hint, self.fact(value)) {
-                    (DomainFact::Array(hint), DomainFact::Array(own)) => hint.and(own).into(),
+                let hinted_from = self.reach.get();
+                let own = self.fact(value);
+                if hint != DomainFact::Unknown {
+                    self.reach.set(Reach {
+                        functions: hinted_from.functions,
+                        ..self.reach.get()
+                    });
+                }
+                match (hint, own) {
+                    (DomainFact::Array(hint), DomainFact::Array(own)) => {
+                        hint.refined_by(own).into()
+                    }
                     (DomainFact::Table(hint), DomainFact::Table(own))
                         if own.shape.is_none() || own.shape == hint.shape =>
                     {
@@ -188,11 +191,9 @@ impl<'db> Eval<'db> {
                 variadic: false,
             } => match &parameter.annotation {
                 Some(hint) => self.annotated(hint),
-                None if position == Some(0) => self
-                    .class_of_method(function)
-                    .filter(|_| function.decorator_list.is_empty())
+                None if position == Some(0) => (self.class_of_receiver(function))
                     .map_or(DomainFact::Unknown, |class| {
-                        class_kind(self.db, class).instance()
+                        self.class_kind(class).instance()
                     }),
                 None => DomainFact::Unknown,
             },
@@ -207,7 +208,6 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// The class whose body holds the statement `function`.
     pub(crate) fn class_of_method(
         &self,
         function: &ast::StmtFunctionDef,
@@ -224,25 +224,30 @@ impl<'db> Eval<'db> {
             .flatten()
     }
 
-    /// What the import `definition` binds, when the project itself defines it.
+    /// The class whose instances the first parameter of the method `function` holds. A decorator
+    /// can pass something else, as `@classmethod` does.
+    fn class_of_receiver(&self, function: &ast::StmtFunctionDef) -> Option<Definition<'db>> {
+        self.class_of_method(function)
+            .filter(|_| function.decorator_list.is_empty())
+    }
+
     pub(crate) fn imported(&self, definition: Definition<'db>) -> Option<Exported> {
         self.project_export(self.sem.defined_name(definition)?.as_str())
     }
 
-    /// What the dotted path `path` names, when the project itself defines it.
     pub(crate) fn project_export(&self, path: &str) -> Option<Exported> {
         if is_modelled(path) {
             return None;
         }
         let (file, name) = self.sem.first_party(path)?;
-        self.widen(Reach::Files);
+        self.widen(Reach::FILE);
         Some(exported_fact(self.db, Export::new(self.db, file, Name::new(name))).clone())
     }
 
     pub(crate) fn callee(&self, callee: &Expr) -> Callee<'db> {
         if let Expr::Name(name) = callee {
             let reaching = self.sem.reaching(name);
-            if reaching.definitions.is_empty() {
+            if reaching.definitions.is_empty() && is_builtin(&name.id) {
                 return Callee::Builtin;
             }
             if let [definition] = reaching.definitions.as_slice()
@@ -259,7 +264,7 @@ impl<'db> Eval<'db> {
                 Some(found) => Callee::Project(found),
                 None => Callee::Library(path.as_str().to_owned()),
             },
-            Resolution::Ambiguous(_) | Resolution::Unknown => Callee::Value,
+            Resolution::Ambiguous(_) | Resolution::Unknown => Callee::Unresolved,
         }
     }
 
@@ -318,15 +323,13 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// What `name` holds right before its statement runs, from every definition that reaches it.
     fn name(&self, name: &ast::ExprName) -> DomainFact {
         let reaching = self.sem.before(name);
         if reaching.definitions.is_empty() || reaching.may_be_unbound {
             return DomainFact::Unknown;
         }
         let levels = self.levels(name.start());
-        let until =
-            (levels.last().and_then(|level| level.statement())).map_or(name.start(), Ranged::start);
+        let until = Self::statement_start(&levels, name.start());
         let mut fact = DomainFact::Bottom;
         for definition in &reaching.definitions {
             let held = self.take(definition_fact(self.db, *definition));
@@ -336,19 +339,17 @@ impl<'db> Eval<'db> {
                     _ => DomainFact::Unknown,
                 }
             } else {
-                self.after_uses(held, &name.id, self.bound_at(*definition), until, &levels)
+                self.after_uses(held, &name.id, *definition, until, &levels)
             });
         }
         let since = self.bound_by(&reaching);
         self.after_guards(fact, &name.id, since, until, &levels)
     }
 
-    /// Where the statement or the parameter of `definition` ends.
     pub(crate) fn bound_at(&self, definition: Definition<'db>) -> TextSize {
         definition.full_range(self.db, &self.parsed).range().end()
     }
 
-    /// Where the last of `reaching` in the text ends.
     pub(crate) fn bound_by(&self, reaching: &Reaching<'db>) -> TextSize {
         (reaching.definitions.iter())
             .map(|definition| self.bound_at(*definition))
@@ -356,33 +357,47 @@ impl<'db> Eval<'db> {
             .unwrap_or_default()
     }
 
-    /// The function around the place at `levels`, as [`mutations`] names it.
-    pub(crate) fn owner(levels: &[Level<'_>]) -> Option<TextSize> {
+    pub(crate) fn owner(levels: &[Nesting<'_>]) -> Option<TextSize> {
         let inner = code::within_function(levels).len();
         let function = levels.len().checked_sub(inner + 1)?;
         levels[function].statement().map(Ranged::start)
     }
 
-    /// `fact` of `name` after what the code between `since` and `until` does with the object.
+    pub(crate) fn body(levels: &[Nesting<'_>]) -> TextRange {
+        let owner = Self::owner(levels);
+        (levels.iter().filter_map(|level| level.statement()))
+            .find(|statement| Some(statement.start()) == owner)
+            .map_or(
+                TextRange::new(TextSize::new(0), TextSize::new(u32::MAX)),
+                Ranged::range,
+            )
+    }
+
+    pub(crate) fn statement_start(levels: &[Nesting<'_>], at: TextSize) -> TextSize {
+        (levels.last().and_then(|level| level.statement())).map_or(at, Ranged::start)
+    }
+
     fn after_uses(
         &self,
         fact: DomainFact,
         name: &Name,
-        since: TextSize,
+        definition: Definition<'db>,
         until: TextSize,
-        levels: &[Level<'_>],
+        levels: &[Nesting<'_>],
     ) -> DomainFact {
         if !matches!(fact, DomainFact::Table(_) | DomainFact::Array(_)) {
             return fact;
         }
         let index = mutations(self.db, self.file);
         let owner = Self::owner(levels);
+        let since = self.bound_at(definition);
         let loops = loops_around(levels, since, until);
         let mut fact = fact;
-        for found in between(index.within(owner, name), since, until, &loops) {
+        for found in uses_between(index.within(owner, name), since, until, &loops) {
             fact = match &found.effect {
                 Effect::Read | Effect::Shared | Effect::Bind => fact,
                 Effect::Write(column) => fact.after_write(column.clone()),
+                Effect::Reshape => fact.after_reshape(),
                 Effect::Passed(call) => {
                     if self.call_may_change(*call, found.range) {
                         fact.after_pass()
@@ -394,17 +409,22 @@ impl<'db> Eval<'db> {
                     if other != name
                         && self.alias_changes(owner, other, found.range.end(), until, &loops)
                     {
-                        fact.after_write(None)
+                        fact.after_reshape()
                     } else {
                         fact
                     }
                 }
             };
         }
-        fact
+        let changed_by_nested = (index.nested(owner, Self::body(levels), name))
+            .any(|found| self.changes(found) && self.captures(found, |own| own == definition));
+        if changed_by_nested {
+            fact.after_reshape()
+        } else {
+            fact
+        }
     }
 
-    /// Whether code between `since` and `until` changes an object through its second name `alias`.
     fn alias_changes(
         &self,
         owner: Option<TextSize>,
@@ -417,12 +437,9 @@ impl<'db> Eval<'db> {
         let mut open = vec![Name::new(alias)];
         let mut followed = Vec::new();
         while let Some(alias) = open.pop() {
-            for found in between(index.within(owner, &alias), since, until, loops) {
+            for found in uses_between(index.within(owner, &alias), since, until, loops) {
                 match &found.effect {
-                    Effect::Write(_) => return true,
-                    Effect::Passed(call) if self.call_may_change(*call, found.range) => {
-                        return true;
-                    }
+                    _ if self.changes(found) => return true,
                     Effect::Aliased(next) if !followed.contains(next) => open.push(next.clone()),
                     _ => {}
                 }
@@ -432,29 +449,27 @@ impl<'db> Eval<'db> {
         false
     }
 
-    /// Whether the object that `name` was bound to at `since` may have changed at `until`.
     pub(crate) fn changed(
         &self,
         name: &Name,
         since: TextSize,
         until: TextSize,
-        levels: &[Level<'_>],
+        levels: &[Nesting<'_>],
     ) -> bool {
         let loops = loops_around(levels, since, until);
         self.alias_changes(Self::owner(levels), name, since, until, &loops)
     }
 
-    /// What a call evaluates to.
     fn call(&self, call: &ast::ExprCall) -> DomainFact {
         match self.callee(&call.func) {
             Callee::Local(definition) => match self.source(definition) {
-                Source::Class(_) => class_kind(self.db, definition).instance(),
+                Source::Class(_) => self.class_kind(definition).instance(),
                 _ => self.returned(definition, None),
             },
             Callee::Project(found) => found.called,
             Callee::Library(path) => self.library_call(&path, call),
             Callee::Builtin => self.builtin_call(call),
-            Callee::Value => self.method(call),
+            Callee::Unresolved => self.method(call),
         }
     }
 
@@ -484,7 +499,6 @@ impl<'db> Eval<'db> {
         DomainFact::Unknown
     }
 
-    /// What `receiver.method(...)` evaluates to.
     fn method(&self, call: &ast::ExprCall) -> DomainFact {
         let Expr::Attribute(function) = &*call.func else {
             return DomainFact::Unknown;
@@ -495,7 +509,7 @@ impl<'db> Eval<'db> {
             DomainFact::Bottom => return DomainFact::Bottom,
             DomainFact::Table(_) => return self.table_method(&receiver, method, call),
             DomainFact::Estimator(_) => {
-                return own_method(
+                return modelled_method(
                     &receiver,
                     Library::Sklearn,
                     xpd_models::Shape::Estimator,
@@ -503,7 +517,7 @@ impl<'db> Eval<'db> {
                 );
             }
             DomainFact::Figure => {
-                return own_method(
+                return modelled_method(
                     &receiver,
                     Library::Plotly,
                     xpd_models::Shape::Figure,
@@ -530,7 +544,6 @@ impl<'db> Eval<'db> {
         self.table_method(&receiver, method, call)
     }
 
-    /// The method `name` of the class of this file that `receiver` is an instance of.
     pub(crate) fn own_method(&self, receiver: &Expr, name: &str) -> Option<Definition<'db>> {
         let class = self.class_of_value(receiver)?;
         let Source::Class(class) = self.source(class) else {
@@ -544,8 +557,6 @@ impl<'db> Eval<'db> {
         })
     }
 
-    /// The class of this file that the name `value` holds an instance of, by its annotation, by
-    /// the call that made it, or because it is the `self` of a method.
     fn class_of_value(&self, value: &Expr) -> Option<Definition<'db>> {
         let reaching = self.sem.before(value.as_name_expr()?);
         let [definition] = reaching.definitions.as_slice() else {
@@ -574,7 +585,7 @@ impl<'db> Eval<'db> {
                 ..
             } => match &parameter.annotation {
                 Some(hint) => class_at(hint),
-                None if position == Some(0) => self.class_of_method(function),
+                None if position == Some(0) => self.class_of_receiver(function),
                 None => None,
             },
             _ => None,
@@ -627,8 +638,6 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// What a call of `function` returns, from its `return` statements, or from its annotation
-    /// when they say nothing.
     pub(crate) fn function_result(
         &self,
         function: &ast::StmtFunctionDef,
@@ -652,7 +661,6 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// What the place `slot` of the tuple `value` holds.
     fn element(&self, value: &Expr, slot: usize) -> DomainFact {
         match value {
             Expr::Tuple(tuple) => {
@@ -666,7 +674,7 @@ impl<'db> Eval<'db> {
                     .map_or(DomainFact::Unknown, |transfer| {
                         self.transfer(transfer, call, None).into()
                     }),
-                Callee::Value => match &*call.func {
+                Callee::Unresolved => match &*call.func {
                     Expr::Attribute(function) => self
                         .own_method(&function.value, function.attr.as_str())
                         .map_or(DomainFact::Unknown, |definition| {
@@ -680,10 +688,9 @@ impl<'db> Eval<'db> {
         }
     }
 
-    /// The value of a type hint. An alias is followed to the type that it names.
     pub(crate) fn annotated(&self, hint: &Expr) -> DomainFact {
         if let Expr::Subscript(subscript) = hint {
-            return Self::generic(subscript).into();
+            return Self::array_hint(subscript).into();
         }
         if let Expr::Name(name) = hint {
             let reaching = self.sem.reaching(name);
@@ -696,19 +703,17 @@ impl<'db> Eval<'db> {
                 return self.take(alias_fact(self.db, *definition));
             }
         }
-        self.class_named(hint).instance()
+        self.class_of_hint(hint).instance()
     }
 
-    /// Follows the operand of an arithmetic operation, a comparison or an index.
     pub(crate) fn array_of(&self, expr: &Expr) -> ArrayFact {
         self.fact(expr).array()
     }
 }
 
-/// What a value has when `definition` is its type hint.
 #[salsa::tracked(
     returns(ref),
-    cycle_initial = |_, _, _, _| Evidence { fact: DomainFact::Unknown, reach: Reach::Statements }
+    cycle_initial = |_, _, _, _| Evidence { fact: DomainFact::Unknown, reach: Reach::default() }
 )]
 fn alias_fact<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Evidence {
     let eval = Eval::new(db, definition.file(db));
@@ -720,6 +725,10 @@ fn alias_fact<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Evidence {
     eval.evidence(fact)
 }
 
+pub(crate) fn is_builtin(name: &str) -> bool {
+    is_python_builtin(name, PythonVersion::latest().minor, false)
+}
+
 /// Whether `models/` describes the library that holds the dotted path `path`.
 pub fn is_modelled(path: &str) -> bool {
     let root = path.split('.').next().unwrap_or(path);
@@ -729,8 +738,7 @@ pub fn is_modelled(path: &str) -> bool {
     )
 }
 
-/// What a method of an estimator or a figure returns.
-fn own_method(
+fn modelled_method(
     receiver: &DomainFact,
     library: Library,
     shape: xpd_models::Shape,

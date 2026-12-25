@@ -29,7 +29,6 @@ fn dtype_named(name: &str) -> Option<Dtype> {
     }
 }
 
-/// The dtype of an arithmetic operation. `divides` is whether it is `/`.
 fn arithmetic(left: Option<Dtype>, right: Option<Dtype>, divides: bool) -> Option<Dtype> {
     use Dtype::{Bool, Float64, Int, Real, RealFloat};
     match (left?, right?) {
@@ -49,7 +48,6 @@ fn broadcast(left: ArrayFact, right: ArrayFact) -> Option<u8> {
     }
 }
 
-/// The number of dimensions that a shape argument spells out.
 fn shape_ndim(shape: &Expr) -> Option<u8> {
     match shape {
         Expr::Tuple(tuple) => u8::try_from(tuple.elts.len()).ok(),
@@ -66,7 +64,6 @@ fn shape_ndim(shape: &Expr) -> Option<u8> {
     }
 }
 
-/// How deep the lists of a literal nest.
 fn literal_ndim(literal: &Expr) -> Option<u8> {
     let elements = match literal {
         Expr::List(list) => &list.elts,
@@ -193,14 +190,13 @@ impl Eval<'_> {
             "tuple" | "list" => ArrayFact::sequence().into(),
             "int" | "len" => ArrayFact::scalar(Dtype::Int, true).into(),
             "float" => ArrayFact::scalar(Dtype::Float64, false).into(),
-            "min" | "max" => self.extreme(call).into(),
+            "min" | "max" => self.min_or_max(call).into(),
             "bytes" | "dict" | "frozenset" | "repr" | "set" | "str" => DomainFact::Other,
             _ => DomainFact::Unknown,
         }
     }
 
-    /// `min` or `max` of numbers.
-    fn extreme(&self, call: &ast::ExprCall) -> ArrayFact {
+    fn min_or_max(&self, call: &ast::ExprCall) -> ArrayFact {
         let mut joined: Option<Dtype> = None;
         for argument in &call.arguments.args {
             let fact = self.array_of(argument);
@@ -221,7 +217,6 @@ impl Eval<'_> {
         joined.map_or_else(ArrayFact::default, |dtype| ArrayFact::scalar(dtype, false))
     }
 
-    /// What the modelled call `call` makes. `receiver` is what a method is called on.
     pub(crate) fn transfer(
         &self,
         model: &ArrayTransfer,
@@ -285,8 +280,7 @@ impl Eval<'_> {
         }
     }
 
-    /// The array or sequence that a subscripted type hint names, such as `NDArray[np.float64]`.
-    pub(crate) fn generic(hint: &ast::ExprSubscript) -> ArrayFact {
+    pub(crate) fn array_hint(hint: &ast::ExprSubscript) -> ArrayFact {
         let name = match &*hint.value {
             Expr::Name(name) => name.id.as_str(),
             Expr::Attribute(attribute) => attribute.attr.as_str(),
@@ -313,7 +307,6 @@ impl Eval<'_> {
     }
 }
 
-/// Whether evaluating `expr` twice gives the same value and changes nothing.
 pub(crate) fn is_pure(eval: &Eval<'_>, expr: &Expr) -> bool {
     use xpd_models::sets::numpy::{ELEMENTWISE, PREDICATES};
     let all = |parts: &[Expr]| parts.iter().all(|part| is_pure(eval, part));

@@ -12,19 +12,40 @@ use xpd_models::Class;
 use xpd_python::{Db, Definition, Resolution, Source};
 
 use crate::code;
-use crate::eval::Eval;
+use crate::eval::{Eval, is_builtin, is_modelled};
 use crate::lattice::{ArrayFact, DomainFact, Names};
-use crate::uses::{Effect, mutations};
+use crate::uses::{Effect, Use, mutations};
 
-/// How far from a value the code stands that says what the value is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Reach {
-    /// The statements and the type hints around it.
-    Statements,
-    /// The body of a function of the same file that made it.
-    Functions,
+/// Which code outside the statements and type hints around a value says what it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Reach {
+    /// The body of a function that made the value, in this file or another one.
+    pub functions: bool,
     /// Another file of the project.
-    Files,
+    pub files: bool,
+}
+
+impl Reach {
+    pub(crate) const FUNCTION: Self = Self {
+        functions: true,
+        files: false,
+    };
+    pub(crate) const FILE: Self = Self {
+        functions: true,
+        files: true,
+    };
+    const NONE: Self = Self {
+        functions: false,
+        files: false,
+    };
+
+    #[must_use]
+    pub(crate) fn join(self, other: Self) -> Self {
+        Self {
+            functions: self.functions || other.functions,
+            files: self.files || other.files,
+        }
+    }
 }
 
 /// A fact, with how far it was looked for.
@@ -37,7 +58,7 @@ pub struct Evidence {
 impl Evidence {
     const BOTTOM: Self = Self {
         fact: DomainFact::Bottom,
-        reach: Reach::Statements,
+        reach: Reach::NONE,
     };
 
     /// Joins the round `next` of a loop into the last one. A loop can grow a number past every
@@ -53,7 +74,7 @@ impl Evidence {
         };
         Self {
             fact,
-            reach: last.reach.max(next.reach),
+            reach: last.reach.join(next.reach),
         }
     }
 }
@@ -84,7 +105,9 @@ pub fn return_fact<'db>(
 ) -> Evidence {
     let eval = Eval::new(db, definition.file(db));
     let fact = match eval.source(definition) {
-        Source::Function(function) if function.decorator_list.is_empty() => {
+        Source::Function(function)
+            if (function.decorator_list.iter()).all(|own| eval.is_cache(&own.expression)) =>
+        {
             eval.function_result(function, slot)
         }
         _ => DomainFact::Unknown,
@@ -156,11 +179,11 @@ pub fn exported_fact<'db>(db: &'db dyn Db, export: Export<'db>) -> Exported {
                 class: ClassKind::Unknown,
             },
             Source::Class(_) => {
-                let class = class_kind(db, definition);
+                let class = eval.class_kind(definition);
                 Exported {
                     value: DomainFact::Other,
                     called: class.instance(),
-                    class: *class,
+                    class,
                 }
             }
             _ => Exported {
@@ -194,7 +217,6 @@ impl ClassKind {
         }
     }
 
-    /// Adds a base class. One library base decides, and an unknown one leaves the class open.
     fn with_base(self, base: Self) -> Self {
         match (self, base) {
             (Self::Library(class), _) | (_, Self::Library(class)) => Self::Library(class),
@@ -214,7 +236,6 @@ impl ClassKind {
     }
 }
 
-/// Bases of the standard library that add no method of a modelled library.
 const PLAIN_BASES: [&str; 8] = [
     "abc.ABC",
     "enum.Enum",
@@ -226,40 +247,81 @@ const PLAIN_BASES: [&str; 8] = [
     "typing.TypedDict",
 ];
 
-/// Where the instances of the class `definition` get their methods from.
-#[salsa::tracked(
-    returns(ref),
-    cycle_initial = |_, _, _, _| ClassKind::Bottom,
-    cycle_fn = |_, _, last: &ClassKind, next: ClassKind, _| last.join(next)
-)]
-pub fn class_kind<'db>(db: &'db dyn Db, definition: Definition<'db>) -> ClassKind {
-    let eval = Eval::new(db, definition.file(db));
-    let Source::Class(class) = eval.source(definition) else {
-        return ClassKind::Unknown;
-    };
-    let mut kind = ClassKind::Project;
-    for base in class.bases() {
-        kind = kind.with_base(eval.class_named(base));
-    }
-    kind
+/// The kind of a class, with the code that it was read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClassEvidence {
+    pub kind: ClassKind,
+    pub reach: Reach,
 }
 
-impl Eval<'_> {
-    /// Where the instances of the class that `expr` names get their methods from.
-    pub(crate) fn class_named(&self, expr: &Expr) -> ClassKind {
+/// Where the instances of the class `definition` get their methods from.
+#[salsa::tracked(
+    returns(copy),
+    cycle_initial = |_, _, _, _| ClassEvidence { kind: ClassKind::Bottom, reach: Reach::NONE },
+    cycle_fn = |_, _, last: &ClassEvidence, next: ClassEvidence, _| ClassEvidence {
+        kind: last.kind.join(next.kind),
+        reach: last.reach.join(next.reach),
+    }
+)]
+pub fn class_kind<'db>(db: &'db dyn Db, definition: Definition<'db>) -> ClassEvidence {
+    let eval = Eval::new(db, definition.file(db));
+    let kind = eval.kind_of_class(definition);
+    ClassEvidence {
+        kind,
+        reach: eval.reach(),
+    }
+}
+
+impl<'db> Eval<'db> {
+    fn is_cache(&self, decorator: &Expr) -> bool {
+        let named = (decorator.as_call_expr()).map_or(decorator, |call| &*call.func);
+        matches!(self.sem.qualified_name(named), Resolution::Known(path)
+            if matches!(path.as_str(), "functools.cache" | "functools.lru_cache"))
+    }
+
+    pub(crate) fn class_kind(&self, definition: Definition<'db>) -> ClassKind {
+        let evidence = class_kind(self.db, definition);
+        self.widen(evidence.reach);
+        evidence.kind
+    }
+
+    fn kind_of_class(&self, definition: Definition<'db>) -> ClassKind {
+        let Source::Class(class) = self.source(definition) else {
+            return ClassKind::Unknown;
+        };
+        if let Some(name) = self.sem.defined_name(definition) {
+            let name = name.as_str();
+            if name.starts_with("builtins.") {
+                return ClassKind::Project;
+            }
+            if let Some(class) = xpd_models::class(name) {
+                return ClassKind::Library(class);
+            }
+            if is_modelled(name) {
+                return ClassKind::Unknown;
+            }
+        }
+        let mut kind = ClassKind::Project;
+        for base in class.bases() {
+            kind = kind.with_base(self.class_of_hint(base));
+        }
+        kind
+    }
+
+    pub(crate) fn class_of_hint(&self, expr: &Expr) -> ClassKind {
         let named = match expr {
             Expr::Subscript(subscript) => &*subscript.value,
             _ => expr,
         };
         if let Expr::Name(name) = named {
             let reaching = self.sem.reaching(name);
-            if reaching.definitions.is_empty() && !reaching.may_be_unbound {
+            if reaching.definitions.is_empty() && is_builtin(&name.id) {
                 return ClassKind::Project;
             }
             if let [definition] = reaching.definitions.as_slice()
                 && matches!(self.source(*definition), Source::Class(_))
             {
-                return *class_kind(self.db, *definition);
+                return self.class_kind(*definition);
             }
         }
         let Resolution::Known(path) = self.sem.qualified_name(named) else {
@@ -298,27 +360,48 @@ pub fn function_effects<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Ef
         return EffectSummary::default();
     };
     let index = mutations(db, eval.file);
+    let owner = Some(function.start());
+    let is_parameter = |found: Definition<'db>| {
+        matches!(eval.source(found), Source::Parameter { function: own, .. }
+            if own.range() == function.range())
+    };
     let changes = (function.parameters.iter())
         .map(AnyParameterRef::name)
-        .filter(|name| eval.changes_object(index.within(Some(function.start()), name)))
+        .filter(|name| {
+            index
+                .within(owner, name)
+                .any(|found| eval.may_change(found))
+                || (index.nested(owner, function.range(), name))
+                    .any(|found| eval.may_change(found) && eval.captures(found, is_parameter))
+        })
         .map(|name| name.id.clone())
         .collect();
     EffectSummary { changes }
 }
 
-impl Eval<'_> {
-    /// Whether one of `uses` of an object changes the object, keeps it, or passes it to code that
-    /// may change it.
-    fn changes_object<'u>(&self, mut uses: impl Iterator<Item = &'u crate::uses::Use>) -> bool {
-        uses.any(|found| match &found.effect {
-            Effect::Read | Effect::Bind => false,
-            Effect::Write(_) | Effect::Aliased(_) | Effect::Shared => true,
-            Effect::Passed(call) => self.call_may_change(*call, found.range),
-        })
+impl<'db> Eval<'db> {
+    fn may_change(&self, found: &Use) -> bool {
+        matches!(found.effect, Effect::Aliased(_) | Effect::Shared) || self.changes(found)
     }
 
-    /// Whether the call at `call` may change the object that it gets as the argument at
-    /// `argument`.
+    pub(crate) fn changes(&self, found: &Use) -> bool {
+        match found.effect {
+            Effect::Write(_) | Effect::Reshape => true,
+            Effect::Passed(call) => self.call_may_change(call, found.range),
+            Effect::Read | Effect::Bind | Effect::Aliased(_) | Effect::Shared => false,
+        }
+    }
+
+    /// Whether the name at `found`, in a nested function, means a definition of an outer one that
+    /// `is_own` accepts.
+    pub(crate) fn captures(&self, found: &Use, is_own: impl Fn(Definition<'db>) -> bool) -> bool {
+        let Some(Expr::Name(name)) = self.expression_at(found.range) else {
+            return true;
+        };
+        let reaching = self.sem.reaching(name);
+        reaching.outside_function && reaching.definitions.into_iter().any(is_own)
+    }
+
     pub(crate) fn call_may_change(&self, call: TextRange, argument: TextRange) -> bool {
         let Some(call) = self.expression_at(call).and_then(Expr::as_call_expr) else {
             return true;
@@ -330,6 +413,13 @@ impl Eval<'_> {
         };
         if xpd_models::sets::pandas::READ_ONLY_CALLEES.contains(&callee) {
             return false;
+        }
+        if let Resolution::Known(path) = self.sem.qualified_name(&call.func)
+            && let Some(function) = path.as_str().strip_prefix("numpy.")
+        {
+            return code::passes_options(call)
+                || code::keyword(call, "out").is_some()
+                || xpd_models::sets::numpy::ARGUMENT_WRITERS.contains(&function);
         }
         let Expr::Name(name) = &*call.func else {
             return true;
@@ -349,7 +439,6 @@ impl Eval<'_> {
     }
 }
 
-/// The parameter of `function` that the argument at `argument` of `call` fills.
 fn filled_parameter(
     call: &ast::ExprCall,
     argument: TextRange,
@@ -358,13 +447,16 @@ fn filled_parameter(
     if code::passes_splat(call) || !function.decorator_list.is_empty() {
         return None;
     }
+    let parameters = &function.parameters;
     if let Some(keyword) =
         (call.arguments.keywords.iter()).find(|keyword| keyword.value.range() == argument)
     {
-        return keyword.arg.as_ref().map(|name| name.id.clone());
+        let name = &keyword.arg.as_ref()?.id;
+        return (parameters.args.iter().chain(&parameters.kwonlyargs))
+            .any(|parameter| parameter.name().id == *name)
+            .then(|| name.clone());
     }
     let position = (call.arguments.args.iter()).position(|own| own.range() == argument)?;
-    let parameters = &function.parameters;
     parameters
         .posonlyargs
         .iter()

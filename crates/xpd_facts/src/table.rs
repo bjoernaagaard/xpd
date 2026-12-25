@@ -8,22 +8,18 @@ use xpd_python::Source;
 
 use crate::code;
 use crate::eval::{Callee, Eval};
-use crate::lattice::{Columns, DomainFact, Grouping, Key, Names, Strength, TableFact};
+use crate::lattice::{ArrayFact, Columns, DomainFact, Grouping, Key, Names, Strength, TableFact};
 
-/// A join call with a key that the code spells out.
 struct Join<'a> {
     left: &'a Expr,
     right: &'a Expr,
     key: Names,
-    /// The `validate=` of the call, when it names a cardinality.
     validation: Option<(bool, bool)>,
-    /// Whether the call has a `validate=` that is not a known cardinality, such as a variable.
     unread_validation: bool,
     how: Option<Name>,
     is_merge: bool,
 }
 
-/// Which sides `validate=` checks: the left one and the right one.
 fn checked_sides(validation: &str) -> Option<(bool, bool)> {
     match validation {
         "1:1" | "one_to_one" => Some((true, true)),
@@ -34,16 +30,17 @@ fn checked_sides(validation: &str) -> Option<(bool, bool)> {
     }
 }
 
-fn is_aggregator(method: &str) -> bool {
-    sets::pandas::GROUP_AGGREGATORS.contains(&method)
-        || sets::polars::GROUP_AGGREGATORS.contains(&method)
+fn is_aggregator(library: Library, method: &str) -> bool {
+    match library {
+        Library::Polars => sets::polars::GROUP_AGGREGATORS.contains(&method),
+        _ => sets::pandas::GROUP_AGGREGATORS.contains(&method),
+    }
 }
 
 fn is_mask_method(method: &str) -> bool {
     sets::pandas::MASKS.contains(&method) || sets::polars::MASKS.contains(&method)
 }
 
-/// The shapes that a value of `shape` may have.
 fn shapes(shape: Shape) -> &'static [Shape] {
     match shape {
         Shape::FrameOrSeries => &[Shape::Frame, Shape::Series],
@@ -57,23 +54,36 @@ fn shapes(shape: Shape) -> &'static [Shape] {
 }
 
 impl DomainFact {
-    /// The fact after a write into the object: into `column`, or anywhere in it.
     #[must_use]
     pub(crate) fn after_write(self, column: Option<Name>) -> Self {
         match self {
             Self::Table(table) => {
                 let table = (*table).clone();
+                let index_key = table.index_key.filter(|_| column.is_some());
                 TableFact {
                     columns: match column {
                         Some(column) => table.columns.with(column),
                         None => Columns::Unknown,
                     },
                     keys: Vec::new(),
+                    index_key,
                     ..table
                 }
                 .into()
             }
             fact => fact.after_unseen_code(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn after_reshape(self) -> Self {
+        match self.after_write(None) {
+            Self::Array(array) => ArrayFact {
+                ndim: None,
+                ..array
+            }
+            .into(),
+            fact => fact,
         }
     }
 
@@ -92,17 +102,22 @@ impl DomainFact {
                     keys: (table.keys.into_iter())
                         .filter(|key| key.library == Library::Polars)
                         .collect(),
+                    index_key: None,
                     ..table
                 }
                 .into()
             }
+            Self::Array(array) if array.array || array.sequence => ArrayFact {
+                finite: false,
+                ..array
+            }
+            .into(),
             fact => fact,
         }
     }
 }
 
 impl TableFact {
-    /// This fact with `keys`, for a table that has the same rows or fewer.
     fn with_keys(mut self, keys: Vec<Key>) -> Self {
         self.keys = keys;
         self
@@ -114,7 +129,6 @@ fn bare(library: Library, shape: Shape) -> TableFact {
 }
 
 impl Eval<'_> {
-    /// `fact` for the constructor call `call`, with the columns of a dictionary literal.
     pub(crate) fn constructed(fact: DomainFact, call: &ast::ExprCall) -> DomainFact {
         let DomainFact::Table(table) = &fact else {
             return fact;
@@ -133,7 +147,6 @@ impl Eval<'_> {
         .into()
     }
 
-    /// The columns that `expr` spells out, or that a name which nothing has changed since holds.
     fn names(&self, expr: &Expr) -> Option<Names> {
         let Expr::Name(name) = expr else {
             return code::column_names(expr);
@@ -154,7 +167,6 @@ impl Eval<'_> {
         code::column_names(value).filter(|_| !writes)
     }
 
-    /// The column names that a call gives by `keyword` or by its first argument.
     fn named_columns(&self, call: &ast::ExprCall, keyword: &str) -> Option<Names> {
         if code::passes_splat(call) {
             return None;
@@ -165,7 +177,6 @@ impl Eval<'_> {
         }
     }
 
-    /// The column names that a call gives by position, when it passes nothing else.
     fn listed_columns(&self, call: &ast::ExprCall) -> Option<Names> {
         if code::passes_splat(call) || !call.arguments.keywords.is_empty() {
             return None;
@@ -177,7 +188,6 @@ impl Eval<'_> {
         (!all.is_empty()).then_some(all)
     }
 
-    /// What the method `method` of a table, or of a value that may be one, gives.
     pub(crate) fn table_method(
         &self,
         receiver: &DomainFact,
@@ -195,7 +205,7 @@ impl Eval<'_> {
         made.keys = self.keys_after(table, method, call);
         made.grouping = self.grouping(table, method, call);
         if let Some(grouping) = &table.grouping
-            && is_aggregator(method)
+            && is_aggregator(grouping.library, method)
         {
             made.keys = Vec::new();
             if grouping.as_columns {
@@ -207,7 +217,6 @@ impl Eval<'_> {
         self.joined(made.into(), call)
     }
 
-    /// The shape that a method gives a receiver of a known shape.
     fn typed_method(table: &TableFact, method: &str, call: &ast::ExprCall) -> DomainFact {
         let (Some(library), Some(shape)) = (table.library, table.shape) else {
             return DomainFact::Unknown;
@@ -287,7 +296,6 @@ impl Eval<'_> {
         joined
     }
 
-    /// What a subscript of a table gives. `None` when the value is not known to be one.
     pub(crate) fn selection(&self, subscript: &ast::ExprSubscript) -> Option<DomainFact> {
         let indexes = match &*subscript.slice {
             Expr::Tuple(tuple) if !tuple.parenthesized => tuple.elts.as_slice(),
@@ -364,18 +372,10 @@ impl Eval<'_> {
         }
     }
 
-    /// Whether `index` selects rows by a condition or a slice, and not by one label.
     fn selects_rows(&self, index: &Expr) -> bool {
         match index {
-            Expr::Slice(_) | Expr::Lambda(_) | Expr::Compare(_) => true,
-            Expr::BinOp(operation) => matches!(
-                operation.op,
-                ast::Operator::BitAnd | ast::Operator::BitOr | ast::Operator::BitXor
-            ),
-            Expr::UnaryOp(operation) => operation.op == ast::UnaryOp::Invert,
-            Expr::Call(_) => {
-                code::method_call(index).is_some_and(|(_, method, _)| is_mask_method(method))
-            }
+            Expr::Slice(_) | Expr::Lambda(_) => true,
+            Expr::BinOp(operation) if operation.op == ast::Operator::BitXor => true,
             Expr::Name(name) => {
                 let reaching = self.sem.before(name);
                 !reaching.may_be_unbound
@@ -389,12 +389,10 @@ impl Eval<'_> {
                         )
                     })
             }
-            _ => false,
+            _ => is_row_mask(index),
         }
     }
 
-    /// The keys that a selection keeps: all of them for a filter of rows, and those whose columns
-    /// it picks for a list of columns.
     fn selected_keys(table: &TableFact, indexes: &[Expr]) -> Vec<Key> {
         let [index] = indexes else {
             return Vec::new();
@@ -412,7 +410,6 @@ impl Eval<'_> {
             .collect()
     }
 
-    /// The grouping that `groupby` or `group_by` makes.
     fn grouping(&self, table: &TableFact, method: &str, call: &ast::ExprCall) -> Option<Grouping> {
         let library = match method {
             "groupby" => Library::Pandas,
@@ -442,7 +439,6 @@ impl Eval<'_> {
         })
     }
 
-    /// The columns of what a method that keeps the rows of a table makes.
     fn columns_after(&self, table: &TableFact, method: &str, call: &ast::ExprCall) -> Columns {
         let columns = table.columns.clone();
         match method {
@@ -463,7 +459,6 @@ impl Eval<'_> {
         }
     }
 
-    /// The keys of what a method makes from a table with the keys of `table`.
     fn keys_after(&self, table: &TableFact, method: &str, call: &ast::ExprCall) -> Vec<Key> {
         let keep = |keeps: &dyn Fn(&Key) -> bool| -> Vec<Key> {
             table
@@ -510,7 +505,6 @@ impl Eval<'_> {
         }
     }
 
-    /// `fact` with the key of the join that `call` is, when both sides are unique on it.
     pub(crate) fn joined(&self, fact: DomainFact, call: &ast::ExprCall) -> DomainFact {
         let Some(join) = self.join(call) else {
             return fact;
@@ -556,7 +550,6 @@ impl Eval<'_> {
         }]
     }
 
-    /// What `call` says when it is a join on a key that the code spells out.
     fn join<'a>(&self, call: &'a ast::ExprCall) -> Option<Join<'a>> {
         let function = call.func.as_attribute_expr();
         let method = match &*call.func {
@@ -630,7 +623,6 @@ fn is_row_preserver(method: &str) -> bool {
     sets::pandas::ROW_PRESERVERS.contains(&method) || sets::polars::ROW_PRESERVERS.contains(&method)
 }
 
-/// The columns that `assign(name=...)` writes. `None` when it also passes something else.
 fn written_keywords(call: &ast::ExprCall) -> Option<Names> {
     if !call.arguments.args.is_empty() {
         return None;
@@ -640,7 +632,6 @@ fn written_keywords(call: &ast::ExprCall) -> Option<Names> {
         .collect()
 }
 
-/// Every old and new name of `rename(columns={...})` or `rename({...})`.
 fn renamed(call: &ast::ExprCall) -> Option<Names> {
     if code::passes_splat(call) {
         return None;
@@ -654,7 +645,6 @@ fn renamed(call: &ast::ExprCall) -> Option<Names> {
     Some(names)
 }
 
-/// Whether `index` is a condition on rows by its form alone.
 fn is_row_mask(index: &Expr) -> bool {
     match index {
         Expr::Compare(_) => true,

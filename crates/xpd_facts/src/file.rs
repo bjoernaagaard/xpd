@@ -14,16 +14,14 @@ use ruff_text_size::{Ranged, TextRange, TextSize};
 use serde::Deserialize;
 use xpd_db::{Environment, OverlaySystem};
 use xpd_models::{Dtype, STUBS, Shape, sets};
-use xpd_python::{ProjectDatabase, Resolution, Source};
+use xpd_python::{Definition, ProjectDatabase, Resolution, Source};
 
 use crate::array::is_pure;
 use crate::code;
-use crate::eval::Eval;
+use crate::eval::{Callee, Eval};
 use crate::lattice::{DomainFact, Truth, dtype_satisfies};
-use crate::queries::{ClassKind, Reach, class_kind};
-use crate::uses::{Effect, between, loops_around, mutations};
+use crate::uses::{Effect, loops_around, mutations, uses_between};
 
-/// The folder in memory that holds the stubs of `xpd_models`.
 const MODELS: &str = "/__xpd_models__";
 
 /// What `metadata.frame` asks about a captured value.
@@ -125,7 +123,6 @@ pub struct FactsHost {
     system: OverlaySystem,
     /// Each file takes a clone, and nothing writes to the database while clones live.
     db: Mutex<Option<ProjectDatabase>>,
-    /// Numbers the texts that no file on disk holds.
     unsaved: AtomicUsize,
 }
 
@@ -195,10 +192,15 @@ impl FactsHost {
     /// A file of its own for `text`, next to `path`. Its path is new, so no other clone of the
     /// database has read it.
     fn unsaved(&self, db: &ProjectDatabase, path: Option<&SystemPath>, text: &str) -> File {
-        let number = self.unsaved.fetch_add(1, Ordering::Relaxed);
         let folder = path.and_then(SystemPath::parent).unwrap_or(&self.root);
         let stem = path.and_then(SystemPath::file_stem).unwrap_or("text");
-        let path = folder.join(format!("{stem}_xpd_{number}.py"));
+        let path = loop {
+            let number = self.unsaved.fetch_add(1, Ordering::Relaxed);
+            let path = folder.join(format!("{stem}_xpd_{number}.py"));
+            if !self.system.path_exists(&path) {
+                break path;
+            }
+        };
         self.system
             .set(&path, text)
             .expect("a new file can be put in memory");
@@ -221,7 +223,6 @@ fn text_range(range: &Range<usize>) -> Option<TextRange> {
 }
 
 impl FileFacts {
-    /// Asks about the expression at `range`, and remembers whether another file had a part in it.
     fn ask<T>(
         &self,
         range: &Range<usize>,
@@ -235,7 +236,7 @@ impl FileFacts {
     }
 
     fn note(&self, eval: &Eval<'_>) {
-        if eval.reach() == Reach::Files {
+        if eval.reach().files {
             self.crossed.set(true);
         }
     }
@@ -269,7 +270,6 @@ impl FileFacts {
         }
     }
 
-    /// What the type that ty infers for `expr` says about it.
     fn typed(&self, eval: &Eval<'_>, expr: &Expr) -> DomainFact {
         if self.type_queries.replace(self.type_queries.get() + 1) == 0
             && eval.sem.imports_first_party()
@@ -283,16 +283,7 @@ impl FileFacts {
         };
         let mut joined = DomainFact::Bottom;
         for class in classes {
-            let name = eval.sem.defined_name(class);
-            let kind = match name.as_ref().map(xpd_python::QualifiedName::as_str) {
-                Some(name) if name.starts_with("builtins.") => ClassKind::Project,
-                Some(name) => match xpd_models::class(name) {
-                    Some(class) => ClassKind::Library(class),
-                    None => *class_kind(&self.db, class),
-                },
-                None => *class_kind(&self.db, class),
-            };
-            joined = joined.join(kind.instance());
+            joined = joined.join(eval.class_kind(class).instance());
         }
         joined
     }
@@ -317,8 +308,8 @@ impl FileFacts {
                     own.is_pandas(Shape::Series) || own.is_pandas(Shape::Index)
                 }),
                 Role::Any if expr.is_name_expr() => {
-                    match table(&known(), &|own| own.is_pandas(Shape::Frame)) {
-                        Truth::Yes if eval.reach() > Reach::Statements => Truth::Unknown,
+                    match table(&eval.fact(expr), &|own| own.is_pandas(Shape::Frame)) {
+                        Truth::Yes if eval.reach().functions => Truth::Unknown,
                         answer => answer,
                     }
                 }
@@ -426,9 +417,12 @@ impl FileFacts {
             let Resolution::Known(path) = eval.sem.qualified_name(start) else {
                 return None;
             };
+            let imported = (eval.sem.reaching(start.as_name_expr()?).definitions.iter())
+                .all(|definition| matches!(eval.source(*definition), Source::Import));
             Some(
-                (path.as_str().strip_prefix(module))
-                    .is_some_and(|tail| tail.is_empty() || tail.starts_with('.')),
+                imported
+                    && (path.as_str().strip_prefix(module))
+                        .is_some_and(|tail| tail.is_empty() || tail.starts_with('.')),
             )
         })
         .unwrap_or(false)
@@ -468,8 +462,9 @@ impl FileFacts {
             .filter(|statement| makes_or_writes_frame(&eval, statement));
         let first = steps.next()?;
         let long_enough = steps.count() + 1 >= least;
+        let starts = long_enough && !takes_frames(&eval);
         self.note(&eval);
-        (long_enough && !takes_frames(&eval)).then(|| first.range().to_std_range())
+        starts.then(|| first.range().to_std_range())
     }
 
     /// How the fact of the expression at `range` comes about: the expression, and then each value
@@ -493,7 +488,6 @@ impl FileFacts {
         steps
     }
 
-    /// The names that the value of the expression at `range` is made from.
     fn names_in(&self, range: &Range<usize>) -> Vec<Range<usize>> {
         self.ask(range, |_, expr| {
             let mut names = Vec::new();
@@ -527,7 +521,6 @@ fn is_frame(fact: &DomainFact) -> bool {
         .is_some_and(|table| table.is_pandas(Shape::Frame))
 }
 
-/// Whether `expr` is a parameter with the type hint of a frame, which nothing has bound again.
 fn is_passed_frame(eval: &Eval<'_>, expr: &Expr) -> bool {
     let Expr::Name(name) = expr else {
         return false;
@@ -546,7 +539,6 @@ fn is_passed_frame(eval: &Eval<'_>, expr: &Expr) -> bool {
         )
 }
 
-/// Whether `expr` is a name that meets [`Role::Owned`].
 fn is_owned(eval: &Eval<'_>, expr: &Expr) -> bool {
     let Expr::Name(name) = expr else {
         return false;
@@ -562,44 +554,65 @@ fn is_owned(eval: &Eval<'_>, expr: &Expr) -> bool {
     else {
         return false;
     };
-    let made_here = match value {
-        Expr::Subscript(_) => true,
-        Expr::Call(call) => matches!(&*call.func, Expr::Attribute(function)
-            if !sets::pandas::LEAKING_ATTRIBUTES.contains(&function.attr.as_str())),
-        _ => false,
-    };
     if reaching.may_be_unbound
         || reaching.outside_function
-        || !made_here
+        || !is_only_target(eval, *definition)
+        || !makes_new_object(eval, value)
         || !is_frame(&eval.fact(value))
     {
         return false;
     }
     let levels = eval.levels(name.start());
     let owner = Eval::owner(&levels);
-    let body = (levels.iter().filter_map(|level| level.statement()))
-        .find(|statement| Some(statement.start()) == owner)
-        .map_or(
-            TextRange::new(TextSize::new(0), TextSize::new(u32::MAX)),
-            Ranged::range,
-        );
     let index = mutations(eval.db, eval.file);
-    if index.is_declared(&name.id)
-        || index.captured(owner, body, &name.id)
+    if index.is_global_or_nonlocal(&name.id)
+        || (index.nested(owner, Eval::body(&levels), &name.id).next()).is_some()
         || index.within(owner, &name.id).any(|found| found.deferred)
     {
         return false;
     }
     let since = eval.bound_at(*definition);
-    let until =
-        (levels.last().and_then(|level| level.statement())).map_or(name.start(), Ranged::start);
+    let until = Eval::statement_start(&levels, name.start());
     let loops = loops_around(&levels, since, until);
-    between(index.within(owner, &name.id), since, until, &loops)
-        .all(|found| matches!(found.effect, Effect::Read | Effect::Write(_)))
+    uses_between(index.within(owner, &name.id), since, until, &loops)
+        .all(|found| found.effect == Effect::Read || found.effect.is_write())
 }
 
-/// The argument that each call of `function` passes for the parameter `name`. `None` when the
-/// file does not show every call, or when one leaves the parameter to its default.
+/// Whether the statement of `definition` gives its value to one name and nothing else, unlike
+/// `a = b = f()` and `keep(b := f())`.
+fn is_only_target<'db>(eval: &Eval<'db>, definition: Definition<'db>) -> bool {
+    let start = definition.full_range(eval.db, &eval.parsed).range().start();
+    let levels = eval.levels(start);
+    let statement = levels.last().and_then(|level| level.statement());
+    matches!(statement, Some(Stmt::Assign(assign))
+        if matches!(assign.targets.as_slice(), [Expr::Name(target)] if target.start() == start))
+}
+
+/// Whether `value` is an operation of the library itself. A function of the project can return an
+/// object that it keeps.
+fn makes_new_object(eval: &Eval<'_>, value: &Expr) -> bool {
+    let is_table = |expr: &Expr| eval.fact(expr).table().is_some();
+    match value {
+        Expr::Subscript(subscript) => match &*subscript.value {
+            Expr::Attribute(indexer) => is_table(&subscript.value) || is_table(&indexer.value),
+            object => is_table(object),
+        },
+        Expr::Call(call) => match &*call.func {
+            Expr::Attribute(function)
+                if !sets::pandas::LEAKING_ATTRIBUTES.contains(&function.attr.as_str()) =>
+            {
+                match eval.callee(&call.func) {
+                    Callee::Library(_) => true,
+                    Callee::Unresolved => is_table(&function.value),
+                    Callee::Local(_) | Callee::Project(_) | Callee::Builtin => false,
+                }
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 fn passed(
     eval: &Eval<'_>,
     function: &ast::StmtFunctionDef,
@@ -623,8 +636,6 @@ fn passed(
         .collect()
 }
 
-/// Whether `statement` gives a name a frame, as `df = df.dropna()` does, or writes into one, as
-/// `df["x"] = 1` does.
 fn makes_or_writes_frame(eval: &Eval<'_>, statement: &Stmt) -> bool {
     let writes = |target: &Expr| {
         let Expr::Subscript(subscript) = target else {
@@ -657,8 +668,6 @@ fn makes_or_writes_frame(eval: &Eval<'_>, statement: &Stmt) -> bool {
     }
 }
 
-/// Whether a function of the module takes a frame: by a type hint, from a call, or through
-/// `.pipe(...)`.
 fn takes_frames(eval: &Eval<'_>) -> bool {
     use ruff_python_ast::visitor::{Visitor, walk_expr, walk_stmt};
 

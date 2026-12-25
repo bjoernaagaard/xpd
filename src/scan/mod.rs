@@ -430,7 +430,6 @@ impl<'c> ScanCache<'c> {
         }
     }
 
-    /// Follows imports between the files of the project at `root`.
     pub(crate) fn in_project(self, root: &Path) -> Self {
         Self {
             facts: FactsHost::new(root),

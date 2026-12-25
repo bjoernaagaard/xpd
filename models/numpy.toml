@@ -188,6 +188,17 @@ ndim = "shape"
 names = ["normal", "random", "standard_normal", "uniform"]
 
 [sets]
+receiver_writers = ["fill", "put"]
+receiver_reshapers = ["resize"]
+argument_writers = [
+  "copyto",
+  "fill_diagonal",
+  "place",
+  "put",
+  "put_along_axis",
+  "putmask",
+  "random.shuffle",
+]
 elementwise = [
   "abs",
   "absolute",

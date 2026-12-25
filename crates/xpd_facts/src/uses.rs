@@ -24,6 +24,8 @@ pub enum Effect {
     Read,
     /// Changes it in place. The name is the column, for a write of one column.
     Write(Option<Name>),
+    /// Gives an array another shape or size in place.
+    Reshape,
     /// Passes it to the call at this range, which may change it or keep it.
     Passed(TextRange),
     /// Gives it a second name.
@@ -32,6 +34,12 @@ pub enum Effect {
     Shared,
     /// Gives the name another object.
     Bind,
+}
+
+impl Effect {
+    pub fn is_write(&self) -> bool {
+        matches!(self, Self::Write(_) | Self::Reshape)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,15 +52,13 @@ pub struct Use {
     pub called: Option<TextRange>,
 }
 
-/// The start of the function that a name belongs to, or `None` for the module.
 type Owner = Option<TextSize>;
 
 /// Every use of every name of one file.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Mutations {
     by_name: HashMap<Name, Vec<(Owner, Use)>>,
-    /// The names that `global` or `nonlocal` takes from another scope.
-    declared: HashSet<Name>,
+    global_or_nonlocal: HashSet<Name>,
 }
 
 impl Mutations {
@@ -61,7 +67,6 @@ impl Mutations {
         self.of(name).iter().map(|(_, found)| found)
     }
 
-    /// The uses of `name` in the function that starts at `owner`.
     pub(crate) fn within(&self, owner: Owner, name: &str) -> impl Iterator<Item = &Use> {
         self.of(name)
             .iter()
@@ -69,13 +74,20 @@ impl Mutations {
             .map(|(_, found)| found)
     }
 
-    /// Whether a function inside `body`, which is the one at `owner`, uses `name` too.
-    pub(crate) fn captured(&self, owner: Owner, body: TextRange, name: &str) -> bool {
-        (self.of(name).iter()).any(|(own, found)| *own != owner && body.contains_range(found.range))
+    /// The uses of `name` inside `body` that belong to a function nested in `owner`.
+    pub(crate) fn nested(
+        &self,
+        owner: Owner,
+        body: TextRange,
+        name: &str,
+    ) -> impl Iterator<Item = &Use> {
+        (self.of(name).iter())
+            .filter(move |(own, found)| *own != owner && body.contains_range(found.range))
+            .map(|(_, found)| found)
     }
 
-    pub(crate) fn is_declared(&self, name: &str) -> bool {
-        self.declared.contains(name)
+    pub(crate) fn is_global_or_nonlocal(&self, name: &str) -> bool {
+        self.global_or_nonlocal.contains(name)
     }
 
     fn of(&self, name: &str) -> &[(Owner, Use)] {
@@ -117,7 +129,7 @@ impl<'a> SourceOrderVisitor<'a> for Index<'a> {
 
 impl<'a> Index<'a> {
     fn declare(&mut self, names: &[ast::Identifier]) {
-        (self.found.declared).extend(names.iter().map(|name| name.id.clone()));
+        (self.found.global_or_nonlocal).extend(names.iter().map(|name| name.id.clone()));
     }
 
     fn record(&mut self, name: &'a ast::ExprName) {
@@ -161,7 +173,6 @@ impl<'a> Index<'a> {
         (self.found.by_name.entry(name.id.clone()).or_default()).push((owner, found));
     }
 
-    /// The node `up` levels above the name being recorded.
     fn above(&self, up: usize) -> Option<AnyNodeRef<'a>> {
         self.around.iter().rev().nth(up).copied()
     }
@@ -201,7 +212,6 @@ impl<'a> Index<'a> {
         }
     }
 
-    /// The column that `frame[slice] = ...` writes, unless the statement deletes it.
     fn written_column(&self, slice: &Expr) -> Option<Name> {
         let deletes = (self.around.iter()).any(|node| matches!(node, AnyNodeRef::StmtDelete(_)));
         code::string(slice).filter(|_| !deletes)
@@ -225,10 +235,14 @@ impl<'a> Index<'a> {
         use sets::pandas::{
             DATA_ATTRIBUTES, INDEXERS, LAZY_ATTRIBUTES, LEAKING_ATTRIBUTES, RECEIVER_MUTATORS,
         };
-        if !attribute.ctx.is_load() {
-            return Effect::Write(None);
-        }
         let name = attribute.attr.as_str();
+        if !attribute.ctx.is_load() {
+            return if name == "shape" {
+                Effect::Reshape
+            } else {
+                Effect::Write(None)
+            };
+        }
         let own = attribute.range();
         let (mut called, mut indexed, mut continued) = (None, None, false);
         match self.above(1) {
@@ -249,8 +263,13 @@ impl<'a> Index<'a> {
         {
             return Effect::Write(None);
         }
+        if called.is_some() && sets::numpy::RECEIVER_RESHAPERS.contains(&name) {
+            return Effect::Reshape;
+        }
         if let Some(call) = called
-            && (RECEIVER_MUTATORS.contains(&name) || code::passes_inplace_keyword(call))
+            && (RECEIVER_MUTATORS.contains(&name)
+                || sets::numpy::RECEIVER_WRITERS.contains(&name)
+                || code::passes_inplace(call))
         {
             return Effect::Write(None);
         }
@@ -300,11 +319,7 @@ impl<'a> Index<'a> {
     }
 }
 
-/// Whether the name in `uses` may hold a changed object at `until`, when it was bound at `since`.
-///
-/// `loops` are the loops around the place of the question. A use in one of them counts when it
-/// stands later in the text too, because it runs before the next pass.
-pub(crate) fn between<'u>(
+pub(crate) fn uses_between<'u>(
     uses: impl Iterator<Item = &'u Use>,
     since: TextSize,
     until: TextSize,
@@ -316,10 +331,8 @@ pub(crate) fn between<'u>(
     })
 }
 
-/// The loops of the function around the place at `levels` that a value bound at `since` goes
-/// round: those that start after it, and those that hold it when it stands after the place.
 pub(crate) fn loops_around(
-    levels: &[code::Level<'_>],
+    levels: &[code::Nesting<'_>],
     since: TextSize,
     until: TextSize,
 ) -> Vec<TextRange> {

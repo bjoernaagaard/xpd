@@ -13,7 +13,6 @@ pub(crate) fn keyword<'a>(call: &'a ast::ExprCall, name: &str) -> Option<&'a Exp
         .map(|keyword| &keyword.value)
 }
 
-/// The argument at `position` among those passed by position. `*args` is not counted.
 pub(crate) fn positional(call: &ast::ExprCall, position: usize) -> Option<&Expr> {
     call.arguments
         .args
@@ -22,7 +21,6 @@ pub(crate) fn positional(call: &ast::ExprCall, position: usize) -> Option<&Expr>
         .nth(position)
 }
 
-/// Whether the call passes `**options`, which can hold any keyword.
 pub(crate) fn passes_options(call: &ast::ExprCall) -> bool {
     call.arguments
         .keywords
@@ -30,12 +28,11 @@ pub(crate) fn passes_options(call: &ast::ExprCall) -> bool {
         .any(|keyword| keyword.arg.is_none())
 }
 
-/// Whether the call passes `*args` or `**options`.
 pub(crate) fn passes_splat(call: &ast::ExprCall) -> bool {
     passes_options(call) || call.arguments.args.iter().any(Expr::is_starred_expr)
 }
 
-/// Whether the call passes one of the keywords `names`, or could through `**options`.
+/// `inplace=False` is the default, so it does not count.
 pub(crate) fn passes(call: &ast::ExprCall, names: &[&str]) -> bool {
     passes_options(call)
         || names.iter().any(|name| {
@@ -43,12 +40,10 @@ pub(crate) fn passes(call: &ast::ExprCall, names: &[&str]) -> bool {
         })
 }
 
-/// Whether the call passes `inplace=` with anything but `False`.
 pub(crate) fn passes_inplace_keyword(call: &ast::ExprCall) -> bool {
     keyword(call, "inplace").is_some_and(|value| !is_false(value))
 }
 
-/// Whether the call may change its receiver in place.
 pub(crate) fn passes_inplace(call: &ast::ExprCall) -> bool {
     passes_splat(call) || passes_inplace_keyword(call)
 }
@@ -68,7 +63,6 @@ pub(crate) fn string(expr: &Expr) -> Option<Name> {
     }
 }
 
-/// The column names that `expr` spells out: one string, or a list or tuple of strings.
 pub(crate) fn column_names(expr: &Expr) -> Option<Names> {
     let elements = match expr {
         Expr::StringLiteral(_) => return string(expr).map(|name| Names::from([name])),
@@ -98,7 +92,6 @@ pub(crate) fn integer(expr: &Expr) -> Option<i64> {
     }
 }
 
-/// The receiver, the name and the call of `receiver.method(...)`.
 pub(crate) fn method_call(expr: &Expr) -> Option<(&Expr, &str, &ast::ExprCall)> {
     let call = expr.as_call_expr()?;
     let function = call.func.as_attribute_expr()?;
@@ -109,7 +102,6 @@ pub(crate) fn is_name(expr: &Expr, name: &str) -> bool {
     matches!(expr, Expr::Name(own) if own.id == name)
 }
 
-/// The blocks of statements directly inside `statement`.
 fn blocks(statement: &Stmt) -> Vec<&[Stmt]> {
     match statement {
         Stmt::FunctionDef(function) => vec![&function.body],
@@ -132,21 +124,19 @@ fn blocks(statement: &Stmt) -> Vec<&[Stmt]> {
     }
 }
 
-/// One block that holds a place, with the statement of the block that the place is in.
 #[derive(Clone, Copy)]
-pub(crate) struct Level<'a> {
+pub(crate) struct Nesting<'a> {
     pub(crate) block: &'a [Stmt],
     pub(crate) index: usize,
 }
 
-impl<'a> Level<'a> {
+impl<'a> Nesting<'a> {
     pub(crate) fn statement(self) -> Option<&'a Stmt> {
         self.block.get(self.index)
     }
 }
 
-/// The blocks that hold the offset `at`, from the module inwards.
-pub(crate) fn levels(module: &[Stmt], at: TextSize) -> Vec<Level<'_>> {
+pub(crate) fn levels(module: &[Stmt], at: TextSize) -> Vec<Nesting<'_>> {
     let mut found = Vec::new();
     let mut open = Some(module);
     while let Some(block) = open {
@@ -154,7 +144,7 @@ pub(crate) fn levels(module: &[Stmt], at: TextSize) -> Vec<Level<'_>> {
         let Some(statement) = block.get(index).filter(|own| own.start() <= at) else {
             break;
         };
-        found.push(Level { block, index });
+        found.push(Nesting { block, index });
         open = blocks(statement)
             .into_iter()
             .find(|inner| match (inner.first(), inner.last()) {
@@ -165,8 +155,7 @@ pub(crate) fn levels(module: &[Stmt], at: TextSize) -> Vec<Level<'_>> {
     found
 }
 
-/// The part of [`levels`] inside the innermost function that holds the place.
-pub(crate) fn within_function<'l, 'a>(levels: &'l [Level<'a>]) -> &'l [Level<'a>] {
+pub(crate) fn within_function<'l, 'a>(levels: &'l [Nesting<'a>]) -> &'l [Nesting<'a>] {
     let outer = levels
         .iter()
         .take(levels.len().saturating_sub(1))
@@ -174,9 +163,8 @@ pub(crate) fn within_function<'l, 'a>(levels: &'l [Level<'a>]) -> &'l [Level<'a>
     outer.map_or(levels, |index| &levels[index + 1..])
 }
 
-/// The statements that always run before the place and start at or after `since`, nearest first.
 pub(crate) fn dominating<'a>(
-    levels: &[Level<'a>],
+    levels: &[Nesting<'a>],
     since: TextSize,
 ) -> impl Iterator<Item = &'a Stmt> {
     let earlier: Vec<&'a Stmt> = within_function(levels)
@@ -189,7 +177,6 @@ pub(crate) fn dominating<'a>(
         .filter(move |statement| statement.start() >= since)
 }
 
-/// Whether running `block` never goes on to the statement after it.
 pub(crate) fn always_leaves(block: &[Stmt]) -> bool {
     block.iter().any(|statement| match statement {
         Stmt::Return(_) | Stmt::Raise(_) | Stmt::Break(_) | Stmt::Continue(_) => true,

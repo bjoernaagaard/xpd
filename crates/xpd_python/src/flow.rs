@@ -207,8 +207,6 @@ impl<'db> Semantics<'db> {
     }
 }
 
-/// The place of `target` in a flat tuple or list of targets. `None` for a nested one, and when a
-/// starred target before it makes the place depend on the length of the value.
 fn slot_of(targets: &ast::Expr, target: TextRange) -> Option<usize> {
     let elements = match targets {
         ast::Expr::Tuple(tuple) => &tuple.elts,
@@ -221,7 +219,6 @@ fn slot_of(targets: &ast::Expr, target: TextRange) -> Option<usize> {
         .position(|element| element.range() == target)
 }
 
-/// The parameter of `function` whose name stands inside `place`.
 fn parameter(function: &ast::StmtFunctionDef, place: TextRange) -> Source<'_> {
     let parameters = &function.parameters;
     let is_here = |parameter: &ast::Parameter| place.contains_range(parameter.name.range());

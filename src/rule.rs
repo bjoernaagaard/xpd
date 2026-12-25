@@ -553,8 +553,9 @@ impl Rule {
         let found: Vec<_> = matches
             .into_iter()
             .filter(|found| {
-                proof.shapes(found, &self.holds)
-                    && (self.unless_holds.is_empty() || !proof.shapes(found, &self.unless_holds))
+                proof.imports_and_shapes_hold(found, &self.holds)
+                    && (self.unless_holds.is_empty()
+                        || !proof.imports_and_shapes_hold(found, &self.unless_holds))
                     && proof.frames(found, &self.frames)
                     && (self.unless_frames.is_empty() || !proof.frames(found, &self.unless_frames))
                     && proof.arrays(found, &self.arrays)
@@ -578,10 +579,8 @@ impl Rule {
     }
 }
 
-/// A pack's library as one file uses it, which a value proof starts from.
 #[derive(Clone, Copy)]
 pub(crate) struct Library<'p> {
-    /// The name the library is imported by.
     pub(crate) module: &'p str,
     /// The expression that stands for the library's module in this file. `None` in a file
     /// without the pack's `alsoOn` setting.
@@ -590,7 +589,6 @@ pub(crate) struct Library<'p> {
 
 type Match<'r> = NodeMatch<'r, StrDoc<SupportLang>>;
 
-/// The facts of the parsed file, which are found when the first rule asks.
 pub(crate) struct FactsOf<'a> {
     host: &'a FactsHost,
     disk: Option<&'a Path>,
@@ -608,7 +606,6 @@ impl<'a> FactsOf<'a> {
         }
     }
 
-    /// Whether what a rule asked depends on another file of the project.
     pub(crate) fn cross_files(&self) -> bool {
         (self.found.get()).is_some_and(FileFacts::depends_on_other_files)
     }
@@ -622,7 +619,6 @@ impl Deref for FactsOf<'_> {
     }
 }
 
-/// What one file proves about the matches of a rule.
 struct Proof<'p, 'r> {
     root: &'r Root,
     library: Library<'p>,
@@ -630,9 +626,7 @@ struct Proof<'p, 'r> {
 }
 
 impl<'r> Proof<'_, 'r> {
-    /// Whether the import aliases that the match used still name their modules, and each variable
-    /// of `conditions` that it binds holds a value of the shape.
-    fn shapes(&self, found: &Match<'r>, conditions: &[(String, Shape)]) -> bool {
+    fn imports_and_shapes_hold(&self, found: &Match<'r>, conditions: &[(String, Shape)]) -> bool {
         let context = found.ancestors().find(|node| {
             (node.parent()).is_some_and(|parent| matches!(&*parent.kind(), "block" | "module"))
         });
@@ -643,8 +637,6 @@ impl<'r> Proof<'_, 'r> {
             })
     }
 
-    /// Whether every value that reaches `usage`, or its type hint, has the shape and starts at an
-    /// import of the library.
     fn holds(&self, usage: Node<'r>, shape: &Shape) -> bool {
         let mut proven = false;
         let mut followed = HashSet::new();
@@ -732,8 +724,6 @@ impl<'r> Proof<'_, 'r> {
         })
     }
 
-    /// Whether the match is a call of a method that only shares its name with one of the pack's
-    /// library, because the receiver is certainly a value of something else.
     fn is_foreign(&self, found: &Match<'_>) -> bool {
         xpd_facts::is_modelled(self.library.module)
             && found.kind() == "call"
@@ -741,7 +731,6 @@ impl<'r> Proof<'_, 'r> {
             && self.facts.calls_foreign_method(&found.range())
     }
 
-    /// The outermost node at `range`.
     fn node_at(&self, range: &Range<usize>) -> Option<Node<'r>> {
         let mut node = self.root.root();
         loop {
@@ -757,7 +746,6 @@ impl<'r> Proof<'_, 'r> {
     }
 }
 
-/// `value` and then each value that its calls and attributes start from, outermost first.
 fn links<'t>(value: &Node<'t>) -> impl Iterator<Item = Node<'t>> {
     std::iter::successors(Some(value.clone()), |link| match &*link.kind() {
         "call" => link.field("function"),
@@ -767,7 +755,6 @@ fn links<'t>(value: &Node<'t>) -> impl Iterator<Item = Node<'t>> {
     })
 }
 
-/// The number that `guardedIndex` stands for, such as `-$K` with what the match captured.
 pub(crate) fn resolve_index_spec(
     spec: &str,
     env: &MetaVarEnv<'_, StrDoc<SupportLang>>,

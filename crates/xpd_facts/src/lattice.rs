@@ -9,7 +9,6 @@ use std::sync::Arc;
 use ruff_python_ast::name::Name;
 use xpd_models::{Dtype, Library, Shape};
 
-/// How many column names a fact lists before it stops telling columns apart.
 const MAX_COLUMNS: usize = 64;
 
 /// An answer that keeps "certainly not" apart from "not known".
@@ -81,7 +80,6 @@ impl DomainFact {
         }
     }
 
-    /// The fact for a value of `library` that has the shape `shape`.
     pub(crate) fn of_shape(library: Library, shape: Shape) -> Self {
         match shape {
             Shape::Array => Self::Array(ArrayFact {
@@ -100,13 +98,13 @@ impl DomainFact {
         }
     }
 
-    /// The fact without what an unseen write to the value could change.
     #[must_use]
     pub(crate) fn after_unseen_code(self) -> Self {
         match self {
             Self::Table(table) => TableFact {
                 columns: Columns::Unknown,
                 keys: Vec::new(),
+                index_key: None,
                 ..Arc::unwrap_or_clone(table)
             }
             .into(),
@@ -175,7 +173,6 @@ impl Columns {
         }
     }
 
-    /// The columns after `name` is written.
     #[must_use]
     pub(crate) fn with(self, name: Name) -> Self {
         match self {
@@ -191,7 +188,6 @@ impl Columns {
         }
     }
 
-    /// The columns after `dropped` are gone.
     #[must_use]
     pub(crate) fn without(self, dropped: &Names) -> Self {
         let keep = |names: Names| names.into_iter().filter(|name| !dropped.contains(name));
@@ -348,7 +344,6 @@ pub struct ArrayFact {
 }
 
 impl ArrayFact {
-    /// A number that is not an array.
     pub(crate) fn scalar(dtype: Dtype, finite: bool) -> Self {
         Self {
             dtype: Some(dtype),
@@ -375,8 +370,7 @@ impl ArrayFact {
         }
     }
 
-    /// Adds what `other` says about the same value, which wins when both name a dtype or `ndim`.
-    pub(crate) fn and(self, other: Self) -> Self {
+    pub(crate) fn refined_by(self, other: Self) -> Self {
         Self {
             array: self.array || other.array,
             sequence: self.sequence || other.sequence,
@@ -394,7 +388,6 @@ pub struct EstimatorFact {
     pub class: Option<&'static str>,
 }
 
-/// Whether a value of the dtype `own` is one that `required` asks for.
 pub(crate) fn dtype_satisfies(own: Dtype, required: Dtype) -> bool {
     match required {
         Dtype::Real => own != Dtype::Bool,

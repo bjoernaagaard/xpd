@@ -60,10 +60,14 @@ fn samples_scan_within_the_limits() {
     }
 }
 
-/// Matches the bundled documents in `files` and then asks what every value is that a match of a
-/// modelled library captured, which is more than the metadata of the rules asks. Counts the nodes
-/// that no document matched, the values, and the values that needed a type from ty.
-fn scan_with_facts(files: &[(PathBuf, String)]) -> (u64, usize, usize) {
+#[derive(Debug, Default)]
+struct FactWork {
+    unmatched_nodes: u64,
+    values: u64,
+    type_queries: u64,
+}
+
+fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
     let linter = bundled_linter();
     let host = FactsHost::new(&corpus::repository());
     let program = linter.program();
@@ -80,7 +84,10 @@ fn scan_with_facts(files: &[(PathBuf, String)]) -> (u64, usize, usize) {
                 .collect();
             let unmatched = stats.nodes_visited - matches.len() as u64;
             if modelled.is_empty() {
-                return (unmatched, 0, 0);
+                return FactWork {
+                    unmatched_nodes: unmatched,
+                    ..FactWork::default()
+                };
             }
             let facts = host.file(Some(path), source);
             let bytes = |range: &Range<u32>| range.start as usize..range.end as usize;
@@ -94,9 +101,17 @@ fn scan_with_facts(files: &[(PathBuf, String)]) -> (u64, usize, usize) {
                     }
                 }
             }
-            (unmatched, asked, facts.type_queries())
+            FactWork {
+                unmatched_nodes: unmatched,
+                values: asked,
+                type_queries: facts.type_queries() as u64,
+            }
         })
-        .reduce(|| (0, 0, 0), |a, b| (a.0 + b.0, a.1 + b.1, a.2 + b.2))
+        .reduce(FactWork::default, |a, b| FactWork {
+            unmatched_nodes: a.unmatched_nodes + b.unmatched_nodes,
+            values: a.values + b.values,
+            type_queries: a.type_queries + b.type_queries,
+        })
 }
 
 #[test]
@@ -118,10 +133,9 @@ fn facts_answer_within_the_limits() {
         ),
     ];
     for (name, files, limit) in limits {
-        let ((unmatched, asked, typed), time) =
-            fastest(|| threads.install(|| scan_with_facts(&files)));
-        println!("{name}: {asked} values, {typed} types, {unmatched} nodes in {time:?}");
-        assert!(typed as u64 * 20 <= unmatched, "{typed} of {unmatched}");
+        let (work, time) = fastest(|| threads.install(|| scan_with_facts(&files)));
+        println!("{name}: {work:?} in {time:?}");
+        assert!(work.type_queries * 20 <= work.unmatched_nodes, "{work:?}");
         if TIMED {
             assert!(time <= Duration::from_millis(limit), "{name}: {time:?}");
         }

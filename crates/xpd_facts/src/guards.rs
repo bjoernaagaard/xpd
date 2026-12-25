@@ -6,12 +6,11 @@ use ruff_text_size::{Ranged, TextSize};
 use xpd_models::Library;
 use xpd_python::Source;
 
-use crate::code::{self, Level};
+use crate::code::{self, Nesting};
 use crate::eval::Eval;
 use crate::lattice::{ArrayFact, DomainFact, Key, Names, Strength, TableFact};
-use crate::uses::{Effect, between, loops_around, mutations};
+use crate::uses::{Effect, Use, loops_around, mutations, uses_between};
 
-/// A test of whether a key of one name is unique, such as `df["k"].is_unique`.
 struct KeyTest {
     name: Name,
     key: Names,
@@ -20,14 +19,13 @@ struct KeyTest {
 }
 
 impl Eval<'_> {
-    /// `fact` of `name`, with what the checks between `since` and `until` add to it.
     pub(crate) fn after_guards(
         &self,
         fact: DomainFact,
         name: &Name,
         since: TextSize,
         until: TextSize,
-        levels: &[Level<'_>],
+        levels: &[Nesting<'_>],
     ) -> DomainFact {
         if !matches!(
             fact,
@@ -49,6 +47,7 @@ impl Eval<'_> {
             }
             if ndim.is_none()
                 && let Some(test) = leaving_condition(statement)
+                && !self.reshaped(name, statement.end(), until, levels)
             {
                 ndim = self.guarded_ndim(test, name);
             }
@@ -83,7 +82,7 @@ impl Eval<'_> {
         test: &KeyTest,
         since: TextSize,
         until: TextSize,
-        levels: &[Level<'_>],
+        levels: &[Nesting<'_>],
     ) -> bool {
         if test.library == Library::Polars {
             self.written(&test.name, since, until, levels)
@@ -92,26 +91,42 @@ impl Eval<'_> {
         }
     }
 
-    /// Whether code between `since` and `until` writes into the object of `name` by that name.
     pub(crate) fn written(
         &self,
         name: &Name,
         since: TextSize,
         until: TextSize,
-        levels: &[Level<'_>],
+        levels: &[Nesting<'_>],
+    ) -> bool {
+        self.any_use(name, since, until, levels, |found| found.effect.is_write())
+    }
+
+    fn reshaped(
+        &self,
+        name: &Name,
+        since: TextSize,
+        until: TextSize,
+        levels: &[Nesting<'_>],
+    ) -> bool {
+        self.any_use(name, since, until, levels, |found| {
+            found.effect == Effect::Reshape
+        })
+    }
+
+    fn any_use(
+        &self,
+        name: &Name,
+        since: TextSize,
+        until: TextSize,
+        levels: &[Nesting<'_>],
+        matches: impl Fn(&Use) -> bool,
     ) -> bool {
         let loops = loops_around(levels, since, until);
         let index = mutations(self.db, self.file);
-        between(
-            index.within(Self::owner(levels), name),
-            since,
-            until,
-            &loops,
-        )
-        .any(|found| matches!(found.effect, Effect::Write(_)))
+        let uses = index.within(Self::owner(levels), name);
+        uses_between(uses, since, until, &loops).any(matches)
     }
 
-    /// The `ndim` that `name` has when `test`, which leaves the code, is false.
     fn guarded_ndim(&self, test: &Expr, name: &str) -> Option<u8> {
         if let Expr::BoolOp(operation) = test
             && operation.op == ast::BoolOp::Or
@@ -136,7 +151,6 @@ impl Eval<'_> {
         self.constant(bound).and_then(|own| u8::try_from(own).ok())
     }
 
-    /// Whether checks before the place prove that `name` has an element at `index`.
     pub(crate) fn has_element(&self, name: &ast::ExprName, index: i64) -> bool {
         let required = if index < 0 {
             index.unsigned_abs()
@@ -145,12 +159,14 @@ impl Eval<'_> {
         };
         let since = self.bound_by(&self.sem.before(name));
         let levels = self.levels(name.start());
-        code::dominating(&levels, since)
-            .filter_map(leaving_condition)
-            .any(|test| self.guards_length(test, &name.id, required))
+        let until = Self::statement_start(&levels, name.start());
+        code::dominating(&levels, since).any(|statement| {
+            leaving_condition(statement)
+                .is_some_and(|test| self.guards_length(test, &name.id, required))
+                && !self.changed(&name.id, statement.end(), until, &levels)
+        })
     }
 
-    /// Whether `name` has at least `required` elements when `test` is false.
     fn guards_length(&self, test: &Expr, name: &str, required: u64) -> bool {
         if let Expr::BoolOp(operation) = test
             && operation.op == ast::BoolOp::Or
@@ -182,7 +198,6 @@ impl Eval<'_> {
         }
     }
 
-    /// The integer that `expr` is, or that the only assignment of its name gives it.
     fn constant(&self, expr: &Expr) -> Option<i64> {
         let Expr::Name(name) = expr else {
             return code::integer(expr);
@@ -206,7 +221,6 @@ fn comparison(test: &Expr) -> Option<(&Expr, CmpOp, &Expr)> {
     }
 }
 
-/// The test of an `if` whose body never goes on to the next statement.
 fn leaving_condition(statement: &Stmt) -> Option<&Expr> {
     let Stmt::If(node) = statement else {
         return None;
@@ -214,7 +228,6 @@ fn leaving_condition(statement: &Stmt) -> Option<&Expr> {
     code::always_leaves(&node.body).then_some(&*node.test)
 }
 
-/// Whether `expr` is the number of elements of `name` along its first dimension, or in all.
 fn is_length(expr: &Expr, name: &str) -> bool {
     match expr {
         Expr::Attribute(attribute) => {
@@ -233,7 +246,6 @@ fn is_length(expr: &Expr, name: &str) -> bool {
     }
 }
 
-/// The key test that `statement` makes, when the program stops on a repeated key.
 fn stopping_key_test(statement: &Stmt) -> Option<KeyTest> {
     match statement {
         Stmt::Assert(node) => key_test(&node.test).filter(|test| test.true_when_unique),
@@ -245,7 +257,6 @@ fn stopping_key_test(statement: &Stmt) -> Option<KeyTest> {
     }
 }
 
-/// The name and the columns of `df["k"]` or `df[["k", "l"]]`.
 fn selected_key(expr: &Expr) -> Option<(Name, Names)> {
     let subscript = expr.as_subscript_expr()?;
     let name = subscript.value.as_name_expr()?;
@@ -304,7 +315,6 @@ fn key_test(test: &Expr) -> Option<KeyTest> {
     }
 }
 
-/// The test `df["k"].n_unique() == df.height`, or with any other count of the rows.
 fn distinct_count(counted: &Expr, rows: &Expr) -> Option<KeyTest> {
     let (receiver, method, _) = code::method_call(counted)?;
     let library = match method {
