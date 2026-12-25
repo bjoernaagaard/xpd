@@ -77,7 +77,7 @@ After the Linux build, build a wheel from the sdist alone. This fails if the sdi
 (
   set -eu
   cargo deny check
-  MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 maturin build --locked --release --out dist
+  MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 --with cmake maturin build --locked --release --out dist
   sccache --show-stats
 )
 ```

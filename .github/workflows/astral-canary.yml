@@ -44,8 +44,8 @@ jobs:
           ty=$(latest ty_python_semantic)
           salsa=$(latest salsa)
           sed -E -i \
-            -e "/^ruff_[a-z_]+ =/s/=0\.0\.[0-9]+/=$ruff/" \
-            -e "/^ty_[a-z_]+ =/s/=0\.0\.[0-9]+/=$ty/" \
+            -e "/^ruff_[a-z0-9_]+ =/s/=0\.0\.[0-9]+/=$ruff/" \
+            -e "/^ty_[a-z0-9_]+ =/s/=0\.0\.[0-9]+/=$ty/" \
             -e "/^salsa =/s/version = \"[^\"]+\"/version = \"=$salsa\"/" \
             Cargo.toml
           {
