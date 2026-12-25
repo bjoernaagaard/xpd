@@ -13,6 +13,7 @@ use rayon::prelude::*;
 
 use crate::catalog::Catalog;
 use crate::check_cache::CheckCache;
+use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack::Pack;
 use crate::scan::{self, EditBatch, Fix, Linted, ScanCache, Scanned, ScannedFile};
@@ -26,7 +27,15 @@ pub(crate) struct LazyPacks<'a> {
     pub(crate) needed: &'a mut HashSet<&'static str>,
     pub(crate) selected: Option<&'a HashSet<&'static str>>,
     pub(crate) installed: Option<&'a Distributions>,
-    pub(crate) corpus_tokens: Option<&'a HashSet<&'a str>>,
+    pub(crate) demand: Demand,
+}
+
+impl LazyPacks<'_> {
+    fn demand_of(&self, path: &Path, src: &str) -> Demand {
+        let language = language_of(path);
+        let detected = Detected::of(src, language, self.selected);
+        Demand::of(src, language, detected.as_ref())
+    }
 }
 
 /// Ensures stdin is attached to an interactive terminal before doing review work.
@@ -104,35 +113,21 @@ pub(crate) fn review_with_lazy_packs(
         }
         outcome
     };
-    let mut expanded_tokens: Option<HashSet<&str>> = if had_all_hits {
-        Some(HashSet::new())
-    } else {
-        lazy.corpus_tokens.cloned()
-    };
     for (idx, rewritten) in &outcome.modified {
-        if rewritten.contains("ast-grep-ignore") {
-            expanded_tokens = None;
-        }
         for module in crate::pack::source_modules(rewritten, language_of(&request.files[*idx])) {
             if lazy.selected.is_none_or(|s| s.contains(module)) {
                 lazy.needed.insert(module);
             }
         }
-        if let Some(tokens) = expanded_tokens.as_mut() {
-            scan::collect_ident_tokens(rewritten, tokens);
-        }
+        let demand = lazy.demand_of(&request.files[*idx], rewritten);
+        lazy.demand.extend(demand);
     }
-    catalog.reload_check_packs_for_corpus(
+    catalog.load_check_packs(
         lazy.local,
         lazy.needed,
         lazy.selected,
         lazy.installed,
-        if had_all_hits {
-            None
-        } else {
-            lazy.corpus_tokens
-        },
-        expanded_tokens.as_ref(),
+        Some(&lazy.demand),
     )?;
     let cache = ScanCache::for_env(catalog, lazy.installed);
     rescan_modified(
@@ -191,15 +186,9 @@ fn needs_pack_reload(
     lazy: &LazyPacks<'_>,
 ) -> bool {
     modified.iter().any(|(idx, rewritten)| {
-        rewritten.contains("ast-grep-ignore")
-            || crate::pack::source_modules(rewritten, language_of(&files[*idx])).any(|module| {
-                !lazy.needed.contains(module) && lazy.selected.is_none_or(|s| s.contains(module))
-            })
-            || lazy.corpus_tokens.is_some_and(|before| {
-                let mut after = HashSet::new();
-                scan::collect_ident_tokens(rewritten, &mut after);
-                crate::pack::corpus_needs_recompile(lazy.needed, lazy.selected, before, &after)
-            })
+        crate::pack::source_modules(rewritten, language_of(&files[*idx])).any(|module| {
+            !lazy.needed.contains(module) && lazy.selected.is_none_or(|s| s.contains(module))
+        }) || !lazy.demand.covers(&lazy.demand_of(&files[*idx], rewritten))
     })
 }
 

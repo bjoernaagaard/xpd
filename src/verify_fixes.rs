@@ -659,7 +659,7 @@ fn verify_workflow_pack(
         let mut selected = std::collections::HashSet::new();
         selected.insert(pack_name);
         let needed = std::collections::HashSet::new();
-        wf_catalog.add_check_packs_for_corpus(&[], &needed, Some(&selected), None, None)?;
+        wf_catalog.load_check_packs(&[], &needed, Some(&selected), None, None)?;
     }
     let wf_cache = ScanCache::new(&wf_catalog);
     if let Some(wf_res) = verify_file(file, original, &wf_cache, ctx.settings, ctx.allowed, loaded)?

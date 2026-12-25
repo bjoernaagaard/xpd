@@ -11,6 +11,7 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Deserialize;
+use xpd_rule_ir::DocumentId;
 
 use crate::arrays;
 use crate::fix_safety::Applicability;
@@ -258,6 +259,9 @@ pub(crate) struct Rule {
     /// From `metadata.unlessKeysProven`: the rule matches a join call, and a join whose two
     /// keys `key_guarantees` proves unique is left alone, because it cannot repeat a row.
     unless_keys_proven: bool,
+    /// The document in the compiled program of [`crate::pack::Pack::linter`], or in the bundled
+    /// one for a pack without it. `None` when ast-grep or Rust code finds the matches.
+    pub(crate) compiled: Option<DocumentId>,
     /// Conservative CNF identifier groups required in source text for this rule to match.
     pub(crate) required_tokens: &'static [&'static [&'static str]],
     /// Conservative root-node callee or attribute dispatch filter for Python rules.
@@ -464,6 +468,7 @@ impl Rule {
             unless_arrays,
             frame_script: metadata.frame_script,
             unless_keys_proven: metadata.unless_keys_proven,
+            compiled: None,
             required_tokens: &[],
             node_dispatch: NodeDispatchRef::Any,
             rust_analyzer: metadata.rust_analyzer,

@@ -76,5 +76,10 @@ fn catalog_remediations_match_fixes() {
             _ => false,
         };
         assert!(valid, "{id}: inconsistent fix and remediation: {rule}");
+        let engine = rule["engine"].as_str();
+        assert!(
+            engine == Some("compiled") || engine == Some("native") || checks.contains(&id),
+            "{id}: a bundled rule must run without ast-grep: {rule}"
+        );
     }
 }

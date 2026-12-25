@@ -33,13 +33,18 @@ const VALID_CATEGORIES: &[&str] = &[
 ];
 
 /// The layer of each workspace crate. A crate may depend only on workspace crates of lower layers.
-/// Layers 4 to 10 are free for the crates that later phases split out of `xpd`.
+/// Layers 4 and 8 to 10 are free for the crates that later phases split out of
+/// `xpd`. Only tests use `xpd_testkit`, so it is above `xpd`.
 const CRATE_LAYERS: &[(&str, u8)] = &[
     ("xpd_wire", 0),
     ("xpd_rule_ir", 1),
     ("xpd_db", 2),
     ("xpd_python", 3),
+    ("xpd_rule_compiler", 5),
+    ("xpd_lint", 6),
+    ("xpd_rules", 7),
     ("xpd", 11),
+    ("xpd_testkit", 12),
 ];
 
 /// Repository automation commands for xpd.

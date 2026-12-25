@@ -4200,7 +4200,11 @@ dependencies = [
  "toml_edit",
  "tower-service",
  "unicode-normalization",
+ "xpd_lint",
  "xpd_python",
+ "xpd_rule_compiler",
+ "xpd_rule_ir",
+ "xpd_rules",
  "xpd_wire",
 ]
 
@@ -4218,9 +4222,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_lint"
+version = "0.0.0"
+dependencies = [
+ "bit-set",
+ "memchr",
+ "regex-automata",
+ "rustc-hash",
+ "serde_json",
+ "xpd_python",
+ "xpd_rule_compiler",
+ "xpd_rule_ir",
+]
+
+[[package]]
 name = "xpd_python"
 version = "0.0.0"
 dependencies = [
+ "memchr",
  "ruff_db",
  "ruff_python_ast",
  "ruff_python_parser",
@@ -4235,10 +4254,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_rule_compiler"
+version = "0.0.0"
+dependencies = [
+ "regex-automata",
+ "regex-syntax",
+ "rustc-hash",
+ "serde-saphyr",
+ "serde_json",
+ "xpd_python",
+ "xpd_rule_ir",
+ "xpd_wire",
+]
+
+[[package]]
 name = "xpd_rule_ir"
 version = "0.0.0"
 dependencies = [
+ "rustc-hash",
  "xpd_wire",
+]
+
+[[package]]
+name = "xpd_rules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "xpd_lint",
+ "xpd_rule_compiler",
+ "xpd_rule_ir",
+]
+
+[[package]]
+name = "xpd_testkit"
+version = "0.0.0"
+dependencies = [
+ "ast-grep-config",
+ "ast-grep-core",
+ "ast-grep-language",
+ "bit-set",
+ "rayon",
+ "serde_json",
+ "xpd_lint",
+ "xpd_python",
+ "xpd_rule_ir",
+ "xpd_rules",
 ]
 
 [[package]]

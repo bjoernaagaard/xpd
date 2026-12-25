@@ -99,7 +99,7 @@ Run `uvx xpd@latest <command> -h` or read the [command reference](https://xpd.dy
 
 ## Connect agents and editors
 
-MCP is the agent integration: register the self-contained 11-tool MCP server directly in your client. Agents limited to a shell discover the CLI with `uvx xpd@latest commands` and the rules with `uvx xpd@latest catalog`.
+MCP is the agent integration: register the self-contained 11-tool MCP server directly in your client. Agents limited to a shell discover the CLI with `uvx xpd@latest commands` and the rules with `uvx xpd@latest catalog`. In the JSON of `catalog`, `engine` says what finds the matches of a rule: `compiled` for the compiled rule program, `native` for Rust code, and `ast-grep` for a project rule that does not compile.
 
 ```sh
 claude mcp add xpd -- uvx xpd@latest mcp

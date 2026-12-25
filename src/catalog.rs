@@ -33,6 +33,7 @@ pub(crate) fn current_categories() -> Result<Categories> {
     let config = LocalProject::find(&std::env::current_dir()?)?;
     load_categories(config.as_deref())
 }
+use crate::detection::Demand;
 use crate::fix_safety::Applicability;
 pub(crate) use crate::pack::names;
 use crate::pack::{self, Pack, PackageCheck};
@@ -234,35 +235,18 @@ impl Catalog {
         Ok(())
     }
 
-    pub(crate) fn add_check_packs_for_corpus(
+    /// Replaces the packs with the bundled ones that a run on some files needs, and with `local`.
+    /// Without `demand`, every document of those packs is ready to run.
+    pub(crate) fn load_check_packs(
         &mut self,
         local: &[Arc<Pack>],
         needed: &HashSet<&str>,
         selected: Option<&HashSet<&str>>,
         installed: Option<&Distributions>,
-        corpus_tokens: Option<&HashSet<&str>>,
+        demand: Option<&Demand>,
     ) -> Result<()> {
-        self.reload_check_packs_for_corpus(local, needed, selected, installed, None, corpus_tokens)
-    }
-
-    pub(crate) fn reload_check_packs_for_corpus(
-        &mut self,
-        local: &[Arc<Pack>],
-        needed: &HashSet<&str>,
-        selected: Option<&HashSet<&str>>,
-        installed: Option<&Distributions>,
-        before_tokens: Option<&HashSet<&str>>,
-        after_tokens: Option<&HashSet<&str>>,
-    ) -> Result<()> {
-        let mut packs = pack::reload_check_packs_for_corpus(
-            &self.packs,
-            needed,
-            selected,
-            installed,
-            before_tokens,
-            after_tokens,
-        )
-        .context("invalid embedded rules")?;
+        let mut packs = pack::check_packs(needed, selected, installed, demand)
+            .context("invalid embedded rules")?;
         self.versions
             .extend(installed_pack_versions(&packs, installed));
         packs.extend_from_slice(local);
@@ -357,7 +341,7 @@ impl Catalog {
     /// selected via `--rule`.
     pub(crate) fn is_explicit_workflow_pack(&self, pack: &Pack) -> bool {
         !self.filters.rules.is_empty()
-            && matches!(pack.module.as_str(), "feature-engineering" | "time-series")
+            && pack::WORKFLOW_PACKS.contains(&pack.module.as_str())
             && self.active_rules(pack).next().is_some()
     }
 
@@ -543,6 +527,39 @@ impl Catalog {
     }
 }
 
+/// What finds the matches of a rule. A rule with documents of several engines reports the last one
+/// in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Engine {
+    /// Rust code.
+    Native,
+    /// The compiled rule program of [`xpd_lint`].
+    Compiled,
+    /// The matchers of ast-grep, for a rule of a project that does not compile and for a rule that
+    /// is not about Python.
+    AstGrep,
+}
+
+impl Engine {
+    fn of(rule: &Rule) -> Self {
+        if rule.rust_analyzer {
+            Self::Native
+        } else if rule.compiled.is_some() {
+            Self::Compiled
+        } else {
+            Self::AstGrep
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Native => "native",
+            Self::Compiled => "compiled",
+            Self::AstGrep => "ast-grep",
+        }
+    }
+}
+
 /// One rule as the catalog lists it. A rule file may hold several documents with the same id,
 /// one for each form the rule matches, and the catalog lists them as one rule: the highest
 /// severity of its documents, the message of its first, the least safe fix, and the lowest
@@ -564,6 +581,7 @@ pub(crate) struct Entry<'a> {
     /// `fix_plan` tool turn into an edit.
     plan: bool,
     since: Option<&'a Version>,
+    engine: Engine,
     /// The page about the rule. `None` for a local rule without `url`.
     url: Option<String>,
     /// The rule's Markdown, which its published page shows, or the `note` of a local rule.
@@ -616,6 +634,7 @@ impl Entry<'_> {
             "fix": self.fix.map(Applicability::as_str),
             "remediation": self.remediation(),
             "since": self.since.map(ToString::to_string),
+            "engine": self.engine.as_str(),
             "url": self.url,
             "doc": self.doc,
         })
@@ -636,6 +655,7 @@ impl Entry<'_> {
             "fix": self.fix.map(Applicability::as_str),
             "remediation": self.remediation(),
             "since": self.since.map(ToString::to_string),
+            "engine": self.engine.as_str(),
             "url": self.url,
         })
     }
@@ -708,6 +728,7 @@ impl Catalog {
                         entry.fix = entry.fix.max(rule.fix);
                         entry.plan |= rule.fix_plan.is_some();
                         entry.since = entry.since.zip(since).map(|(a, b)| a.min(b));
+                        entry.engine = entry.engine.max(Engine::of(rule));
                     }
                     None => entries.push(Entry {
                         id: rule.id.clone(),
@@ -719,6 +740,10 @@ impl Catalog {
                         fix: rule.fix,
                         plan: rule.fix_plan.is_some(),
                         since,
+                        engine: match pack.unused_suppression() {
+                            Some(_) => Engine::Native,
+                            None => Engine::of(rule),
+                        },
                         url: page(id).or_else(|| rule.config.url.clone()),
                         doc: pack.doc(id).or(rule.config.note.as_deref()),
                     }),
@@ -734,6 +759,10 @@ impl Catalog {
                 fix: None,
                 plan: true,
                 since: None,
+                engine: match check.when.only_where {
+                    Some(_) => Engine::AstGrep,
+                    None => Engine::Native,
+                },
                 url: page(&check.id),
                 doc: pack.doc(&check.id),
             }));
