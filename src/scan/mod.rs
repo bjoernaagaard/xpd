@@ -19,9 +19,10 @@ use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 
 use crate::catalog::Catalog;
+use crate::detection::Detected;
 use crate::fix_safety::Applicability;
 use crate::names::FileIndex;
-use crate::pack::Pack;
+use crate::pack::{Pack, WORKFLOW_PACKS};
 use crate::pack_names::OWN_PACK;
 use crate::package_check::Calls;
 use crate::python_ast::{is_optuna_integration_symbol, is_optuna_search_cv, resolved_call};
@@ -37,6 +38,7 @@ use crate::venv::Distributions;
 
 mod auto_import;
 mod canonical_api;
+mod compiled;
 use auto_import::{FixContext, Import, imports, unbound_names};
 
 /// The files under `paths` that `catalog` and `settings` select, each once: Python files,
@@ -312,19 +314,32 @@ fn python_kwarg_name<'a>(node: &Node<'_>, src: &'a str) -> Option<&'a str> {
     Some(&src[name.range()])
 }
 
-enum Scanner<'c> {
-    Combined(CombinedScan<'c, SupportLang>),
-    Direct {
-        rule_kinds: Vec<Vec<usize>>,
-        kind_to_slot: Vec<Option<usize>>,
-        num_slots: usize,
-        python_kinds: Option<&'static PythonNodeKinds>,
-    },
+type PackRule<'c> = (&'c Pack, &'c Rule);
+
+/// Runs rules with the matchers of ast-grep, in one walk of the tree.
+struct AstGrepScanner<'c> {
+    rules: Vec<PackRule<'c>>,
+    rule_kinds: Vec<Vec<usize>>,
+    kind_to_slot: Vec<Option<usize>>,
+    num_slots: usize,
+    python_kinds: Option<&'static PythonNodeKinds>,
 }
 
+/// The rules to run on the files with one [`ScanKey`].
 struct ScanPlan<'c> {
-    selected: Vec<(&'c Pack, &'c Rule)>,
-    scanner: Scanner<'c>,
+    selected: Vec<PackRule<'c>>,
+    /// The rules that report nothing but can use up a suppression comment.
+    inactive: Vec<PackRule<'c>>,
+    /// The rule that reports the unused suppression comments of the file.
+    unused: Option<PackRule<'c>>,
+    language: SupportLang,
+    suppressions: bool,
+    /// Runs every selected rule on a file that the compiled rules cannot read.
+    all: OnceLock<AstGrepScanner<'c>>,
+    /// [`ScanPlan::all`] for a file with suppression comments.
+    combined: OnceLock<CombinedScan<'c, SupportLang>>,
+    /// Runs the selected and then the inactive rules that have no compiled form.
+    interpreted: OnceLock<AstGrepScanner<'c>>,
 }
 
 /// Collects maximal ASCII identifier tokens of length at least 2 from `src`.
@@ -360,6 +375,8 @@ pub(crate) struct ScanCache<'c> {
     package_checks: PackageCheckScope<'c>,
     unused: Option<(&'c Pack, &'c Rule)>,
     restricted: Vec<(&'c Pack, &'c Rule)>,
+    /// The bundled packs that a file can activate.
+    modules: HashSet<&'c str>,
     plans: RwLock<HashMap<ScanKey, Arc<ScanPlan<'c>>>>,
 }
 
@@ -396,6 +413,16 @@ impl<'c> ScanCache<'c> {
                 .iter()
                 .find_map(|pack| pack.unused_suppression().map(|rule| (pack.as_ref(), rule))),
             restricted,
+            modules: catalog
+                .packs
+                .iter()
+                .filter(|pack| {
+                    !pack.is_local()
+                        && (!WORKFLOW_PACKS.contains(&pack.module.as_str())
+                            || catalog.is_explicit_workflow_pack(pack))
+                })
+                .map(|pack| pack.module.as_str())
+                .collect(),
             plans: RwLock::default(),
         }
     }
@@ -455,64 +482,26 @@ impl<'c> ScanCache<'c> {
                     self.catalog
                         .inactive_rules(pack)
                         .filter(runs_here)
-                        .map(|rule| &rule.config),
+                        .map(|rule| (pack, rule)),
                 );
             }
         }
-        let scanner = if key.suppressions {
-            let mut combined = CombinedScan::new(
-                selected
-                    .iter()
-                    .map(|(_, rule)| &rule.config)
-                    .chain(inactive)
-                    .collect(),
-            );
-            if key.edits == Edits::Report
-                && let Some((pack, rule)) = self.unused
-            {
-                combined.set_unused_suppression_rule(&rule.config);
-                selected.push((pack, rule));
-            }
-            Scanner::Combined(combined)
-        } else {
-            let mut max_kind = 0usize;
-            let rule_kinds: Vec<Vec<usize>> = selected
-                .iter()
-                .map(|(_, rule)| {
-                    let Some(kinds) = rule.config.matcher.potential_kinds() else {
-                        return Vec::new();
-                    };
-                    let mut list = Vec::new();
-                    for kind in &kinds {
-                        max_kind = max_kind.max(kind);
-                        list.push(kind);
-                    }
-                    list
-                })
-                .collect();
-            let mut kind_to_slot: Vec<Option<usize>> = vec![None; max_kind + 1];
-            let mut num_slots = 0usize;
-            for kinds in &rule_kinds {
-                for &kind in kinds {
-                    if kind_to_slot[kind].is_none() {
-                        kind_to_slot[kind] = Some(num_slots);
-                        num_slots += 1;
-                    }
-                }
-            }
-            Scanner::Direct {
-                rule_kinds,
-                kind_to_slot,
-                num_slots,
-                python_kinds: (key.language == SupportLang::Python).then(python_node_kinds),
-            }
+        let plan = ScanPlan {
+            selected,
+            inactive,
+            unused: (self.unused).filter(|_| key.suppressions && key.edits == Edits::Report),
+            language: key.language,
+            suppressions: key.suppressions,
+            all: OnceLock::new(),
+            combined: OnceLock::new(),
+            interpreted: OnceLock::new(),
         };
         Arc::clone(
             self.plans
                 .write()
                 .expect("scan cache write lock")
                 .entry(key)
-                .or_insert_with(|| Arc::new(ScanPlan { selected, scanner })),
+                .or_insert_with(|| Arc::new(plan)),
         )
     }
 }
@@ -698,6 +687,8 @@ fn has_leading_deprecation_warn(func: &Node<'_>) -> bool {
     false
 }
 
+type RawMatch<'r> = NodeMatch<'r, StrDoc<SupportLang>>;
+
 struct MatchedRule<'p, 'r> {
     pack: &'p Pack,
     rule: &'p Rule,
@@ -717,17 +708,10 @@ struct DirectDispatch<'r> {
 }
 
 impl<'r> DirectDispatch<'r> {
-    fn build(
-        parsed: &Parsed<'r>,
-        plan: &ScanPlan<'_>,
-        rule_kinds: &[Vec<usize>],
-        kind_to_slot: &[Option<usize>],
-        num_slots: usize,
-        python_kinds: Option<&'static PythonNodeKinds>,
-    ) -> Self {
+    fn build(parsed: &Parsed<'r>, scanner: &AstGrepScanner<'_>) -> Self {
         let tokens = parsed.ident_tokens();
         let mut table = Self {
-            by_slot: vec![Vec::new(); num_slots],
+            by_slot: vec![Vec::new(); scanner.num_slots],
             call_by_name: HashMap::new(),
             attr_by_name: HashMap::new(),
             attr_parent_by_name: HashMap::new(),
@@ -737,17 +721,17 @@ impl<'r> DirectDispatch<'r> {
             ident_by_name: HashMap::new(),
             any_active: false,
         };
-        for (idx, (_, rule)) in plan.selected.iter().enumerate() {
+        for (idx, (_, rule)) in scanner.rules.iter().enumerate() {
             if !rule.matches_tokens(tokens) {
                 continue;
             }
-            if let Some(pk) = python_kinds
-                && table.register_python_rule(parsed, pk, idx, rule, &rule_kinds[idx])
+            if let Some(pk) = scanner.python_kinds
+                && table.register_python_rule(parsed, pk, idx, rule, &scanner.rule_kinds[idx])
             {
                 continue;
             }
-            for &kind in &rule_kinds[idx] {
-                if let Some(slot) = kind_to_slot[kind] {
+            for &kind in &scanner.rule_kinds[idx] {
+                if let Some(slot) = scanner.kind_to_slot[kind] {
                     table.by_slot[slot].push(idx);
                     table.any_active = true;
                 }
@@ -867,16 +851,14 @@ impl<'r> DirectDispatch<'r> {
         &self,
         node: &Node<'r>,
         src: &'r str,
-        plan: &ScanPlan<'_>,
-        kind_to_slot: &[Option<usize>],
-        python_kinds: Option<&PythonNodeKinds>,
+        scanner: &AstGrepScanner<'_>,
         raw_by_rule: &mut [Vec<NodeMatch<'r, StrDoc<SupportLang>>>],
     ) {
         let kind = usize::from(node.kind_id());
-        if let Some(&Some(slot)) = kind_to_slot.get(kind) {
-            match_rule_list(node, plan, &self.by_slot[slot], raw_by_rule);
+        if let Some(&Some(slot)) = scanner.kind_to_slot.get(kind) {
+            match_rule_list(node, scanner, &self.by_slot[slot], raw_by_rule);
         }
-        let Some(pk) = python_kinds else {
+        let Some(pk) = scanner.python_kinds else {
             return;
         };
         if kind == pk.attribute {
@@ -884,19 +866,19 @@ impl<'r> DirectDispatch<'r> {
                 && let Some(rules) =
                     python_attr_leaf(node, src).and_then(|leaf| self.attr_by_name.get(leaf))
             {
-                match_rule_list(node, plan, rules, raw_by_rule);
+                match_rule_list(node, scanner, rules, raw_by_rule);
             }
             if !self.attr_parent_by_name.is_empty()
                 && let Some(rules) = python_attr_parent_leaf(node, src, pk)
                     .and_then(|leaf| self.attr_parent_by_name.get(leaf))
             {
-                match_rule_list(node, plan, rules, raw_by_rule);
+                match_rule_list(node, scanner, rules, raw_by_rule);
             }
             if !self.attr_obj_by_name.is_empty()
                 && let Some(rules) = python_attr_obj_ident(node, src, pk)
                     .and_then(|ident| self.attr_obj_by_name.get(ident))
             {
-                match_rule_list(node, plan, rules, raw_by_rule);
+                match_rule_list(node, scanner, rules, raw_by_rule);
             }
             return;
         }
@@ -912,104 +894,92 @@ impl<'r> DirectDispatch<'r> {
             None
         };
         if let Some(rules) = dispatched {
-            match_rule_list(node, plan, rules, raw_by_rule);
+            match_rule_list(node, scanner, rules, raw_by_rule);
         }
     }
 }
 
 fn match_rule_list<'r>(
     node: &Node<'r>,
-    plan: &ScanPlan<'_>,
+    scanner: &AstGrepScanner<'_>,
     rule_indices: &[usize],
     raw_by_rule: &mut [Vec<NodeMatch<'r, StrDoc<SupportLang>>>],
 ) {
     for &idx in rule_indices {
-        if let Some(matched) = plan.selected[idx].1.config.matcher.match_node(node.clone()) {
+        if let Some(matched) = scanner.rules[idx].1.config.matcher.match_node(node.clone()) {
             raw_by_rule[idx].push(matched);
         }
     }
 }
 
-/// The rules of `packs` that report in the parsed file `root` of `language`, each with its
-/// matches. One walk of the tree, in ast-grep's scanner, matches every selected rule and drops
-/// the matches that a suppression comment names.
+impl<'c> AstGrepScanner<'c> {
+    fn new(rules: Vec<PackRule<'c>>, language: SupportLang) -> Self {
+        let mut max_kind = 0usize;
+        let rule_kinds: Vec<Vec<usize>> = rules
+            .iter()
+            .map(|(_, rule)| {
+                let kinds = rule.config.matcher.potential_kinds();
+                let list: Vec<usize> = kinds.iter().flatten().collect();
+                max_kind = list.iter().copied().fold(max_kind, usize::max);
+                list
+            })
+            .collect();
+        let mut kind_to_slot: Vec<Option<usize>> = vec![None; max_kind + 1];
+        let mut num_slots = 0usize;
+        for &kind in rule_kinds.iter().flatten() {
+            if kind_to_slot[kind].is_none() {
+                kind_to_slot[kind] = Some(num_slots);
+                num_slots += 1;
+            }
+        }
+        Self {
+            rules,
+            rule_kinds,
+            kind_to_slot,
+            num_slots,
+            python_kinds: (language == SupportLang::Python).then(python_node_kinds),
+        }
+    }
+
+    /// The matches of each rule.
+    fn scan<'r>(&self, parsed: &Parsed<'r>) -> Vec<Vec<RawMatch<'r>>> {
+        let mut found: Vec<Vec<RawMatch<'r>>> = self.rules.iter().map(|_| Vec::new()).collect();
+        if self.rules.is_empty() {
+            return found;
+        }
+        let table = DirectDispatch::build(parsed, self);
+        if table.any_active {
+            for node in parsed.root.root().dfs() {
+                table.scan_node(&node, parsed.src, self, &mut found);
+            }
+        }
+        found
+    }
+}
+
+/// The rules of `plan` that report in the parsed file, each with its matches. The matches that a
+/// suppression comment names are left out.
 fn matched_rules<'p, 'r>(
     parsed: &Parsed<'r>,
     plan: &ScanPlan<'p>,
     file: File<'_>,
 ) -> (Vec<MatchedRule<'p, 'r>>, bool) {
-    let root = parsed.root;
     let mut cross_file = false;
-    match &plan.scanner {
-        Scanner::Combined(combined) => {
-            let mut matches: HashMap<_, _> = combined
-                .scan(root, false)
-                .matches
-                .into_iter()
-                .map(|(config, matches)| (std::ptr::from_ref(config), matches))
-                .collect();
-            let found = plan
-                .selected
-                .iter()
-                .copied()
-                .filter_map(|(pack, rule)| {
-                    let raw = matches.remove(&std::ptr::from_ref(&rule.config))?;
-                    if rule.has_unless_imported() {
-                        cross_file = true;
-                    }
-                    retain_rule_matches(parsed, pack, rule, raw, file.disk)
-                })
-                .collect();
-            (found, cross_file)
-        }
-        Scanner::Direct {
-            rule_kinds,
-            kind_to_slot,
-            num_slots,
-            python_kinds,
-        } => {
-            let table = DirectDispatch::build(
-                parsed,
-                plan,
-                rule_kinds,
-                kind_to_slot,
-                *num_slots,
-                *python_kinds,
-            );
-            if !table.any_active {
-                return (Vec::new(), false);
+    let raw = match parsed.detected {
+        Some(detected) => plan.compiled_matches(parsed, detected),
+        None => plan.ast_grep_matches(parsed),
+    };
+    let found = raw
+        .into_iter()
+        .filter(|(_, raw)| !raw.is_empty())
+        .filter_map(|((pack, rule), raw)| {
+            if rule.has_unless_imported() {
+                cross_file = true;
             }
-            let src = parsed.src;
-            let mut raw_by_rule: Vec<Vec<NodeMatch<'r, StrDoc<SupportLang>>>> =
-                (0..plan.selected.len()).map(|_| Vec::new()).collect();
-            for node in root.root().dfs() {
-                table.scan_node(
-                    &node,
-                    src,
-                    plan,
-                    kind_to_slot,
-                    *python_kinds,
-                    &mut raw_by_rule,
-                );
-            }
-            let found = plan
-                .selected
-                .iter()
-                .copied()
-                .zip(raw_by_rule)
-                .filter_map(|((pack, rule), raw)| {
-                    if raw.is_empty() {
-                        return None;
-                    }
-                    if rule.has_unless_imported() {
-                        cross_file = true;
-                    }
-                    retain_rule_matches(parsed, pack, rule, raw, file.disk)
-                })
-                .collect();
-            (found, cross_file)
-        }
-    }
+            retain_rule_matches(parsed, pack, rule, raw, file.disk)
+        })
+        .collect();
+    (found, cross_file)
 }
 
 /// One issue with the place of its match in the source, which a caller that edits the text
@@ -1251,7 +1221,8 @@ impl ScanCache<'_> {
                 return Some((Fixed::Converged { source, count }, Linted::default()));
             }
             let root = parse_as(&source, language);
-            let parsed = Parsed::new(&source, language, &root);
+            let detected = self.detect(&source, language);
+            let parsed = Parsed::new(&source, language, &root, detected.as_ref());
             if count > 0 && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
             }
@@ -1307,7 +1278,23 @@ impl ScanCache<'_> {
     }
 
     pub(crate) fn report(&self, file: File<'_>, src: &str, settings: &Settings) -> Linted {
-        self.report_with_python_hint(file, src, settings, PythonHint::Unknown)
+        let detected = self.detect(src, language_of(file.path));
+        self.report_detected(file, src, detected.as_ref(), settings)
+    }
+
+    /// [`ScanCache::report`] for a file whose [`Detected::of`] is `detected`.
+    pub(crate) fn report_detected(
+        &self,
+        file: File<'_>,
+        src: &str,
+        detected: Option<&Detected>,
+        settings: &Settings,
+    ) -> Linted {
+        self.report_with_python_hint(file, src, detected, settings, PythonHint::Unknown)
+    }
+
+    fn detect(&self, src: &str, language: SupportLang) -> Option<Detected> {
+        Detected::of(src, language, Some(&self.modules))
     }
 
     pub(crate) fn report_known_python(
@@ -1316,13 +1303,15 @@ impl ScanCache<'_> {
         src: &str,
         settings: &Settings,
     ) -> Linted {
-        self.report_with_python_hint(file, src, settings, PythonHint::Valid)
+        let detected = self.detect(src, language_of(file.path));
+        self.report_with_python_hint(file, src, detected.as_ref(), settings, PythonHint::Valid)
     }
 
     fn report_with_python_hint(
         &self,
         file: File<'_>,
         src: &str,
+        detected: Option<&Detected>,
         settings: &Settings,
         python_hint: PythonHint,
     ) -> Linted {
@@ -1334,7 +1323,7 @@ impl ScanCache<'_> {
             return Linted::default();
         }
         let root = parse_as(src, language);
-        let parsed = Parsed::new(src, language, &root);
+        let parsed = Parsed::new(src, language, &root, detected);
         if python_hint == PythonHint::Valid && language == SupportLang::Python {
             let _ = parsed.python.set(true);
         }
@@ -1365,9 +1354,10 @@ impl ScanCache<'_> {
         }) {
             return Linted::default();
         }
+        let detected = self.detect(src, language);
         analyze_parsed(
             file,
-            &Parsed::new(src, language, root),
+            &Parsed::new(src, language, root, detected.as_ref()),
             self,
             settings,
             Edits::Report,
@@ -2280,6 +2270,8 @@ impl<'s> PythonImportFacts<'s> {
 /// The source of one file as a fix sees it.
 pub(super) struct Parsed<'s> {
     root: &'s Root,
+    /// What the compiled rules found, unless only ast-grep can read the file.
+    detected: Option<&'s Detected>,
     packs: OnceCell<Vec<usize>>,
     imported: OnceCell<Vec<String>>,
     import_facts: OnceCell<PythonImportFacts<'s>>,
@@ -2301,9 +2293,15 @@ pub(super) struct Parsed<'s> {
 }
 
 impl<'s> Parsed<'s> {
-    fn new(src: &'s str, language: SupportLang, root: &'s Root) -> Self {
+    fn new(
+        src: &'s str,
+        language: SupportLang,
+        root: &'s Root,
+        detected: Option<&'s Detected>,
+    ) -> Self {
         Self {
             root,
+            detected,
             packs: OnceCell::new(),
             imported: OnceCell::new(),
             import_facts: OnceCell::new(),
@@ -2323,6 +2321,9 @@ impl<'s> Parsed<'s> {
     }
 
     fn imported_modules(&self) -> &[String] {
+        if let Some(detected) = self.detected {
+            return &detected.imported;
+        }
         self.imported
             .get_or_init(|| crate::python_ast::imported_python_modules(self.root))
     }

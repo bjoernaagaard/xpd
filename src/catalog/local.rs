@@ -19,11 +19,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result, bail, ensure};
 use ast_grep_config::GlobalRules;
 use ast_grep_language::{SupportLang, config_file_type};
 use serde::Deserialize;
+use xpd_lint::Linter;
+use xpd_rule_compiler::{Compiled, Compiler, RuleSource, Utilities};
 
 use super::LocalRuleLanguages;
 use crate::category::{Category, Policy, Prefixes};
@@ -190,6 +193,8 @@ pub(crate) struct LocalProject {
     packs: Vec<LocalPack>,
     /// The project's utility rules, which each of its rules can name with `matches`.
     globals: GlobalRules,
+    /// The Python ones of `globals`, for the compiler of xpd.
+    utilities: Utilities,
 }
 
 impl std::fmt::Debug for LocalProject {
@@ -490,6 +495,12 @@ impl LocalProject {
                 .filter(|(_, text)| !text.is_empty()),
         )
         .with_context(|| format!("the utility rules of {}", config.display()))?;
+        let utilities = util_texts
+            .iter()
+            .filter_map(|text| xpd_rule_compiler::parse_documents(text).ok())
+            .flatten()
+            .filter(is_python);
+        let utilities = Utilities::new("project", utilities);
 
         let project = Self {
             root,
@@ -502,6 +513,7 @@ impl LocalProject {
             test_configs,
             packs: Vec::new(),
             globals,
+            utilities,
             config,
         };
         Ok((project, packs))
@@ -513,6 +525,7 @@ impl LocalProject {
         boundary: Option<&Path>,
     ) -> Result<(Self, Vec<Pack>)> {
         let mut structural: BTreeMap<String, Vec<Rule>> = BTreeMap::new();
+        let mut compiler = Compiler::default();
         for path in yaml_files(&self.rule_dirs, boundary)? {
             if !self.is_rule_file(&path) {
                 continue;
@@ -526,7 +539,7 @@ impl LocalProject {
             let text = fs::read_to_string(&path).with_context(|| cannot_read(&path))?;
             let owner = owner(&path, packs.iter().map(|pack| &pack.placement));
             let module = owner.map(|index| packs[index].placement.module.as_str());
-            for rule in self.compile(&path, &text, module)? {
+            for rule in self.compile(&path, &text, module, Some(&mut compiler))? {
                 match owner {
                     Some(index) => packs[index].rules.push(rule),
                     None => {
@@ -539,6 +552,7 @@ impl LocalProject {
             }
         }
 
+        let linter = Arc::new(Linter::new(compiler.finish().0));
         let mut loaded = Vec::new();
         for PendingPack {
             placement,
@@ -557,6 +571,9 @@ impl LocalProject {
                 .into_iter()
                 .map(|(package, rules)| Pack::structural(package, rules, self.root.clone())),
         );
+        for pack in &mut loaded {
+            pack.linter = Some(Arc::clone(&linter));
+        }
         Ok((self, loaded))
     }
 
@@ -577,14 +594,37 @@ impl LocalProject {
     }
 
     /// The rules of the rule file at `path` with the text `yaml`, compiled as the project
-    /// loads them.
-    fn compile(&self, path: &Path, yaml: &str, pack: Option<&str>) -> Result<Vec<Rule>> {
+    /// loads them. `compiler` also takes each document that xpd can run without ast-grep.
+    fn compile(
+        &self,
+        path: &Path,
+        yaml: &str,
+        pack: Option<&str>,
+        compiler: Option<&mut Compiler>,
+    ) -> Result<Vec<Rule>> {
         let yaml = supported_yaml(yaml, &self.custom_languages, self.languages)?;
         let origin = match pack {
             Some(_) => Origin::LocalPack,
             None => Origin::Structural,
         };
-        pack::compile_rules(path, &yaml, &self.globals, origin, pack)
+        let compiled = compiler.map_or_default(|compiler| {
+            let documents = xpd_rule_compiler::parse_documents(&yaml).unwrap_or_default();
+            let sources = (0..)
+                .zip(&documents)
+                .map(|(position, document)| RuleSource {
+                    pack: pack.unwrap_or_default(),
+                    rule: document["id"].as_str().unwrap_or_default(),
+                    position,
+                    document,
+                    utilities: &self.utilities,
+                });
+            let compiled = sources.map(|source| match compiler.add(source) {
+                Compiled::Document(id) => Some(id),
+                Compiled::Native | Compiled::Unsupported(_) => None,
+            });
+            compiled.collect::<Vec<_>>()
+        });
+        pack::compile_rules(path, &yaml, &self.globals, origin, pack, &compiled)
             .with_context(|| path.display().to_string())
     }
 
@@ -622,7 +662,7 @@ impl LocalProject {
         } else if self.is_rule_file(&path) {
             let module =
                 owner(&path, self.packs.iter()).map(|index| self.packs[index].module.as_str());
-            return self.compile(&path, text, module);
+            return self.compile(&path, text, module, None);
         }
         Ok(Vec::new())
     }
@@ -643,6 +683,13 @@ fn owner<'a>(path: &Path, packs: impl Iterator<Item = &'a LocalPack>) -> Option<
         dirs.map(move |dir| (dir.components().count(), index))
     });
     dirs.max().map(|(_, index)| index)
+}
+
+fn is_python(document: &serde_json::Value) -> bool {
+    let language = document["language"].as_str();
+    language
+        .and_then(|language| language.parse().ok())
+        .is_some_and(|language: SupportLang| language == SupportLang::Python)
 }
 
 fn supported_yaml(

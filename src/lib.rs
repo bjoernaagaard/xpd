@@ -11,6 +11,7 @@ mod check_cache;
 mod cli;
 mod codemod;
 mod commands;
+mod detection;
 mod discover;
 mod embed;
 mod fix_driver;

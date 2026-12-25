@@ -17,7 +17,7 @@ pub struct DocumentTier {
     /// The rule as `<pack>/<rule>`.
     pub rule: String,
     /// The position of the document in its rule file, from 0.
-    pub document: usize,
+    pub document: u32,
     pub tier: CompileTier,
     /// What kept the document from compiling.
     pub reason: Option<String>,

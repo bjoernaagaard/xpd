@@ -1,0 +1,25 @@
+[package]
+name = "xpd_lint"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Runs compiled rules over Python syntax in one pass"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+bit-set.workspace = true
+memchr.workspace = true
+regex-automata.workspace = true
+rustc-hash.workspace = true
+xpd_python.workspace = true
+xpd_rule_ir.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+xpd_rule_compiler.workspace = true
+
+[lints]
+workspace = true

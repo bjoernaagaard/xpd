@@ -154,7 +154,7 @@ rule:
                 all:
                   - has:
                       kind: expression_statement
-                      has: { pattern: $P1 = $KW.pop($KEY, $DEF) }
+                      has: { pattern: '$P1 = $KW.pop($KEY, $DEF)' }
                   - not:
                       has:
                         nthChild:
@@ -217,7 +217,7 @@ rule:
                 all:
                   - has:
                       kind: expression_statement
-                      has: { pattern: $P1 = $KW.pop($KEY, $DEF) }
+                      has: { pattern: '$P1 = $KW.pop($KEY, $DEF)' }
                   - has:
                       nthChild:
                         position: 2

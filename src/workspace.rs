@@ -8,6 +8,7 @@ use anyhow::Result;
 
 use crate::catalog::{Catalog, Filters};
 use crate::check_cache::CheckCache;
+use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack;
 use crate::package_check::{self, Calls};
@@ -48,18 +49,19 @@ impl Workspace {
             &ctx.sources,
         );
         let misses = cache_miss_indices(&ctx.sources, &preloaded);
-        let (mut needed, corpus_tokens) = collect_corpus_hints(&ctx.files, &ctx.sources, &misses);
+        let mut needed = needed_packs(&ctx, &misses);
+        let demand = Demand::union(ctx.detect(&misses).1);
         let local = ctx.catalog.packs.clone();
         if misses.is_empty() {
             ctx.catalog
                 .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
         } else {
-            ctx.catalog.add_check_packs_for_corpus(
+            ctx.catalog.load_check_packs(
                 &local,
                 &needed,
                 ctx.selected.as_ref(),
                 installed,
-                corpus_tokens.as_ref(),
+                Some(&demand),
             )?;
         }
         let mut lazy = crate::review::LazyPacks {
@@ -67,7 +69,7 @@ impl Workspace {
             needed: &mut needed,
             selected: ctx.selected.as_ref(),
             installed,
-            corpus_tokens: corpus_tokens.as_ref(),
+            demand,
         };
         let request = crate::review::ReviewRequest {
             root: &ctx.root,
@@ -129,29 +131,33 @@ impl Workspace {
                 .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
             ctx.catalog.add_untangle_pack(ctx.selected.as_ref())?;
         } else {
-            let (needed, corpus_tokens) = collect_corpus_hints(&ctx.files, &ctx.sources, &misses);
+            let needed = needed_packs(&ctx, &misses);
+            let (detected, demands) = ctx.detect(&misses);
             let local = ctx.catalog.packs.clone();
-            ctx.catalog.add_check_packs_for_corpus(
+            ctx.catalog.load_check_packs(
                 &local,
                 &needed,
                 ctx.selected.as_ref(),
                 installed,
-                corpus_tokens.as_ref(),
+                Some(&Demand::union(demands)),
             )?;
             let cache = scan::ScanCache::for_env(&ctx.catalog, installed);
+            let work: Vec<_> = misses.iter().copied().zip(detected).collect();
             let scanned_misses: Vec<(usize, Linted)> = scan::par_map_lpt(
-                &misses,
-                |&idx| ctx.sources[idx].as_deref().map_or(0, str::len),
-                |&idx| {
+                &work,
+                |(idx, _)| ctx.sources[*idx].as_deref().map_or(0, str::len),
+                |(idx, detected)| {
+                    let idx = *idx;
                     let path = &ctx.files[idx];
                     let disk = ctx.root.join(path);
                     let src = ctx.sources[idx].as_deref().expect("miss has source");
-                    let linted = cache.report(
+                    let linted = cache.report_detected(
                         File {
                             path,
                             disk: Some(&disk),
                         },
                         src,
+                        detected.as_ref(),
                         &ctx.settings,
                     );
                     (idx, linted)
@@ -206,28 +212,18 @@ impl Workspace {
         let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
         let all_indices: Vec<usize> = (0..ctx.files.len()).collect();
-        let (mut needed, initial_borrowed) =
-            collect_corpus_hints(&ctx.files, &ctx.sources, &all_indices);
-        let mut corpus_tokens: Option<HashSet<String>> =
-            initial_borrowed.map(|tokens| tokens.into_iter().map(str::to_owned).collect());
+        let mut needed = needed_packs(&ctx, &all_indices);
+        let mut demand = Demand::union(ctx.detect(&all_indices).1);
         let local = ctx.catalog.packs.clone();
         let mut pending: Vec<usize> = all_indices;
         let mut results = Vec::with_capacity(ctx.files.len());
-        let mut prev_tokens: Option<HashSet<String>> = None;
         loop {
-            let before_borrowed: Option<HashSet<&str>> = prev_tokens
-                .as_ref()
-                .map(|set| set.iter().map(String::as_str).collect());
-            let borrowed_tokens: Option<HashSet<&str>> = corpus_tokens
-                .as_ref()
-                .map(|set| set.iter().map(String::as_str).collect());
-            ctx.catalog.reload_check_packs_for_corpus(
+            ctx.catalog.load_check_packs(
                 &local,
                 &needed,
                 ctx.selected.as_ref(),
                 installed,
-                before_borrowed.as_ref(),
-                borrowed_tokens.as_ref(),
+                Some(&demand),
             )?;
             let cache = scan::ScanCache::for_env(&ctx.catalog, installed);
             let pass = pending
@@ -240,55 +236,46 @@ impl Workspace {
                         disk: Some(&disk),
                     };
                     let mut missing = HashSet::new();
-                    let mut extra_tokens: HashSet<String> = HashSet::new();
+                    let mut more = Demand::default();
                     let scanned = visit(
                         file,
                         ctx.sources[idx].as_deref(),
                         &cache,
                         &ctx.settings,
                         &mut |after| {
-                            missing.extend(pack::source_modules(after, language_of(path)).filter(
+                            let language = language_of(path);
+                            missing.extend(pack::source_modules(after, language).filter(
                                 |module| {
                                     !needed.contains(module)
                                         && ctx.selected.as_ref().is_none_or(|s| s.contains(module))
                                 },
                             ));
-                            if let Some(before) = borrowed_tokens.as_ref() {
-                                let mut after_toks = HashSet::new();
-                                scan::collect_ident_tokens(after, &mut after_toks);
-                                if pack::corpus_needs_recompile(
-                                    &needed,
-                                    ctx.selected.as_ref(),
-                                    before,
-                                    &after_toks,
-                                ) {
-                                    extra_tokens.extend(after_toks.into_iter().map(str::to_owned));
-                                }
+                            let detected = Detected::of(after, language, ctx.selected.as_ref());
+                            let after = Demand::of(after, language, detected.as_ref());
+                            let covered = demand.covers(&after);
+                            if !covered {
+                                more.extend(after);
                             }
-                            missing.is_empty() && extra_tokens.is_empty()
+                            missing.is_empty() && covered
                         },
                     )?;
-                    Ok((idx, missing, extra_tokens, scanned))
+                    let more = (!missing.is_empty() || !more.is_empty()).then_some(more);
+                    Ok((idx, missing, more, scanned))
                 })
                 .collect::<Result<Vec<_>>>()?;
             pending = Vec::new();
-            let mut next_tokens = corpus_tokens.clone();
-            for (idx, missing, extra_tokens, scanned) in pass {
-                if missing.is_empty() && extra_tokens.is_empty() {
-                    results.push(scanned);
-                } else {
+            for (idx, missing, more, scanned) in pass {
+                if let Some(more) = more {
                     needed.extend(missing);
-                    if let Some(tokens) = next_tokens.as_mut() {
-                        tokens.extend(extra_tokens);
-                    }
+                    demand.extend(more);
                     pending.push(idx);
+                } else {
+                    results.push(scanned);
                 }
             }
             if pending.is_empty() {
                 break;
             }
-            prev_tokens = corpus_tokens;
-            corpus_tokens = next_tokens;
         }
         let files = std::mem::take(&mut ctx.files);
         Ok((ctx.into_workspace(), files, results))
@@ -374,6 +361,22 @@ struct CheckContext {
 }
 
 impl CheckContext {
+    /// What the compiled rules find in the files at `indices`, and which documents each file needs.
+    fn detect(&self, indices: &[usize]) -> (Vec<Option<Detected>>, Vec<Demand>) {
+        use rayon::prelude::*;
+
+        indices
+            .par_iter()
+            .map(|&idx| {
+                let language = language_of(&self.files[idx]);
+                let src = self.sources[idx].as_deref().unwrap_or_default();
+                let detected = Detected::of(src, language, self.selected.as_ref());
+                let demand = Demand::of(src, language, detected.as_ref());
+                (detected, demand)
+            })
+            .unzip()
+    }
+
     fn into_workspace(self) -> Workspace {
         Workspace {
             root: self.root,
@@ -611,48 +614,19 @@ fn cache_miss_indices(sources: &[Option<String>], preloaded: &[Option<Linted>]) 
         .collect()
 }
 
-/// Bundled packs that the files at `indices` can activate, and the identifiers their rules can
-/// match. Identifiers come from every language, because `python/generic-verb-name` and other
-/// rules that a token prefilter can drop also report on JavaScript, Go and Rust.
-fn collect_corpus_hints<'a>(
-    files: &[PathBuf],
-    sources: &'a [Option<String>],
-    indices: &[usize],
-) -> (HashSet<&'static str>, Option<HashSet<&'a str>>) {
+/// The bundled packs that the files at `indices` can activate.
+fn needed_packs(ctx: &CheckContext, indices: &[usize]) -> HashSet<&'static str> {
     use rayon::prelude::*;
 
-    if indices.is_empty() {
-        return (HashSet::new(), None);
-    }
-    let needed: HashSet<&'static str> = indices
+    indices
         .par_iter()
         .flat_map_iter(|&idx| {
             pack::source_modules(
-                sources[idx].as_deref().unwrap_or_default(),
-                language_of(&files[idx]),
+                ctx.sources[idx].as_deref().unwrap_or_default(),
+                language_of(&ctx.files[idx]),
             )
         })
-        .collect();
-    let has_suppressions = indices.par_iter().any(|&idx| {
-        sources[idx]
-            .as_deref()
-            .is_some_and(|s| s.contains("ast-grep-ignore"))
-    });
-    let corpus_tokens = (!has_suppressions).then(|| {
-        indices
-            .par_iter()
-            .fold(HashSet::new, |mut acc, &idx| {
-                if let Some(text) = sources[idx].as_deref() {
-                    scan::collect_ident_tokens(text, &mut acc);
-                }
-                acc
-            })
-            .reduce(HashSet::new, |mut a, b| {
-                a.extend(b);
-                a
-            })
-    });
-    (needed, corpus_tokens)
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

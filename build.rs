@@ -294,7 +294,7 @@ fn pack_source<'a>(
                 "rules/{module}/{name}: publicId must agree across documents"
             );
             selectors.push(rule_selector(&documents, &public, &path)?);
-            let offsets = document_offsets(&yaml, &documents);
+            let offsets = document_offsets(&yaml, &documents, &path)?;
             let doc_tokens = doc_tokens_literal(&documents, &pack_utils);
             let doc_dispatch = doc_dispatch_literal(&documents, &pack_utils);
             admission.admit_rule(&path, &documents, &pack_utils);
@@ -548,35 +548,29 @@ impl Admission {
     }
 }
 
-/// Independent slices for parallel compilation, only when parsing each slice yields the original document.
-fn document_offsets(yaml: &str, documents: &[Value]) -> String {
-    if documents.len() < 2 {
-        return String::new();
-    }
+/// Where each document of `yaml` starts, and the end of the text. xpd compiles one document at a
+/// time, so each slice must parse to its document.
+fn document_offsets(yaml: &str, documents: &[Value], path: &str) -> Result<String> {
     let offsets: Vec<_> = std::iter::once(0)
         .chain(yaml.match_indices("\n---\n").map(|(index, _)| index + 1))
         .chain(std::iter::once(yaml.len()))
         .collect();
-    if offsets.len() == documents.len() + 1
+    let same = offsets.len() == documents.len() + 1
         && offsets.windows(2).zip(documents).all(|(range, expected)| {
             ast_grep_config::from_str::<Value>(&yaml[range[0]..range[1]])
                 .is_ok_and(|doc| &doc == expected)
-        })
-    {
-        offsets
-            .iter()
-            .map(|offset| {
-                if *offset < 1000 {
-                    offset.to_string()
-                } else {
-                    format!("{}_{:03}", offset / 1000, offset % 1000)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    } else {
-        String::new()
+        });
+    if !same {
+        bail!("{path}: write --- alone on a line between two documents and nowhere else");
     }
+    let offsets = offsets.iter().map(|offset| {
+        if *offset < 1000 {
+            offset.to_string()
+        } else {
+            format!("{}_{:03}", offset / 1000, offset % 1000)
+        }
+    });
+    Ok(offsets.collect::<Vec<_>>().join(", "))
 }
 
 fn rule_selector(documents: &[Value], public: &str, path: &str) -> Result<String> {

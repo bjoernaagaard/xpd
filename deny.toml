@@ -47,6 +47,11 @@ deny = [
     { crate = "ty_site_packages", wrappers = ["ty_python_core", "ty_python_semantic", "xpd_db"], reason = "ty stays behind xpd_db and xpd_python" },
     { crate = "ty_static", wrappers = ["ruff_db", "ty_python_semantic", "ty_site_packages"], reason = "ty stays behind xpd_db and xpd_python" },
     { crate = "ty_vendored", wrappers = ["xpd_python"], reason = "ty stays behind xpd_db and xpd_python" },
+    { crate = "ast-grep-config", wrappers = ["xpd", "xpd_testkit"], reason = "ast-grep stays in xpd and its test kit; compiled rules run without it" },
+    { crate = "ast-grep-core", wrappers = ["ast-grep-config", "ast-grep-language", "xpd", "xpd_testkit"], reason = "ast-grep stays in xpd and its test kit; compiled rules run without it" },
+    { crate = "ast-grep-language", wrappers = ["xpd", "xpd_testkit"], reason = "ast-grep stays in xpd and its test kit; compiled rules run without it" },
+    { crate = "tree-sitter", wrappers = ["ast-grep-core", "ast-grep-language"], reason = "ast-grep stays in xpd and its test kit; compiled rules run without it" },
+    { crate = "tree-sitter-python", wrappers = ["ast-grep-language"], reason = "ast-grep stays in xpd and its test kit; compiled rules run without it" },
 ]
 
 [sources]

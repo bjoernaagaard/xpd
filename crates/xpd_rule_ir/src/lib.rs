@@ -1,14 +1,21 @@
 //! Plain data for compiled rules.
 //!
 //! This crate is layer 1. A compiler writes a [`RuleProgram`] and an executor reads it, and this
-//! crate depends on neither. All tables borrow or own their contents, so the bundled rules can
-//! live in static memory while the rules of a user's project live on the heap.
+//! crate depends on neither. The bundled rules are compiled when xpd is built and kept in the
+//! binary form of [`RuleProgram::to_bytes`]. The rules of a user's project are compiled when xpd
+//! runs.
 
+mod atoms;
 mod classify;
+mod codec;
+mod kinds;
 mod program;
 
+pub use atoms::{AtomId, AtomTable};
 pub use classify::{ClassificationReport, CompileTier, DocumentTier};
+pub use kinds::{FieldId, KindId, KindSet};
 pub use program::{
-    Anchor, Capture, FieldId, KindId, MatcherOp, OpId, OpRange, PatternId, RegexId, RuleDocument,
-    RuleMeta, RuleProgram, Stop, TextSetId,
+    AnchorEntry, CallId, CaptureId, CaptureSetId, Check, DocumentId, KindSetId, MatcherOp, MemoId,
+    OpId, OpInfo, PackId, Pattern, PatternId, PatternNode, PrefixSetId, RegexId, RuleDocument,
+    RuleProgram, Run, Stop, TextPattern, TextSet, TextSetId,
 };

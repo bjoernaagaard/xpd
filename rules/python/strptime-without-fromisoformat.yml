@@ -72,7 +72,7 @@ rule:
           field: object
           all:
             - has: { field: attribute, regex: '^date$' }
-            - inside: { kind: call, pattern: $MODULE.datetime.strptime($TEXT, $FORMAT).date() }
+            - inside: { kind: call, pattern: '$MODULE.datetime.strptime($TEXT, $FORMAT).date()' }
 constraints:
   FORMAT: { regex: "^[\"']%Y-%m-%d([T ]%H:%M:%S(\\.%f)?(%z)?)?[\"']$" }
 fix: $MODULE.datetime.fromisoformat($TEXT)

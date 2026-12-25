@@ -1,0 +1,27 @@
+[package]
+name = "xpd_testkit"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Compares the compiled rule engine of xpd with tree-sitter and ast-grep"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+ast-grep-config.workspace = true
+ast-grep-core.workspace = true
+ast-grep-language.workspace = true
+bit-set.workspace = true
+serde_json.workspace = true
+xpd_lint.workspace = true
+xpd_python.workspace = true
+xpd_rules.workspace = true
+
+[dev-dependencies]
+rayon.workspace = true
+xpd_rule_ir.workspace = true
+
+[lints]
+workspace = true

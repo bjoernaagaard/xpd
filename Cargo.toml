@@ -11,15 +11,26 @@ homepage = "https://xpd.dynd.ai/"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
+ast-grep-config = "0.51.4"
+ast-grep-core = "0.51.4"
+ast-grep-language = "0.51.4"
+bit-set = "0.11.1"
 clap = "4.6.10"
+memchr = "2.8.4"
+rayon = "1.12.0"
+regex-automata = "0.4.19"
+regex-syntax = "0.8.12"
 ruff_db = { version = "=0.0.25", features = ["os"] }
 ruff_notebook = "=0.0.25"
 ruff_python_ast = "=0.0.25"
 ruff_python_parser = "=0.0.25"
 ruff_source_file = "=0.0.25"
 ruff_text_size = "=0.0.25"
+rustc-hash = "2.1.4"
 salsa = { version = "0.29.0", default-features = false, features = ["inventory", "macros"] }
 serde = { version = "1.0.230", features = ["derive"] }
+serde-saphyr = "3.0.0"
+serde_json = "1.0.157"
 tempfile = { version = "3.27.0", default-features = false }
 ty_module_resolver = "=0.0.25"
 ty_python_core = "=0.0.25"
@@ -27,7 +38,11 @@ ty_python_semantic = "=0.0.25"
 ty_site_packages = "=0.0.25"
 ty_vendored = "=0.0.25"
 xpd_db = { path = "crates/xpd_db" }
-xpd_python = { path = "crates/xpd_python" }
+xpd_lint = { path = "crates/xpd_lint" }
+xpd_python = { path = "crates/xpd_python", default-features = false }
+xpd_rule_compiler = { path = "crates/xpd_rule_compiler" }
+xpd_rule_ir = { path = "crates/xpd_rule_ir" }
+xpd_rules = { path = "crates/xpd_rules" }
 xpd_wire = { path = "crates/xpd_wire" }
 
 [workspace.lints.rust]
@@ -90,9 +105,9 @@ annotate-snippets = "0.12.18"
 anstream = "1.0.1"
 anstyle = "1.0.15"
 anyhow.workspace = true
-ast-grep-config = "0.51.4"
-ast-grep-core = "0.51.4"
-ast-grep-language = "0.51.4"
+ast-grep-config.workspace = true
+ast-grep-core.workspace = true
+ast-grep-language.workspace = true
 clap = { workspace = true, features = ["derive", "env"] }
 clap_complete = "4.6.12"
 fastrand = "2.5.0"
@@ -106,13 +121,13 @@ llama-cpp-2 = { version = "0.1.161", default-features = false }
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
 percent-encoding = "2"
-rayon = "1.12.0"
+rayon.workspace = true
 regex = "1.13.2"
 rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 schemars = "1"
 serde.workspace = true
-serde-saphyr = "3.0.0"
-serde_json = "1.0.157"
+serde-saphyr.workspace = true
+serde_json.workspace = true
 similar = "3.3.0"
 tempfile.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
@@ -123,7 +138,11 @@ unicode-normalization = "0.1.26"
 sha2 = "0.11.3"
 faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
-xpd_python.workspace = true
+xpd_lint.workspace = true
+xpd_python = { workspace = true, features = ["semantics"] }
+xpd_rule_compiler.workspace = true
+xpd_rule_ir.workspace = true
+xpd_rules.workspace = true
 xpd_wire = { workspace = true, features = ["clap"] }
 
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
@@ -131,8 +150,8 @@ libloading = "0.8.9"
 
 [build-dependencies]
 anyhow.workspace = true
-ast-grep-config = "0.51.4"
-serde_json = "1.0.157"
+ast-grep-config.workspace = true
+serde_json.workspace = true
 xpd_wire.workspace = true
 
 [lints]
@@ -171,7 +190,13 @@ opt-level = 3
 [profile.release.package.ty_python_core]
 opt-level = 3
 
+[profile.release.package.xpd_lint]
+opt-level = 3
+
 [profile.release.package.xpd_python]
+opt-level = 3
+
+[profile.release.package.xpd_rule_ir]
 opt-level = 3
 
 [profile.dev]
