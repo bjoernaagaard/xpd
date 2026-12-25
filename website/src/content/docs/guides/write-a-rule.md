@@ -82,7 +82,7 @@ flowchart TD
     Q2 -->|No| U["Unsafe fix (metadata.fix: unsafe)"]
 ```
 
-`xpd` re-parses every rewritten file with [LibCST](https://github.com/Instagram/LibCST) and drops any fix that produces invalid Python syntax.
+`xpd` re-parses every rewritten file with Ruff's Python parser and drops any fix that produces invalid Python syntax.
 
 | Rule or pack setting | Effect |
 | --- | --- |

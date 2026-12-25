@@ -1,9 +1,27 @@
 //! Whether text is valid Python, by the parser of Ruff.
 
+use ruff_python_ast::Expr;
 use ruff_python_ast::token::TokenKind;
+use ruff_python_ast::visitor::source_order::{SourceOrderVisitor, walk_expr};
 use ruff_python_parser::{Mode, ParseOptions, parse, parse_module};
 use ruff_source_file::LineIndex;
 use ruff_text_size::Ranged;
+
+struct ExprEscapeFinder {
+    found: bool,
+}
+
+impl<'a> SourceOrderVisitor<'a> for ExprEscapeFinder {
+    fn visit_expr(&mut self, expr: &'a Expr) {
+        if matches!(expr, Expr::IpyEscapeCommand(_)) {
+            self.found = true;
+            return;
+        }
+        if !self.found {
+            walk_expr(self, expr);
+        }
+    }
+}
 
 /// Parses a Python module. The error names the first syntax error and its line and column.
 pub fn parse_python(source: &str) -> Result<(), String> {
@@ -35,6 +53,11 @@ pub fn parses_python_cells(source: &str) -> bool {
     let Ok(parsed) = parse(source, ParseOptions::from(Mode::Ipython)) else {
         return false;
     };
+    let mut finder = ExprEscapeFinder { found: false };
+    finder.visit_mod(parsed.syntax());
+    if finder.found {
+        return false;
+    }
     parsed
         .tokens()
         .iter()
@@ -126,6 +149,8 @@ mod tests {
             "?frame\n%time f()\n",
             "y = f(a,\n% b)\n",
             "y = a\n    % b)\n",
+            "y = \\\n!ls\n",
+            "y = \\\n    %pwd\n",
             "print 'x' % y\n",
         ] {
             assert!(!parses_python_cells(source), "{source:?}");

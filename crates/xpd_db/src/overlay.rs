@@ -39,6 +39,21 @@ impl OverlaySystem {
     pub fn clear(&self, path: &SystemPath) -> Result<()> {
         if self.edits.is_file(path) {
             self.edits.remove_file(path)?;
+            let mut dir = path.parent();
+            while let Some(parent) = dir {
+                if parent == self.edits.current_directory()
+                    || self
+                        .edits
+                        .read_directory(parent)
+                        .is_ok_and(|mut entries| entries.next().is_some())
+                {
+                    break;
+                }
+                if self.edits.remove_directory(parent).is_err() {
+                    break;
+                }
+                dir = parent.parent();
+            }
         }
         Ok(())
     }
@@ -201,6 +216,13 @@ mod tests {
         system.clear(a).unwrap();
         assert_eq!(system.read_to_string(a).unwrap(), "saved");
         assert_eq!(system.path_metadata(a).unwrap().revision(), saved);
+
+        let ghost = SystemPath::new("/app/ghost_pkg/mod.py");
+        system.set(ghost, "x = 1").unwrap();
+        assert!(system.is_directory(SystemPath::new("/app/ghost_pkg")));
+        system.clear(ghost).unwrap();
+        assert!(!system.is_directory(SystemPath::new("/app/ghost_pkg")));
+        assert_eq!(names(&system, "/app"), ["a.py", "b.py", "new.py"]);
     }
 
     #[test]
