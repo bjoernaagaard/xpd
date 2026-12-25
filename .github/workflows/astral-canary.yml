@@ -1,0 +1,86 @@
+name: Astral canary
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: astral-canary-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  XPD_EMBED_BACKEND: cpu
+  XPD_CACHE_DIR: ${{ github.workspace }}/.xpd-cache
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup show
+      - name: Pin the latest published Astral and salsa releases
+        id: pin
+        run: |
+          latest() {
+            curl -fsS --retry 3 -A xpd-astral-canary "https://crates.io/api/v1/crates/$1" |
+              jq -er .crate.max_stable_version
+          }
+          ruff=$(latest ruff_python_parser)
+          ty=$(latest ty_python_semantic)
+          salsa=$(latest salsa)
+          sed -E -i \
+            -e "/^ruff_[a-z0-9_]+ =/s/=0\.0\.[0-9]+/=$ruff/" \
+            -e "/^ty_[a-z0-9_]+ =/s/=0\.0\.[0-9]+/=$ty/" \
+            -e "/^salsa =/s/version = \"[^\"]+\"/version = \"=$salsa\"/" \
+            Cargo.toml
+          {
+            echo "## Astral canary"
+            echo
+            echo "| Crates | Tested version |"
+            echo "| --- | --- |"
+            echo "| \`ruff_*\` | \`$ruff\` |"
+            echo "| \`ty_*\` | \`$ty\` |"
+            echo "| \`salsa\` | \`$salsa\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          git diff -- Cargo.toml
+      - name: Resolve dependencies
+        id: update
+        run: cargo update
+      - name: Check the workspace
+        id: check
+        run: cargo check --workspace --all-targets --all-features
+      - name: Test the workspace libraries
+        id: test
+        run: cargo test --workspace --lib
+      - name: Report results
+        if: always()
+        env:
+          PIN: ${{ steps.pin.outcome }}
+          UPDATE: ${{ steps.update.outcome }}
+          CHECK: ${{ steps.check.outcome }}
+          TEST: ${{ steps.test.outcome }}
+        run: |
+          {
+            echo
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| pin latest versions | $PIN |"
+            echo "| \`cargo update\` | $UPDATE |"
+            echo "| \`cargo check\` | $CHECK |"
+            echo "| \`cargo test --lib\` | $TEST |"
+          } >> "$GITHUB_STEP_SUMMARY"

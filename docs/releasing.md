@@ -16,7 +16,7 @@ Pull requests and pushes to `main` run `.github/workflows/ci.yml` and `.github/w
    - Monolith stress, static then behavioral: `uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero`, then the `behavioral` mode against DSPy at a pinned revision (see `tools/stress-monoliths.py --help`; set `UV_CONCURRENT_BUILDS=2 UV_CONCURRENT_INSTALLS=2`).
    - Upstream preprocessing drift: `uv run --no-project --python 3.14 tools/report-preprocessing-drift.py`.
    - Dependency pin freshness: `python3 .github/scripts/check_deps_freshness.py` (add `--upsert-issue` to refresh the GitHub tracking issue).
-   - Paired performance budget against `BASE_REV` on a quiet local host (omitted from shared hosted CI runners because wall-clock variance is noisy): `cargo build --bin xpd && python3 .github/scripts/check_perf_budget.py target/debug/xpd`.
+   - Paired performance budget against `BASE_REV` on a quiet local host (omitted from shared hosted CI runners because wall-clock variance is noisy): `uv run --no-project --with cmake cargo build --locked --release --bin xpd && python3 .github/scripts/check_perf_budget.py target/release/xpd`. The script builds `BASE_REV` in release mode; pass `--baseline <path>` to reuse a release binary you already built from it.
    - Docs against the newest example libraries: `XPD_NEWEST_LIBRARIES=1 npm run build --prefix website`.
 
 ## 2. Build and smoke-test the artifacts
@@ -54,13 +54,30 @@ The Linux build keeps its pinned maturin and Zig tools outside the checkout so b
 )
 ```
 
+### Wheel from the sdist (`vps`)
+
+After the Linux build, build a wheel from the sdist alone. This fails if the sdist leaves out `crates/` or another build input. It needs the same CMake and Clang as the Linux build.
+
+```bash
+(
+  set -eu
+  set -- dist/xpd-*.tar.gz
+  test "$#" -eq 1 && test -f "$1" || exit 1
+  out=$(mktemp -d)
+  trap 'rm -rf "$out"' EXIT
+  MATURIN_PEP517_ARGS=--locked CARGO_TARGET_DIR="$PWD/target/sdist" \
+    uv build --wheel --python 3.13 --out-dir "$out" "$1"
+  uv run --isolated --no-project --python 3.13 --with "$out"/xpd-*.whl -- xpd check samples/good.py --format text
+)
+```
+
 ### macOS arm64 (`mini`)
 
 ```bash
 (
   set -eu
   cargo deny check
-  MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 maturin build --locked --release --out dist
+  MACOSX_DEPLOYMENT_TARGET=11.0 uvx --from maturin==1.16.0 --with cmake maturin build --locked --release --out dist
   sccache --show-stats
 )
 ```
