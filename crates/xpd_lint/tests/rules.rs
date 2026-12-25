@@ -145,4 +145,33 @@ fn dispatch_prefilters_stay_sound_on_strings_floats_and_spaced_attributes() {
 
     let spaced = "rule: { kind: attribute, regex: '^x \\. y$' }";
     assert_eq!(matches(spaced, "", "x . y\n"), ["x . y"]);
+
+    let block_comment = "rule: { kind: block, regex: '\\.foo$' }";
+    assert_eq!(
+        matches(block_comment, "", "def f():\n    x = 1  # data.foo\n"),
+        ["x = 1  # data.foo"]
+    );
+
+    let body_comment =
+        "rule: { kind: function_definition, has: { field: body, regex: '\\.foo$' } }";
+    assert_eq!(
+        matches(body_comment, "", "def f():\n    x = 1  # data.foo\n"),
+        ["def f():\n    x = 1  # data.foo"]
+    );
+
+    let decorator_comment = "rule: { kind: decorator, regex: '\\.foo$' }";
+    assert_eq!(
+        matches(
+            decorator_comment,
+            "",
+            "@dec  # data.foo\ndef f():\n    pass\n"
+        ),
+        ["@dec  # data.foo"]
+    );
+
+    let module_comment = "rule: { kind: module, regex: '\\.foo$' }";
+    assert_eq!(
+        matches(module_comment, "", "x = 1  # data.foo"),
+        ["x = 1  # data.foo"]
+    );
 }

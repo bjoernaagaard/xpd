@@ -26,14 +26,113 @@ fn kind_set(kinds: &[SynKind]) -> KindSet {
     kinds.iter().map(|kind| kind_number(*kind)).collect()
 }
 
-/// The kinds whose text can hold any word, so a word at their end need not be a leaf token.
-fn prose() -> KindSet {
+/// Kinds whose source text never ends with a trailing comment or prose node, so a trailing
+/// `(^|\.)<ident>$` (excluding Python float suffixes) must appear as a standalone leaf atom.
+fn tail_safe_kinds() -> KindSet {
     kind_set(&[
-        SynKind::StringContent,
-        SynKind::Comment,
-        SynKind::FormatSpecifier,
-        SynKind::EscapeSequence,
+        SynKind::Identifier,
+        SynKind::Attribute,
+        SynKind::DottedName,
+        SynKind::RelativeImport,
+        SynKind::AliasedImport,
+        SynKind::ImportStatement,
+        SynKind::ImportFromStatement,
+        SynKind::FutureImportStatement,
+        SynKind::WildcardImport,
+        SynKind::Call,
+        SynKind::Subscript,
+        SynKind::Slice,
+        SynKind::KeywordArgument,
+        SynKind::ArgumentList,
+        SynKind::Parameters,
+        SynKind::LambdaParameters,
+        SynKind::DefaultParameter,
+        SynKind::TypedParameter,
+        SynKind::TypedDefaultParameter,
+        SynKind::ListSplat,
+        SynKind::DictionarySplat,
+        SynKind::ListSplatPattern,
+        SynKind::DictionarySplatPattern,
+        SynKind::List,
+        SynKind::Tuple,
+        SynKind::Set,
+        SynKind::Dictionary,
+        SynKind::Pair,
+        SynKind::ParenthesizedExpression,
+        SynKind::ListComprehension,
+        SynKind::DictionaryComprehension,
+        SynKind::SetComprehension,
+        SynKind::GeneratorExpression,
+        SynKind::ForInClause,
+        SynKind::IfClause,
+        SynKind::ConditionalExpression,
+        SynKind::Lambda,
+        SynKind::NamedExpression,
+        SynKind::BinaryOperator,
+        SynKind::UnaryOperator,
+        SynKind::BooleanOperator,
+        SynKind::NotOperator,
+        SynKind::ComparisonOperator,
+        SynKind::Await,
+        SynKind::Yield,
+        SynKind::Assignment,
+        SynKind::AugmentedAssignment,
+        SynKind::ExpressionStatement,
+        SynKind::ExpressionList,
+        SynKind::PatternList,
+        SynKind::AsPattern,
+        SynKind::AsPatternTarget,
+        SynKind::Type,
+        SynKind::GenericType,
+        SynKind::UnionType,
+        SynKind::SplatType,
+        SynKind::ConstrainedType,
+        SynKind::MemberType,
+        SynKind::Integer,
+        SynKind::Float,
+        SynKind::True,
+        SynKind::False,
+        SynKind::NoneLiteral,
+        SynKind::String,
+        SynKind::ConcatenatedString,
+        SynKind::Ellipsis,
+        SynKind::Interpolation,
     ])
+}
+
+/// Whether `field` only ever holds direct children whose kinds are in [`tail_safe_kinds`].
+fn is_tail_safe_field(field: FieldId) -> bool {
+    const SAFE_FIELDS: &[&str] = &[
+        "alias",
+        "argument",
+        "arguments",
+        "attribute",
+        "cause",
+        "condition",
+        "expression",
+        "function",
+        "guard",
+        "key",
+        "left",
+        "module_name",
+        "name",
+        "object",
+        "operator",
+        "operators",
+        "parameters",
+        "return_type",
+        "right",
+        "subject",
+        "subscript",
+        "superclasses",
+        "type",
+        "type_conversion",
+        "type_parameters",
+        "value",
+    ];
+    SAFE_FIELDS
+        .iter()
+        .any(|name| xpd_python::field_id(name).map(|id| FieldId(id.id())) == Some(field))
 }
 
 fn is_word(text: &str) -> bool {
@@ -357,7 +456,7 @@ impl Shared {
             }
             MatcherOp::TailIn { names, .. }
                 if kinds.is_some_and(|kinds| {
-                    !kinds.is_empty() && kinds.intersection(prose()).is_empty()
+                    !kinds.is_empty() && kinds.difference(tail_safe_kinds()).is_empty()
                 }) && self.program.text_sets[names.index()]
                     .members
                     .iter()
@@ -373,11 +472,8 @@ impl Shared {
             | MatcherOp::Follows { then, .. } => self.required(then, None, checks),
             MatcherOp::Has { then, stop, field } => {
                 let child_kinds = match (stop, field) {
-                    (Stop::Neighbor, Some(field))
-                        if xpd_python::field_id("format_specifier").map(|id| FieldId(id.id()))
-                            != Some(field) =>
-                    {
-                        Some(KindSet::ALL.difference(prose()))
+                    (Stop::Neighbor, Some(field)) if is_tail_safe_field(field) => {
+                        Some(tail_safe_kinds())
                     }
                     _ => None,
                 };
