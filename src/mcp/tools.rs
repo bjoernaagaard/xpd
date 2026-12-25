@@ -21,12 +21,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::audit::{AuditOptions, AuditReport, NextStepSurface};
-use crate::catalog::{self, Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::{self, Filters};
 use crate::category::Category;
-use crate::check::FixMode;
-use crate::cli::{MISSING_PACKAGE_POLICY, first_paragraph, run_equiv_json, run_lint_mode};
-use crate::fix_plan::plan::{AnswerBundle, PlanAnswer, PlanBundle, collect_plans};
-use crate::fix_plan::plan_apply::{ApplyPlanReport, apply_answers};
+use crate::cli::{MISSING_PACKAGE_POLICY, first_paragraph, run_equiv_json};
+use crate::fix_plan::plan::{AnswerBundle, PlanAnswer, PlanBundle};
+use crate::fix_plan::plan_apply::ApplyPlanReport;
 use crate::fix_safety::Applicability;
 use crate::index::{self, CallableKind, Entry, Kind};
 use crate::local_index::{IndexOptions, IndexSummary, Visibility};
@@ -34,9 +33,8 @@ use crate::map::{CodebaseMap, MapOptions};
 use crate::mcp::root::{ProjectPolicy, ProjectRoot, RootResolution};
 use crate::python_ast::{imports_of, resolved_call, root_name};
 use crate::report::CheckReportJson;
-use crate::settings::Settings;
+use crate::service::Session;
 use crate::severity::Severity;
-use crate::style::Style;
 use crate::syntax::{self, Node};
 use crate::venv::Venv;
 use crate::workflow_role::WorkflowRole;
@@ -964,9 +962,13 @@ async fn run_check(
     };
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
-    let filters = Filters {
-        rules: input.rules.unwrap_or_default(),
-        severity: input.severity.map(Severity::from),
+    let session = Session {
+        root: root_path,
+        config: None,
+        filters: Filters {
+            rules: input.rules.unwrap_or_default(),
+            severity: input.severity.map(Severity::from),
+        },
     };
     let allowed = if input.unsafe_fixes {
         Applicability::Unsafe
@@ -983,14 +985,8 @@ async fn run_check(
         context,
         tasks,
         move || {
-            let (_ws, report) = run_lint_mode(
-                root_path.clone(),
-                None,
-                &filters,
-                &path_bufs,
-                FixMode::Apply(None),
-            )?;
-            Ok(report.to_structured(allowed, &root_path))
+            let checked = session.check(&path_bufs)?;
+            Ok(checked.report.to_structured(allowed, &session.root))
         },
     )
     .await
@@ -1009,10 +1005,7 @@ async fn run_fix(
     };
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
-    let filters = Filters {
-        rules: input.rules.unwrap_or_default(),
-        severity: None,
-    };
+    let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());
     let allowed = if input.unsafe_fixes {
         Applicability::Unsafe
     } else {
@@ -1028,14 +1021,8 @@ async fn run_fix(
         context,
         tasks,
         move || {
-            let (_ws, report) = run_lint_mode(
-                root_path.clone(),
-                None,
-                &filters,
-                &path_bufs,
-                FixMode::Apply(Some(allowed)),
-            )?;
-            Ok(report.to_structured(allowed, &root_path))
+            let checked = session.fix(&path_bufs, allowed)?;
+            Ok(checked.report.to_structured(allowed, &session.root))
         },
     )
     .await
@@ -1112,7 +1099,7 @@ async fn run_audit(
         Ok(paths) => paths,
         Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
     };
-    let root_path = root.path().to_path_buf();
+    let session = Session::new(root.path().to_path_buf());
     let options = AuditOptions {
         paths: resolved.into_iter().map(PathBuf::from).collect(),
         since: input.since,
@@ -1128,7 +1115,7 @@ async fn run_audit(
         "Running xpd audit",
         context,
         tasks,
-        move || options.collect_in(&root_path, NextStepSurface::Mcp),
+        move || session.audit(&options, NextStepSurface::Mcp),
     )
     .await
 }
@@ -1144,7 +1131,7 @@ async fn run_map(
         Ok(paths) => paths,
         Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
     };
-    let root_path = root.path().to_path_buf();
+    let session = Session::new(root.path().to_path_buf());
     let options = MapOptions {
         paths: resolved.into_iter().map(PathBuf::from).collect(),
         oversized_lines: input.oversized_lines,
@@ -1158,7 +1145,7 @@ async fn run_map(
         "Building xpd structural map",
         context,
         tasks,
-        move || options.collect_in(&root_path),
+        move || session.map(&options),
     )
     .await
 }
@@ -1447,48 +1434,26 @@ async fn run_catalog(
     input: CatalogInput,
 ) -> Result<CallToolResponse, ToolFailure> {
     let root_path = root.path().to_path_buf();
-    let res = tokio::task::spawn_blocking(move || execute_catalog(&root_path, input))
+    let res = tokio::task::spawn_blocking(move || execute_catalog(root_path, input))
         .await
         .map_err(|err| McpError::internal_error(err.to_string(), None))?;
     Ok(CallToolResponse::Complete(result_to_tool(res)?))
 }
 
-fn execute_catalog(root: &Path, input: CatalogInput) -> Result<CatalogResponse> {
-    let filters = Filters {
-        rules: input.rules.unwrap_or_default(),
-        severity: input.severity.map(Severity::from),
+fn execute_catalog(root: PathBuf, input: CatalogInput) -> Result<CatalogResponse> {
+    let session = Session {
+        root,
+        config: None,
+        filters: Filters {
+            rules: input.rules.unwrap_or_default(),
+            severity: input.severity.map(Severity::from),
+        },
     };
-    let catalog = if input.builtin {
-        Catalog::embedded_filtered(None, Style::Default, &filters)?
-    } else {
-        let settings = Settings::find(root)?;
-        Catalog::load_filtered(
-            Catalog::config(root, None)?.as_deref(),
-            None,
-            settings.style,
-            LocalRuleLanguages::All,
-            &filters,
-        )?
-    };
-    let project = catalog
-        .project
-        .as_ref()
-        .map(|project| project.config.as_path());
-    let policy = (input.include_categories || input.category.is_some())
-        .then(|| catalog::load_categories(project))
-        .transpose()?;
-    let entries = catalog.entries();
-    let rules: Vec<Value> = entries
-        .iter()
-        .filter_map(|entry| {
-            let labels = policy.as_ref().map(|policy| entry.categories(policy));
-            if input.category.is_some_and(|wanted| {
-                !labels
-                    .as_ref()
-                    .is_some_and(|labels| labels.contains(&wanted))
-            }) {
-                return None;
-            }
+    let catalog = session.catalog(input.builtin)?;
+    let rules: Vec<Value> = catalog
+        .entries_in(input.category, input.include_categories)?
+        .into_iter()
+        .map(|(entry, labels)| {
             let mut value = if input.include_doc {
                 entry.to_json()
             } else {
@@ -1497,7 +1462,7 @@ fn execute_catalog(root: &Path, input: CatalogInput) -> Result<CatalogResponse> 
             if let Some(labels) = labels {
                 value["categories"] = json!(labels);
             }
-            Some(value)
+            value
         })
         .collect();
     Ok(CatalogResponse {
@@ -1589,10 +1554,7 @@ async fn run_fix_plan(
     };
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(PathBuf::from).collect();
-    let filters = Filters {
-        rules: input.rules.unwrap_or_default(),
-        severity: None,
-    };
+    let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());
     run_blocking_or_task(
         if input.background {
             ExecutionMode::Background
@@ -1602,7 +1564,7 @@ async fn run_fix_plan(
         "Extracting xpd fix plans",
         context,
         tasks,
-        move || collect_plans(&root_path, None, &filters, &path_bufs),
+        move || session.plan(&path_bufs),
     )
     .await
 }
@@ -1620,10 +1582,7 @@ async fn run_fix_apply_plan(
     };
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(PathBuf::from).collect();
-    let filters = Filters {
-        rules: input.rules.unwrap_or_default(),
-        severity: None,
-    };
+    let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());
     let bundle = AnswerBundle {
         answers: input.answers,
     };
@@ -1636,7 +1595,7 @@ async fn run_fix_apply_plan(
         "Applying xpd fix plans",
         context,
         tasks,
-        move || apply_answers(&root_path, None, &filters, &path_bufs, &bundle),
+        move || session.apply_plan(&path_bufs, &bundle),
     )
     .await
 }

@@ -6,22 +6,12 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 
-use crate::catalog::Filters;
 use crate::output::Format;
+use crate::service::Session;
 
 /// Emits parameterized fix plans for domain-judgment rules without editing files.
-pub(crate) fn run_plan(
-    root: &Path,
-    config: Option<&Path>,
-    paths: &[PathBuf],
-    rules: Vec<String>,
-    format: Format,
-) -> Result<ExitCode> {
-    let filters = Filters {
-        rules,
-        severity: None,
-    };
-    let bundle = crate::fix_plan::plan::collect_plans(root, config, &filters, paths)?;
+pub(crate) fn run_plan(session: &Session, paths: &[PathBuf], format: Format) -> Result<ExitCode> {
+    let bundle = session.plan(paths)?;
     match format {
         Format::Json => println!("{}", serde_json::to_string_pretty(&bundle)?),
         Format::Text => {
@@ -44,10 +34,8 @@ pub(crate) fn run_plan(
 
 /// Applies answered fix plans from a JSON file (`-` reads stdin) atomically via rollback journal.
 pub(crate) fn run_apply_plan(
-    root: &Path,
-    config: Option<&Path>,
+    session: &Session,
     paths: &[PathBuf],
-    rules: Vec<String>,
     plan_path: &Path,
     format: Format,
 ) -> Result<ExitCode> {
@@ -62,12 +50,7 @@ pub(crate) fn run_apply_plan(
     };
     let bundle: crate::fix_plan::plan::AnswerBundle =
         serde_json::from_str(&raw).context("invalid plan answers JSON")?;
-    let filters = Filters {
-        rules,
-        severity: None,
-    };
-    let report =
-        crate::fix_plan::plan_apply::apply_answers(root, config, &filters, paths, &bundle)?;
+    let report = session.apply_plan(paths, &bundle)?;
     match format {
         Format::Json => println!("{}", serde_json::to_string_pretty(&report)?),
         Format::Text => {

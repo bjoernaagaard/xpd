@@ -652,6 +652,37 @@ impl Entry<'_> {
 }
 
 impl Catalog {
+    /// The entries in `category`, or all of them. They carry their categories when `labelled` is
+    /// set or a category is asked for.
+    pub(crate) fn entries_in(
+        &self,
+        category: Option<Category>,
+        labelled: bool,
+    ) -> Result<Vec<(Entry<'_>, Option<BTreeSet<Category>>)>> {
+        let project = self
+            .project
+            .as_ref()
+            .map(|project| project.config.as_path());
+        let policy = (labelled || category.is_some())
+            .then(|| load_categories(project))
+            .transpose()?;
+        Ok(self
+            .entries()
+            .into_iter()
+            .map(|entry| {
+                let labels = policy.as_ref().map(|policy| entry.categories(policy));
+                (entry, labels)
+            })
+            .filter(|(_, labels)| {
+                category.is_none_or(|wanted| {
+                    labels
+                        .as_ref()
+                        .is_some_and(|labels| labels.contains(&wanted))
+                })
+            })
+            .collect())
+    }
+
     /// Every rule of each pack and then its package checks, pack by pack.
     pub(crate) fn entries(&self) -> Vec<Entry<'_>> {
         let mut entries: Vec<Entry<'_>> = Vec::new();

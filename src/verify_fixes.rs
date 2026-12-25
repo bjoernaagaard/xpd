@@ -9,10 +9,10 @@ use std::time::Instant;
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 
-use crate::catalog::Filters;
 use crate::fix_safety::Applicability;
 use crate::output::Format;
 use crate::scan::{Fixed, MAX_FIX_PASSES, ScanCache, accepts_rewrite};
+use crate::service::Session;
 use crate::source::File;
 use crate::workspace::Workspace;
 
@@ -1180,22 +1180,16 @@ impl Args {
         } else {
             Applicability::Safe
         };
-        let filters = Filters {
-            rules: self.rules,
-            severity: None,
-        };
-        let root = std::env::current_dir()?;
+        let session = Session::with_rules(std::env::current_dir()?, self.config, self.rules);
         let verify_plans = self.verify_plans;
         let plans = if verify_plans {
             PlanCheckMode::Verify
         } else {
             PlanCheckMode::Skip
         };
-        let run_workflow_checks = filters.rules.is_empty();
+        let run_workflow_checks = session.filters.rules.is_empty();
         let (workspace, _, results) = Workspace::map_check_sources(
-            root.clone(),
-            self.config.as_deref(),
-            &filters,
+            &session,
             &self.paths,
             |file, source, cache, settings, loaded| {
                 let source =
@@ -1203,11 +1197,19 @@ impl Args {
                 let mut res = verify_file(file, source, cache, settings, allowed, loaded)?;
                 if let Some(file_res) = res.as_mut() {
                     if verify_plans {
-                        verify_file_plans(&root, file, source, cache, settings, allowed, file_res);
+                        verify_file_plans(
+                            &session.root,
+                            file,
+                            source,
+                            cache,
+                            settings,
+                            allowed,
+                            file_res,
+                        );
                     }
                     if run_workflow_checks {
                         let wf_ctx = WorkflowVerifyCtx {
-                            root: &root,
+                            root: &session.root,
                             catalog: cache.catalog(),
                             settings,
                             allowed,
@@ -1230,8 +1232,8 @@ impl Args {
             }
         }
         if self.unsafe_fixes && run_workflow_checks {
-            verify_workspace_targets(&workspace, &root, &self.paths, plans, &mut report)?;
-            verify_harden_non_python(&workspace, &root, &self.paths, allowed, &mut report)?;
+            verify_workspace_targets(&workspace, &session.root, &self.paths, plans, &mut report)?;
+            verify_harden_non_python(&workspace, &session.root, &self.paths, allowed, &mut report)?;
         }
         report
             .failures

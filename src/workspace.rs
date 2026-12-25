@@ -13,6 +13,7 @@ use crate::pack;
 use crate::package_check::{self, Calls};
 use crate::report::Issue;
 use crate::scan::{self, Fixed, Linted, Scanned};
+use crate::service::Session;
 use crate::settings::Settings;
 use crate::source::{File, language_of};
 use crate::style::Style;
@@ -30,20 +31,18 @@ pub(crate) struct Workspace {
 impl Workspace {
     /// Reviews proposed fixes lazily, compiling only packs referenced by cache-miss files.
     pub(crate) fn scan_check_with_review(
-        root: PathBuf,
-        config: Option<&Path>,
-        filters: &Filters,
+        session: &Session,
         paths: &[PathBuf],
         allowed: Applicability,
     ) -> Result<(Self, Scanned)> {
         crate::review::ensure_terminal()?;
-        let mut ctx = prepare_check_context(root, config, filters, paths)?;
+        let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
         let (mut check_cache, cache_keys, preloaded) = lookup_check_cache(
             &ctx.root,
             ctx.config.as_deref(),
             &ctx.settings,
-            filters,
+            &session.filters,
             installed,
             &ctx.files,
             &ctx.sources,
@@ -90,24 +89,14 @@ impl Workspace {
 
     /// Collects files using local rule languages, then loads the bundled packs their text can activate.
     pub(crate) fn scan_check_with_fix(
-        root: PathBuf,
-        config: Option<&Path>,
-        filters: &Filters,
+        session: &Session,
         paths: &[PathBuf],
-        fix: Option<Applicability>,
+        allowed: Applicability,
     ) -> Result<(Self, Scanned)> {
-        if fix.is_none() {
-            return Self::scan_check_report_cached(root, config, filters, paths);
-        }
-        let (workspace, files, results) = Self::map_check_sources(
-            root,
-            config,
-            filters,
-            paths,
-            |file, source, cache, settings, loaded| {
-                scan::scan_source(file, source, cache, settings, fix, loaded)
-            },
-        )?;
+        let (workspace, files, results) =
+            Self::map_check_sources(session, paths, |file, source, cache, settings, loaded| {
+                scan::scan_source(file, source, cache, settings, Some(allowed), loaded)
+            })?;
         let scanned = scan::collect_scanned(results);
         let scanned = attach_workspace_rules(
             &workspace.root,
@@ -121,19 +110,15 @@ impl Workspace {
         Ok((workspace, scanned))
     }
 
-    fn scan_check_report_cached(
-        root: PathBuf,
-        config: Option<&Path>,
-        filters: &Filters,
-        paths: &[PathBuf],
-    ) -> Result<(Self, Scanned)> {
-        let mut ctx = prepare_check_context(root, config, filters, paths)?;
+    /// Reports issues without fixing them. Files whose text the cache knows are not scanned again.
+    pub(crate) fn scan_check(session: &Session, paths: &[PathBuf]) -> Result<(Self, Scanned)> {
+        let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
         let (mut check_cache, cache_keys, mut results) = lookup_check_cache(
             &ctx.root,
             ctx.config.as_deref(),
             &ctx.settings,
-            filters,
+            &session.filters,
             installed,
             &ctx.files,
             &ctx.sources,
@@ -205,9 +190,7 @@ impl Workspace {
 
     /// Runs file operations in parallel and retries from the original source when a rewrite activates a pack.
     pub(crate) fn map_check_sources<T: Send>(
-        root: PathBuf,
-        config: Option<&Path>,
-        filters: &Filters,
+        session: &Session,
         paths: &[PathBuf],
         visit: impl Fn(
             File<'_>,
@@ -220,7 +203,7 @@ impl Workspace {
     ) -> Result<(Self, Vec<PathBuf>, Vec<T>)> {
         use rayon::prelude::*;
 
-        let mut ctx = prepare_check_context(root, config, filters, paths)?;
+        let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
         let all_indices: Vec<usize> = (0..ctx.files.len()).collect();
         let (mut needed, initial_borrowed) =
@@ -553,20 +536,20 @@ fn reconcile_python_workspace_issues(
     None
 }
 
-fn prepare_check_context(
-    root: PathBuf,
-    config: Option<&Path>,
-    filters: &Filters,
-    paths: &[PathBuf],
-) -> Result<CheckContext> {
+fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckContext> {
     use rayon::prelude::*;
 
+    let root = session.root.clone();
     let settings = Settings::find(&root)?;
     let environment = inventory(Venv::find_from(&root));
     let installed = distributions(&environment);
-    let config = Catalog::config(&root, config)?;
-    let (catalog, selected) =
-        Catalog::check_local(config.as_deref(), installed, settings.style, filters)?;
+    let config = Catalog::config(&root, session.config.as_deref())?;
+    let (catalog, selected) = Catalog::check_local(
+        config.as_deref(),
+        installed,
+        settings.style,
+        &session.filters,
+    )?;
     let files = scan::collect_files(&root, paths, &catalog, &settings)?;
     let sources: Vec<Option<String>> = files
         .par_iter()

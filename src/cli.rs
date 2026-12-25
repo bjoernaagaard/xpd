@@ -12,20 +12,17 @@ use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::Generator;
 use serde_json::Value;
 
-use crate::catalog::{self, Catalog, Filters};
+use crate::catalog::{self, Filters};
 use crate::category::Category;
-use crate::check::FixMode;
 use crate::fix_safety::Applicability;
 use crate::index::{self, Kind};
 use crate::lsp;
 use crate::mcp::{McpOptions, McpTransport, run_mcp_server};
 use crate::output::{self, Format};
 use crate::report::ColorChoice;
-use crate::settings::Settings;
-use crate::style::Style;
+use crate::service::{Checked, Session};
 use crate::venv;
 use crate::workflow_role::WorkflowRole;
-use crate::workspace::Workspace;
 
 /// The script that `equiv` hands to the project's Python.
 const EQUIV_PY: &str = include_str!("../py/equiv.py");
@@ -857,41 +854,17 @@ fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
         categories,
     } = options;
     let format = format.unwrap_or(default);
-    let filters = Filters { rules, severity };
-    let project = std::env::current_dir().unwrap_or_default();
-    let catalog = if builtin {
-        Catalog::embedded_filtered(None, Style::Default, &filters)?
-    } else {
-        let settings = Settings::find(&project)?;
-        Catalog::load_filtered(
-            Catalog::config(&project, config.as_deref())?.as_deref(),
-            None,
-            settings.style,
-            catalog::LocalRuleLanguages::All,
-            &filters,
-        )?
+    let session = Session {
+        root: std::env::current_dir().unwrap_or_default(),
+        config,
+        filters: Filters { rules, severity },
     };
-    let project = catalog
-        .project
-        .as_ref()
-        .map(|project| project.config.as_path());
-    let policy = (categories || category.is_some())
-        .then(|| catalog::load_categories(project))
-        .transpose()?;
-    let entries = catalog.entries();
-    let selected = entries.iter().filter_map(|entry| {
-        let labels = policy.as_ref().map(|policy| entry.categories(policy));
-        category
-            .is_none_or(|wanted| {
-                labels
-                    .as_ref()
-                    .is_some_and(|labels| labels.contains(&wanted))
-            })
-            .then_some((entry, labels))
-    });
+    let catalog = session.catalog(builtin)?;
+    let selected = catalog.entries_in(category, categories)?;
     match format {
         Format::Json => {
             let rules = selected
+                .into_iter()
                 .map(|(entry, labels)| {
                     let mut value = entry.to_json();
                     if let Some(labels) = labels {
@@ -939,18 +912,12 @@ fn run_fix_cmd(args: FixCmdArgs, default_format: Format) -> Result<ExitCode> {
     } else {
         Applicability::Safe
     };
-    let fixes = if args.review {
-        FixMode::Review(allowed)
+    let session = Session::with_rules(std::env::current_dir()?, args.config, args.rules);
+    let report = if args.review {
+        session.review(&args.paths, allowed)?.report
     } else {
-        FixMode::Apply(Some(allowed))
+        session.fix(&args.paths, allowed)?.report
     };
-    let root = std::env::current_dir()?;
-    let filters = Filters {
-        rules: args.rules,
-        severity: None,
-    };
-    let (_workspace, report) =
-        run_lint_mode(root, args.config.as_deref(), &filters, &args.paths, fixes)?;
     print_check_report(&report, format, allowed, args.color);
     Ok(if report.has_issues_from(Severity::Error) {
         ExitCode::FAILURE
@@ -962,23 +929,15 @@ fn run_fix_cmd(args: FixCmdArgs, default_format: Format) -> Result<ExitCode> {
 }
 
 fn run_plan_cmd(args: PlanCmdArgs) -> Result<ExitCode> {
-    let root = std::env::current_dir()?;
-    crate::fix_driver::run_plan(
-        &root,
-        args.config.as_deref(),
-        &args.paths,
-        args.rules,
-        args.format.unwrap_or(Format::Json),
-    )
+    let session = Session::with_rules(std::env::current_dir()?, args.config, args.rules);
+    crate::fix_driver::run_plan(&session, &args.paths, args.format.unwrap_or(Format::Json))
 }
 
 fn run_apply_plan_cmd(args: ApplyPlanCmdArgs, default_format: Format) -> Result<ExitCode> {
-    let root = std::env::current_dir()?;
+    let session = Session::with_rules(std::env::current_dir()?, args.config, args.rules);
     crate::fix_driver::run_apply_plan(
-        &root,
-        args.config.as_deref(),
+        &session,
         &args.paths,
-        args.rules,
         &args.plan_file,
         args.format.unwrap_or(default_format),
     )
@@ -1051,25 +1010,12 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     if plan || apply_plan.is_some() || audit_mode {
         let fallback = if plan { Format::Json } else { default_format };
         let mode_format = check_mode_format(format, fallback)?;
-        let root = std::env::current_dir()?;
+        let session = Session::with_rules(std::env::current_dir()?, config, rules);
         if plan {
-            return crate::fix_driver::run_plan(
-                &root,
-                config.as_deref(),
-                &paths,
-                rules,
-                mode_format,
-            );
+            return crate::fix_driver::run_plan(&session, &paths, mode_format);
         }
         if let Some(plan_path) = apply_plan {
-            return crate::fix_driver::run_apply_plan(
-                &root,
-                config.as_deref(),
-                &paths,
-                rules,
-                &plan_path,
-                mode_format,
-            );
+            return crate::fix_driver::run_apply_plan(&session, &paths, &plan_path, mode_format);
         }
         return crate::audit::AuditOptions {
             paths,
@@ -1088,14 +1034,18 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     } else {
         Applicability::Safe
     };
-    let fixes = if review {
-        FixMode::Review(allowed)
-    } else {
-        FixMode::Apply(fix.then_some(allowed))
+    let session = Session {
+        root: std::env::current_dir()?,
+        config,
+        filters: Filters { rules, severity },
     };
-    let root = std::env::current_dir()?;
-    let filters = Filters { rules, severity };
-    let (workspace, report) = run_lint_mode(root, config.as_deref(), &filters, &paths, fixes)?;
+    let Checked { workspace, report } = if review {
+        session.review(&paths, allowed)?
+    } else if fix {
+        session.fix(&paths, allowed)?
+    } else {
+        session.check(&paths)?
+    };
     print_check_report(&report, format, allowed, color);
     if category_summary {
         let policy = catalog::load_categories(
@@ -1113,35 +1063,6 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
         Ok(ExitCode::FAILURE)
     } else {
         Ok(ExitCode::SUCCESS)
-    }
-}
-
-pub(crate) fn run_lint_mode(
-    root: PathBuf,
-    config: Option<&Path>,
-    filters: &Filters,
-    paths: &[PathBuf],
-    fixes: FixMode,
-) -> Result<(Workspace, crate::report::Report)> {
-    match fixes {
-        FixMode::Apply(fix) => {
-            let (workspace, scanned) =
-                Workspace::scan_check_with_fix(root, config, filters, paths, fix)?;
-            let report = if let Some(allowed) = fix {
-                workspace.fix_workspace(paths, scanned, allowed)?
-            } else {
-                let count = scanned.fixed;
-                workspace.check_report(scanned, count)?
-            };
-            Ok((workspace, report))
-        }
-        FixMode::Review(allowed) => {
-            let (workspace, scanned) =
-                Workspace::scan_check_with_review(root, config, filters, paths, allowed)?;
-            let count = scanned.fixed;
-            let report = workspace.check_report(scanned, count)?;
-            Ok((workspace, report))
-        }
     }
 }
 
