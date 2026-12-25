@@ -480,7 +480,10 @@ impl Rule {
 
     /// The severity that a run with the setting `style` reports the rule with.
     pub(crate) fn severity_under(&self, style: Style) -> Severity {
-        style.severity(Severity::from(&self.config.severity), self.style)
+        style.severity(
+            crate::severity::from_ast_grep(&self.config.severity),
+            self.style,
+        )
     }
 }
 

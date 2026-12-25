@@ -16,6 +16,7 @@ The mode tests launch the compiled xtask. On homelab, uv supplies CMake for the 
 ```sh
 uv run --no-project --with cmake cargo build --locked --bin xpd --example xtask
 uv run --no-project --with cmake cargo test --locked --test check_modes --test protocol_surfaces
+target/debug/examples/xtask check-layers
 target/debug/examples/xtask verify-fixes samples --unsafe-fixes --verify-plans
 target/debug/xpd find --check indexes/questions.json
 ```

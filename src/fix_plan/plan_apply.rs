@@ -41,7 +41,7 @@ pub(crate) struct ApplyPlanReport {
     pub(crate) moved: Vec<(String, String)>,
 }
 
-/// Applies all answered plans atomically with `file_sha256`, `libcst`, and `Journal` protection.
+/// Applies all answered plans atomically with `file_sha256`, syntax, and `Journal` protection.
 pub(crate) fn apply_answers(
     root: &Path,
     config: Option<&Path>,
@@ -1087,7 +1087,7 @@ pub(crate) fn validate_identifier(name: &str) -> Result<()> {
 
 pub(crate) fn validate_python_expr(expr: &str) -> Result<()> {
     ensure!(
-        !expr.is_empty() && libcst_native::parse_module(&format!("_x = ({expr})\n"), None).is_ok(),
+        !expr.is_empty() && xpd_python::parses_python(&format!("_x = ({expr})\n")),
         "invalid Python expression `{expr}`"
     );
     Ok(())

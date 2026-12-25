@@ -151,14 +151,16 @@ def latest_crates_io_version(name: str) -> str:
 
 
 def direct_crate_versions(metadata: dict) -> dict[str, str]:
-    """Return the version the root package resolves for each direct (normal or build) crate."""
+    """Return the version each direct (normal or build) registry crate of the workspace resolves to."""
     packages = {pkg["id"]: pkg for pkg in metadata["packages"]}
-    root = metadata["resolve"]["root"]
-    node = next(node for node in metadata["resolve"]["nodes"] if node["id"] == root)
+    members = set(metadata["workspace_members"])
     return {
         packages[dep["pkg"]]["name"]: packages[dep["pkg"]]["version"]
+        for node in metadata["resolve"]["nodes"]
+        if node["id"] in members
         for dep in node["deps"]
-        if any(kind["kind"] in (None, "build") for kind in dep["dep_kinds"])
+        if dep["pkg"] not in members
+        and any(kind["kind"] in (None, "build") for kind in dep["dep_kinds"])
     }
 
 

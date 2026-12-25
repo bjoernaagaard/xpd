@@ -10,7 +10,7 @@ The PyPI token and the Cloudflare token are stored encrypted in `fnox` on every 
 
 Pull requests and pushes to `main` run `.github/workflows/ci.yml` and `.github/workflows/docs.yml` on GitHub-hosted `ubuntu-latest` runners. `main` requires the `required` job, which fails when any other CI job fails, so GitHub rejects a direct push.
 
-1. Bump `Cargo.toml` and `Cargo.lock` together in one commit on a branch, and verify the local checks (`cargo deny check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo nextest run --no-fail-fast`, `npm audit --prefix website --audit-level=high`, and the website build) before pushing. Merge it through a pull request.
+1. Bump `Cargo.toml` and `Cargo.lock` together in one commit on a branch, and verify the local checks (`cargo deny check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo nextest run --workspace --no-fail-fast`, `npm audit --prefix website --audit-level=high`, and the website build) before pushing. Merge it through a pull request.
 2. Confirm the tag is free: `git ls-remote --tags origin "refs/tags/v$VERSION"` prints nothing.
 3. Run the slow and reporting checks and fix or file what they find:
    - Monolith stress, static then behavioral: `uv run --no-project --python 3.14 tools/stress-monoliths.py static --verify-zero`, then the `behavioral` mode against DSPy at a pinned revision (see `tools/stress-monoliths.py --help`; set `UV_CONCURRENT_BUILDS=2 UV_CONCURRENT_INSTALLS=2`).

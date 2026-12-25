@@ -1,6 +1,6 @@
 """Check which locked version `check_deps_freshness.py` reports for each direct crate.
 
-A direct crate is current at the version the root package resolves to, never at a newer copy
+A direct crate is current at the version a workspace crate resolves to, never at a newer copy
 that only a transitive dependency pulls in. Each row is a named `cargo metadata` boundary.
 
 Usage: check_deps_freshness_cases.py
@@ -30,20 +30,34 @@ def registry(name, version):
     return f"registry+https://github.com/rust-lang/crates.io-index#{name}@{version}"
 
 
-def metadata(direct, transitive=()):
-    """Build a `cargo metadata` payload: `direct` holds (extern name, package, version, kinds)."""
-    packages = [{"id": ROOT_ID, "name": "app", "version": "1.0.0"}]
-    deps = []
-    for extern, name, version, kinds in direct:
-        packages.append({"id": registry(name, version), "name": name, "version": version})
-        deps.append(
-            {
-                "name": extern,
-                "pkg": registry(name, version),
-                "dep_kinds": [{"kind": kind, "target": None} for kind in kinds],
-            }
-        )
-    nodes = [{"id": ROOT_ID, "deps": deps}]
+def metadata(direct, transitive=(), members=()):
+    """Build a `cargo metadata` payload: `direct` holds (extern name, package, version, kinds).
+
+    The root depends on each crate of `members`, which holds (name, its own `direct` crates).
+    """
+    packages = []
+    nodes = []
+    workspace = [(ROOT_ID, "app", direct)]
+    workspace += [
+        (f"path+file:///work/app/crates/{name}#0.0.0", name, own) for name, own in members
+    ]
+    for member, member_name, crates in workspace:
+        packages.append({"id": member, "name": member_name, "version": "0.0.0"})
+        deps = []
+        for extern, name, version, kinds in crates:
+            packages.append({"id": registry(name, version), "name": name, "version": version})
+            deps.append(
+                {
+                    "name": extern,
+                    "pkg": registry(name, version),
+                    "dep_kinds": [{"kind": kind, "target": None} for kind in kinds],
+                }
+            )
+        nodes.append({"id": member, "deps": deps})
+    nodes[0]["deps"] += [
+        {"name": name, "pkg": member, "dep_kinds": [{"kind": None, "target": None}]}
+        for member, name, _ in workspace[1:]
+    ]
     for parent, name, version in transitive:
         packages.append({"id": registry(name, version), "name": name, "version": version})
         nodes.append(
@@ -58,7 +72,11 @@ def metadata(direct, transitive=()):
                 ],
             }
         )
-    return {"packages": packages, "resolve": {"root": ROOT_ID, "nodes": nodes}}
+    return {
+        "packages": packages,
+        "workspace_members": [member for member, _, _ in workspace],
+        "resolve": {"root": ROOT_ID, "nodes": nodes},
+    }
 
 
 CASES = [
@@ -89,6 +107,14 @@ CASES = [
         "dev-only dependency is not direct",
         metadata([("tempfile", "tempfile", "3.27.0", ["dev"])]),
         {},
+    ),
+    (
+        "crates of other workspace members count, the members themselves do not",
+        metadata(
+            [("serde", "serde", "1.0.230", [None])],
+            members=[("app_db", [("salsa", "salsa", "0.29.0", [None])])],
+        ),
+        {"serde": "1.0.230", "salsa": "0.29.0"},
     ),
 ]
 

@@ -1,77 +1,40 @@
-[package]
-name = "xpd"
-version = "12.4.0"
+[workspace]
+members = [".", "crates/*"]
+resolver = "3"
+
+[workspace.package]
 edition = "2024"
 rust-version = "1.100"
-description = "Fast, opinionated linter for Python library habits with pandas, NumPy, SciPy, scikit-learn and dozens more data and ML libraries, for humans and coding agents"
-license = "MIT AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND NCSA AND MPL-2.0 AND ISC AND MIT-0 AND PSF-2.0"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/bjoernaagaard/xpd"
 homepage = "https://xpd.dynd.ai/"
-readme = "README.md"
-keywords = ["pandas", "python", "linter", "ast-grep", "agents"]
-categories = ["command-line-utilities", "development-tools"]
-include = ["/src", "/.cargo/config.toml", "/indexes", "/licenses", "/rules", "/py", "/build.rs", "/.github/rule-admission-ratchet.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
 
-[package.metadata.cargo-machete]
-ignored = ["libcst"]
-
-[[bin]]
-name = "xpd"
-path = "src/main.rs"
-
-[dependencies]
-annotate-snippets = "0.12.18"
-anstream = "1.0.1"
-anstyle = "1.0.15"
+[workspace.dependencies]
 anyhow = "1.0.105"
-ast-grep-config = "0.51.4"
-ast-grep-core = "0.51.4"
-ast-grep-language = "0.51.4"
-clap = { version = "4.6.10", features = ["derive", "env"] }
-clap_complete = "4.6.12"
-fastrand = "2.5.0"
-globset = "0.4.22"
-http = "1"
-http-body-util = "0.1"
-hyper = { version = "1", features = ["server", "http1"] }
-hyper-util = { version = "0.1", features = ["tokio"] }
-ignore = "0.4.35"
-libcst = { version = "1.9.0", default-features = false }
-llama-cpp-2 = { version = "0.1.161", default-features = false }
-lsp-server = "0.10.0"
-lsp-types = "0.97.0"
-percent-encoding = "2"
-rayon = "1.12.0"
-regex = "1.13.2"
-rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
-schemars = "1"
+clap = "4.6.10"
+ruff_db = { version = "=0.0.25", features = ["os"] }
+ruff_notebook = "=0.0.25"
+ruff_python_ast = "=0.0.25"
+ruff_python_parser = "=0.0.25"
+ruff_source_file = "=0.0.25"
+ruff_text_size = "=0.0.25"
+salsa = { version = "0.29.0", default-features = false, features = ["inventory", "macros"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde-saphyr = "3.0.0"
-serde_json = "1.0.157"
-similar = "3.3.0"
 tempfile = { version = "3.27.0", default-features = false }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
-tokio-util = { version = "0.7", features = ["io"] }
-toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
-tower-service = "0.3"
-unicode-normalization = "0.1.26"
-sha2 = "0.11.3"
-faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
-gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
+ty_module_resolver = "=0.0.25"
+ty_python_core = "=0.0.25"
+ty_python_semantic = "=0.0.25"
+ty_site_packages = "=0.0.25"
+ty_vendored = "=0.0.25"
+xpd_db = { path = "crates/xpd_db" }
+xpd_python = { path = "crates/xpd_python" }
+xpd_wire = { path = "crates/xpd_wire" }
 
-[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
-libloading = "0.8.9"
-
-[build-dependencies]
-anyhow = "1.0.105"
-ast-grep-config = "0.51.4"
-serde_json = "1.0.157"
-
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "warn"
 unreachable_pub = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 pedantic = { level = "warn", priority = -2 }
 assert_is_empty = "allow"
 char_lit_as_u8 = "allow"
@@ -103,6 +66,78 @@ redundant_clone = "warn"
 rest_pat_in_fully_bound_structs = "warn"
 use_self = "warn"
 
+[package]
+name = "xpd"
+version = "12.4.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Fast, opinionated linter for Python library habits with pandas, NumPy, SciPy, scikit-learn and dozens more data and ML libraries, for humans and coding agents"
+license = "MIT AND Apache-2.0 AND BSD-3-Clause AND BSD-2-Clause AND NCSA AND MPL-2.0 AND ISC AND MIT-0 AND Unicode-DFS-2016"
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["pandas", "python", "linter", "ast-grep", "agents"]
+categories = ["command-line-utilities", "development-tools"]
+include = ["/src", "/crates", "/.cargo/config.toml", "/indexes", "/licenses", "/rules", "/py", "/build.rs", "/.github/rule-admission-ratchet.json", "/LICENSE-*", "/README.md", "/pyproject.toml"]
+
+[[bin]]
+name = "xpd"
+path = "src/main.rs"
+
+[dependencies]
+annotate-snippets = "0.12.18"
+anstream = "1.0.1"
+anstyle = "1.0.15"
+anyhow.workspace = true
+ast-grep-config = "0.51.4"
+ast-grep-core = "0.51.4"
+ast-grep-language = "0.51.4"
+clap = { workspace = true, features = ["derive", "env"] }
+clap_complete = "4.6.12"
+fastrand = "2.5.0"
+globset = "0.4.22"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+ignore = "0.4.35"
+llama-cpp-2 = { version = "0.1.161", default-features = false }
+lsp-server = "0.10.0"
+lsp-types = "0.97.0"
+percent-encoding = "2"
+rayon = "1.12.0"
+regex = "1.13.2"
+rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+schemars = "1"
+serde.workspace = true
+serde-saphyr = "3.0.0"
+serde_json = "1.0.157"
+similar = "3.3.0"
+tempfile.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
+toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
+tower-service = "0.3"
+unicode-normalization = "0.1.26"
+sha2 = "0.11.3"
+faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
+gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
+xpd_python.workspace = true
+xpd_wire = { workspace = true, features = ["clap"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libloading = "0.8.9"
+
+[build-dependencies]
+anyhow.workspace = true
+ast-grep-config = "0.51.4"
+serde_json = "1.0.157"
+xpd_wire.workspace = true
+
+[lints]
+workspace = true
+
 [profile.release]
 opt-level = "s"
 lto = "thin"
@@ -118,16 +153,25 @@ opt-level = 3
 [profile.release.package.ast-grep-core]
 opt-level = 3
 
-[profile.release.package.libcst]
+[profile.release.package.regex-automata]
 opt-level = 3
 
-[profile.release.package.regex-automata]
+[profile.release.package.ruff_python_parser]
+opt-level = 3
+
+[profile.release.package.salsa]
 opt-level = 3
 
 [profile.release.package.tree-sitter]
 opt-level = 3
 
 [profile.release.package.tree-sitter-python]
+opt-level = 3
+
+[profile.release.package.ty_python_core]
+opt-level = 3
+
+[profile.release.package.xpd_python]
 opt-level = 3
 
 [profile.dev]

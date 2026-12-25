@@ -656,7 +656,7 @@ fn lint_and_edit_tools() -> Vec<Tool> {
         .with_annotations(reads_annotations("Extract Parameterized Fix Plans")),
         Tool::new(
             "fix_apply_plan",
-            "Apply answered fix plans atomically through xpd's libcst validator and rollback \
+            "Apply answered fix plans atomically through xpd's syntax validator and rollback \
              journal. Deletion plans (`untangle/orphaned-module`, `untangle/unreferenced`) require \
              explicit `confirm_delete: true`.",
             input_schema::<FixApplyPlanInput>(),
@@ -1819,7 +1819,7 @@ fn inspect_calls(root: &Path, paths: &[String], discovery: &Discovery) -> Result
                 continue;
             }
         };
-        if let Err(err) = libcst_native::parse_module(&source, None) {
+        if let Err(err) = xpd_python::parse_python(&source) {
             failures.push(format!("Cannot parse {path}. {err}"));
             continue;
         }

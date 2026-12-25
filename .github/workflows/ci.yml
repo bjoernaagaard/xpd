@@ -102,11 +102,11 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Run clippy
-        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Build Rust documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked --no-deps
+        run: cargo doc --locked --workspace --no-deps
 
   test:
     runs-on: ubuntu-latest
@@ -133,9 +133,9 @@ jobs:
           path: ${{ env.XPD_CACHE_DIR }}/models
           key: embedding-model-${{ hashFiles('src/embed.rs') }}
       - name: Run test suite with nextest
-        run: cargo nextest run --locked --no-fail-fast
+        run: cargo nextest run --locked --workspace --no-fail-fast
       - name: Run doctests
-        run: cargo test --locked --doc
+        run: cargo test --locked --workspace --doc
 
   self-check:
     runs-on: ubuntu-latest
@@ -160,6 +160,8 @@ jobs:
           key: embedding-model-${{ hashFiles('src/embed.rs') }}
       - name: Build xpd and xtask
         run: cargo build --locked --bin xpd --example xtask
+      - name: Check crate layers
+        run: target/debug/examples/xtask check-layers
       - name: Check sample file
         run: target/debug/xpd check samples/good.py --format text
       - name: Check semantic search index

@@ -121,7 +121,8 @@ You may use `xpd` under MIT or Apache-2.0. Bundled recipes and dependencies keep
 | --- | --- | --- |
 | `xpd` source and playbooks | MIT or Apache-2.0 | `LICENSE-MIT`, `LICENSE-APACHE` |
 | Library recipes | Library license (MIT, BSD-3-Clause, Apache-2.0, or NCSA) | `licenses/` (`uvx xpd@latest find <recipe>` prints license and source) |
-| `libcst` | MIT and PSF-2.0 | `licenses/libcst-LICENSE` |
+| `colored` | MPL-2.0 | `licenses/colored-LICENSE`, source in `licenses/colored-3.1.1-source.tar.gz` |
+| Unicode data in `ruff_unicode_names2` | Unicode-DFS-2016 | `licenses/ruff_unicode_names2-LICENSE-UNICODE` |
 | EmbeddingGemma (`xpd find` download) | Gemma Terms of Use (<https://ai.google.dev/gemma/terms>) | Downloaded on first `xpd find`, not shipped |
 
 ## Development and documentation

@@ -78,7 +78,7 @@ fn is_valid_python_assign_ident(name: &str) -> bool {
             .all(|&b| b.is_ascii_alphanumeric() || b == b'_');
         return first_ok && rest_ok && !PYTHON_HARD_KEYWORDS.contains(&name);
     }
-    libcst_native::parse_module(&format!("{name} = None\n"), None).is_ok()
+    xpd_python::parses_python(&format!("{name} = None\n"))
 }
 
 fn has_wildcard_import(tree: &Root) -> bool {

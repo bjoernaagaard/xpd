@@ -6,6 +6,8 @@ use ast_grep_core::AstGrep;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 
+pub(crate) use xpd_python::parses_python_cells;
+
 /// A parsed file.
 pub(crate) type Root = AstGrep<StrDoc<SupportLang>>;
 
@@ -47,35 +49,6 @@ pub(crate) fn python_string_literal(node: &Node<'_>) -> Option<String> {
         }
     }
     Some(text)
-}
-
-/// `IPython` magic lines are valid between cell markers. Mask only line-leading syntax errors
-/// so that a continuation such as `% b)` is preserved.
-pub(crate) fn parses_python_cells(code: &str) -> bool {
-    let parses = |source: &str| libcst_native::parse_module(source, None).is_ok();
-    if parses(code) {
-        return true;
-    }
-    if !code.contains('%') && !code.contains('!') {
-        return false;
-    }
-    let root = parse(code);
-    let mut hidden = code.to_owned();
-    let mut changed = false;
-    for error in root
-        .root()
-        .dfs()
-        .filter(|node| node.is_error() || node.is_missing())
-    {
-        let at = error.range().start;
-        let line = code[..at].rfind('\n').map_or(0, |end| end + 1);
-        let indent = code[line..at].chars().all(|c| matches!(c, ' ' | '\t'));
-        if indent && (code[at..].starts_with('%') || code[at..].starts_with('!')) {
-            hidden.replace_range(at..=at, "#");
-            changed = true;
-        }
-    }
-    changed && parses(&hidden)
 }
 
 /// The number of syntax errors in a parsed file.
@@ -120,8 +93,8 @@ pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &st
     }
 }
 
-/// Whether `after` is an accepted Python rewrite of `before`: libcst parses both (with `IPython`
-/// magic lines masked) and `after` does not introduce additional repeated imports.
+/// Whether `after` is an accepted Python rewrite of `before`: both parse as Python (`IPython`
+/// magic lines aside) and `after` does not introduce additional repeated imports.
 pub(crate) fn accepts_python_rewrite(before: &str, after: &str) -> bool {
     parses_python_cells(before)
         && parses_python_cells(after)
