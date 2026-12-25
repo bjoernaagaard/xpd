@@ -117,3 +117,7 @@ def conditional_covariances(covariance: np.ndarray) -> list[np.ndarray]:
         beta = covariance[others, row] / covariance[row, row]
         blocks.append(covariance[np.ix_(others, others)] - np.outer(beta, covariance[row, others]))
     return blocks
+
+
+def shifted_box_lp(cost: np.ndarray, lower: float) -> np.ndarray:
+    return linprog(cost, bounds=(lower - 1, 2)).x

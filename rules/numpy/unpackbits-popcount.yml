@@ -38,8 +38,10 @@ message: This unpacks every byte into eight before it counts the set bits. Write
 rule:
   any:
     - pattern: $NP.unpackbits($$$ARGS).sum($$$REST)
-    - pattern: $NP.sum($NP.unpackbits($$$ARGS) $$$REST)
-    - pattern: $NP.count_nonzero($NP.unpackbits($$$ARGS) $$$REST)
+    - pattern: $NP.sum($NP.unpackbits($$$ARGS))
+    - pattern: $NP.sum($NP.unpackbits($$$ARGS), $$$REST)
+    - pattern: $NP.count_nonzero($NP.unpackbits($$$ARGS))
+    - pattern: $NP.count_nonzero($NP.unpackbits($$$ARGS), $$$REST)
   not:
     any:
       - pattern: $NP.unpackbits($X).sum()
