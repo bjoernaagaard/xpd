@@ -68,15 +68,13 @@ fn writes_namespace(node: PyNode<'_>, sys_modules: &HashSet<&str>) -> bool {
             .field(SynField::Left)
             .filter(|left| left.kind() == SynKind::Subscript)
             .and_then(|left| left.field(SynField::Value))
-            .is_some_and(|object| namespace(object)),
+            .is_some_and(&namespace),
         SynKind::Call => node.field(SynField::Function).is_some_and(|function| {
             function.kind() == SynKind::Attribute
                 && function
                     .field(SynField::Attribute)
                     .is_some_and(|attr| matches!(attr.text(), "update" | "setdefault"))
-                && function
-                    .field(SynField::Object)
-                    .is_some_and(|object| namespace(object))
+                && function.field(SynField::Object).is_some_and(&namespace)
         }),
         _ => false,
     }

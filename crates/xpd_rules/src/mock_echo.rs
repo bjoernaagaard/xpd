@@ -28,9 +28,7 @@ struct MockImports {
 
 /// Returns `(1-based line, function byte range, message)` for every proven local mock-return echo.
 pub fn mock_return_echo_findings(root: PyNode<'_>) -> Vec<(usize, Range<usize>, String)> {
-    let module = root;
-    if module.error_count() > 0 || (module.dfs()).any(|node| node.kind() == SynKind::WildcardImport)
-    {
+    if root.error_count() > 0 || (root.dfs()).any(|node| node.kind() == SynKind::WildcardImport) {
         return Vec::new();
     }
     let imports = collect_mock_imports(root);
@@ -42,7 +40,7 @@ pub fn mock_return_echo_findings(root: PyNode<'_>) -> Vec<(usize, Range<usize>, 
     }
 
     let mut findings = Vec::new();
-    for child in module.children() {
+    for child in root.children() {
         match child.kind() {
             SynKind::FunctionDefinition => {
                 if let Some(finding) = check_test_function(child, &imports) {

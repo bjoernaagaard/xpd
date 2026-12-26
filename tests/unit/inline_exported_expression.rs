@@ -301,7 +301,11 @@ fn inline_exported_expression_allowed_duplicates_table() {
     for &(label, names, reported) in ALLOWED_ROWS {
         let group: BTreeSet<String> = names.iter().map(|&name| name.to_owned()).collect();
         let groups = [&group];
-        let allowed = if names.is_empty() { &[][..] } else { &groups[..] };
+        let allowed = if names.is_empty() {
+            &[][..]
+        } else {
+            &groups[..]
+        };
         let pairs = inline_expressions(&files, allowed)
             .into_iter()
             .filter(|f| f.places.len() == 2)
