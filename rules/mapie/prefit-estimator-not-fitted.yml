@@ -17,19 +17,6 @@ rule:
                 - has: { field: value, matches: new-estimator }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^prefit$' } }, { not: { has: { field: value, regex: '^True$' } } }] }, { kind: dictionary_splat }] } } }
   not: { matches: expected-to-raise }
-utils:
-  new-estimator:
-    kind: call
-    all:
-      - has:
-          field: function
-          any:
-            - kind: identifier
-              regex: '^([A-Z]\w*|make_pipeline)$'
-            - kind: attribute
-              has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
-      - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
-      - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 metadata:
   fixPlan:
     kind: injectCallArg
@@ -58,34 +45,6 @@ rule:
   not: { matches: expected-to-raise }
 fix: $C($$$ARGS, prefit=False).fit($$$FIT_ARGS)
 metadata: { fix: unsafe }
-utils:
-  prefit-split:
-    kind: call
-    all:
-      - has: { field: function, regex: '(^|\.)(Conditional)?SplitConformal(Regressor|Classifier)$' }
-      - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^prefit$' } }, { not: { has: { field: value, regex: '^True$' } } }] }, { kind: dictionary_splat }] } } }
-      - not:
-          has:
-            field: arguments
-            has:
-              any:
-                - all: [{ nthChild: 1 }, { matches: new-estimator }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)SplitConformal(Regressor|Classifier)$' } } } }]
-                - kind: keyword_argument
-                  all:
-                    - has: { field: name, regex: '^estimator$' }
-                    - has: { field: value, matches: new-estimator }
-  new-estimator:
-    kind: call
-    all:
-      - has:
-          field: function
-          any:
-            - kind: identifier
-              regex: '^([A-Z]\w*|make_pipeline)$'
-            - kind: attribute
-              has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
-      - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
-      - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 ---
 id: prefit-estimator-not-fitted
 language: python
@@ -127,34 +86,6 @@ rule:
                           - has: { field: left, pattern: $M }
                           - not: { has: { field: right, matches: prefit-split } }
   not: { matches: expected-to-raise }
-utils:
-  prefit-split:
-    kind: call
-    all:
-      - has: { field: function, regex: '(^|\.)(Conditional)?SplitConformal(Regressor|Classifier)$' }
-      - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^prefit$' } }, { not: { has: { field: value, regex: '^True$' } } }] }, { kind: dictionary_splat }] } } }
-      - not:
-          has:
-            field: arguments
-            has:
-              any:
-                - all: [{ nthChild: 1 }, { matches: new-estimator }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)SplitConformal(Regressor|Classifier)$' } } } }]
-                - kind: keyword_argument
-                  all:
-                    - has: { field: name, regex: '^estimator$' }
-                    - has: { field: value, matches: new-estimator }
-  new-estimator:
-    kind: call
-    all:
-      - has:
-          field: function
-          any:
-            - kind: identifier
-              regex: '^([A-Z]\w*|make_pipeline)$'
-            - kind: attribute
-              has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
-      - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
-      - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
 metadata:
   fixPlan:
     kind: refactorBrief

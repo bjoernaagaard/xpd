@@ -11,20 +11,6 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^(loss|objective)$' } }, { not: { has: { field: value, kind: string, not: { regex: '^["'']quantile["'']$' } } } }] }, { kind: dictionary_splat }] } } }
     - matches: quantile-estimator-argument
   not: { matches: expected-to-raise }
-utils:
-  quantile-estimator-argument:
-    any:
-      - nthChild: 1
-        inside:
-          kind: argument_list
-          inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
-      - inside:
-          kind: keyword_argument
-          field: value
-          has: { field: name, regex: '^estimator$' }
-          inside:
-            kind: argument_list
-            inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
 rewriters:
   - id: drop
     rule: { kind: keyword_argument, has: { field: name, regex: '^loss$' } }
@@ -53,20 +39,6 @@ rule:
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^(loss|objective)$' } }, { not: { has: { field: value, kind: string, not: { regex: '^["'']quantile["'']$' } } } }] }, { kind: dictionary_splat }] } } }
     - matches: quantile-estimator-argument
   not: { matches: expected-to-raise }
-utils:
-  quantile-estimator-argument:
-    any:
-      - nthChild: 1
-        inside:
-          kind: argument_list
-          inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
-      - inside:
-          kind: keyword_argument
-          field: value
-          has: { field: name, regex: '^estimator$' }
-          inside:
-            kind: argument_list
-            inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
 metadata:
   fixPlan:
     kind: injectCallArg
@@ -84,20 +56,6 @@ rule:
     - has: { field: function, regex: '(^|\.)(LinearRegression|Ridge|RidgeCV|Lasso|LassoCV|ElasticNet|ElasticNetCV|SGDRegressor|HuberRegressor|RandomForestRegressor|ExtraTreesRegressor|DecisionTreeRegressor|AdaBoostRegressor|BaggingRegressor|KNeighborsRegressor|SVR|MLPRegressor|GaussianProcessRegressor)$' }
     - matches: quantile-estimator-argument
   not: { matches: expected-to-raise }
-utils:
-  quantile-estimator-argument:
-    any:
-      - nthChild: 1
-        inside:
-          kind: argument_list
-          inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
-      - inside:
-          kind: keyword_argument
-          field: value
-          has: { field: name, regex: '^estimator$' }
-          inside:
-            kind: argument_list
-            inside: { kind: call, has: { field: function, regex: '(^|\.)(Cross)?ConformalizedQuantileRegressor$' } }
 metadata:
   fixPlan:
     kind: replaceNode

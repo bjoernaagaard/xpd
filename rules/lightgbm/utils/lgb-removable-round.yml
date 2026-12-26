@@ -1,0 +1,8 @@
+id: lgb-removable-round
+language: python
+rule:
+  all:
+    - {matches: lgb-removable-argument}
+    - any:
+        - {kind: keyword_argument}
+        - {not: {matches: lgb-later-positional}}
