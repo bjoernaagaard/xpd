@@ -183,15 +183,17 @@ fn known(fix: &str, left: &str) -> Option<Pair> {
     pairs.find(|pair| (pair.0 == fix || pair.0 == ANY_FIX) && pair.1 == left)
 }
 
-/// Applies each fix of `original` alone and checks the text that it makes.
+/// Applies each fix of `original` alone and checks the text that it makes. Returns `false`, without a
+/// check, when `cache` lacks a rule that one of these texts needs.
 pub(super) fn verify(
     file: File<'_>,
     original: &str,
     cache: &ScanCache<'_>,
     settings: &Settings,
     allowed: Applicability,
+    loaded: &mut (dyn FnMut(&str) -> bool + Send),
     result: &mut FileResult,
-) {
+) -> bool {
     let linted = cache.report(file, original, settings);
     let recheck = FileRecheck {
         disk: file.disk,
@@ -200,11 +202,23 @@ pub(super) fn verify(
         original,
         earlier: linted.found.iter().map(finding).collect(),
     };
-    let checked: Vec<_> = (linted.proposals(allowed).par_iter())
+    let proposals = linted.proposals(allowed);
+    let fixed: Vec<_> = (proposals.par_iter())
         .map(|(found, fix)| {
             let mut batch = Batch::default();
             batch.push(fix);
-            let after = batch.apply(original);
+            (found, batch.apply(original))
+        })
+        .collect();
+    let mut complete = true;
+    for (_, after) in &fixed {
+        complete &= loaded(after);
+    }
+    if !complete {
+        return false;
+    }
+    let checked: Vec<_> = (fixed.par_iter())
+        .map(|(found, after)| {
             let origin = finding(found);
             let files = [(file.path, original, Some(after.as_str()))];
             let rejections = Verifier::new(&recheck).verify(&origin, &files);
@@ -230,6 +244,7 @@ pub(super) fn verify(
             });
         }
     }
+    true
 }
 
 /// Reports each listed pair that no fix needed.
@@ -268,9 +283,49 @@ mod tests {
             &ScanCache::new(&catalog),
             &Settings::default(),
             Applicability::Unsafe,
+            &mut |_| true,
             &mut result,
         );
         result
+    }
+
+    #[test]
+    fn a_fix_waits_for_the_rules_that_its_text_needs() {
+        let filters = Filters {
+            rules: vec!["scipy/ckdtree".to_owned()],
+            severity: None,
+        };
+        let catalog = Catalog::embedded_filtered(None, Style::Default, &filters).unwrap();
+        let file = File {
+            path: Path::new("example.py"),
+            disk: None,
+        };
+        let source = "from scipy.spatial import cKDTree\n\ntree = cKDTree(points)\n";
+        let mut asked = Vec::new();
+        let mut result = FileResult::default();
+        let complete = verify(
+            file,
+            source,
+            &ScanCache::new(&catalog),
+            &Settings::default(),
+            Applicability::Unsafe,
+            &mut |after| {
+                asked.push(after.to_owned());
+                false
+            },
+            &mut result,
+        );
+        assert!(!complete && result.failures.is_empty());
+        assert!(matches!(&asked[..], [after] if after.contains("tree = KDTree(points)")));
+    }
+
+    #[test]
+    fn trees_of_other_functions_do_not_repeat_a_removed_keyword() {
+        let source = "from scipy.spatial import cKDTree\n\n\n\
+            def f(points):\n    tree = cKDTree(points)\n    return tree.query(points, n_jobs=2)\n\n\n\
+            def g(points):\n    tree = cKDTree(points)\n    return tree.query(points)\n";
+        let result = check(&["scipy/ckdtree", "scipy/removed-keyword"], source);
+        assert!(result.failures.is_empty());
     }
 
     #[test]

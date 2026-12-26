@@ -120,9 +120,14 @@ fn verify_file(
             "rewritten source failed syntax validation".to_owned(),
         );
     }
-    let Some(second) =
-        cache.fix_without_report(file, source.clone(), allowed, settings, loaded, |_| {})
-    else {
+    let Some(second) = cache.fix_without_report(
+        file,
+        source.clone(),
+        allowed,
+        settings,
+        &mut *loaded,
+        |_| {},
+    ) else {
         return Ok(None);
     };
     let (Fixed::Converged {
@@ -148,7 +153,17 @@ fn verify_file(
             "{} changed on disk during fix verification",
             disk.display()
         );
-        single::verify(file, original, cache, settings, allowed, &mut result);
+        if !single::verify(
+            file,
+            original,
+            cache,
+            settings,
+            allowed,
+            loaded,
+            &mut result,
+        ) {
+            return Ok(None);
+        }
     }
     Ok(Some(result))
 }
