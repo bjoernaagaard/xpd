@@ -137,7 +137,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  test:
+  test-crates:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -150,6 +150,30 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-nextest@0.9.154
+      - name: Run crate test suite with nextest
+        run: cargo nextest run --locked --workspace --exclude xpd --no-fail-fast
+      - name: Run crate doctests
+        run: cargo test --locked --workspace --exclude xpd --doc
+
+  test-xpd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
@@ -158,10 +182,39 @@ jobs:
         with:
           path: ${{ env.XPD_CACHE_DIR }}/models
           key: embedding-model-${{ hashFiles('src/embed.rs') }}
-      - name: Run test suite with nextest
-        run: cargo nextest run --locked --workspace --no-fail-fast
-      - name: Run doctests
-        run: cargo test --locked --workspace --doc
+      - name: Run xpd test suite with nextest
+        run: cargo nextest run --locked -p xpd --no-fail-fast -E 'not binary(code_clone_discovery)'
+      - name: Run xpd doctests
+        run: cargo test --locked -p xpd --doc
+
+  test-clones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
+          save-if: false
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+        with:
+          tool: cargo-nextest@0.9.154
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.XPD_CACHE_DIR }}/models
+          key: embedding-model-${{ hashFiles('src/embed.rs') }}
+      - name: Run clone discovery tests (shard ${{ matrix.shard }}/2)
+        run: cargo nextest run --locked -p xpd --test code_clone_discovery --partition hash:${{ matrix.shard }}/2 --no-fail-fast
 
   self-check:
     needs: [build]
@@ -264,7 +317,7 @@ jobs:
 
   required:
     if: always()
-    needs: [lint, clippy, build, test, self-check, check-conflicts, check-search, deny]
+    needs: [lint, clippy, build, test-crates, test-xpd, test-clones, self-check, check-conflicts, check-search, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
