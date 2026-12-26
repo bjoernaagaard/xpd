@@ -102,6 +102,29 @@ pub fn local_nodes(root: PyNode<'_>) -> impl Iterator<Item = PyNode<'_>> {
     LocalNodes { stack }
 }
 
+/// The nodes that run in `body`'s own scope: not the bodies of the functions, classes and
+/// lambdas inside it.
+pub fn own_nodes(body: PyNode<'_>) -> Vec<PyNode<'_>> {
+    let mut nodes = Vec::new();
+    let mut stack = vec![body];
+    while let Some(node) = stack.pop() {
+        for child in node.children() {
+            if matches!(
+                child.kind(),
+                SynKind::FunctionDefinition
+                    | SynKind::ClassDefinition
+                    | SynKind::Lambda
+                    | SynKind::DecoratedDefinition
+            ) {
+                continue;
+            }
+            nodes.push(child);
+            stack.push(child);
+        }
+    }
+    nodes
+}
+
 /// Returns the positional (non-keyword, non-comment) arguments of a Python `call`.
 pub fn positional_call_args(call: PyNode<'_>) -> Vec<PyNode<'_>> {
     (call.field(SynField::Arguments).into_iter())

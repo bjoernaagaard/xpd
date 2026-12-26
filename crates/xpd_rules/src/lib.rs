@@ -3,6 +3,15 @@
 //! This crate is layer 7. Its build script compiles `rules/` and fails when a document needs
 //! ast-grep, so every bundled document is either in [`bundled_program`] or found by Rust code.
 
+pub mod bloat;
+pub mod harden;
+pub mod import_side_effect;
+pub mod lookalikes;
+pub mod math_opt;
+pub mod mock_echo;
+pub mod optimize;
+pub mod steps;
+
 use std::sync::OnceLock;
 
 use xpd_lint::Linter;

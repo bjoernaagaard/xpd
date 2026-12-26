@@ -30,11 +30,14 @@ mod journal;
 #[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod key_guarantees;
 mod local_index;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod lookalikes;
 mod lsp;
 mod map;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod math_opt_static;
 mod mcp;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod mock_echo;
 mod model_checks;
 mod names;
@@ -59,6 +62,7 @@ mod preprocessing_coverage;
 mod private;
 mod project;
 mod python_ast;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod python_effects;
 mod python_outline;
 mod recipe;
@@ -77,6 +81,7 @@ mod service;
 mod settings;
 mod severity;
 mod source;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod steps;
 mod style;
 mod suppression;

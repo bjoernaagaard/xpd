@@ -4305,8 +4305,12 @@ dependencies = [
 name = "xpd_rules"
 version = "0.0.0"
 dependencies = [
+ "serde",
  "serde_json",
+ "xpd_facts",
  "xpd_lint",
+ "xpd_models",
+ "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",
 ]

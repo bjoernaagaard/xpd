@@ -10,7 +10,11 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
+serde.workspace = true
+xpd_facts.workspace = true
 xpd_lint.workspace = true
+xpd_models.workspace = true
+xpd_python = { workspace = true, features = ["semantics"] }
 xpd_rule_ir.workspace = true
 
 [build-dependencies]

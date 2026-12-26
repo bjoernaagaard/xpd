@@ -4,10 +4,11 @@ use std::fmt;
 use std::iter::successors;
 use std::ops::Range;
 
-use super::{SynField, SynKind, SyntaxNode, SyntaxView};
+use super::{SynField, SynKind, SyntaxNode, SyntaxView, offset};
 
 /// One node of a Python file. It is a position in a [`SyntaxView`], so a copy costs nothing and
 /// two of them are equal when they stand for the same node.
+#[must_use]
 #[derive(Clone, Copy)]
 pub struct PyNode<'t> {
     view: &'t SyntaxView,
@@ -169,12 +170,17 @@ impl<'t> PyNode<'t> {
 
     /// The node of `kind` that covers exactly `range`.
     pub fn find(self, kind: SynKind, range: &Range<usize>) -> Option<Self> {
-        let first = (self.view.nodes()).partition_point(|row| (row.start as usize) < range.start);
-        let first = u32::try_from(first).ok()?;
-        (first..self.view.node(SyntaxView::ROOT).after)
-            .map(|index| self.at(index))
+        self.spanning(range).find(|node| node.kind() == kind)
+    }
+
+    /// The nodes of the file that cover exactly `range`, from the outside in.
+    pub fn spanning(self, range: &Range<usize>) -> impl Iterator<Item = Self> {
+        let rows = self.view.nodes();
+        let first = rows.partition_point(|row| (row.start as usize) < range.start);
+        (first..rows.len())
+            .map(move |index| self.at(offset(index)))
             .take_while(|node| node.range().start == range.start)
-            .find(|node| node.kind() == kind && node.range() == *range)
+            .filter(|node| node.range() == *range)
     }
 }
 
@@ -224,6 +230,8 @@ mod tests {
             assert_eq!(root.find(kind, &range).map(PyNode::kind), Some(kind));
         }
         assert_eq!(root.find(SynKind::Call, &range), None);
+        let kinds: Vec<_> = root.spanning(&range).map(PyNode::kind).collect();
+        assert_eq!(kinds, [SynKind::ExpressionStatement, SynKind::Assignment]);
     }
 
     #[test]

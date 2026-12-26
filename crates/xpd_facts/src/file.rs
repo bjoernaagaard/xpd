@@ -428,6 +428,33 @@ impl FileFacts {
         })
     }
 
+    /// The bytes of the one value that the name at `range` holds, when a single assignment in the
+    /// same function gives it. `None` for a parameter.
+    pub fn assigned_value(&self, range: &Range<usize>) -> Option<Range<usize>> {
+        self.ask(range, |eval, expr| {
+            let reaching = eval.sem.before(expr.as_name_expr()?);
+            let [definition] = reaching.definitions.as_slice() else {
+                return None;
+            };
+            if reaching.may_be_unbound || reaching.outside_function {
+                return None;
+            }
+            match eval.source(*definition) {
+                Source::Assigned { value, .. } => Some(value.range().to_std_range()),
+                _ => None,
+            }
+        })
+    }
+
+    /// The dotted path that the expression at `range` names through the imports of the file, as
+    /// `numpy.linalg.inv` for `np.linalg.inv`.
+    pub fn qualified_name(&self, range: &Range<usize>) -> Option<String> {
+        self.ask(range, |eval, expr| match eval.sem.qualified_name(expr) {
+            Resolution::Known(path) => Some(path.as_str().to_owned()),
+            Resolution::Ambiguous(_) | Resolution::Unknown => None,
+        })
+    }
+
     /// Whether the expression at `range` starts at a name that an import of `module` binds, as
     /// `px.bar(...).update_layout` starts at `px`.
     pub fn starts_at_import(&self, range: &Range<usize>, module: &str) -> bool {

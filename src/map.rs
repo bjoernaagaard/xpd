@@ -11,13 +11,14 @@ use ast_grep_language::SupportLang;
 use rayon::prelude::*;
 use schemars::JsonSchema;
 use serde::Serialize;
+use xpd_python::SyntaxView;
+use xpd_rules::steps;
 
 use crate::output::Format;
 use crate::repo_tree::gix_source::Listing;
 use crate::repo_tree::{self, Tree};
 use crate::service::Session;
 use crate::source;
-use crate::steps;
 use crate::untangle::{self, PythonMapFile};
 
 /// Options controlling `xpd map`.
@@ -177,7 +178,7 @@ impl Session {
                     .and_then(|git_root| abs.strip_prefix(git_root).ok())
                     .map(|rel| rel.to_string_lossy().replace('\\', "/"));
                 let syntax_root = crate::syntax::parse(&text);
-                let pipelines = steps::read_parsed(&syntax_root)
+                let pipelines = steps::read_parsed(SyntaxView::parse(&text).root(&text))
                     .iter()
                     .map(|pipeline| PipelineMap::new(&shown, pipeline))
                     .collect();

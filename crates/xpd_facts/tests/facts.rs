@@ -645,3 +645,42 @@ fn an_explanation_follows_a_value_to_its_source() {
     let expected = ["clean", "raw.dropna()", "pd.read_csv('a')"];
     assert_eq!(steps, expected.map(|text| (text.to_owned(), FRAME)));
 }
+
+#[test]
+fn a_name_with_one_assignment_leads_to_its_value() {
+    for (text, value) in [
+        ("x = f(1)\nshow(x)\n", Some("f(1)")),
+        ("x: T = f(1)\nshow(x)\n", Some("f(1)")),
+        ("(x := f(1))\nshow(x)\n", Some("f(1)")),
+        ("x = 1\nx = f(1)\nshow(x)\n", Some("f(1)")),
+        ("x = 1\nif y:\n    x = 2\nshow(x)\n", None),
+        ("if y:\n    x = 2\nshow(x)\n", None),
+        ("def g(x):\n    show(x)\n\n\ng(1)\n", None),
+        ("x = 1\n\n\ndef g():\n    show(x)\n", None),
+        ("for x in y:\n    show(x)\n", None),
+    ] {
+        let asked = ask(text);
+        let found = asked.facts.assigned_value(&asked.shown_range());
+        assert_eq!(found.map(|range| &text[range]), value, "{text}");
+    }
+}
+
+#[test]
+fn an_import_gives_an_expression_its_full_name() {
+    for (text, name) in [
+        (
+            "import cvxpy as cp\nshow(cp.atoms.square)\n",
+            Some("cvxpy.atoms.square"),
+        ),
+        (
+            "from cvxpy import square as sq\n\n\ndef f():\n    show(sq)\n",
+            Some("cvxpy.square"),
+        ),
+        ("import cvxpy as cp\ncp = 1\nshow(cp.square)\n", None),
+        ("show(cp.square)\n", None),
+    ] {
+        let asked = ask(text);
+        let found = asked.facts.qualified_name(&asked.shown_range());
+        assert_eq!(found.as_deref(), name, "{text}");
+    }
+}

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::{file_expressions, inline_expression_edit, inline_expressions};
 
 /// Formulas shaped like the scikit-com sites of dynd/xpd#119: coercions, guards and locals
@@ -297,15 +299,10 @@ fn inline_exported_expression_allowed_duplicates_table() {
     let expressions = file_expressions(&crate::syntax::parse(&code).root());
     let files = [("pkg/formulas.py", Some("pkg.formulas"), &expressions)];
     for &(label, names, reported) in ALLOWED_ROWS {
-        let allowed: Vec<crate::settings::AllowedDuplicate> = if names.is_empty() {
-            Vec::new()
-        } else {
-            vec![crate::settings::AllowedDuplicate {
-                names: names.iter().map(|n| (*n).to_owned()).collect(),
-                reason: "mirror".to_owned(),
-            }]
-        };
-        let pairs = inline_expressions(&files, &allowed)
+        let group: BTreeSet<String> = names.iter().map(|&name| name.to_owned()).collect();
+        let groups = [&group];
+        let allowed = if names.is_empty() { &[][..] } else { &groups[..] };
+        let pairs = inline_expressions(&files, allowed)
             .into_iter()
             .filter(|f| f.places.len() == 2)
             .count();

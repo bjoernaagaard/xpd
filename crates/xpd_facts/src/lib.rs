@@ -10,6 +10,7 @@
 //! when the flow of the file does not say what a value is.
 
 mod array;
+pub mod calls;
 mod code;
 mod eval;
 mod file;
