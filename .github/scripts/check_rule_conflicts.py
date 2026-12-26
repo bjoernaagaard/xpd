@@ -28,7 +28,7 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
@@ -126,7 +126,7 @@ def xpd_counts(root: Path, targets: list[str]) -> Counter[tuple[str, str]]:
 
 def ruff_findings(root: Path, targets: list[str]) -> list[tuple[str, str, bool]]:
     """Return the file, the code and whether a fix exists for each finding of `ruff check`."""
-    command = ["ruff", "check", *targets, "--no-fix", "--output-format", "json"]
+    command = ["ruff", "check", *targets, "--no-fix", "--no-cache", "--output-format", "json"]
     findings = []
     for finding in json.loads(run(command, root)):
         file = str(Path(finding["filename"]).relative_to(root))
@@ -156,7 +156,7 @@ def fix_pairs(
     config: str,
     samples: dict[str, str],
     base: Path,
-    before: Counter[tuple[str, str]],
+    before_future: Future[Counter[tuple[str, str]]],
 ) -> list[Pair]:
     """Apply one Ruff rule's fixes at a time, and compare what xpd reports."""
     fixable: dict[str, set[str]] = defaultdict(set)
@@ -167,7 +167,20 @@ def fix_pairs(
     def one(code: str) -> list[str]:
         files = {name: samples[name] for name in sorted(fixable[code])}
         folder = project(root, f"fix-{code}", config, files)
-        run(["ruff", "check", *files, "--select", code, "--fix", "--unsafe-fixes", "-q"], folder)
+        run(
+            [
+                "ruff",
+                "check",
+                *files,
+                "--select",
+                code,
+                "--fix",
+                "--unsafe-fixes",
+                "--no-cache",
+                "-q",
+            ],
+            folder,
+        )
         return changed(folder, files)
 
     with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 4)) as pool:
@@ -176,6 +189,7 @@ def fix_pairs(
     for code, names in touched.items():
         targets += [f"fix-{code}/{name}" for name in names]
     after = xpd_counts(root, targets) if targets else Counter()
+    before = before_future.result()
     pairs = []
     for code, names in touched.items():
         for name in names:
@@ -191,13 +205,15 @@ def format_pairs(
     root: Path,
     config: str,
     samples: dict[str, str],
-    before: Counter[tuple[str, str]],
+    before_future: Future[Counter[tuple[str, str]]],
 ) -> list[Pair]:
     """Format the samples, and list the xpd rules that then report more often."""
     folder = project(root, "format", config, samples)
-    run(["ruff", "format", "samples", "-q"], folder)
+    run(["ruff", "format", "samples", "--no-cache", "-q"], folder)
+    after = xpd_counts(folder, ["samples"])
+    before = before_future.result()
     pairs = []
-    for (name, rule), count in sorted(xpd_counts(folder, ["samples"]).items()):
+    for (name, rule), count in sorted(after.items()):
         if count > before[name, rule]:
             pairs.append(Pair(FORMAT, rule, "format", name))
     return pairs
@@ -208,8 +224,10 @@ def codes(folder: Path) -> Counter[tuple[str, str]]:
     return Counter((file, code) for file, code, _ in ruff_findings(folder, ["."]))
 
 
-def page_pairs(root: Path, config: str, rules: list[dict[str, str]]) -> list[Pair]:
-    """Run Ruff on the code each xpd rule page starts from and on the code it recommends."""
+def rule_doc_projects(
+    root: Path, config: str, rules: list[dict[str, str]]
+) -> tuple[dict[str, str], Path, Path]:
+    """Build shared read-only `old` and `new` projects for every rule doc diff."""
     names, before, after = {}, {}, {}
     for rule in rules:
         old, new = diff_sides(rule["doc"])
@@ -217,8 +235,25 @@ def page_pairs(root: Path, config: str, rules: list[dict[str, str]]) -> list[Pai
             file = f"{rule['package']}__{rule['rule']}.py".replace("-", "_")
             names[file] = f"{rule['package']}/{rule['rule']}"
             before[file], after[file] = old, new
-    seen = codes(project(root, "old", config, before))
-    found = codes(project(root, "new", config, after))
+
+    def build(name: str, files: dict[str, str]) -> Path:
+        folder = project(root, name, config, files)
+        run(["git", "init", "--quiet", "."], folder)
+        return folder
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_old = pool.submit(build, "old", before)
+        f_new = pool.submit(build, "new", after)
+        return names, f_old.result(), f_new.result()
+
+
+def page_pairs(names: dict[str, str], old_dir: Path, new_dir: Path) -> list[Pair]:
+    """Run Ruff on the code each xpd rule page starts from and on the code it recommends."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_seen = pool.submit(codes, old_dir)
+        f_found = pool.submit(codes, new_dir)
+        seen = f_seen.result()
+        found = f_found.result()
     pairs = []
     for file, code in sorted(set(found) - set(seen)):
         if code not in FRAGMENT and code != "invalid-syntax":
@@ -238,8 +273,15 @@ def example_pairs(root: Path, config: str, spec: dict) -> list[Pair]:
             bad[f"{code}.py"] = "\n".join(CODE_BLOCK.findall(wrong))
             section = recommended.partition("\n## ")[0]
             good[f"{code}.py"] = "\n".join(CODE_BLOCK.findall(section))
-    before = xpd_counts(project(root, "bad", config, bad), ["."])
-    after = xpd_counts(project(root, "good", config, good), ["."])
+
+    def measure(name: str, files: dict[str, str]) -> Counter[tuple[str, str]]:
+        return xpd_counts(project(root, name, config, files), ["."])
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_before = pool.submit(measure, "bad", bad)
+        f_after = pool.submit(measure, "good", good)
+        before = f_before.result()
+        after = f_after.result()
     pairs = []
     for (file, rule), count in sorted(after.items()):
         if count > before[file, rule]:
@@ -249,7 +291,8 @@ def example_pairs(root: Path, config: str, spec: dict) -> list[Pair]:
 
 def optimize_counts(folder: Path) -> Counter[tuple[str, str]]:
     """Count what `xpd check --rule optimize` reports in `folder`, by file and rule."""
-    run(["git", "init", "--quiet", "."], folder)
+    if not (folder / ".git").exists():
+        run(["git", "init", "--quiet", "."], folder)
     listed = json.loads(run([*XPD, "check", ".", "--rule", "optimize", "--format", "json"], folder))
     counts: Counter[tuple[str, str]] = Counter()
     for issue in listed.get("issues", []):
@@ -257,23 +300,20 @@ def optimize_counts(folder: Path) -> Counter[tuple[str, str]]:
     return counts
 
 
-def priority_failures(root: Path, config: str, rules: list[dict[str, str]]) -> list[str]:
+def priority_failures(names: dict[str, str], old_dir: Path, new_dir: Path) -> list[str]:
     """Find each rule page whose recommended code a rule of a higher level reports."""
-    names, before, after = {}, {}, {}
-    for rule in rules:
-        old, new = diff_sides(rule["doc"])
-        if new.strip():
-            file = f"{rule['package']}__{rule['rule']}.py".replace("-", "_")
-            names[file] = f"{rule['package']}/{rule['rule']}"
-            before[file], after[file] = old, new
-    slower = optimize_counts(project(root, "priority-new", config, after))
-    slower -= optimize_counts(project(root, "priority-old", config, before))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_opt_new = pool.submit(optimize_counts, new_dir)
+        f_opt_old = pool.submit(optimize_counts, old_dir)
+        f_was = pool.submit(xpd_counts, old_dir, ["."])
+        f_now = pool.submit(xpd_counts, new_dir, ["."])
+        slower = f_opt_new.result() - f_opt_old.result()
+        was = f_was.result()
+        now = f_now.result()
     lines = [
         f"{names[file]} recommends code that `xpd optimize` reports as {what}"
         for file, what in sorted(slower)
     ]
-    was = xpd_counts(project(root, "priority-old-check", config, before), ["."])
-    now = xpd_counts(project(root, "priority-new-check", config, after), ["."])
     for (file, rule), count in sorted(now.items()):
         page = names[file]
         if (
@@ -375,14 +415,15 @@ def main() -> None:
         root = Path(scratch).resolve()
         (root / "pyproject.toml").write_text(config)
         base = project(root, "base", config, samples)
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=7) as pool:
+            f_before = pool.submit(xpd_counts, base, ["samples"])
             f_broken = pool.submit(broken_pairs, root, config, samples)
-            f_page = pool.submit(page_pairs, root, config, rules)
             f_example = pool.submit(example_pairs, root, config, spec)
-            f_priority = pool.submit(priority_failures, root, config, rules)
-            before_samples = xpd_counts(base, ["samples"])
-            f_fix = pool.submit(fix_pairs, root, config, samples, base, before_samples)
-            f_format = pool.submit(format_pairs, root, config, samples, before_samples)
+            f_fix = pool.submit(fix_pairs, root, config, samples, base, f_before)
+            f_format = pool.submit(format_pairs, root, config, samples, f_before)
+            names, old_dir, new_dir = rule_doc_projects(root, config, rules)
+            f_page = pool.submit(page_pairs, names, old_dir, new_dir)
+            f_priority = pool.submit(priority_failures, names, old_dir, new_dir)
             pairs = (
                 f_fix.result()
                 + f_format.result()
