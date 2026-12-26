@@ -3,7 +3,7 @@
     "name": "category_encoders/encode-before-split#1",
     "rule": "category_encoders/encode-before-split",
     "cause": "unsplit supervised targets",
-    "fixed": false,
+    "fixed": true,
     "input": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"a\"] = TargetEncoder(cols=[\"a\"]).fit_transform(df[[\"a\"]], y)\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    return X_tr, X_te, y_tr, y_te\n",
     "buggy": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    transformer = TargetEncoder(cols=[\"a\"])\n    X_tr[\"a\"] = transformer.fit_transform(X_tr[[\"a\"]], y)\n    X_te[\"a\"] = transformer.transform(X_te[[\"a\"]])\n    return X_tr, X_te, y_tr, y_te\n",
     "correct": null
@@ -12,7 +12,7 @@
     "name": "category_encoders/encode-before-split#2",
     "rule": "category_encoders/encode-before-split",
     "cause": "intervening column dependency",
-    "fixed": false,
+    "fixed": true,
     "input": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"a\"] = TargetEncoder().fit_transform(df[[\"a\"]], df[\"t\"])\n    df[\"b\"] = df[\"a\"] * 2\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    return X_tr, X_te, y_tr, y_te\n",
     "buggy": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"b\"] = df[\"a\"] * 2\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    transformer = TargetEncoder()\n    X_tr[\"a\"] = transformer.fit_transform(X_tr[[\"a\"]], X_tr[\"t\"])\n    X_te[\"a\"] = transformer.transform(X_te[[\"a\"]])\n    return X_tr, X_te, y_tr, y_te\n",
     "correct": null
