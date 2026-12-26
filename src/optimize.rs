@@ -2,8 +2,6 @@
 
 mod optimize_javascript;
 mod optimize_native;
-#[expect(dead_code, reason = "pending owner-confirmed deletion")]
-mod optimize_python;
 
 use std::borrow::Cow;
 

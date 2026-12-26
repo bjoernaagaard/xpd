@@ -1341,27 +1341,27 @@
       "negative_sample": "samples/numpy/weighted-quantiles.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#55": {
-      "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#56": {
-      "justification": "Safe twin of the fillna(method=bfill|backfill) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the fillna(method=bfill|backfill) removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#57": {
-      "justification": "Safe twin of the iteritems removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the iteritems removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#58": {
-      "justification": "Safe twin of the pad removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the pad removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/frame-append.yml#3": {
-      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b]): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b]): fires only when crates/xpd_facts proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/frame-append.yml#4": {
-      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when crates/xpd_facts proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/step-reads-later-column.yml#0": {

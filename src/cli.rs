@@ -650,7 +650,8 @@ pub fn run() -> ExitCode {
         Cmd::Lsp => lsp::run(),
         Cmd::Completions { shell } => run_completions(shell),
         Cmd::Commands => {
-            output::print_out(&format!("{}\n", crate::commands::to_json(Cli::command())))
+            println!("{}", crate::commands::to_json(Cli::command()));
+            ExitCode::SUCCESS
         }
         Cmd::Catalog(options) => command_result(catalog_cmd(options, default_format)),
     }
