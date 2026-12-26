@@ -273,7 +273,6 @@ struct TopLevelBuilder {
     local_named_exports: Vec<(String, String)>,
     local_default_exports: HashSet<String>,
     namespace_bindings: HashMap<String, String>,
-    imported_bindings: HashSet<String>,
     has_any_export: bool,
     has_reexport: bool,
     only_facade_items: bool,
@@ -289,7 +288,6 @@ impl TopLevelBuilder {
             local_named_exports: Vec::new(),
             local_default_exports: HashSet::new(),
             namespace_bindings: HashMap::new(),
-            imported_bindings: HashSet::new(),
             has_any_export: false,
             has_reexport: false,
             only_facade_items: true,
@@ -324,7 +322,6 @@ impl TopLevelBuilder {
         match child.kind().as_ref() {
             "import_statement" => {
                 record_namespace_import(child, &mut self.namespace_bindings);
-                record_imported_bindings(child, &mut self.imported_bindings);
             }
             "export_statement" => self.visit_export_statement(child, decoration),
             "function_declaration"
@@ -834,33 +831,6 @@ fn js_def_refs(def: &JsDefinition) -> &HashSet<String> {
 
 fn collect_symbol_refs(node: &Node<'_>, skip_id: Option<usize>, out: &mut HashSet<String>) {
     symbol_reach::collect_identifier_refs(node, skip_id, "shorthand_property_identifier", out);
-}
-
-fn record_imported_bindings(import_stmt: &Node<'_>, out: &mut HashSet<String>) {
-    for node in import_stmt.dfs() {
-        match node.kind().as_ref() {
-            "import_clause" => {
-                for child in node.named_children() {
-                    if child.kind() == "identifier" {
-                        out.insert(child.text().into_owned());
-                    }
-                }
-            }
-            "namespace_import" => {
-                if let Some(ident) = node.named_children().last()
-                    && ident.kind() == "identifier"
-                {
-                    out.insert(ident.text().into_owned());
-                }
-            }
-            "import_specifier" => {
-                if let Some(local) = node.field("alias").or_else(|| node.field("name")) {
-                    out.insert(local.text().into_owned());
-                }
-            }
-            _ => {}
-        }
-    }
 }
 
 fn record_namespace_import(import_stmt: &Node<'_>, out: &mut HashMap<String, String>) {

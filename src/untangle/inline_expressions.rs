@@ -968,7 +968,6 @@ fn is_distinctive(candidate: &Candidate<'_>, module: &str) -> bool {
     candidate.formula.operator_only || candidate.formula.named_operations >= needed
 }
 
-/// Whether every hole binds a distinct expression.
 fn binds_distinct(binds: &[Option<&Tree>]) -> bool {
     let bound: Vec<String> = binds
         .iter()
