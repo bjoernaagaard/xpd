@@ -14,7 +14,9 @@ use super::python_edit::{
     module_alias, non_comment_children, replace_literal_ext, single_body_stmt, split_callee,
     stmt_line_range, substitute_identifier, validate_edits,
 };
-use super::scope::{enclosing_def_or_class, fresh_name, indent_of, scope_allows_rewrite};
+use super::scope::{
+    enclosing_def_or_class, fresh_name, indent_of, replace_ranges, scope_allows_rewrite,
+};
 use crate::names::{FileIndex, is_identifier_named, statement_around};
 use crate::syntax::{Node, keyword_arg, parse, python_string_literal};
 use crate::text_edit::Replacement;
@@ -2334,32 +2336,59 @@ pub(super) fn pandas_pickle_hdf_roundtrip(
     };
     let scope = enclosing_def_or_class(call).unwrap_or_else(|| call.root().root());
     scope_allows_rewrite(&scope)?;
+    let exts: &[&str] = if is_hdf {
+        &[".hdf5", ".hdf", ".h5"]
+    } else {
+        &[".pickle", ".pkl"]
+    };
+    let renamed_path = renamed_storage_path_text(path_node, exts);
     let write_obj = func.field("object")?.text();
     let mut edits = vec![Replacement {
         range: call.range(),
-        text: format!("{write_obj}.to_parquet({path_text})"),
+        text: format!("{write_obj}.to_parquet({renamed_path})"),
     }];
     if !collect_paired_storage_reads(
         &scope,
         call.range(),
         &path_text,
+        &renamed_path,
         hdf_key.as_deref(),
         &mut edits,
     )? {
         return None;
     }
-    let exts: &[&str] = if is_hdf {
-        &[".h5", ".hdf", ".hdf5"]
-    } else {
-        &[".pkl", ".pickle"]
-    };
     apply_storage_ext_renames(&scope, path_node, exts, edits)
+}
+
+fn renamed_storage_path_text(path_node: &Node<'_>, exts: &[&str]) -> String {
+    if let Some(renamed) = replace_literal_ext(path_node, exts, ".parquet") {
+        return renamed;
+    }
+    if path_node.kind() == "identifier" {
+        return path_node.text().into_owned();
+    }
+    let mut sub_edits: Vec<(Range<usize>, String)> = path_node
+        .dfs()
+        .filter_map(|lit| {
+            replace_literal_ext(&lit, exts, ".parquet").map(|renamed| (lit.range(), renamed))
+        })
+        .collect();
+    if sub_edits.is_empty() {
+        return path_node.text().into_owned();
+    }
+    sub_edits.sort_by_key(|(r, _)| (r.start, r.end));
+    if sub_edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
+        return path_node.text().into_owned();
+    }
+    let full_src = path_node.root().source();
+    replace_ranges(&full_src, path_node.range(), &sub_edits)
 }
 
 fn collect_paired_storage_reads(
     scope: &Node<'_>,
     write_range: Range<usize>,
     path_text: &str,
+    renamed_path: &str,
     hdf_key: Option<&str>,
     edits: &mut Vec<Replacement>,
 ) -> Option<bool> {
@@ -2416,7 +2445,7 @@ fn collect_paired_storage_reads(
         let pd_obj = f.field("object")?.text();
         edits.push(Replacement {
             range: node.range(),
-            text: format!("{pd_obj}.read_parquet({path_text})"),
+            text: format!("{pd_obj}.read_parquet({renamed_path})"),
         });
     }
     Some(found_read)
@@ -2426,32 +2455,20 @@ fn apply_storage_ext_renames(
     scope: &Node<'_>,
     path_node: &Node<'_>,
     exts: &[&str],
-    edits: Vec<Replacement>,
+    mut edits: Vec<Replacement>,
 ) -> Option<Vec<Replacement>> {
     let mut ext_edits = Vec::new();
     rename_scope_path_ext(scope, path_node, exts, ".parquet", &mut ext_edits);
-    let mut final_edits = Vec::new();
-    for edit in edits {
-        let mut updated = edit.text;
-        for ext in exts {
-            if updated.contains(ext) {
-                updated = updated.replace(ext, ".parquet");
-            }
-        }
-        final_edits.push(Replacement {
-            range: edit.range,
-            text: updated,
-        });
-    }
+    let call_ranges: Vec<Range<usize>> = edits.iter().map(|e| e.range.clone()).collect();
     for ext_edit in ext_edits {
-        if !final_edits
+        if !call_ranges
             .iter()
-            .any(|e| e.range.start <= ext_edit.range.start && ext_edit.range.end <= e.range.end)
+            .any(|r| r.start <= ext_edit.range.start && ext_edit.range.end <= r.end)
         {
-            final_edits.push(ext_edit);
+            edits.push(ext_edit);
         }
     }
-    dedup_replacements(final_edits)
+    dedup_replacements(edits)
 }
 
 pub(super) fn pandas_query_string(
@@ -2683,29 +2700,9 @@ fn extract_str_converter(node: &Node<'_>) -> Option<String> {
 }
 
 fn delete_kwarg_edit(args: &Node<'_>, kw: &Node<'_>, source: &str) -> Option<Replacement> {
-    let all_args: Vec<Node<'_>> = args
-        .named_children()
-        .filter(|c| c.kind() != "comment")
-        .collect();
+    let all_args = non_comment_children(args);
     let idx = all_args.iter().position(|n| n.range() == kw.range())?;
-    let range = if idx > 0 {
-        let prev_end = all_args[idx - 1].range().end;
-        prev_end..kw.range().end
-    } else if idx + 1 < all_args.len() {
-        let next_start = all_args[idx + 1].range().start;
-        kw.range().start..next_start
-    } else {
-        let start = kw.range().start;
-        let mut end = kw.range().end;
-        if source.get(end..).is_some_and(|s| s.starts_with(',')) {
-            end += 1;
-        }
-        start..end
-    };
-    Some(Replacement {
-        range,
-        text: String::new(),
-    })
+    delete_delimited_span(args, &all_args, idx, idx, source)
 }
 
 pub(super) fn pandas_repeat_rows_cross_merge(
@@ -3169,6 +3166,13 @@ fn collect_groupby_reset_edits(body: &Node<'_>, source: &str, edits: &mut Vec<Re
     }
 }
 
+fn is_drop_only_reset_index(call: &Node<'_>) -> bool {
+    let Some((pos, kw)) = call_args(call) else {
+        return false;
+    };
+    pos.is_empty() && kw.len() == 1 && kw[0].0 == "drop" && kw[0].1.kind() == "true"
+}
+
 pub(super) fn pandas_repeated_reset_index(
     matched: &Node<'_>,
     source: &str,
@@ -3199,8 +3203,8 @@ pub(super) fn pandas_repeated_reset_index(
             continue;
         };
         if matches!(inner_fn.as_str(), "sort_values" | "concat")
-            && node.text().contains("drop=True")
-            && !obj.text().contains("ignore_index")
+            && is_drop_only_reset_index(&node)
+            && keyword_arg(&obj, "ignore_index").is_none()
             && let Some(add_ign) = insert_kwarg(&obj, source, "ignore_index", "True")
         {
             edits.push(add_ign);
@@ -3211,4 +3215,123 @@ pub(super) fn pandas_repeated_reset_index(
         }
     }
     validate_edits(edits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::text_edit::splice;
+
+    fn apply_edits(source: &str, edits: &[Replacement]) -> String {
+        let mut sorted: Vec<&Replacement> = edits.iter().collect();
+        sorted.sort_by_key(|edit| (edit.range.start, edit.range.end));
+        splice(source, &sorted)
+    }
+
+    #[test]
+    fn repeated_reset_index_checks_outer_reset_index_args_only() {
+        let src = "def f(df):\n    a = df.reset_index(drop=True).sort_values(\"x\").reset_index()\n    return a.reset_index()\n";
+        let root = parse(src);
+        let func = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "function_definition")
+            .expect("function");
+        assert!(pandas_repeated_reset_index(&func, src).is_none());
+
+        let valid = "def f(df):\n    a = df.sort_values(\"x\").reset_index(drop=True)\n    b = a.reset_index()\n    return b.reset_index()\n";
+        let root = parse(valid);
+        let func = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "function_definition")
+            .expect("function");
+        let edits = pandas_repeated_reset_index(&func, valid).expect("edits");
+        let out = apply_edits(valid, &edits);
+        assert!(
+            out.contains("df.sort_values(\"x\", ignore_index=True)\n"),
+            "{out}"
+        );
+
+        let extra_arg = "def f(df):\n    df.sort_values(\"x\").reset_index(drop=True, inplace=True)\n    return df.reset_index().reset_index()\n";
+        let root = parse(extra_arg);
+        let func = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "function_definition")
+            .expect("function");
+        assert!(pandas_repeated_reset_index(&func, extra_arg).is_none());
+    }
+
+    #[test]
+    fn pickle_hdf_roundtrip_renames_only_path_suffixes() {
+        let hdf = "import pandas as pd\n\ndef f(df):\n    df.to_hdf(\"store.hdf5\", key=\"df\")\n    print(\"store.hdf5\")\n    return pd.read_hdf(\"store.hdf5\", key=\"df\")\n";
+        let root = parse(hdf);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().contains("to_hdf"))
+            .expect("to_hdf call");
+        let edits = pandas_pickle_hdf_roundtrip(&NodeMatch::from(call)).expect("edits");
+        let out = apply_edits(hdf, &edits);
+        assert_eq!(
+            out,
+            "import pandas as pd\n\ndef f(df):\n    df.to_parquet(\"store.parquet\")\n    print(\"store.parquet\")\n    return pd.read_parquet(\"store.parquet\")\n"
+        );
+
+        let pkl = "import pandas as pd\n\ndef f(cfg):\n    cfg.pkl.to_pickle(\"dir.pkl/store.pkl\")\n    return pd.read_pickle(\"dir.pkl/store.pkl\")\n";
+        let root = parse(pkl);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().contains("to_pickle"))
+            .expect("to_pickle call");
+        let edits = pandas_pickle_hdf_roundtrip(&NodeMatch::from(call)).expect("edits");
+        let out = apply_edits(pkl, &edits);
+        assert_eq!(
+            out,
+            "import pandas as pd\n\ndef f(cfg):\n    cfg.pkl.to_parquet(\"dir.pkl/store.parquet\")\n    return pd.read_parquet(\"dir.pkl/store.parquet\")\n"
+        );
+
+        let joined = "import pandas as pd\n\ndef f(df, folder):\n    df.to_hdf(folder / \"clean.hdf5\", key=\"k\")\n    return pd.read_hdf(folder / \"clean.hdf5\", key=\"k\")\n";
+        let root = parse(joined);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().contains("to_hdf"))
+            .expect("to_hdf call");
+        let edits = pandas_pickle_hdf_roundtrip(&NodeMatch::from(call)).expect("edits");
+        let out = apply_edits(joined, &edits);
+        assert_eq!(
+            out,
+            "import pandas as pd\n\ndef f(df, folder):\n    df.to_parquet(folder / \"clean.parquet\")\n    return pd.read_parquet(folder / \"clean.parquet\")\n"
+        );
+    }
+
+    #[test]
+    fn read_csv_converters_preserves_comments_when_deleting_kwarg() {
+        let commented =
+            "pd.read_csv(\n    path,  # raw dump\n    converters={\"name\": str.strip},\n)\n";
+        let root = parse(commented);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("read_csv call");
+        assert!(pandas_read_csv_converters(&NodeMatch::from(call), commented).is_none());
+
+        let clean = "pd.read_csv(path, converters={\"name\": str.strip})\n";
+        let root = parse(clean);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("read_csv call");
+        let edits = pandas_read_csv_converters(&NodeMatch::from(call), clean).expect("edits");
+        let out = apply_edits(clean, &edits);
+        assert_eq!(
+            out,
+            "pd.read_csv(path).assign(name=lambda d: d[\"name\"].str.strip())\n"
+        );
+    }
 }

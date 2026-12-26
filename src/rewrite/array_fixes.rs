@@ -459,20 +459,8 @@ fn axis_reduce_column(
 }
 
 fn is_column_range(iter_expr: &Node<'_>, arr: &str) -> bool {
-    if iter_expr.kind() == "call"
-        && iter_expr
-            .field("function")
-            .is_some_and(|f| f.text() == "enumerate")
-    {
-        return true;
-    }
-    if let Some(pos) = parse_range_call(iter_expr)
-        && pos.len() == 1
-    {
-        let bound = pos[0].text();
-        return bound == format!("{arr}.shape[1]") || bound.ends_with(".shape[1]");
-    }
-    false
+    parse_range_call(iter_expr)
+        .is_some_and(|pos| pos.len() == 1 && pos[0].text() == format!("{arr}.shape[1]"))
 }
 
 fn axis_reduce_corrcoef(
@@ -1587,10 +1575,13 @@ pub(super) fn polars_groupby_join_over(
         return None;
     }
     let (join_pos, join_kw) = call_args(join_call)?;
+    if join_pos.len() > 3 {
+        return None;
+    }
     let agg_call = join_pos.first().filter(|n| n.kind() == "call")?;
-    if let Some(how) = find_kw(&join_kw, "how")
-        && let Some(val) = python_string_literal(how)
-        && !matches!(val.as_str(), "left" | "inner")
+    let how_arg = find_kw(&join_kw, "how").or_else(|| join_pos.get(2));
+    if let Some(how) = how_arg
+        && !python_string_literal(how).is_some_and(|val| matches!(val.as_str(), "left" | "inner"))
     {
         return None;
     }
@@ -2845,6 +2836,7 @@ fn stats_axis_in_loop(
 pub(super) fn numpy_slice_fill_searchsorted(
     matched: &Node<'_>,
     source: &str,
+    index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
     if matched.kind() != "for_statement" {
         return None;
@@ -2878,9 +2870,14 @@ pub(super) fn numpy_slice_fill_searchsorted(
     if slice.text() != format!("{}:", start_var.text()) {
         return None;
     }
+    let np = module_alias(index, "numpy", "np");
+    let order = fresh_name(index, "order");
+    let starts_ord = fresh_name(index, "starts_ord");
+    let vals_ord = fresh_name(index, "vals_ord");
+    let idx = fresh_name(index, "idx");
     let rhs = assign.field("right")?;
     let vals_expr = if rhs.kind() == "identifier" && rhs.text() == val_var.text() {
-        format!("np.asarray({})", vals_arg.text())
+        format!("{np}.asarray({})", vals_arg.text())
     } else if rhs.kind() == "subscript"
         && rhs
             .field("subscript")
@@ -2888,7 +2885,7 @@ pub(super) fn numpy_slice_fill_searchsorted(
     {
         let arr = rhs.field("value")?;
         format!(
-            "np.asarray({})[np.asarray({})]",
+            "{np}.asarray({})[{np}.asarray({})]",
             arr.text(),
             vals_arg.text()
         )
@@ -2897,16 +2894,162 @@ pub(super) fn numpy_slice_fill_searchsorted(
     };
     let starts_txt = starts_arg.text();
     let lines = [
-        format!("order = np.argsort({starts_txt}, kind=\"stable\")"),
-        format!("{indent}starts_ord = np.asarray({starts_txt})[order]"),
-        format!("{indent}vals_ord = {vals_expr}[order]"),
+        format!("{order} = {np}.argsort({starts_txt}, kind=\"stable\")"),
+        format!("{indent}{starts_ord} = {np}.asarray({starts_txt})[{order}]"),
+        format!("{indent}{vals_ord} = {vals_expr}[{order}]"),
         format!(
-            "{indent}idx = np.searchsorted(starts_ord, np.arange({out_name}.size), side=\"right\") - 1"
+            "{indent}{idx} = {np}.searchsorted({starts_ord}, {np}.arange({out_name}.size), side=\"right\") - 1"
         ),
-        format!("{indent}{out_name}[idx >= 0] = vals_ord[idx[idx >= 0]]"),
+        format!("{indent}{out_name}[{idx} >= 0] = {vals_ord}[{idx}[{idx} >= 0]]"),
     ];
     Some(vec![Replacement {
         range: matched.range(),
         text: lines.join("\n"),
     }])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::parse;
+    use crate::text_edit::splice;
+
+    fn apply_edits(source: &str, edits: &[Replacement]) -> String {
+        let mut sorted: Vec<&Replacement> = edits.iter().collect();
+        sorted.sort_by_key(|edit| (edit.range.start, edit.range.end));
+        splice(source, &sorted)
+    }
+
+    #[test]
+    fn slice_fill_avoids_clobbering_locals_and_uses_numpy_alias() {
+        let src = "import numpy as np\n\ndef f(out, starts, vals, idx, order):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return idx, order\n";
+        let root = parse(src);
+        let index = FileIndex::new(&root);
+        let for_stmt = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "for_statement")
+            .expect("for statement");
+        let edits = numpy_slice_fill_searchsorted(&for_stmt, src, &index).expect("edits");
+        let out = apply_edits(src, &edits);
+        assert!(
+            out.contains("order_2 = np.argsort(starts, kind=\"stable\")"),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "idx_2 = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1"
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains("out[idx_2 >= 0] = vals_ord[idx_2[idx_2 >= 0]]"),
+            "{out}"
+        );
+        assert!(out.ends_with("    return idx, order\n"), "{out}");
+
+        let aliased = "import numpy as npy\n\ndef f(out, starts, vals):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n";
+        let root = parse(aliased);
+        let index = FileIndex::new(&root);
+        let for_stmt = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "for_statement")
+            .expect("for statement");
+        let edits = numpy_slice_fill_searchsorted(&for_stmt, aliased, &index).expect("edits");
+        let out = apply_edits(aliased, &edits);
+        assert!(
+            out.contains("order = npy.argsort(starts, kind=\"stable\")"),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                "idx = npy.searchsorted(starts_ord, npy.arange(out.size), side=\"right\") - 1"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn polars_groupby_join_over_rejects_nonliteral_and_non_left_inner_how() {
+        let cases = [
+            (
+                "df.join(df.group_by(\"g\").agg(pl.col(\"x\").sum().alias(\"s\")), on=\"g\", how=how)",
+                false,
+            ),
+            (
+                "df.join(df.group_by(\"g\").agg(pl.col(\"x\").sum().alias(\"s\")), \"g\", how_var)",
+                false,
+            ),
+            (
+                "df.join(df.group_by(\"g\").agg(pl.col(\"x\").sum().alias(\"s\")), on=\"g\", how=\"semi\")",
+                false,
+            ),
+            (
+                "df.join(df.group_by(\"g\").agg(pl.col(\"x\").sum().alias(\"s\")), on=\"g\", how=\"left\")",
+                true,
+            ),
+            (
+                "df.join(df.group_by(\"g\").agg(pl.col(\"x\").sum().alias(\"s\")), on=\"g\")",
+                true,
+            ),
+        ];
+        for (src, expect_fix) in cases {
+            let root = parse(src);
+            let call = root
+                .root()
+                .dfs()
+                .find(|n| n.kind() == "call")
+                .expect("join call");
+            let matched = NodeMatch::from(call);
+            let result = polars_groupby_join_over(&matched, src);
+            assert_eq!(result.is_some(), expect_fix, "unexpected result for: {src}");
+        }
+    }
+
+    #[test]
+    fn axis_reduce_loop_requires_matching_array_column_bound() {
+        let enum_src = "import numpy as np\n\ndef f(A, cols):\n    out = np.zeros(len(cols))\n    for j, _ in enumerate(cols):\n        out[j] = np.mean(A[:, j])\n    return out\n";
+        let root = parse(enum_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().starts_with("np.mean"))
+            .expect("mean call");
+        assert!(numpy_axis_reduce_loop(&NodeMatch::from(call), enum_src).is_none());
+
+        let mismatch_src = "import numpy as np\n\ndef f(A, B):\n    return [np.mean(A[:, j]) for j in range(B.shape[1])]\n";
+        let root = parse(mismatch_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().starts_with("np.mean"))
+            .expect("mean call");
+        assert!(numpy_axis_reduce_loop(&NodeMatch::from(call), mismatch_src).is_none());
+
+        let exact_src = "import numpy as np\n\ndef f(A):\n    out = np.zeros(A.shape[1])\n    for j in range(A.shape[1]):\n        out[j] = np.mean(A[:, j])\n    return out\n";
+        let root = parse(exact_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().starts_with("np.mean"))
+            .expect("mean call");
+        let edits = numpy_axis_reduce_loop(&NodeMatch::from(call), exact_src).expect("edits");
+        let out = apply_edits(exact_src, &edits);
+        assert!(out.contains("out[:] = np.mean(A, axis=0)"), "{out}");
+
+        let norm_src = "import numpy as np\n\ndef f(X, c):\n    out = np.zeros(len(X))\n    for i in range(len(X)):\n        out[i] = np.linalg.norm(X[i] - c)\n    return out\n";
+        let root = parse(norm_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call" && n.text().starts_with("np.linalg.norm"))
+            .expect("norm call");
+        let edits = numpy_axis_reduce_loop(&NodeMatch::from(call), norm_src).expect("edits");
+        let out = apply_edits(norm_src, &edits);
+        assert!(
+            out.contains("out[:] = np.linalg.norm(X - c, axis=1)"),
+            "{out}"
+        );
+    }
 }

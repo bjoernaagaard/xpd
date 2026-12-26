@@ -371,11 +371,8 @@ pub(super) fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<
             delete_kwarg: drop_list,
             ..Default::default()
         };
-        if let Some(drop_edits) =
-            crate::rewrite::call_edit::apply_call_edit(&drop_spec, &call, source)
-        {
-            edits.extend(drop_edits);
-        }
+        let drop_edits = crate::rewrite::call_edit::apply_call_edit(&drop_spec, &call, source)?;
+        edits.extend(drop_edits);
     }
     validate_edits(edits)
 }
@@ -643,4 +640,88 @@ pub(super) fn plotly_direct_line_labels(matched: &Node<'_>) -> Option<Vec<Replac
         }]);
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::parse;
+    use crate::text_edit::splice;
+
+    fn apply_edits(source: &str, edits: &[Replacement]) -> String {
+        let mut sorted: Vec<&Replacement> = edits.iter().collect();
+        sorted.sort_by_key(|edit| (edit.range.start, edit.range.end));
+        splice(source, &sorted)
+    }
+
+    #[test]
+    fn pie_to_bar_bails_when_pie_only_kwarg_cannot_be_deleted() {
+        let commented = "px.pie(\n    df,\n    values=\"v\",\n    names=\"n\",\n    hole=0.3,  # donut\n    title=\"T\",\n)\n";
+        let root = parse(commented);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("pie call");
+        assert!(plotly_pie_to_bar(&call, commented).is_none());
+
+        let clean = "px.pie(df, values=\"v\", names=\"n\", hole=0.3, title=\"T\")\n";
+        let root = parse(clean);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("pie call");
+        let edits = plotly_pie_to_bar(&call, clean).expect("edits");
+        let out = apply_edits(clean, &edits);
+        assert_eq!(
+            out,
+            "px.bar(df, x=\"v\", y=\"n\", title=\"T\", orientation=\"h\")\n"
+        );
+    }
+
+    #[test]
+    fn direct_line_labels_formats_figure_and_add_trace_annotations() {
+        let fig_src = "go.Figure([go.Scatter(x=xs, y=ys, name=\"a\")])\n";
+        let root = parse(fig_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("figure call");
+        let edits = plotly_direct_line_labels(&call).expect("edits");
+        let out = apply_edits(fig_src, &edits);
+        assert_eq!(
+            out,
+            "go.Figure([go.Scatter(x=xs, y=ys, name=\"a\")]).update_layout(showlegend=False).add_annotation(x=xs[-1], y=ys[-1], text=\"a\", showarrow=False)\n"
+        );
+
+        let add_src = "fig.add_trace(go.Scatter(x=xs, y=ys, name=\"a\"))\n";
+        let root = parse(add_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("add_trace call");
+        let edits = plotly_direct_line_labels(&call).expect("edits");
+        let out = apply_edits(add_src, &edits);
+        assert_eq!(
+            out,
+            "fig.add_trace(go.Scatter(x=xs, y=ys, name=\"a\")).update_layout(showlegend=False).add_annotation(x=xs[-1], y=ys[-1], text=\"a\", showarrow=False)\n"
+        );
+
+        let unnamed_src = "fig.add_trace(go.Scatter(x=xs, y=ys))\n";
+        let root = parse(unnamed_src);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("add_trace call");
+        let edits = plotly_direct_line_labels(&call).expect("edits");
+        let out = apply_edits(unnamed_src, &edits);
+        assert_eq!(
+            out,
+            "fig.add_trace(go.Scatter(x=xs, y=ys)).update_layout(showlegend=False)\n"
+        );
+    }
 }
