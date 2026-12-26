@@ -4559,7 +4559,7 @@ rule:
 metadata:
   fixPlan:
     kind: replaceNode
-    defaultValue: "scipy.spatial.distance.cdist"
+    example: "scipy.spatial.distance.cdist"
 ---
 id: deprecated-in-scipy
 language: python
