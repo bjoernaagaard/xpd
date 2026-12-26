@@ -361,14 +361,13 @@ fn zero_dead_zone() {
             count += 1;
         }
     }
-    if count > 0 {
-        assert!(
-            plans(root, "samples", "optimize")["total_plans"]
-                .as_u64()
-                .unwrap()
-                >= count
-        );
-    }
+    assert!(count > 0, "expected plan-only optimize issues in samples");
+    assert!(
+        plans(root, "samples", "optimize")["total_plans"]
+            .as_u64()
+            .unwrap()
+            >= count
+    );
 }
 
 #[test]

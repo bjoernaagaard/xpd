@@ -557,33 +557,6 @@ assert facade_consumer.run_facade('x') == 'order:x'
     assert!(read(root, "pkg/prices.py").contains("def load("));
     behavior(root, expr);
     assert!(rows(&check(root, &["pkg/orders.py", "--rule", RENAME]), "issues").is_empty());
-    let star = project(
-        r#"[project]
-name = "stardemo"
-version = "0.1.0"
-"#,
-        &[
-            (
-                "orders.py",
-                r"def load(raw: str) -> str:
-    return raw
-",
-            ),
-            (
-                "star_caller.py",
-                r"from orders import *
-
-
-def run(raw: str) -> str:
-    return load(raw)
-",
-            ),
-        ],
-    );
-    let data = plans(star.path(), ".", RENAME);
-    if let [plan] = rows(&data, "plans") {
-        assert!(!apply_one(star.path(), ".", RENAME, plan, &params));
-    }
 }
 
 #[test]

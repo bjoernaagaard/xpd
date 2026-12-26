@@ -323,24 +323,7 @@ fn slice2_private_symbols_indexed_and_ranked_for_hat_matrix_query() {
 }
 
 fn index_fixture(root: &Path) -> (String, Value) {
-    write_fixture(root);
-    let out = root.join(".xpd/indexes");
-    let out_str = out.to_str().expect("utf8 out").to_owned();
-    let summary = run_xpd(
-        root,
-        &[
-            "index",
-            "pkg",
-            "--package",
-            "pkg",
-            "--write-vectors",
-            "-o",
-            &out_str,
-            "--format",
-            "json",
-        ],
-    );
-    (out_str, summary)
+    index_package(root, CLONE_FIXTURE_FILES, "pkg")
 }
 
 #[test]
@@ -845,15 +828,17 @@ const CALL_CLONE_FIXTURE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-fn index_package(root: &Path, files: &[(&str, &str)], package: &str) -> String {
+fn index_package(root: &Path, files: &[(&str, &str)], package: &str) -> (String, Value) {
     for (rel, content) in files {
         let dest = root.join(rel);
-        fs::create_dir_all(dest.parent().expect("fixture parent")).expect("create fixture dir");
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).expect("create fixture dir");
+        }
         fs::write(&dest, content).expect("write fixture file");
     }
     let out = root.join(".xpd/indexes");
     let out_str = out.to_str().expect("utf8 out").to_owned();
-    run_xpd(
+    let summary = run_xpd(
         root,
         &[
             "index",
@@ -867,11 +852,11 @@ fn index_package(root: &Path, files: &[(&str, &str)], package: &str) -> String {
             "json",
         ],
     );
-    out_str
+    (out_str, summary)
 }
 
 fn index_call_fixture(root: &Path) -> String {
-    index_package(root, CALL_CLONE_FIXTURE_FILES, "calls")
+    index_package(root, CALL_CLONE_FIXTURE_FILES, "calls").0
 }
 
 fn package_pairs(root: &Path, index: &str, package: &str, min_similarity: &str) -> Vec<Value> {
@@ -1142,7 +1127,7 @@ def _hedged_profit_net_cover(price, residual_demand, marginal_cost, contract_pri
 #[test]
 fn slice7_equal_return_expressions_lift_duplicate_scores() {
     let dir = TempDir::new().expect("temp dir");
-    let index = index_package(dir.path(), ALGEBRA_FIXTURE_FILES, "algebra");
+    let (index, _) = index_package(dir.path(), ALGEBRA_FIXTURE_FILES, "algebra");
     let entries = sidecar_entries(&index, "algebra");
     let contract = "algebra.structural.contract_bidding";
     let helpers = "algebra.structural._helpers";
@@ -1360,7 +1345,7 @@ def option_values(payoff, transition, discount):
 #[test]
 fn slice8_recursion_tags_pair_smoother_copies() {
     let dir = TempDir::new().expect("temp dir");
-    let index = index_package(dir.path(), RECURSION_FIXTURE_FILES, "recur");
+    let (index, _) = index_package(dir.path(), RECURSION_FIXTURE_FILES, "recur");
     let entries = sidecar_entries(&index, "recur");
     let smoother = "backward:t+1:seed[-1]<-[-1]:reduce(last)";
     let rows: [(&str, &str, &[&str]); 7] = [

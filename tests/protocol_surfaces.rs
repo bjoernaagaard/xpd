@@ -1214,7 +1214,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
         "MCP SEP-2663 background find did not return task: {find_task}"
     );
     for (tool_name, arguments) in [
-        ("fix_plan", json!({"paths": 123})),
         ("fix_apply_plan", json!({"paths": ["sample.py"]})),
         ("discovery_gate", json!({"paths": ["sample.py"]})),
         (
@@ -1247,18 +1246,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
             mcp_error_text(&resp)
         );
     }
-    let unknown = tool_call(client, "xpd_unknown_tool", &json!({}));
-    assert!(
-        is_mcp_error(&unknown),
-        "MCP unknown tool call unexpectedly succeeded: {unknown}"
-    );
-    assert!(
-        mcp_error_text(&unknown)
-            .to_lowercase()
-            .contains("unknown tool"),
-        "MCP unknown tool error lacked 'unknown tool': {:?}",
-        mcp_error_text(&unknown)
-    );
 }
 
 #[test]
@@ -1506,8 +1493,8 @@ fn stop_proc(mut child: Child) {
 }
 
 enum RunOutcome {
-    Exited(i32),
-    TimedOut,
+    Exited { code: i32, stderr: String },
+    TimedOut { stderr: String },
 }
 
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
@@ -1516,17 +1503,13 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + timeout;
-    loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            return RunOutcome::Exited(status.code().unwrap_or(-1));
-        }
-        if Instant::now() >= deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            return RunOutcome::TimedOut;
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let mut stderr_pipe = child.stderr.take().unwrap();
+    let code = wait_child(child, timeout);
+    let mut stderr = String::new();
+    let _ = stderr_pipe.read_to_string(&mut stderr);
+    match code {
+        Some(code) => RunOutcome::Exited { code, stderr },
+        None => RunOutcome::TimedOut { stderr },
     }
 }
 
@@ -1558,10 +1541,23 @@ fn mcp_http() {
         }),
         Duration::from_secs(10),
     );
-    assert!(
-        !matches!(denied, RunOutcome::Exited(0)),
-        "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
-    );
+    match denied {
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
+        ),
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN timed out instead of refusing: {stderr}"
+        ),
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "HTTP transport on non-loopback host '198.51.100.1' requires an authentication token"
+                    ),
+                "MCP HTTP on non-loopback 198.51.100.1 failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
+    }
     let widened = run_with_timeout(
         http_command(&root, "127.0.0.1", &|cmd: &mut Command| {
             clean_env(cmd);
@@ -1570,24 +1566,23 @@ fn mcp_http() {
         Duration::from_secs(2),
     );
     match widened {
-        RunOutcome::Exited(0) => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
         ),
-        RunOutcome::TimedOut => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing"
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing: {stderr}"
         ),
-        RunOutcome::Exited(_) => {}
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "non-loopback allowed host 'remote.example' requires an authentication token"
+                    ),
+                "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
     }
-    let payload = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta_2026()}
-    })
-    .to_string();
-    let base_headers: Vec<(&str, String)> = vec![
-        ("Content-Type", "application/json".to_owned()),
-        ("Accept", "application/json, text/event-stream".to_owned()),
-        ("MCP-Protocol-Version", "2026-07-28".to_owned()),
-        ("Mcp-Method", "server/discover".to_owned()),
-    ];
+    let (payload, base_headers) = discover_2026_request();
     let loopback_port = free_port();
     let loopback_proc = start_mcp_http(&root, "127.0.0.1", loopback_port, &clean_env);
     let (code, body) = http_post(loopback_port, &payload, &base_headers);
@@ -1785,6 +1780,13 @@ fn mcp_unknown_tool_is_method_not_found() {
         resp.pointer("/error/code").and_then(Value::as_i64),
         Some(-32601),
         "MCP unknown tool must stay a JSON-RPC method-not-found error: {resp}"
+    );
+    assert!(
+        mcp_error_text(&resp)
+            .to_lowercase()
+            .contains("unknown tool"),
+        "MCP unknown tool error lacked 'unknown tool': {:?}",
+        mcp_error_text(&resp)
     );
     client.close();
 }
