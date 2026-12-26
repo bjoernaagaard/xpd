@@ -19,16 +19,7 @@ utils:
   step-container:
     all:
       - has: { field: function, pattern: $F, regex: '(^|\.)(Pipeline|ColumnTransformer|FeatureUnion)$' }
-      - matches: from-sklearn
-  from-sklearn:
-    any:
-      - has: { field: function, regex: '^sklearn\.(pipeline|compose)\.\w+$' }
-      - all:
-          - has: { field: function, kind: attribute, has: { field: object, regex: '^(pipeline|compose)$' } }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn$' } }, { has: { kind: dotted_name, regex: '^(pipeline|compose)$' } }] } }
-      - all:
-          - has: { field: function, kind: identifier }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $F } }] } }
+      - matches: from-sklearn-pipeline
 metadata:
   fixPlan:
     kind: replaceNode
@@ -42,19 +33,9 @@ rule:
   pattern: $F($L)
   all:
     - has: { field: function, regex: '(^|\.)(make_pipeline|make_union)$' }
-    - matches: from-sklearn
+    - matches: from-sklearn-pipeline
 constraints:
   L: { kind: list }
-utils:
-  from-sklearn:
-    any:
-      - has: { field: function, regex: '^sklearn\.(pipeline|compose)\.\w+$' }
-      - all:
-          - has: { field: function, kind: attribute, has: { field: object, regex: '^(pipeline|compose)$' } }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn$' } }, { has: { kind: dotted_name, regex: '^(pipeline|compose)$' } }] } }
-      - all:
-          - has: { field: function, kind: identifier }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $F } }] } }
 transform:
   STEPS:
     substring: { source: $L, startChar: 1, endChar: -1 }
@@ -70,17 +51,7 @@ rule:
   all:
     - has: { field: function, regex: '(^|\.)Pipeline$' }
     - has: { field: arguments, has: { nthChild: 1, kind: list, has: { kind: call } } }
-    - matches: from-sklearn
-utils:
-  from-sklearn:
-    any:
-      - has: { field: function, regex: '^sklearn\.(pipeline|compose)\.\w+$' }
-      - all:
-          - has: { field: function, kind: attribute, has: { field: object, regex: '^(pipeline|compose)$' } }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn$' } }, { has: { kind: dotted_name, regex: '^(pipeline|compose)$' } }] } }
-      - all:
-          - has: { field: function, kind: identifier }
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $F } }] } }
+    - matches: from-sklearn-pipeline
 metadata:
   fixPlan:
     kind: replaceNode

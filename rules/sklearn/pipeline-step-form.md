@@ -18,8 +18,6 @@ estimators, and an imbalanced-learn sampler before another step in the Pipeline 
 
 The unsafe fix writes `make_pipeline(a, b)` for `make_pipeline([a, b])`, because the old form raises at fit. The other forms have no fix.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 | Form | Error |
 | --- | --- |
 | a step name with two underscores in a row, in the list given to `Pipeline`, `ColumnTransformer` or `FeatureUnion` | ValueError at fit |

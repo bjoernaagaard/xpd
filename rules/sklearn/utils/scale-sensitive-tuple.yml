@@ -1,0 +1,7 @@
+id: scale-sensitive-tuple
+language: python
+rule:
+  kind: tuple
+  all:
+    - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: string }
+    - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } }, matches: scale-sensitive }

@@ -16,6 +16,11 @@ The rule reports a `RandomForest`, `ExtraTrees`, `GradientBoosting` or `Bagging`
 
 The rule leaves the following loops alone:
 
+- a loop whose model is passed to a cross-validation function or to `clone`, which clones it, so
+  warm start can't help
+- a loop with another loop inside it, where another setting changes between fits
+- a loop that reads a clock, because it times each fit
+
 ## How to fix it
 
 Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
@@ -28,11 +33,6 @@ scratch, and warm start was faster:
 | --- | --- | --- |
 | `n_estimators` 10, 20, 50 and 100, at 1,000 and 5,000 rows | `RandomForestClassifier`, `RandomForestRegressor`, `ExtraTreesClassifier`, `GradientBoostingClassifier`, `BaggingClassifier`, `IsolationForest` | 1.64 to 2.75 times |
 | 10 to 100 in steps of 10 | `RandomForestClassifier` | 6.82 and 3.59 times |
-
-- a loop whose model is passed to a cross-validation function or to `clone`, which clones it, so
-  warm start can't help
-- a loop with another loop inside it, where another setting changes between fits
-- a loop that reads a clock, because it times each fit
 
 The rule as the readers saw it made 1 report on the held-back files, on a loop that timed each
 fit, and both readers called it wrong. Recall was 30 of 30.
