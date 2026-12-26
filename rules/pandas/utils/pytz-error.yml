@@ -1,0 +1,9 @@
+id: pytz-error
+language: python
+rule:
+  any:
+    - kind: attribute
+      regex: '^pytz\.(exceptions\.)?(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
+    - kind: identifier
+      regex: '^(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
+      not: { inside: { kind: attribute } }

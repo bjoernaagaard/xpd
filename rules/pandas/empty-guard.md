@@ -18,8 +18,6 @@ warns.
 
 The unsafe fix writes the reduction without the test, because the frame in the test and the frame in the reduction can differ.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 With warnings turned into errors, `mean`, `median`, `std`, `var`, `min`, `max` and
 `quantile(0.5)` of `pd.Series([], dtype=float)` each returned nan on pandas 3.1.1. The test
 repeats what pandas does, and a reader has to check that both branches give the same answer.

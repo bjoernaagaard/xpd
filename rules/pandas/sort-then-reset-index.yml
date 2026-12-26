@@ -4,17 +4,7 @@ severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
-  has:
-    field: function
-    has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
-  not:
-    has:
-      field: function
-      has:
-        field: object
-        has:
-          field: arguments
-          has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
+  matches: reset-index-method-args
 constraints:
   M: { regex: ^(sort_values|sort_index|drop_duplicates|dropna|explode|sample)$ }
   X: { not: { regex: '\.groupby\(' } }
@@ -27,17 +17,7 @@ severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
-  has:
-    field: function
-    has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
-  not:
-    has:
-      field: function
-      has:
-        field: object
-        has:
-          field: arguments
-          has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
+  matches: reset-index-method-args
 constraints:
   M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }
@@ -53,17 +33,7 @@ severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
-  has:
-    field: function
-    has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
-  not:
-    has:
-      field: function
-      has:
-        field: object
-        has:
-          field: arguments
-          has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
+  matches: reset-index-method-args
 constraints:
   M: { regex: ^(drop_duplicates|explode|sample)$ }
   X: { not: { regex: '\.groupby\(' } }
@@ -76,17 +46,7 @@ severity: warning
 message: Pass ignore_index=True to $M instead of calling reset_index(drop=True) afterwards.
 rule:
   pattern: $X.$M($$$A).reset_index(drop=True)
-  has:
-    field: function
-    has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
-  not:
-    has:
-      field: function
-      has:
-        field: object
-        has:
-          field: arguments
-          has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
+  matches: reset-index-method-args
 constraints:
   M: { regex: ^(sort_values|sort_index|dropna)$ }
   X: { not: { regex: '\.groupby\(' } }

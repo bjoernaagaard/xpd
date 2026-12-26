@@ -1,0 +1,8 @@
+id: pandas-try
+language: python
+rule:
+  not: { regex: '^except[^:]*\b(ValueError|Exception|BaseException)\b' }
+  inside:
+    kind: try_statement
+    has: { field: body, regex: 'tz_localize|tz_convert|\b(pd|pandas)\.|\.dt\.|\.(floor|ceil|round|shift|resample|normalize)\(' }
+    not: { has: { field: body, regex: '\.localize\(' } }

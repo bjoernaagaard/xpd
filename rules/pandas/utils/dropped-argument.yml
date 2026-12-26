@@ -1,0 +1,10 @@
+id: dropped-argument
+language: python
+rule:
+  any:
+    - kind: keyword_argument
+      has: { field: name, regex: '^infer_datetime_format$' }
+      inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)to_datetime$' } } }
+    - kind: keyword_argument
+      has: { field: name, regex: '^freq$' }
+      inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.Timestamp$' } } }

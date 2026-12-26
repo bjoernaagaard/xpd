@@ -1,0 +1,11 @@
+id: is-string-dtype-guard
+language: python
+rule:
+  inside:
+    stopBy: { kind: function_definition }
+    kind: if_statement
+    has:
+      stopBy: end
+      any:
+        - regex: '\bis_string_dtype\b'
+        - regex: '["'']str["'']\s+in\b'

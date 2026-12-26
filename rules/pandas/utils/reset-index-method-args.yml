@@ -1,0 +1,15 @@
+id: reset-index-method-args
+language: python
+rule:
+  all:
+    - has:
+        field: function
+        has: { field: object, has: { field: arguments, has: { regex: '^[^(),]' } } }
+    - not:
+        has:
+          field: function
+          has:
+            field: object
+            has:
+              field: arguments
+              has: { kind: keyword_argument, has: { field: name, regex: ^(ignore_index|inplace|axis)$ } }
