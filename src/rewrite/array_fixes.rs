@@ -1623,6 +1623,9 @@ pub(super) fn polars_groupby_join_over(
     }
     let mut out_args = Vec::new();
     for expr in &agg_pos {
+        if expr.kind() != "call" || leaf_name(&expr.field("function")?)? != "alias" {
+            return None;
+        }
         out_args.push(apply_over_to_polars_expr(expr, &gb_keys));
     }
     for (k, v) in &agg_kw {
@@ -1669,6 +1672,18 @@ fn polars_args_read_any(args: &Node<'_>, created: &[String]) -> bool {
             && func
                 .field("attribute")
                 .is_some_and(|a| matches!(a.text().as_ref(), "all" | "exclude"))
+        {
+            return true;
+        }
+        if node.kind() == "attribute"
+            && node
+                .field("object")
+                .and_then(|obj| leaf_name(&obj))
+                .as_deref()
+                == Some("col")
+            && node
+                .field("attribute")
+                .is_some_and(|attr| created.iter().any(|c| c == attr.text().as_ref()))
         {
             return true;
         }
@@ -1785,6 +1800,9 @@ pub(super) fn polars_sql_frame_globals(
     let (pos, kw) = call_args(call)?;
     let query_node = pos.first().or_else(|| find_kw(&kw, "query"))?;
     let sql_text = python_string_literal(query_node)?;
+    if sql_text.contains("--") || sql_text.contains("/*") {
+        return None;
+    }
     let tables = extract_sql_table_names(&sql_text);
     if tables.is_empty() {
         return None;
