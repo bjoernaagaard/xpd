@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
@@ -1254,14 +1254,6 @@ fn mcp_mrtr_roots() {
     client.close();
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind(("127.0.0.1", 0))
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 fn decode_chunked(body: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut rest = body;
@@ -1338,40 +1330,33 @@ fn http_post(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, Stri
     (status, String::from_utf8_lossy(&body).to_string())
 }
 
-fn start_mcp_http(root: &Path, host: &str, port: u16, configure: &dyn Fn(&mut Command)) -> Child {
-    let mut cmd = Command::new(XPD);
-    cmd.args([
-        "mcp",
-        "--root",
-        &root.display().to_string(),
-        "--transport",
-        "http",
-        "--host",
-        host,
-        "--port",
-        &port.to_string(),
-    ])
-    .current_dir(root)
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::piped());
-    configure(&mut cmd);
-    let mut child = cmd.spawn().unwrap();
-    let connect_host = if host == "0.0.0.0" { "127.0.0.1" } else { host };
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while Instant::now() < deadline {
-        if child.try_wait().unwrap().is_some() {
-            let _ = child.wait();
-            panic!("MCP HTTP server ({host}) exited early");
+/// Starts a server on a port that the system picks, and returns the port once it listens.
+fn start_mcp_http(root: &Path, host: &str, configure: &dyn Fn(&mut Command)) -> (Child, u16) {
+    let mut child = http_command(root, host, configure)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = BufReader::new(child.stderr.take().unwrap());
+    let (send, ports) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in stderr.lines().map_while(Result::ok) {
+            let port = line
+                .split_once("listening on http://")
+                .and_then(|(_, address)| address.strip_suffix("/mcp")?.rsplit_once(':'))
+                .and_then(|(_, port)| port.parse::<u16>().ok());
+            if let Some(port) = port {
+                let _ = send.send(port);
+            }
         }
-        if TcpStream::connect((connect_host, port)).is_ok() {
-            return child;
-        }
-        std::thread::sleep(Duration::from_millis(50));
+    });
+    if let Ok(port) = ports.recv_timeout(Duration::from_secs(5)) {
+        return (child, port);
     }
-    child.kill().unwrap();
+    let _ = child.kill();
     let _ = child.wait();
-    panic!("MCP HTTP server ({host}) failed to bind within 5s");
+    panic!("MCP HTTP server ({host}) did not listen within 5s");
 }
 
 fn stop_proc(mut child: Child) {
@@ -1470,8 +1455,7 @@ fn mcp_http() {
         }
     }
     let (payload, base_headers) = discover_2026_request();
-    let loopback_port = free_port();
-    let loopback_proc = start_mcp_http(&root, "127.0.0.1", loopback_port, &clean_env);
+    let (loopback_proc, loopback_port) = start_mcp_http(&root, "127.0.0.1", &clean_env);
     let (code, body) = http_post(loopback_port, &payload, &base_headers);
     assert!(
         code == 200 && body.contains("\"2026-07-28\""),
@@ -1493,7 +1477,6 @@ fn mcp_http() {
     let (code, _) = http_post(loopback_port, &payload, &null_origin);
     assert_eq!(code, 403, "MCP HTTP loopback null Origin must return 403");
     stop_proc(loopback_proc);
-    let port = free_port();
     let auth_value = format!(
         "{:x}{:x}",
         SystemTime::now()
@@ -1502,7 +1485,7 @@ fn mcp_http() {
             .as_nanos(),
         std::process::id()
     );
-    let proc = start_mcp_http(&root, "0.0.0.0", port, &|cmd: &mut Command| {
+    let (proc, port) = start_mcp_http(&root, "0.0.0.0", &|cmd: &mut Command| {
         clean_env(cmd);
         cmd.env("XPD_MCP_AUTH_TOKEN", &auth_value)
             .env("XPD_MCP_ALLOWED_HOSTS", "remote.example")
@@ -1947,8 +1930,7 @@ fn next_sse_message(reader: &mut BufReader<TcpStream>) -> Value {
 fn mcp_http_subscription_reports_changes_until_the_stream_closes() {
     let dir = rules_root();
     let root = dir.path();
-    let port = free_port();
-    let proc = start_mcp_http(root, "127.0.0.1", port, &clean_env_fast_poll);
+    let (proc, port) = start_mcp_http(root, "127.0.0.1", &clean_env_fast_poll);
     let filter = json!({"resourcesListChanged": true, "resourceSubscriptions": ["xpd://rules"]});
     let payload = json!({
         "jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen",
