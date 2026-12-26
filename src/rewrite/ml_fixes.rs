@@ -3637,6 +3637,10 @@ pub(super) fn time_series_random_split(
     let func = call.field("function")?;
     let fn_leaf = leaf_name(&func)?;
     if fn_leaf == "train_test_split" {
+        let (_, kwargs) = split_call_args(&call)?;
+        if find_kw(&kwargs, "stratify").is_some_and(|value| value.kind() != "none") {
+            return None;
+        }
         if let Some(val) = keyword_arg(&call, "shuffle") {
             if val.kind() == "false" {
                 return None;

@@ -570,7 +570,7 @@
     "name": "time-series/random-time-split#1",
     "rule": "time-series/random-time-split",
     "cause": "incompatible split options",
-    "fixed": false,
+    "fixed": true,
     "input": "from sklearn.model_selection import train_test_split\ndef f(X, y):\n    return train_test_split(X, y, stratify=y)\n",
     "buggy": "from sklearn.model_selection import train_test_split\ndef f(X, y):\n    return train_test_split(X, y, stratify=y, shuffle=False)\n",
     "correct": null
