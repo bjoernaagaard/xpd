@@ -8,29 +8,10 @@ rule:
   all:
     - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: integer, regex: '^[1-9][0-9_]*$' }
     - not: { has: { any: [{ kind: comment }, { kind: line_continuation }] } }
-    - inside: { matches: bad-offsets-args }
-utils:
-  bad-offsets-args:
-    kind: argument_list
-    inside:
-      kind: call
-      all:
-        - has: { field: function, regex: '^(np|numpy)\.array$' }
-        - any:
-            - inside:
-                kind: keyword_argument
-                field: value
-                all:
-                  - has: { field: name, regex: '^indptr$' }
-                  - inside: { matches: grouped-array-args }
-            - all:
-                - nthChild: { position: 2, ofRule: { not: { kind: comment } } }
-                - inside: { matches: grouped-array-args }
-  grouped-array-args:
-    kind: argument_list
-    all:
-      - not: { has: { any: [{ kind: list_splat }, { kind: dictionary_splat }] } }
-      - inside: { kind: call, has: { field: function, pattern: $CONSTRUCTOR } }
+    - inside:
+        matches:
+          bad-offsets-args:
+            CONSTRUCTOR: { pattern: $CONSTRUCTOR }
 fix: '[0, $FIRST, $$$REST]'
 metadata:
   fix: unsafe
@@ -47,29 +28,10 @@ rule:
   all:
     - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: integer, regex: '^[1-9][0-9_]*$' }
     - not: { has: { any: [{ kind: comment }, { kind: line_continuation }] } }
-    - inside: { matches: bad-offsets-args }
-utils:
-  bad-offsets-args:
-    kind: argument_list
-    inside:
-      kind: call
-      all:
-        - has: { field: function, regex: '^(np|numpy)\.array$' }
-        - any:
-            - inside:
-                kind: keyword_argument
-                field: value
-                all:
-                  - has: { field: name, regex: '^indptr$' }
-                  - inside: { matches: grouped-array-args }
-            - all:
-                - nthChild: { position: 2, ofRule: { not: { kind: comment } } }
-                - inside: { matches: grouped-array-args }
-  grouped-array-args:
-    kind: argument_list
-    all:
-      - not: { has: { any: [{ kind: list_splat }, { kind: dictionary_splat }] } }
-      - inside: { kind: call, has: { field: function, pattern: $CONSTRUCTOR } }
+    - inside:
+        matches:
+          bad-offsets-args:
+            CONSTRUCTOR: { pattern: $CONSTRUCTOR }
 fix: '(0, $FIRST, $$$REST)'
 metadata:
   fix: unsafe

@@ -7,22 +7,8 @@ rule:
   all:
     - has: { field: function, pattern: $C, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(seed|random_state)$' } }, { kind: dictionary_splat }] } } }
-    - not: { matches: seeded-later }
+    - not: { matches: arch-seeded-later }
     - not: { inside: { kind: class_definition, field: superclasses, stopBy: end } }
-utils:
-  seeded-later:
-    inside:
-      kind: assignment
-      all:
-        - has: { field: left, pattern: $B }
-        - inside:
-            kind: module
-            stopBy: end
-            has:
-              stopBy: end
-              any:
-                - { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^seed$' } }, { has: { field: object, pattern: $B } }] } }
-                - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }
 fix: $C($$$ARGS, seed=0)
 metadata: { since: "5.0", fix: unsafe }
 ---
@@ -46,21 +32,7 @@ rule:
               stopBy: end
               has: { kind: import_from_statement, stopBy: end, all: [{ has: { field: module_name, regex: '^arch\.bootstrap(\.multiple_comparison)?$' } }, { has: { stopBy: end, kind: identifier, pattern: $C } }] }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^seed$' } }, { kind: dictionary_splat }] } } }
-    - not: { matches: seeded-later }
-utils:
-  seeded-later:
-    inside:
-      kind: assignment
-      all:
-        - has: { field: left, pattern: $B }
-        - inside:
-            kind: module
-            stopBy: end
-            has:
-              stopBy: end
-              any:
-                - { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^seed$' } }, { has: { field: object, pattern: $B } }] } }
-                - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }
+    - not: { matches: arch-seeded-later }
 fix: $C($$$ARGS, seed=0)
 metadata: { since: "5.0", fix: unsafe }
 ---
@@ -74,18 +46,7 @@ rule:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: '^forecast$' } }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^method$' } }, { has: { field: value, kind: string, regex: '(?i)^[rbu]{0,2}(''|")simulation(''|")$' } }] } }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^(rng|random_state)$' } }, { kind: dictionary_splat }] } } }
-    - not: { matches: seeded-distribution }
-utils:
-  seeded-distribution:
-    inside:
-      kind: module
-      stopBy: end
-      has:
-        stopBy: end
-        kind: call
-        all:
-          - has: { field: function, regex: '(^|\.)(Normal|StudentsT|SkewStudent|GeneralizedError)$' }
-          - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
+    - not: { matches: arch-seeded-distribution }
 metadata:
   since: "5.0"
   fixPlan:
@@ -117,29 +78,8 @@ message: simulate draws from a new seed on every run, so the simulated series ch
 rule:
   kind: call
   all:
-    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^simulate$' } }, { has: { field: object, matches: model } }] }
-    - not: { matches: seeded-distribution }
-utils:
-  seeded-distribution:
-    inside:
-      kind: module
-      stopBy: end
-      has:
-        stopBy: end
-        kind: call
-        all:
-          - has: { field: function, regex: '(^|\.)(Normal|StudentsT|SkewStudent|GeneralizedError)$' }
-          - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
-  model-call: { kind: call, has: { field: function, regex: '(^|\.)(arch_model|ConstantMean|ZeroMean|ARX|HARX|LS|MAMean|ARCHInMean)$' } }
-  model:
-    any:
-      - matches: model-call
-      - kind: identifier
-        pattern: $M
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^simulate$' } }, { has: { field: object, matches: arch-model } }] }
+    - not: { matches: arch-seeded-distribution }
 metadata:
   since: "5.0"
   fixPlan:
