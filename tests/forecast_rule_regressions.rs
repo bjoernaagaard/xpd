@@ -28,7 +28,7 @@ fn check_issues(root: &Path, rule: &str) -> Vec<Value> {
         String::from_utf8_lossy(&out.stderr)
     );
     let report: Value = serde_json::from_slice(&out.stdout).expect("parse check json");
-    report["issues"].as_array().expect("issues array").to_vec()
+    report["issues"].as_array().expect("issues array").clone()
 }
 
 fn assert_unsafe_fix(rule: &str, source: &str, expected: &str) {

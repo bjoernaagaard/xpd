@@ -1,4 +1,4 @@
-//! Behavioral regression tests for SciPy pack rules, fixes and fix plans.
+//! Behavioral regression tests for `SciPy` pack rules, fixes and fix plans.
 use std::fs;
 use std::path::Path;
 use std::process::Command;
