@@ -1,6 +1,6 @@
-//! Frozen boundary-table acceptance tests for the xpd 11.4.0 sweep (`SPEC.md` X1, X2, X3, X5, X7,
-//! X8): non-import dependency use, editable installs, a foreign `VIRTUAL_ENV`, Rust ancestor
-//! edges, and project-relative MCP paths.
+//! Frozen boundary-table acceptance tests for the xpd 11.4.0 untangle sweep: non-import
+//! dependency use, editable installs, a foreign `VIRTUAL_ENV`, Rust ancestor edges, and
+//! project-relative MCP paths.
 
 use std::fs;
 use std::io::{BufRead as _, BufReader, Write as _};

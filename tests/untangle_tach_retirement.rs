@@ -1,4 +1,4 @@
-//! Frozen boundary-table acceptance tests for the tach-retirement untangle rules (`SPEC.md`).
+//! Frozen boundary-table acceptance tests for the tach-retirement untangle rules.
 
 use std::fs;
 

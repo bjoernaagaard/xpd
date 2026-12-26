@@ -639,23 +639,6 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
 }
 
 fn build_xpd_binary(root: &Path) -> Result<()> {
-    let use_mbx = std::env::var_os("MBX_DISABLE").as_deref() != Some(std::ffi::OsStr::new("1"));
-    if use_mbx {
-        match Command::new("mbx")
-            .args(["build", "--quiet", "--bin", "xpd"])
-            .current_dir(root)
-            .output()
-        {
-            Ok(output) if output.status.success() => return Ok(()),
-            Ok(output) => {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                bail!("mbx build failed ({}):\n{stdout}{stderr}", output.status);
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err).context("cannot start mbx build"),
-        }
-    }
     run_checked_command(
         "cargo",
         &["build", "--locked", "--quiet", "--bin", "xpd"],
@@ -974,7 +957,7 @@ fn check_pack(module: &str, options: CheckPackOptions) -> Result<()> {
 
     run_checked_command(
         "cargo",
-        &["nextest", "run", "--test", "sample_marks"],
+        &["test", "--locked", "--test", "sample_marks"],
         &root,
         "repo-wide sample marks",
     )?;
