@@ -489,7 +489,7 @@
     "name": "skfolio/skfolio-fit-on-holdout#1",
     "rule": "skfolio/skfolio-fit-on-holdout",
     "cause": "unsplit supervised targets",
-    "fixed": false,
+    "fixed": true,
     "input": "import skfolio\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import train_test_split\ndef f(X, y):\n    model = MeanRisk(max_tracking_error=0.1)\n    model.fit(X, y)\n    X_train, X_test = train_test_split(X, shuffle=False)\n    return model.predict(X_test)\n",
     "buggy": "import skfolio\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import train_test_split\ndef f(X, y):\n    model = MeanRisk(max_tracking_error=0.1)\n    X_train, X_test = train_test_split(X, shuffle=False)\n    model.fit(X_train, y)\n    return model.predict(X_test)\n",
     "correct": null
@@ -498,7 +498,7 @@
     "name": "skfolio/skfolio-grid-search-vs-online#1",
     "rule": "skfolio/skfolio-grid-search-vs-online",
     "cause": "stale assignment",
-    "fixed": false,
+    "fixed": true,
     "input": "import skfolio\nfrom skfolio.model_selection import WalkForward\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import GridSearchCV\ncv = WalkForward(train_size=20, test_size=3, expand_train=True)\ncv = WalkForward(train_size=40, test_size=5, expand_train=True)\nmodel = MeanRisk()\ng = GridSearchCV(model, {}, cv=cv)\n",
     "buggy": "import skfolio\nfrom skfolio.model_selection import OnlineGridSearch, WalkForward\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import GridSearchCV\ncv = WalkForward(train_size=20, test_size=3, expand_train=True)\ncv = WalkForward(train_size=40, test_size=5, expand_train=True)\nmodel = MeanRisk()\ng = OnlineGridSearch(model, {}, warmup_size=20, test_size=3)\n",
     "correct": null

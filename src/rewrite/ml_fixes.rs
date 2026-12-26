@@ -2119,7 +2119,7 @@ pub(super) fn pymoo_declare_constraints(
 /// Hoists a subsequent `train, test = train_test_split(returns, ...)` above `.fit(returns)`.
 pub(super) fn skfolio_fit_on_holdout(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
-    let (fit_pos, _) = split_call_args(&call)?;
+    let (fit_pos, fit_kwargs) = split_call_args(&call)?;
     let data_arg = fit_pos.first()?;
     if data_arg.kind() != "identifier" {
         return None;
@@ -2145,11 +2145,11 @@ pub(super) fn skfolio_fit_on_holdout(matched: &Node<'_>, source: &str) -> Option
             text: String::new(),
         },
     ];
-    if names.len() >= 4
-        && let Some(y_arg) = fit_pos.get(1)
-        && let Some((split_pos, _)) = split_call_args(&split_call)
-        && split_pos.get(1).is_some_and(|s| s.text() == y_arg.text())
-    {
+    if let Some(y_arg) = fit_pos.get(1).or_else(|| find_kw(&fit_kwargs, "y")) {
+        let (split_pos, _) = split_call_args(&split_call)?;
+        if split_pos.get(1)?.text() != y_arg.text() {
+            return None;
+        }
         edits.push(Replacement {
             range: y_arg.range(),
             text: names[2].clone(),
@@ -3668,11 +3668,15 @@ fn find_walk_forward_sizes<'t>(call: &Node<'t>, cv_expr: &Node<'t>) -> Option<(S
         let scope = call
             .ancestors()
             .find(|a| matches!(a.kind().as_ref(), "function_definition" | "module"))?;
-        let assign = scope.dfs().find(|n| {
+        let mut assignments = scope.dfs().filter(|n| {
             n.kind() == "assignment"
                 && n.range().end <= call.range().start
                 && n.field("left").is_some_and(|l| l.text() == name)
-        })?;
+        });
+        let assign = assignments.next()?;
+        if assignments.next().is_some() {
+            return None;
+        }
         assign.field("right").filter(|r| r.kind() == "call")?
     } else {
         return None;
