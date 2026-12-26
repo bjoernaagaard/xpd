@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 use crate::audit::{AuditOptions, AuditReport, NextStepSurface};
 use crate::catalog::{self, Filters};
 use crate::category::Category;
-use crate::cli::{MISSING_PACKAGE_POLICY, first_paragraph, run_equiv_json};
+use crate::cli::{annotate_installed_with_venv, first_paragraph, run_equiv_json};
 use crate::fix_plan::plan::{AnswerBundle, PlanAnswer, PlanBundle};
 use crate::fix_plan::plan_apply::ApplyPlanReport;
 use crate::fix_safety::Applicability;
@@ -589,10 +589,6 @@ fn edits_files_annotations_with_title(title: &str) -> ToolAnnotations {
         .open_world(false)
 }
 
-fn edits_files_annotations() -> ToolAnnotations {
-    edits_files_annotations_with_title("Apply Parameterized Fix Plans")
-}
-
 fn input_schema<T: JsonSchema + 'static>() -> Arc<JsonObject> {
     schema_for_input::<T>().expect("valid MCP tool input schema")
 }
@@ -661,7 +657,9 @@ fn lint_and_edit_tools() -> Vec<Tool> {
         )
         .with_title("Apply Parameterized Fix Plans")
         .with_output_schema::<ApplyPlanReport>()
-        .with_annotations(edits_files_annotations()),
+        .with_annotations(edits_files_annotations_with_title(
+            "Apply Parameterized Fix Plans",
+        )),
         Tool::new(
             "audit",
             "Run a read-only static audit aggregating `check` diagnostics and optional `--since` \
@@ -756,6 +754,10 @@ fn discovery_and_verify_tools() -> Vec<Tool> {
 enum ToolFailure {
     /// SEP-1303: returned as an `isError` tool result, so the agent can correct its arguments.
     InvalidArguments(String),
+    /// Tool execution error returned as a plain `isError` tool result.
+    ToolError(anyhow::Error),
+    /// Root resolution needs client input before the tool can run.
+    InputRequired(InputRequiredResult),
     /// Returned as a JSON-RPC error, such as `-32601` for an unknown tool.
     Protocol(McpError),
 }
@@ -773,6 +775,8 @@ impl IntoCallToolResult for ToolFailure {
                 tool_error(&anyhow::anyhow!("xpd-mcp: validation error: {detail}"))
                     .into_call_tool_result()
             }
+            Self::ToolError(err) => tool_error(&err).into_call_tool_result(),
+            Self::InputRequired(req) => Ok(CallToolResponse::InputRequired(req)),
             Self::Protocol(err) => Err(err),
         }
     }
@@ -803,91 +807,58 @@ async fn dispatch_tool(
     match request.name.as_ref() {
         "check" => {
             let input: CheckInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_check(&root, input, &context, tasks).await
         }
         "fix" => {
             let input: FixInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_fix(&root, input, &context, tasks).await
         }
         "index" => {
             let input: IndexInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_index(&root, input, &context, tasks).await
         }
         "audit" => {
             let input: AuditInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_audit(&root, input, &context, tasks).await
         }
         "map" => {
             let input: MapInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_map(&root, input, &context, tasks).await
         }
         "find" => {
             let input: FindInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_find(&root, input, &context, tasks).await
         }
         "catalog" => {
             let input: CatalogInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_catalog(&root, input).await
         }
         "equiv" => {
             let input: EquivInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_equiv(&root, input, &context, tasks).await
         }
         "fix_plan" => {
             let input: FixPlanInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_fix_plan(&root, input, &context, tasks).await
         }
         "fix_apply_plan" => {
             let input: FixApplyPlanInput = parse_args(args)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_fix_apply_plan(&root, input, &context, tasks).await
         }
         "discovery_gate" => {
             let input: DiscoveryGateInput = parse_args(args)?;
             validate_discovery(&input.discovery)?;
-            let root = match resolve_or_return(policy, &context, responses).await? {
-                RootStep::Ready(r) => r,
-                RootStep::NeedInput(res) => return Ok(CallToolResponse::InputRequired(res)),
-            };
+            let root = resolve_root(policy, &context, responses).await?;
             run_discovery_gate(&root, input).await
         }
         other => Err(ToolFailure::Protocol(McpError::new(
@@ -898,21 +869,27 @@ async fn dispatch_tool(
     }
 }
 
-enum RootStep {
-    Ready(ProjectRoot),
-    NeedInput(InputRequiredResult),
-}
-
-async fn resolve_or_return(
+async fn resolve_root(
     policy: &ProjectPolicy,
     context: &RequestContext<RoleServer>,
     responses: Option<&InputResponses>,
-) -> Result<RootStep, McpError> {
+) -> Result<ProjectRoot, ToolFailure> {
     match policy.resolve(context, responses).await {
-        Ok(RootResolution::Ready(root)) => Ok(RootStep::Ready(root)),
-        Ok(RootResolution::InputRequired(req)) => Ok(RootStep::NeedInput(req)),
-        Err(err) => Err(McpError::invalid_params(err.to_string(), None)),
+        Ok(RootResolution::Ready(root)) => Ok(root),
+        Ok(RootResolution::InputRequired(req)) => Err(ToolFailure::InputRequired(req)),
+        Err(err) => Err(ToolFailure::Protocol(McpError::invalid_params(
+            err.to_string(),
+            None,
+        ))),
     }
+}
+
+fn resolve_paths(
+    root: &ProjectRoot,
+    paths: Option<Vec<String>>,
+) -> Result<Vec<String>, ToolFailure> {
+    let raw_paths = paths.unwrap_or_else(|| vec![".".to_owned()]);
+    root.all_inside(&raw_paths).map_err(ToolFailure::ToolError)
 }
 
 async fn run_blocking_or_task<T, F>(
@@ -955,11 +932,7 @@ async fn run_check(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
     let session = Session::with_filters(
@@ -998,11 +971,7 @@ async fn run_fix(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
     let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());
@@ -1094,11 +1063,7 @@ async fn run_audit(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let session = Session::new(root.path().to_path_buf());
     let options = AuditOptions {
         paths: resolved.into_iter().map(PathBuf::from).collect(),
@@ -1126,11 +1091,7 @@ async fn run_map(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let session = Session::new(root.path().to_path_buf());
     let options = MapOptions {
         paths: resolved.into_iter().map(PathBuf::from).collect(),
@@ -1250,7 +1211,7 @@ fn symbol_find_response(
     mode: &'static str,
     mut found: index::Matches,
 ) -> FindResponse {
-    annotate_installed_from(root, &mut found);
+    annotate_installed_with_venv(Venv::find_from(root), &mut found);
     FindResponse {
         mode,
         entry: None,
@@ -1379,7 +1340,7 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         }
         (None, None) => anyhow::bail!("provide `query` or `role`"),
     };
-    annotate_installed_from(root, &mut found);
+    annotate_installed_with_venv(Venv::find_from(root), &mut found);
     let show = |wanted: Kind, group: Vec<Entry>| -> Vec<FindEntryJson> {
         if input.kind.is_none_or(|k| k == wanted) {
             group
@@ -1402,31 +1363,6 @@ fn execute_find(root: &Path, input: FindInput, role: Option<WorkflowRole>) -> Re
         next_offset: None,
         package_policy: found.package_policy.map(str::to_owned),
     })
-}
-
-fn annotate_installed_from(root: &Path, found: &mut index::Matches) {
-    let Some(venv) = Venv::find_from(root) else {
-        return;
-    };
-    let distributions = venv.distributions();
-    let mut any_missing = false;
-    for group in [&mut found.symbols, &mut found.rules, &mut found.recipes] {
-        for entry in group {
-            if matches!(entry.package.as_str(), "" | "xpd" | "python" | "local") {
-                continue;
-            }
-            if let Some(version) = distributions.version(&entry.package) {
-                entry.installed = Some(true);
-                entry.installed_version = Some(version.to_string());
-            } else {
-                entry.installed = Some(false);
-                any_missing = true;
-            }
-        }
-    }
-    if any_missing {
-        found.package_policy = Some(MISSING_PACKAGE_POLICY);
-    }
 }
 
 async fn run_catalog(
@@ -1547,11 +1483,7 @@ async fn run_fix_plan(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(PathBuf::from).collect();
     let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());
@@ -1575,11 +1507,7 @@ async fn run_fix_apply_plan(
     context: &RequestContext<RoleServer>,
     tasks: &Arc<TaskManager>,
 ) -> Result<CallToolResponse, ToolFailure> {
-    let raw_paths = input.paths.unwrap_or_else(|| vec![".".to_owned()]);
-    let resolved = match root.all_inside(&raw_paths) {
-        Ok(paths) => paths,
-        Err(err) => return Ok(CallToolResponse::Complete(tool_error(&err))),
-    };
+    let resolved = resolve_paths(root, input.paths)?;
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(PathBuf::from).collect();
     let session = Session::with_rules(root_path, None, input.rules.unwrap_or_default());

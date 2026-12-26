@@ -103,7 +103,6 @@ pub(crate) struct Distributions {
     found: Vec<Distribution>,
 }
 
-/// One installed distribution.
 #[derive(Debug)]
 struct Distribution {
     /// Normalized, such as `pandas_stubs`.
