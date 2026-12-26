@@ -58,16 +58,26 @@ jobs:
             pids+=("$!")
           }
 
-          check_comment_policy() {
+          run_check "Check Rust formatting" cargo fmt --all -- --check
+          run_check "Lint Python with Ruff" uvx ruff==0.17.7 check --force-exclude --no-cache py .github/scripts tools
+          run_check "Check Python formatting with Ruff" uvx ruff==0.17.7 format --force-exclude --no-cache --check py .github/scripts tools
+          run_check "Lint TOML with Tombi" uvx tombi==1.12.1 lint --offline
+
+          log="$log_dir/${#names[@]}.log"
+          names+=("Check comment policy")
+          logs+=("$log")
+          (
             git ls-files -z '*.rs' '*.py' '*.mjs' '*.js' '*.jsx' '*.cjs' '*.ts' '*.tsx' \
               '*.toml' '*.yaml' '*.yml' '*.svg' '.gitignore' '**/.gitignore' \
               | xargs -0 uv run --python 3.13 --quiet tools/comments.py lint
-          }
+          ) >"$log" 2>&1 &
+          pids+=("$!")
 
-          check_bespoke_headers() {
-            local tracked
+          log="$log_dir/${#names[@]}.log"
+          names+=("Check bespoke script headers")
+          logs+=("$log")
+          (
             tracked=$(git ls-files .github/scripts tools website/scripts)
-            local -a files=()
             mapfile -t files < <(
               printf '%s\n' "$tracked" |
                 grep -Fxv \
@@ -82,26 +92,19 @@ jobs:
             )
             if [ "${#files[@]}" -eq 0 ]; then
               echo "No script files matched" >&2
-              return 1
+              exit 1
             fi
-            local status=0
-            local missing
+            status=0
             missing=$(rg --no-config -U --files-without-match '^(#|//) Gap: .+\n(#|//) Upstream: https?://\S+' -- "${files[@]}") || status=$?
             if [ "$status" -eq 0 ]; then
               printf 'Missing bespoke Gap/Upstream header:\n%s\n' "$missing" >&2
-              return 1
+              exit 1
             elif [ "$status" -ne 1 ]; then
-              return "$status"
+              exit "$status"
             fi
-            return 0
-          }
+          ) >"$log" 2>&1 &
+          pids+=("$!")
 
-          run_check "Check Rust formatting" cargo fmt --all -- --check
-          run_check "Lint Python with Ruff" uvx ruff==0.17.7 check --force-exclude --no-cache py .github/scripts tools
-          run_check "Check Python formatting with Ruff" uvx ruff==0.17.7 format --force-exclude --no-cache --check py .github/scripts tools
-          run_check "Lint TOML with Tombi" uvx tombi==1.12.1 lint --offline
-          run_check "Check comment policy" check_comment_policy
-          run_check "Check bespoke script headers" check_bespoke_headers
           run_check "Check dependency ceiling" python3 .github/scripts/check_dependency_ceiling.py
           run_check "Check dependency freshness unit cases" python3 .github/scripts/check_deps_freshness_cases.py
           run_check "Lint GitHub workflows with actionlint" uvx --from actionlint-py==1.7.12.25 actionlint
