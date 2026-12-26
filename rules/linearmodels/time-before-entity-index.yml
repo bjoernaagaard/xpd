@@ -7,36 +7,10 @@ rule:
   pattern: '[$A, $B]'
   nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
   not: { has: { kind: comment } }
-  inside:
-    kind: argument_list
-    inside:
-      kind: call
-      pattern: $SET
-      all:
-        - has: { field: function, kind: attribute, has: { field: attribute, regex: '^set_index$' } }
-        - not: { inside: { stopBy: { kind: argument_list }, kind: attribute, has: { field: attribute, regex: '^(set_index|reset_index|swaplevel|reorder_levels|stack|unstack|pivot|pivot_table|melt|groupby|merge|join|concat|from_arrays|from_tuples|from_frame|from_product)$' } } }
-        - any:
-            - inside: { stopBy: end, kind: argument_list, inside: { kind: call, matches: { lm-build: { CLASS: { matches: lm-class } } } } }
-            - all:
-                - any:
-                    - all:
-                        - inside: { stopBy: end, kind: assignment, has: { field: left, kind: identifier, pattern: $D } }
-                        - not: { inside: { stopBy: { kind: function_definition }, not: { any: [{ kind: function_definition }, { kind: module }] }, precedes: { stopBy: end, not: { any: [{ kind: function_definition }, { kind: decorated_definition }, { kind: class_definition }] }, has: { stopBy: end, kind: assignment, has: { field: left, any: [{ pattern: $D }, { any: [{ kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $D } }] } } } } }
-                    - all:
-                        - has: { field: function, has: { field: object, kind: identifier, pattern: $D } }
-                        - has: { field: arguments, has: { kind: keyword_argument, regex: '^inplace\s*=\s*True$' } }
-                - inside:
-                    stopBy: { kind: function_definition }
-                    any: [{ kind: function_definition }, { kind: module }]
-                    all:
-                      - has: { stopBy: end, kind: call, matches: { lm-build: { CLASS: { matches: lm-class } } }, has: { field: arguments, has: { stopBy: end, kind: identifier, pattern: $D } } }
-                      - not: { has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, regex: '(^|\.)(set_index|reset_index|swaplevel|reorder_levels|stack|unstack|pivot|pivot_table|melt|groupby|merge|join|concat|from_arrays|from_tuples|from_frame|from_product)$' } }, { not: { pattern: $SET } }, { not: { inside: { stopBy: end, pattern: $SET } } }, { any: [{ inside: { stopBy: end, kind: assignment, has: { field: left, pattern: $D } } }, { all: [{ has: { field: function, has: { field: object, pattern: $D } } }, { has: { field: arguments, has: { kind: keyword_argument, regex: '^inplace\s*=\s*True$' } } }] }] }] } }
-                      - not: { has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, regex: '\.index$', has: { field: object, pattern: $D } } } }
+  matches: panel-set-index-arg
 constraints:
   A: { kind: string, regex: '(?i)^[a-zA-Z]*["''](year|years|yr|fyear|date|dates|datadate|time|month|quarter|qtr|period|periods|week|day|hour|minute|datetime|timestamp|yearmonth|year_month|yyyymm|ym|wave|season|t)["'']$' }
   B: { kind: string, not: { regex: '(?i)^[a-zA-Z]*["''](year|years|yr|fyear|date|dates|datadate|time|month|quarter|qtr|period|periods|week|day|hour|minute|datetime|timestamp|yearmonth|year_month|yyyymm|ym|wave|season|t)["'']$' } }
-utils:
-  lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth)$' }] }
 fix: '[$B, $A]'
 metadata: { fix: unsafe }
 ---
@@ -49,36 +23,10 @@ rule:
   pattern: '[$A, $B]'
   nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
   has: { kind: comment }
-  inside:
-    kind: argument_list
-    inside:
-      kind: call
-      pattern: $SET
-      all:
-        - has: { field: function, kind: attribute, has: { field: attribute, regex: '^set_index$' } }
-        - not: { inside: { stopBy: { kind: argument_list }, kind: attribute, has: { field: attribute, regex: '^(set_index|reset_index|swaplevel|reorder_levels|stack|unstack|pivot|pivot_table|melt|groupby|merge|join|concat|from_arrays|from_tuples|from_frame|from_product)$' } } }
-        - any:
-            - inside: { stopBy: end, kind: argument_list, inside: { kind: call, matches: { lm-build: { CLASS: { matches: lm-class } } } } }
-            - all:
-                - any:
-                    - all:
-                        - inside: { stopBy: end, kind: assignment, has: { field: left, kind: identifier, pattern: $D } }
-                        - not: { inside: { stopBy: { kind: function_definition }, not: { any: [{ kind: function_definition }, { kind: module }] }, precedes: { stopBy: end, not: { any: [{ kind: function_definition }, { kind: decorated_definition }, { kind: class_definition }] }, has: { stopBy: end, kind: assignment, has: { field: left, any: [{ pattern: $D }, { any: [{ kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $D } }] } } } } }
-                    - all:
-                        - has: { field: function, has: { field: object, kind: identifier, pattern: $D } }
-                        - has: { field: arguments, has: { kind: keyword_argument, regex: '^inplace\s*=\s*True$' } }
-                - inside:
-                    stopBy: { kind: function_definition }
-                    any: [{ kind: function_definition }, { kind: module }]
-                    all:
-                      - has: { stopBy: end, kind: call, matches: { lm-build: { CLASS: { matches: lm-class } } }, has: { field: arguments, has: { stopBy: end, kind: identifier, pattern: $D } } }
-                      - not: { has: { stopBy: end, kind: call, all: [{ has: { field: function, kind: attribute, regex: '(^|\.)(set_index|reset_index|swaplevel|reorder_levels|stack|unstack|pivot|pivot_table|melt|groupby|merge|join|concat|from_arrays|from_tuples|from_frame|from_product)$' } }, { not: { pattern: $SET } }, { not: { inside: { stopBy: end, pattern: $SET } } }, { any: [{ inside: { stopBy: end, kind: assignment, has: { field: left, pattern: $D } } }, { all: [{ has: { field: function, has: { field: object, pattern: $D } } }, { has: { field: arguments, has: { kind: keyword_argument, regex: '^inplace\s*=\s*True$' } } }] }] }] } }
-                      - not: { has: { stopBy: end, kind: assignment, has: { field: left, kind: attribute, regex: '\.index$', has: { field: object, pattern: $D } } } }
+  matches: panel-set-index-arg
 constraints:
   A: { kind: string, regex: '(?i)^[a-zA-Z]*["''](year|years|yr|fyear|date|dates|datadate|time|month|quarter|qtr|period|periods|week|day|hour|minute|datetime|timestamp|yearmonth|year_month|yyyymm|ym|wave|season|t)["'']$' }
   B: { kind: string, not: { regex: '(?i)^[a-zA-Z]*["''](year|years|yr|fyear|date|dates|datadate|time|month|quarter|qtr|period|periods|week|day|hour|minute|datetime|timestamp|yearmonth|year_month|yyyymm|ym|wave|season|t)["'']$' } }
-utils:
-  lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth)$' }] }
 metadata:
   fixPlan:
     kind: replaceNode

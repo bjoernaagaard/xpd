@@ -96,7 +96,7 @@ rule:
   not: { matches: expected-to-raise }
 metadata:
   since: "1.3"
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [gamma, confidence_level, optimize_beta]
+  fixPlan:
+    kind: replaceNode
+    target: statement
+    example: "series.update(X, y)\nseries.adapt_conformal_inference(X, y, gamma=0.05)"

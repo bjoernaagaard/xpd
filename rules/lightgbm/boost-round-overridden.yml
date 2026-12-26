@@ -9,14 +9,7 @@ rule:
           FUNCTION: {pattern: $F}
           ROUND_ARGUMENT: {pattern: $LIMIT}
           ROUND_PARAM: {pattern: $ROUNDS, not: {pattern: $LIMIT}}
-    - {matches: removable-round}
-utils:
-  removable-round:
-    all:
-      - {matches: lgb-removable-argument}
-      - any:
-          - {kind: keyword_argument}
-          - {not: {matches: lgb-later-positional}}
+    - {matches: lgb-removable-round}
 fix:
   template: ""
   expandEnd: {regex: '^,$'}
@@ -36,14 +29,7 @@ rule:
           FUNCTION: {pattern: $F}
           ROUND_ARGUMENT: {pattern: $LIMIT}
           ROUND_PARAM: {pattern: $ROUNDS, not: {pattern: $LIMIT}}
-    - not: {matches: removable-round}
-utils:
-  removable-round:
-    all:
-      - {matches: lgb-removable-argument}
-      - any:
-          - {kind: keyword_argument}
-          - {not: {matches: lgb-later-positional}}
+    - not: {matches: lgb-removable-round}
 metadata:
   fixPlan:
     kind: replaceNode

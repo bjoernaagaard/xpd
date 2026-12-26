@@ -46,6 +46,9 @@ def valid_diagnostics(X_val, y_val, y_pred_val, w_val, model):
         level=0.9,
     )
     HomogeneousQuantileScore(degree=2, level=0.1)
+    PinballLoss(level=.5)
+    PinballLoss(level=5e-1)
+    PinballLoss(level=0.0_5)
     plot_murphy_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
     compute_bias(y_val, y_pred_val, feature=X_val["x0"], weights=w_val, functional="mean")
     plot_bias(

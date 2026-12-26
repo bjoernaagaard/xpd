@@ -1,0 +1,14 @@
+id: new-estimator
+language: python
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - kind: identifier
+            regex: '^([A-Z]\w*|make_pipeline)$'
+          - kind: attribute
+            has: { field: attribute, regex: '^([A-Z]\w*|make_pipeline)$' }
+    - not: { has: { field: function, regex: '(^|\.)FrozenEstimator$' } }
+    - not: { has: { field: arguments, has: { kind: call, not: { kind: keyword_argument }, has: { field: function, kind: attribute, has: { field: attribute, regex: '^fit$' } } } } }
