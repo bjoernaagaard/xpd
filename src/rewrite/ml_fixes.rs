@@ -860,7 +860,6 @@ pub(super) fn encode_before_split(
     let (split_stmt, split_call) = find_following_split(&op)?;
     if op.target_cols.is_some() {
         let frame = op.target_var.as_deref()?;
-        // Only a column of this frame can follow the same substitution as X.
         if op.y_expr.as_ref().is_some_and(|y| {
             y.kind() != "subscript" || y.field("value").is_none_or(|v| v.text() != frame)
         }) || op
