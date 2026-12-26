@@ -52,8 +52,9 @@ use crate::catalog::{Catalog, HelpLink};
 use crate::fix_safety::Applicability;
 use crate::package_check::Calls;
 use crate::report::Issue;
-use crate::scan::{self, Found, Replacement};
+use crate::scan::{self, Found};
 use crate::service::DocumentCheck;
+use xpd_fix::edit::{difference, range_of, text_of};
 
 /// The name on every diagnostic, and the last part of the fix-all kind.
 const SOURCE: &str = "xpd";
@@ -464,27 +465,6 @@ fn rule_help<'a>(catalog: &'a Catalog, found: &Found) -> Option<(&'a str, Option
         None => None,
     };
     Some((doc, url))
-}
-
-/// The range of `old` that differs from `new`, with the text `new` has there. The fix-all
-/// action sends this and not the whole document, so the editor keeps its cursor and folds.
-fn changed_part(old: &str, new: &str) -> Replacement {
-    let same = |(a, b): &(u8, u8)| a == b;
-    let prefix = old.bytes().zip(new.bytes()).take_while(same).count();
-    let prefix = old.floor_char_boundary(prefix);
-    let (old_rest, new_rest) = (&old[prefix..], &new[prefix..]);
-    let suffix = old_rest
-        .bytes()
-        .rev()
-        .zip(new_rest.bytes().rev())
-        .take_while(same)
-        .count();
-    let old_end = old.ceil_char_boundary(old.len() - suffix);
-    let new_end = new.len() - (old.len() - old_end);
-    Replacement {
-        range: prefix..old_end,
-        text: new[prefix..new_end].to_owned(),
-    }
 }
 
 /// Whether a client that asks for the kinds in `only` wants an action of `kind`. A kind
@@ -1133,7 +1113,7 @@ impl<'c> Server<'c> {
                 if let Some(fix) = &found.fix {
                     let changes = fix.edits(&document.text);
                     actions.push(CodeAction {
-                        title: match fix.level {
+                        title: match fix.level() {
                             Applicability::Safe => format!("xpd: fix {name}"),
                             Applicability::Unsafe => {
                                 format!("xpd: fix {name} (unsafe fix, may change behavior)")
@@ -1146,7 +1126,7 @@ impl<'c> Server<'c> {
                             lsp_range(&lines, &marked),
                         )]),
                         edit: Some(edit(form, document, &lines, &changes)),
-                        is_preferred: Some(fix.level == Applicability::Safe),
+                        is_preferred: Some(fix.level() == Applicability::Safe),
                         ..CodeAction::default()
                     });
                 } else if let Some(spec) = &found.fix_plan {
@@ -1163,7 +1143,7 @@ impl<'c> Server<'c> {
             }
         }
         let allowed = self.settings.allowed();
-        let fixable = |found: &Found| found.fix.as_ref().is_some_and(|fix| fix.level <= allowed);
+        let fixable = |found: &Found| found.fix.as_ref().is_some_and(|fix| fix.level() <= allowed);
         if wants(only, &FIX_ALL) && linted.analysis.found.iter().any(fixable) {
             let disk = document.place.disk();
             let file = source::File {
@@ -1176,7 +1156,7 @@ impl<'c> Server<'c> {
                     scan::Fixed::PassLimit { source, count } => (source, count, true),
                 };
             if count > 0 {
-                let change = changed_part(&document.text, &fixed);
+                let change = difference(&document.text, &fixed);
                 let base_title = match allowed {
                     Applicability::Safe => "xpd: apply every safe fix",
                     Applicability::Unsafe => {
@@ -1248,7 +1228,7 @@ impl QuickFixCtx<'_> {
                 spec,
                 self.file,
                 &self.document.text,
-                &found.range,
+                item,
                 &answer,
             ) else {
                 continue;
@@ -1262,7 +1242,7 @@ impl QuickFixCtx<'_> {
                 .map(|(k, v)| format!("{k}={v}"))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let change = changed_part(&self.document.text, &after);
+            let change = difference(&self.document.text, &after);
             actions.push(CodeAction {
                 title: format!("xpd: fix {name} ({summary})"),
                 kind: Some(CodeActionKind::QUICKFIX),
@@ -1284,13 +1264,13 @@ fn edit(
     form: EditForm,
     document: &Document,
     lines: &Lines<'_>,
-    changes: &[Replacement],
+    changes: &[xpd_fix::Edit],
 ) -> WorkspaceEdit {
     let edits: Vec<TextEdit> = changes
         .iter()
         .map(|change| TextEdit {
-            range: lsp_range(lines, &change.range),
-            new_text: change.text.clone(),
+            range: lsp_range(lines, &range_of(change)),
+            new_text: text_of(change).to_owned(),
         })
         .collect();
     let uri = document.uri.clone();

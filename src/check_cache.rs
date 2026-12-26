@@ -23,7 +23,7 @@ use crate::pack::{self, EMBEDDED_RULES_DIGEST};
 use crate::package_check::{Calls, Seen};
 use crate::report::{Issue, Position, RelatedLocation};
 use crate::rule_id::RuleId;
-use crate::scan::{Fix, Found, Linted};
+use crate::scan::{FileFix, Found, Linted};
 use crate::settings::Settings;
 use crate::severity::Severity;
 use crate::venv::Distributions;
@@ -155,7 +155,7 @@ impl From<CachedIssue> for Issue {
 struct CachedFound {
     issue: CachedIssue,
     range: Range<usize>,
-    fix: Option<Fix>,
+    fix: Option<FileFix>,
 }
 
 impl From<&Found> for CachedFound {

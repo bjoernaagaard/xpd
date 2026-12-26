@@ -6,10 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 
 use super::move_module::importers_of;
 use super::plan_ops::{
@@ -26,68 +23,9 @@ use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
 pub(crate) use crate::fix_spec::{EvidenceKind, FixPlanSpec, ReplaceTarget, SchemaTargetMode};
-
-/// Typed input slot required before a [`PlanItem`] can execute deterministically.
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub(crate) struct HoleSpec {
-    pub(crate) name: String,
-    pub(crate) kind: String,
-    #[serde(skip_serializing_if = "Vec::is_empty", default)]
-    pub(crate) choices: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) default: Option<Value>,
-}
-
-/// One typed-hole fix plan emitted by `xpd check --plan`.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
-pub(crate) struct PlanItem {
-    pub(crate) plan_id: String,
-    pub(crate) kind: &'static str,
-    pub(crate) rule: String,
-    pub(crate) file: PathBuf,
-    pub(crate) file_sha256: String,
-    pub(crate) line: usize,
-    pub(crate) column: usize,
-    pub(crate) range: Range<usize>,
-    pub(crate) message: String,
-    pub(crate) holes: Vec<HoleSpec>,
-    pub(crate) evidence: Value,
-    pub(crate) candidates: Vec<Value>,
-}
-
-/// Collection of plans emitted for a project scan.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct PlanBundle {
-    pub(crate) root: PathBuf,
-    pub(crate) total_plans: usize,
-    pub(crate) plans: Vec<PlanItem>,
-}
-
-/// One typed answer filling the holes of a [`PlanItem`].
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-pub(crate) struct PlanAnswer {
-    pub(crate) plan_id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) file_sha256: Option<String>,
-    pub(crate) params: BTreeMap<String, Value>,
-}
-
-/// Batched answers submitted to `xpd check --apply-plan`.
-#[derive(Debug, Clone, Deserialize, Serialize)]
-pub(crate) struct AnswerBundle {
-    pub(crate) answers: Vec<PlanAnswer>,
-}
-
-/// Computes a deterministic lowercase hex SHA-256 digest of `bytes`.
-pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
-    faster_hex::hex_string(&Sha256::digest(bytes))
-}
-
-/// Computes a stable 16-hex-character plan ID from rule, relative path, and match byte range.
-pub(crate) fn plan_id_for(rule: &str, file: &Path, range: &Range<usize>) -> String {
-    let key = format!("{rule}:{}:{}:{}", file.display(), range.start, range.end);
-    sha256_hex(key.as_bytes())[..16].to_owned()
-}
+pub(crate) use xpd_fix::plan::{
+    AnswerBundle, HoleSpec, PlanAnswer, PlanBundle, PlanItem, plan_id_for, sha256_hex,
+};
 
 /// Scans `paths` and returns both the opened [`Workspace`] and extracted [`PlanBundle`].
 pub(crate) fn collect_plans_with_workspace(

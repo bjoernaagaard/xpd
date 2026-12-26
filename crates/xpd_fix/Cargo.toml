@@ -1,0 +1,33 @@
+[package]
+name = "xpd_fix"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "The one edit type of xpd, with its builders, its deletion gate, its verifier and its transaction"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+faster-hex.workspace = true
+regex-automata.workspace = true
+ruff_diagnostics.workspace = true
+ruff_notebook.workspace = true
+ruff_python_stdlib.workspace = true
+ruff_text_size.workspace = true
+rustc-hash.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+xpd_python = { workspace = true, features = ["semantics"] }
+xpd_rule_ir.workspace = true
+xpd_wire.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

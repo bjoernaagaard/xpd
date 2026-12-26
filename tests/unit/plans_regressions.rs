@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use super::plan::{AnswerBundle, PlanAnswer};
+use super::plan::{AnswerBundle, PlanAnswer, PlanItem};
 use super::plan_apply::{
     apply_add_project_dependency, apply_plan_in_memory, apply_remove_project_dependency,
 };
@@ -57,7 +57,21 @@ fn apply_single_rename(
         path: std::path::Path::new("src/model.py"),
         disk: None,
     };
-    apply_plan_in_memory(&FixPlanSpec::RenameSymbol, file, src, range, &answer)
+    let item = PlanItem {
+        plan_id: answer.plan_id.clone(),
+        kind: FixPlanSpec::RenameSymbol.kind().as_str(),
+        rule: "python/reference-surname".to_owned(),
+        file: file.path.to_path_buf(),
+        file_sha256: String::new(),
+        line: 1,
+        column: 1,
+        range: range.clone(),
+        message: String::new(),
+        holes: Vec::new(),
+        evidence: serde_json::Value::Null,
+        candidates: Vec::new(),
+    };
+    apply_plan_in_memory(&FixPlanSpec::RenameSymbol, file, src, &item, &answer)
 }
 
 #[test]

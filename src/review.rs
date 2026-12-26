@@ -10,13 +10,14 @@ use std::sync::mpsc;
 
 use anyhow::{Context as _, Result, ensure};
 use rayon::prelude::*;
+use xpd_fix::edit::{range_of, text_of};
 
 use crate::catalog::Catalog;
 use crate::check_cache::CheckCache;
 use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack::Pack;
-use crate::scan::{self, EditBatch, Fix, Linted, ScanCache, Scanned, ScannedFile};
+use crate::scan::{self, Batch, FileFix, Linted, ScanCache, Scanned, ScannedFile};
 use crate::settings::Settings;
 use crate::source::{File, language_of};
 use crate::venv::Distributions;
@@ -266,7 +267,7 @@ impl ReviewState {
             self.pending_apply.push(idx);
             return Ok(());
         }
-        let mut accepted = EditBatch::default();
+        let mut accepted = Batch::default();
         for (found, fix) in linted.proposals(allowed) {
             if !accepted.fits(fix) {
                 continue;
@@ -317,7 +318,7 @@ impl ReviewState {
                 let linted = self.results[idx]
                     .as_ref()
                     .expect("pending file was scanned");
-                let mut accepted = EditBatch::default();
+                let mut accepted = Batch::default();
                 for (_, fix) in linted.proposals(allowed) {
                     if accepted.fits(fix) {
                         accepted.push(fix);
@@ -472,12 +473,7 @@ fn recv_ordered_linted(
     }
 }
 
-fn write_accepted(
-    path: &Path,
-    disk: &Path,
-    source: &str,
-    accepted: &EditBatch<'_>,
-) -> Result<String> {
+fn write_accepted(path: &Path, disk: &Path, source: &str, accepted: &Batch<'_>) -> Result<String> {
     ensure!(
         fs::read_to_string(disk)? == source,
         "{} changed during review; no reviewed edits were written to it",
@@ -485,7 +481,7 @@ fn write_accepted(
     );
     let rewritten = accepted.apply(source);
     ensure!(
-        accepted.is_prevalidated() || scan::accepts_rewrite(path, source, &rewritten),
+        accepted.is_checked() || scan::accepts_rewrite(path, source, &rewritten),
         "{} accepted fixes combine into invalid syntax; no reviewed edits were written to it",
         path.display()
     );
@@ -503,26 +499,28 @@ fn assemble_scanned(results: Vec<Option<Linted>>, fixed: usize) -> Scanned {
     scanned
 }
 
-fn print_fix_diff(name: &str, source: &str, fix: &Fix) {
+fn print_fix_diff(name: &str, source: &str, fix: &FileFix) {
     const CONTEXT_LINES: usize = 3;
     const WINDOW_LIMIT_BYTES: usize = 16_384;
     let edits = fix.edits(source);
     let (Some(first), Some(last)) = (edits.first(), edits.last()) else {
         return;
     };
-    if last.range.end.saturating_sub(first.range.start) <= WINDOW_LIMIT_BYTES
+    let (first, last) = (range_of(first), range_of(last));
+    if last.end.saturating_sub(first.start) <= WINDOW_LIMIT_BYTES
         && source.len() > WINDOW_LIMIT_BYTES
     {
-        let start = line_context_start(source, first.range.start, CONTEXT_LINES);
-        let end = line_context_end(source, last.range.end, CONTEXT_LINES);
+        let start = line_context_start(source, first.start, CONTEXT_LINES);
+        let end = line_context_end(source, last.end, CONTEXT_LINES);
         let line_offset = source[..start].bytes().filter(|&b| b == b'\n').count();
         let before_slice = &source[start..end];
         let mut after_slice = String::with_capacity(before_slice.len());
         let mut copied = start;
         for edit in &edits {
-            after_slice.push_str(&source[copied..edit.range.start]);
-            after_slice.push_str(&edit.text);
-            copied = edit.range.end;
+            let range = range_of(edit);
+            after_slice.push_str(&source[copied..range.start]);
+            after_slice.push_str(text_of(edit));
+            copied = range.end;
         }
         after_slice.push_str(&source[copied..end]);
         let diff = similar::TextDiff::from_lines(before_slice, &after_slice);

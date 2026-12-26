@@ -7,13 +7,13 @@ use ast_grep_language::SupportLang;
 use xpd_facts::calls::{CallEffect, CallEffects};
 use xpd_python::{PyNode, SynField, SynKind};
 
-use super::python_edit::validate_edits;
 use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
 use crate::fix_plan::plan_ops::line_indent;
 use crate::fix_safety::Applicability;
 use crate::syntax::{Node, Root, python_string_literal, same_node};
-use crate::text_edit::{Fix, Replacement};
+use crate::text_edit::Replacement;
+use xpd_fix::Draft;
 
 /// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape
 /// matches. Only a Python file has `effects` and gets a fix.
@@ -25,7 +25,7 @@ pub(crate) fn optimize_fix(
     lines: &[usize],
     spans: &[Range<usize>],
     used_names: &mut BTreeSet<String>,
-) -> Option<Fix> {
+) -> Option<Draft> {
     let effects = effects?;
     let primary_line = *lines.first()?;
     let replacements = match rule {
@@ -44,7 +44,8 @@ pub(crate) fn optimize_fix(
         }
         _ => return None,
     };
-    build_fix(Applicability::Unsafe, replacements)
+    let edits = replacements.into_iter().map(Into::into);
+    Some(Draft::new(Applicability::Unsafe, edits))
 }
 
 pub(crate) fn collect_identifiers(root: &Root) -> BTreeSet<String> {
@@ -62,7 +63,7 @@ pub(crate) fn harden_fix(
     root: &Root,
     src: &str,
     line: usize,
-) -> Option<Fix> {
+) -> Option<Draft> {
     let replacements = match rule {
         "disabled-test" => fix_disabled_test(language, src, line)?,
         "flaky-test-heuristic" if language == SupportLang::Python => {
@@ -70,11 +71,8 @@ pub(crate) fn harden_fix(
         }
         _ => return None,
     };
-    build_fix(Applicability::Unsafe, replacements)
-}
-
-fn build_fix(level: Applicability, replacements: Vec<Replacement>) -> Option<Fix> {
-    Some(Fix::simple(level, validate_edits(replacements)?))
+    let edits = replacements.into_iter().map(Into::into);
+    Some(Draft::new(Applicability::Unsafe, edits))
 }
 
 fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
@@ -1005,6 +1003,8 @@ mod tests {
             &finding.spans,
             &mut used_names,
         )?;
+        let source = xpd_fix::FileSource::python(view.root(src));
+        let fix = xpd_fix::FileFix::new(&source, fix, xpd_fix::Consent::None).expect("checked fix");
         Some(fix.apply(src))
     }
 

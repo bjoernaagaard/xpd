@@ -147,6 +147,7 @@ impl Compiler {
         if self.shared.facts(matcher).kinds.is_none() {
             return Err("the rule does not say which kinds of nodes it matches".to_owned());
         }
+        let (fix, rewriters) = self.document_fix(document, &names)?;
         let pack = self.pack(source.pack);
         let documents = &mut self.shared.program.documents;
         documents.push(RuleDocument {
@@ -156,6 +157,8 @@ impl Compiler {
             severity: severity(document),
             matcher,
             required: Vec::new(),
+            fix,
+            rewriters,
         });
         Ok(Compiled::Document(DocumentId(number(documents.len() - 1))))
     }

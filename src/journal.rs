@@ -1,5 +1,7 @@
 //! Atomic rollback journal that snapshots and restores files around multi-file rewrites.
 
+#![expect(dead_code, reason = "pending owner-confirmed deletion")]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Write as _};

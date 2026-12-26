@@ -15,6 +15,7 @@ use ast_grep_core::{Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use bit_set::BitSet;
 use rayon::prelude::*;
+use xpd_fix::edit::{range_of, text_of};
 use xpd_lint::Scratch;
 use xpd_python::SyntaxView;
 use xpd_rules::bundled_linter;
@@ -33,6 +34,8 @@ pub struct Hit {
     pub start: usize,
     pub end: usize,
     pub captures: BTreeMap<String, Option<(usize, usize)>>,
+    /// The bytes that the `fix` of the document replaces, and what it writes there.
+    pub fix: Option<(usize, usize, String)>,
 }
 
 struct Document {
@@ -169,7 +172,7 @@ impl Reference {
                     continue;
                 }
                 if let Some(found) = candidate.config.matcher.match_node(node.clone()) {
-                    hits.push(hit(&candidate.name, &found));
+                    hits.push(hit(&candidate.name, &candidate.config, &found));
                 }
             }
         }
@@ -178,7 +181,16 @@ impl Reference {
     }
 }
 
-fn hit(name: &str, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Hit {
+fn hit(
+    name: &str,
+    config: &RuleConfig<SupportLang>,
+    found: &NodeMatch<'_, StrDoc<SupportLang>>,
+) -> Hit {
+    let fix = config.fixer.first().map(|fixer| {
+        let edit = found.make_edit(&config.matcher, fixer);
+        let text = String::from_utf8(edit.inserted_text).expect("a fix writes text");
+        (edit.position, edit.position + edit.deleted_length, text)
+    });
     let env = found.get_env();
     let captures = env
         .get_matched_variables()
@@ -203,6 +215,7 @@ fn hit(name: &str, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Hit {
         start: found.range().start,
         end: found.range().end,
         captures,
+        fix,
     }
 }
 
@@ -238,13 +251,14 @@ pub fn compiled_hits_for_packs(source: &str, packs: &BitSet, scratch: &mut Scrat
     let program = linter.program();
     let view = SyntaxView::parse(source);
     let (matches, _) = linter.scan(&view, source, packs, scratch);
+    let mut session = linter.session(&view, source);
     let mut hits: Vec<Hit> = matches
         .iter()
         .map(|found| {
             let document = program.document(found.document);
             let captures = found.captures.iter().map(|captured| {
                 let name = program.capture_name(captured.capture);
-                let name = if captured.multiple {
+                let name = if captured.is_multiple() {
                     format!("$$${name}")
                 } else {
                     name.to_owned()
@@ -265,6 +279,10 @@ pub fn compiled_hits_for_packs(source: &str, packs: &BitSet, scratch: &mut Scrat
                 start: found.start as usize,
                 end: found.end as usize,
                 captures: captures.collect(),
+                fix: session.fix(found).map(|edit| {
+                    let range = range_of(&edit);
+                    (range.start, range.end, text_of(&edit).to_owned())
+                }),
             }
         })
         .collect();

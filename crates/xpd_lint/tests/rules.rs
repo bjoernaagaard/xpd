@@ -1,11 +1,11 @@
 //! Rules from YAML to matches.
 
+use xpd_fix::edit::splice;
 use xpd_lint::{Linter, NativeMatch, NativeRule, Rule, Scratch};
 use xpd_python::{SynKind, SyntaxView};
 use xpd_rule_compiler::{Compiled, Compiler, RuleSource, Utilities, parse_documents};
 
-/// The text of each match of `rule`, with `NAME=text` for each metavariable that holds a node.
-fn matches(rule: &str, utilities: &str, source: &str) -> Vec<String> {
+fn linter(rule: &str, utilities: &str) -> Linter {
     let documents = parse_documents(&format!("language: python\n{rule}")).unwrap();
     let utilities = Utilities::new("test", parse_documents(utilities).unwrap_or_default());
     let mut compiler = Compiler::default();
@@ -17,7 +17,12 @@ fn matches(rule: &str, utilities: &str, source: &str) -> Vec<String> {
         utilities: &utilities,
     });
     assert!(matches!(compiled, Compiled::Document(_)), "{compiled:?}");
-    let linter = Linter::new(compiler.finish().0);
+    Linter::new(compiler.finish().0)
+}
+
+/// The text of each match of `rule`, with `NAME=text` for each metavariable that holds a node.
+fn matches(rule: &str, utilities: &str, source: &str) -> Vec<String> {
+    let linter = linter(rule, utilities);
     let packs = linter.packs(|_| true);
     let view = SyntaxView::parse(source);
     let (found, _) = linter.scan(&view, source, &packs, &mut Scratch::default());
@@ -35,6 +40,60 @@ fn matches(rule: &str, utilities: &str, source: &str) -> Vec<String> {
             parts.join(" ")
         })
         .collect()
+}
+
+/// `source` after the fix of the first match of `rule`.
+fn fixed(rule: &str, source: &str) -> String {
+    let linter = linter(rule, "");
+    let packs = linter.packs(|_| true);
+    let view = SyntaxView::parse(source);
+    let (found, _) = linter.scan(&view, source, &packs, &mut Scratch::default());
+    let edit = linter.session(&view, source).fix(&found[0]).unwrap();
+    splice(source, &[edit])
+}
+
+#[test]
+fn a_template_keeps_the_indent_of_what_it_copies() {
+    let rule = "rule: { pattern: $F($$$ARGS) }\nfix: |-\n  with $F:\n      run($$$ARGS)";
+    let source = "if a:\n    f(\n        # why\n        b,\n    )\n";
+    let expected = "if a:\n    with f:\n        run(# why\n        b,)\n";
+    assert_eq!(fixed(rule, source), expected);
+}
+
+#[test]
+fn an_expansion_moves_the_ends_of_a_fix() {
+    let rule = r"
+rule: { kind: keyword_argument, regex: '^n=' }
+fix: { template: '', expandStart: { regex: '^,$' } }";
+    assert_eq!(fixed(rule, "f(a, n=1, b=2)\n"), "f(a, b=2)\n");
+    assert_eq!(fixed(rule, "f(n=1, b=2)\n"), "f(, b=2)\n");
+}
+
+#[test]
+fn transforms_can_read_each_other() {
+    let rule = r"
+rule: { pattern: $F($A) }
+transform:
+  NAME: { convert: { source: $BARE, toCase: snakeCase } }
+  BARE: substring($A, startChar=1, endChar=-1)
+fix: $F.$NAME()";
+    assert_eq!(fixed(rule, "f('maxIter')\n"), "f.max_iter()\n");
+}
+
+#[test]
+fn a_rewriter_reads_the_metavariables_of_its_rule() {
+    let rule = r"
+rule: { pattern: $F($$$ARGS) }
+rewriters:
+- id: keyword
+  rule: { kind: keyword_argument, has: { field: name, pattern: $K }, all: [{ has: { field: value, pattern: $V } }] }
+  fix: '$F.$K: $V'
+transform:
+  PAIRS: { rewrite: { source: $$$ARGS, rewriters: [keyword], joinBy: ' | ' } }
+  TEXT: { rewrite: { source: $$$ARGS, rewriters: [keyword] } }
+fix: '{$PAIRS; $TEXT}'";
+    let expected = "{f.a: 1 | f.b: 2; x, f.a: 1, f.b: 2}\n";
+    assert_eq!(fixed(rule, "f(x, a=1, b=2)\n"), expected);
 }
 
 /// The metavariable keeps the last of the equal nodes, as in ast-grep.
