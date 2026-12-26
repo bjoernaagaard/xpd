@@ -33,7 +33,7 @@ pub struct Match {
     pub kind: SynKind,
     pub start: u32,
     pub end: u32,
-    /// In the order of [`CaptureId`].
+    /// In the order of [`xpd_rule_ir::CaptureId`].
     pub captures: Vec<Captured>,
 }
 
