@@ -643,7 +643,7 @@ fn is_markdown(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "md")
 }
 
-/// The `RuleSource` literals and parsed rules for the utility rules in `utils`.
+/// The `RuleSource` literals and parsed documents for the utility rules in `utils`.
 fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<String, Value>)> {
     let mut sources = Vec::new();
     let mut parsed = BTreeMap::new();
@@ -658,14 +658,16 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
             .with_context(|| format!("{path}: the folder holds <utility id>.yml files"))?;
         let yaml =
             fs::read_to_string(&file).with_context(|| format!("cannot read {}", file.display()))?;
-        let documents: Vec<Value> =
+        let mut documents: Vec<Value> =
             ast_grep_config::from_multiple(&yaml).with_context(|| file.display().to_string())?;
         ensure!(
             matches!(documents.as_slice(), [document] if yaml_id(document) == Some(id)),
             "{path}: the file must hold one utility rule with the id {id:?}"
         );
-        if let Some(rule) = documents[0].get("rule") {
-            parsed.insert(id.to_owned(), rule.clone());
+        if let Some(document) = documents.pop()
+            && document.get("rule").is_some()
+        {
+            parsed.insert(id.to_owned(), document);
         }
         let include = include(&format!("/{path}"));
         sources.push(format!(
