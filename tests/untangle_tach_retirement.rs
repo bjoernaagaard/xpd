@@ -1,11 +1,12 @@
 //! Frozen boundary-table acceptance tests for the tach-retirement untangle rules (`SPEC.md`).
 
 use std::fs;
-use std::path::Path;
-use std::process::Command;
 
 use serde_json::Value;
 use tempfile::TempDir;
+
+mod untangle_common;
+use untangle_common::{rule_hits, run_check, write_files};
 
 const PACKAGE_CYCLE_FILES: &[(&str, &str)] = &[
     (
@@ -197,63 +198,11 @@ const UNUSED_DEPENDENCY_VENV: &[(&str, &str, &str)] = &[
     ),
 ];
 
-fn write_files(root: &Path, files: &[(&str, &str)]) {
-    for &(rel, content) in files {
-        let path = root.join(rel);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent directories");
-        }
-        fs::write(&path, content).expect("write fixture file");
-    }
-}
-
 fn workspace(pyproject: &str, files: &[(&str, &str)]) -> TempDir {
     let dir = TempDir::new().expect("create temp workspace");
     fs::write(dir.path().join("pyproject.toml"), pyproject).expect("write pyproject.toml");
     write_files(dir.path(), files);
     dir
-}
-
-fn run_check(root: &Path, args: &[&str]) -> Vec<Value> {
-    let output = Command::new(env!("CARGO_BIN_EXE_xpd"))
-        .current_dir(root)
-        .env("XPD_NO_CACHE", "1")
-        .env_remove("VIRTUAL_ENV")
-        .arg("check")
-        .args(args)
-        .args(["--rule", "untangle", "--format", "json"])
-        .output()
-        .expect("run xpd check");
-    assert!(
-        output.status.code() != Some(2),
-        "xpd check failed with exit 2: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let parsed: Value = serde_json::from_slice(&output.stdout).expect("parse xpd JSON report");
-    parsed["issues"]
-        .as_array()
-        .expect("issues array in JSON report")
-        .clone()
-}
-
-fn rule_hits(issues: &[Value], rule: &str) -> Vec<(String, u64)> {
-    let mut hits: Vec<(String, u64)> = issues
-        .iter()
-        .filter(|i| i["package"].as_str() == Some("untangle") && i["rule"].as_str() == Some(rule))
-        .map(|i| {
-            (
-                i["file"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .replace('\\', "/")
-                    .trim_start_matches("./")
-                    .to_owned(),
-                i["line"].as_u64().unwrap_or(0),
-            )
-        })
-        .collect();
-    hits.sort();
-    hits
 }
 
 fn plan_kinds(issues: &[Value], rule: &str) -> Vec<String> {
@@ -270,7 +219,7 @@ fn package_cycle_boundary_table() {
         "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n",
         PACKAGE_CYCLE_FILES,
     );
-    let issues = run_check(dir.path(), &["."]);
+    let issues = run_check(dir.path(), &["."], None);
     let hits = rule_hits(&issues, "package-cycle");
     assert_eq!(
         hits,
@@ -295,7 +244,7 @@ fn bypassed_package_facade_boundary_table() {
         "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n",
         FACADE_FILES,
     );
-    let issues = run_check(dir.path(), &["."]);
+    let issues = run_check(dir.path(), &["."], None);
     let hits = rule_hits(&issues, "bypassed-package-facade");
     assert_eq!(
         hits,
@@ -308,7 +257,7 @@ fn bypassed_package_facade_boundary_table() {
          only, got {hits:?}"
     );
 
-    run_check(dir.path(), &[".", "--fix", "--unsafe-fixes"]);
+    run_check(dir.path(), &[".", "--fix", "--unsafe-fixes"], None);
     let fixed = fs::read_to_string(dir.path().join("pkg/adequacy/margin.py"))
         .expect("read fixed margin.py");
     let lines: Vec<&str> = fixed.lines().collect();
@@ -341,7 +290,7 @@ fn unused_dependency_boundary_table() {
         ("pyproject.toml".to_owned(), 17),
     ];
 
-    let issues = run_check(dir.path(), &["."]);
+    let issues = run_check(dir.path(), &["."], None);
     let hits = rule_hits(&issues, "unused-dependency");
     assert_eq!(
         hits, expected,
@@ -355,7 +304,7 @@ fn unused_dependency_boundary_table() {
          remove-project-dependency plan, got {plans:?}"
     );
 
-    let narrowed = run_check(dir.path(), &["pkg/plugins.py"]);
+    let narrowed = run_check(dir.path(), &["pkg/plugins.py"], None);
     let narrowed_hits = rule_hits(&narrowed, "unused-dependency");
     assert_eq!(
         narrowed_hits, expected,
@@ -364,7 +313,7 @@ fn unused_dependency_boundary_table() {
     );
 
     fs::remove_dir_all(dir.path().join(".venv")).expect("remove venv");
-    let silent = run_check(dir.path(), &["."]);
+    let silent = run_check(dir.path(), &["."], None);
     let silent_hits = rule_hits(&silent, "unused-dependency");
     assert!(
         silent_hits.is_empty(),

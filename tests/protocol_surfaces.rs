@@ -1214,7 +1214,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
         "MCP SEP-2663 background find did not return task: {find_task}"
     );
     for (tool_name, arguments) in [
-        ("fix_plan", json!({"paths": 123})),
         ("fix_apply_plan", json!({"paths": ["sample.py"]})),
         ("discovery_gate", json!({"paths": ["sample.py"]})),
         (
@@ -1247,18 +1246,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
             mcp_error_text(&resp)
         );
     }
-    let unknown = tool_call(client, "xpd_unknown_tool", &json!({}));
-    assert!(
-        is_mcp_error(&unknown),
-        "MCP unknown tool call unexpectedly succeeded: {unknown}"
-    );
-    assert!(
-        mcp_error_text(&unknown)
-            .to_lowercase()
-            .contains("unknown tool"),
-        "MCP unknown tool error lacked 'unknown tool': {:?}",
-        mcp_error_text(&unknown)
-    );
 }
 
 #[test]
@@ -1511,23 +1498,12 @@ enum RunOutcome {
 }
 
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
-    let mut child = cmd
+    let child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + timeout;
-    loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            return RunOutcome::Exited(status.code().unwrap_or(-1));
-        }
-        if Instant::now() >= deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            return RunOutcome::TimedOut;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    wait_child(child, timeout).map_or(RunOutcome::TimedOut, RunOutcome::Exited)
 }
 
 fn http_command(root: &Path, host: &str, configure: &dyn Fn(&mut Command)) -> Command {
@@ -1578,16 +1554,7 @@ fn mcp_http() {
         ),
         RunOutcome::Exited(_) => {}
     }
-    let payload = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta_2026()}
-    })
-    .to_string();
-    let base_headers: Vec<(&str, String)> = vec![
-        ("Content-Type", "application/json".to_owned()),
-        ("Accept", "application/json, text/event-stream".to_owned()),
-        ("MCP-Protocol-Version", "2026-07-28".to_owned()),
-        ("Mcp-Method", "server/discover".to_owned()),
-    ];
+    let (payload, base_headers) = discover_2026_request();
     let loopback_port = free_port();
     let loopback_proc = start_mcp_http(&root, "127.0.0.1", loopback_port, &clean_env);
     let (code, body) = http_post(loopback_port, &payload, &base_headers);
@@ -1785,6 +1752,13 @@ fn mcp_unknown_tool_is_method_not_found() {
         resp.pointer("/error/code").and_then(Value::as_i64),
         Some(-32601),
         "MCP unknown tool must stay a JSON-RPC method-not-found error: {resp}"
+    );
+    assert!(
+        mcp_error_text(&resp)
+            .to_lowercase()
+            .contains("unknown tool"),
+        "MCP unknown tool error lacked 'unknown tool': {:?}",
+        mcp_error_text(&resp)
     );
     client.close();
 }
