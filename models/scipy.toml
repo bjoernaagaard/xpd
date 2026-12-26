@@ -1,0 +1,18 @@
+library = "scipy"
+
+[sets]
+pure_functions = [
+  "special.erf",
+  "special.erfc",
+  "special.expit",
+  "special.gamma",
+  "special.gammaln",
+  "special.logit",
+  "stats.norm.cdf",
+  "stats.norm.isf",
+  "stats.norm.logcdf",
+  "stats.norm.logpdf",
+  "stats.norm.pdf",
+  "stats.norm.ppf",
+  "stats.norm.sf",
+]

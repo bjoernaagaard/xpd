@@ -1,0 +1,309 @@
+library = "numpy"
+
+[classes]
+ndarray = "array"
+
+[[arrays]]
+array = "argument"
+dtype = "promoted"
+ndim = "argument"
+names = [
+  "abs",
+  "absolute",
+  "arccos",
+  "arccosh",
+  "arcsin",
+  "arcsinh",
+  "arctan",
+  "arctan2",
+  "arctanh",
+  "cbrt",
+  "ceil",
+  "clip",
+  "cos",
+  "cosh",
+  "deg2rad",
+  "degrees",
+  "exp",
+  "exp2",
+  "expm1",
+  "fabs",
+  "floor",
+  "fmax",
+  "fmin",
+  "fmod",
+  "hypot",
+  "log",
+  "log10",
+  "log1p",
+  "log2",
+  "logaddexp",
+  "maximum",
+  "minimum",
+  "mod",
+  "negative",
+  "positive",
+  "power",
+  "rad2deg",
+  "radians",
+  "reciprocal",
+  "remainder",
+  "rint",
+  "round",
+  "sign",
+  "sin",
+  "sinh",
+  "sqrt",
+  "square",
+  "tan",
+  "tanh",
+  "trunc",
+]
+
+[[arrays]]
+dtype = "bool"
+ndim = "argument"
+finite = "always"
+names = [
+  "isclose",
+  "isfinite",
+  "isinf",
+  "isnan",
+  "isneginf",
+  "isposinf",
+  "logical_and",
+  "logical_not",
+  "logical_or",
+  "logical_xor",
+]
+
+[[arrays]]
+dtype = "float64"
+dtype_keyword = true
+ndim = "shape"
+finite = "always"
+names = ["ones", "zeros"]
+
+[[arrays]]
+dtype = "float64"
+dtype_keyword = true
+ndim = "shape"
+names = ["empty"]
+
+[[arrays]]
+dtype = "fill"
+dtype_keyword = true
+ndim = "shape"
+names = ["full"]
+
+[[arrays]]
+dtype = "float64"
+dtype_keyword = true
+ndim = 2
+finite = "always"
+names = ["eye", "identity"]
+
+[[arrays]]
+dtype = "argument"
+ndim = "argument-or-matrix"
+finite = "argument"
+names = ["tril", "triu"]
+
+[[arrays]]
+dtype = "real"
+dtype_keyword = true
+ndim = 1
+finite = "always"
+names = ["arange"]
+
+[[arrays]]
+dtype = "float64"
+dtype_keyword = true
+ndim = 1
+finite = "always"
+names = ["linspace"]
+
+[[arrays]]
+dtype = "argument"
+ndim = "flat-without-axis"
+names = ["append"]
+
+[[arrays]]
+dtype = "real-float"
+ndim = 2
+names = ["column_stack", "linalg.inv", "linalg.pinv"]
+
+[[arrays]]
+dtype = "argument"
+dtype_keyword = true
+ndim = "literal"
+names = ["array", "asarray", "atleast_1d"]
+
+[[slots]]
+requires_ndim = 2
+values = [
+  { slot = 0, dtype = "real-float", ndim = 1 },
+  { slot = 1, dtype = "real-float", ndim = 2 },
+]
+names = ["linalg.eigh"]
+
+[[slots]]
+values = [
+  { slot = 0, dtype = "both-arguments", ndim = "second-argument" },
+  { slot = 2, array = "never", dtype = "int", ndim = 0, finite = "always" },
+]
+names = ["linalg.lstsq"]
+
+[[array_methods]]
+array = "always"
+dtype = "real-float"
+ndim = 2
+names = ["toarray", "todense"]
+
+[[array_methods]]
+array = "argument"
+dtype = "cast"
+ndim = "argument"
+names = ["astype"]
+
+[[array_methods]]
+array = "argument"
+dtype = "argument"
+ndim = "argument"
+finite = "argument"
+sequence = "argument"
+names = ["copy"]
+
+[[array_methods]]
+array = "argument"
+dtype = "argument"
+ndim = 1
+finite = "argument"
+names = ["flatten", "ravel"]
+
+[[array_methods]]
+array = "shape"
+dtype = "real-float"
+ndim = "shape"
+names = ["normal", "random", "standard_normal", "uniform"]
+
+[sets]
+receiver_writers = ["fill", "put"]
+receiver_reshapers = ["resize"]
+argument_writers = [
+  "copyto",
+  "fill_diagonal",
+  "place",
+  "put",
+  "put_along_axis",
+  "putmask",
+  "random.shuffle",
+]
+elementwise = [
+  "abs",
+  "absolute",
+  "arccos",
+  "arccosh",
+  "arcsin",
+  "arcsinh",
+  "arctan",
+  "arctan2",
+  "arctanh",
+  "cbrt",
+  "ceil",
+  "clip",
+  "cos",
+  "cosh",
+  "deg2rad",
+  "degrees",
+  "exp",
+  "exp2",
+  "expm1",
+  "fabs",
+  "floor",
+  "fmax",
+  "fmin",
+  "fmod",
+  "hypot",
+  "log",
+  "log10",
+  "log1p",
+  "log2",
+  "logaddexp",
+  "maximum",
+  "minimum",
+  "mod",
+  "negative",
+  "positive",
+  "power",
+  "rad2deg",
+  "radians",
+  "reciprocal",
+  "remainder",
+  "rint",
+  "round",
+  "sign",
+  "sin",
+  "sinh",
+  "sqrt",
+  "square",
+  "tan",
+  "tanh",
+  "trunc",
+]
+predicates = [
+  "isclose",
+  "isfinite",
+  "isinf",
+  "isnan",
+  "isneginf",
+  "isposinf",
+  "logical_and",
+  "logical_not",
+  "logical_or",
+  "logical_xor",
+]
+pure_functions = [
+  "abs",
+  "arccos",
+  "arcsin",
+  "arctan",
+  "arctan2",
+  "argmax",
+  "argmin",
+  "ceil",
+  "clip",
+  "cos",
+  "dot",
+  "exp",
+  "expm1",
+  "fabs",
+  "floor",
+  "isfinite",
+  "isinf",
+  "isnan",
+  "linalg.norm",
+  "log",
+  "log10",
+  "log1p",
+  "log2",
+  "matmul",
+  "max",
+  "mean",
+  "median",
+  "min",
+  "percentile",
+  "prod",
+  "quantile",
+  "round",
+  "sin",
+  "sinh",
+  "sqrt",
+  "std",
+  "sum",
+  "tan",
+  "tanh",
+  "unique",
+  "var",
+  "where",
+]

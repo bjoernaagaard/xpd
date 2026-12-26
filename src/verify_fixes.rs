@@ -76,7 +76,7 @@ fn verify_file(
     cache: &ScanCache<'_>,
     settings: &crate::settings::Settings,
     allowed: Applicability,
-    loaded: &mut dyn FnMut(&str) -> bool,
+    loaded: &mut (dyn FnMut(&str) -> bool + Send),
 ) -> Result<Option<FileResult>> {
     let mut result = FileResult::default();
     let Some(first) = cache.fix_without_report(
@@ -648,7 +648,7 @@ fn verify_workflow_pack(
     ctx: &WorkflowVerifyCtx<'_>,
     file: File<'_>,
     original: &str,
-    loaded: &mut dyn FnMut(&str) -> bool,
+    loaded: &mut (dyn FnMut(&str) -> bool + Send),
     result: &mut FileResult,
 ) -> Result<()> {
     let Some(pack_name) = workflow_pack_for_path(file.path) else {

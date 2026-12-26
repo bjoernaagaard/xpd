@@ -1,7 +1,12 @@
 //! The limits on the work of the compiled engine.
 
+use std::ops::Range;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use rayon::ThreadPoolBuilder;
+use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
+use xpd_facts::{FactsHost, is_modelled};
 use xpd_lint::{ScanStats, Scratch};
 use xpd_python::SyntaxView;
 use xpd_rules::bundled_linter;
@@ -52,6 +57,88 @@ fn samples_scan_within_the_limits() {
             f64::from(lines) / time.as_secs_f64() >= 45_000.0,
             "{lines} lines in {time:?}"
         );
+    }
+}
+
+#[derive(Debug, Default)]
+struct FactWork {
+    unmatched_nodes: u64,
+    values: u64,
+    type_queries: u64,
+}
+
+fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
+    let linter = bundled_linter();
+    let host = FactsHost::new(&corpus::repository());
+    let program = linter.program();
+    files
+        .par_iter()
+        .map_init(Scratch::default, |scratch, (path, source)| {
+            let view = SyntaxView::parse(source);
+            let (matches, stats) = linter.scan(&view, source, &gated_packs(source), scratch);
+            let modelled: Vec<_> = (matches.iter())
+                .filter(|found| {
+                    let pack = program.documents[found.document.index()].pack;
+                    is_modelled(&program.packs[usize::from(pack.0)])
+                })
+                .collect();
+            let unmatched = stats.nodes_visited - matches.len() as u64;
+            if modelled.is_empty() {
+                return FactWork {
+                    unmatched_nodes: unmatched,
+                    ..FactWork::default()
+                };
+            }
+            let facts = host.file(Some(path), source);
+            let bytes = |range: &Range<u32>| range.start as usize..range.end as usize;
+            let mut asked = 0;
+            for found in modelled {
+                facts.is_foreign(&bytes(&(found.start..found.end)));
+                for captured in found.captures.iter().filter(|captured| !captured.multiple) {
+                    if let Some(range) = &captured.range {
+                        facts.fact(&bytes(range));
+                        asked += 1;
+                    }
+                }
+            }
+            FactWork {
+                unmatched_nodes: unmatched,
+                values: asked,
+                type_queries: facts.type_queries() as u64,
+            }
+        })
+        .reduce(FactWork::default, |a, b| FactWork {
+            unmatched_nodes: a.unmatched_nodes + b.unmatched_nodes,
+            values: a.values + b.values,
+            type_queries: a.type_queries + b.type_queries,
+        })
+}
+
+#[test]
+fn facts_answer_within_the_limits() {
+    let threads = ThreadPoolBuilder::new().num_threads(8).build().unwrap();
+    let samples = corpus::samples();
+    let only = |name: &str| -> Vec<_> {
+        (samples.iter().filter(|(path, _)| path.ends_with(name)))
+            .cloned()
+            .collect()
+    };
+    let limits = [
+        ("samples", samples.clone(), 150),
+        ("samples/good.py", only("samples/good.py"), 15),
+        (
+            "samples/pandas/chaining.py",
+            only("samples/pandas/chaining.py"),
+            15,
+        ),
+    ];
+    for (name, files, limit) in limits {
+        let (work, time) = fastest(|| threads.install(|| scan_with_facts(&files)));
+        println!("{name}: {work:?} in {time:?}");
+        assert!(work.type_queries * 20 <= work.unmatched_nodes, "{work:?}");
+        if TIMED {
+            assert!(time <= Duration::from_millis(limit), "{name}: {time:?}");
+        }
     }
 }
 

@@ -55,6 +55,7 @@ impl<'t> FileIndex<'t> {
 
 /// A pack's library as one file uses it, which a value proof starts from.
 #[derive(Clone, Copy)]
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) struct Library<'p, 't> {
     pub(crate) index: &'p FileIndex<'t>,
     /// The name the library is imported by.
@@ -72,6 +73,7 @@ pub(crate) struct Origin<'t> {
 }
 
 /// The statement or the parameter that binds a name.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) enum Binding<'t> {
     /// The nearest earlier statement that binds the name is `name = value`. The value is `None`
     /// for `name: T`, which declares the name and assigns nothing.
@@ -82,6 +84,7 @@ pub(crate) enum Binding<'t> {
 }
 
 /// One parameter of a `def`.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) struct Parameter<'t> {
     function: Node<'t>,
     name: String,
@@ -98,6 +101,7 @@ pub(crate) struct Parameter<'t> {
 /// annotation that `proof` matches, as in `fig: go.Figure`, stands for the value. The variable
 /// is proven when `proof` matches each of them, its constructor or type is bound to an import
 /// of `library`, and there is at least one.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_, '_>) -> bool {
     let mut proven = false;
     let mut followed = HashSet::new();
@@ -136,6 +140,7 @@ pub(crate) fn holds<M: Matcher>(usage: &Node<'_>, proof: &M, library: Library<'_
 }
 
 /// Matches a value only when the imports captured by the shape still bind its aliases.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 fn matches<M: Matcher>(value: &Node<'_>, proof: &M, library: Library<'_, '_>) -> bool {
     proof
         .match_node(value.clone())
@@ -145,6 +150,7 @@ fn matches<M: Matcher>(value: &Node<'_>, proof: &M, library: Library<'_, '_>) ->
 /// The constructor or annotation must start at a name currently imported from this library, or
 /// at the expression that stands for its module in this file. Follow method chains to their
 /// constructor, without treating data arguments as imports.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 fn library_value(value: &Node<'_>, library: Library<'_, '_>) -> bool {
     if (library.stand_in).is_some_and(|stand_in| stand_in.match_node(value.clone()).is_some()) {
         return true;
@@ -308,6 +314,7 @@ pub(crate) fn import_binding(bound: &Node<'_>) -> Option<String> {
 /// Checks the import aliases a syntactic match used, at their references in `context`.
 /// ast-grep unifies repeated captures by text, so the capture can point at the import rather
 /// than the reference. Both must refer to the same binding, not merely spell the same name.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) fn imports_match(
     found: &NodeMatch<'_, StrDoc<SupportLang>>,
     context: &Node<'_>,
@@ -674,6 +681,7 @@ fn parameter<'t>(function: &Node<'t>, name: &str) -> Option<Origin<'t>> {
 /// `None` when the file does not show every call: the function is a method or has a decorator,
 /// its name is used for something other than a call, or a call fills the parameter in a way
 /// that cannot be read, such as `**options`. A function that is never called gives no arguments.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 fn passed<'t>(parameter: &Parameter<'t>) -> Option<Vec<Node<'t>>> {
     let function = &parameter.function;
     let around = function.parent()?;
@@ -707,6 +715,7 @@ fn passed<'t>(parameter: &Parameter<'t>) -> Option<Vec<Node<'t>>> {
 
 /// What `call` passes for `parameter`. `None` when the call leaves it to the default, or holds
 /// `*args` or `**kwargs`, which can fill any parameter.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 fn argument<'t>(call: &Node<'t>, parameter: &Parameter<'t>) -> Option<Node<'t>> {
     let arguments = call
         .field("arguments")

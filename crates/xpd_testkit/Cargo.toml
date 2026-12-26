@@ -21,6 +21,7 @@ xpd_rules.workspace = true
 
 [dev-dependencies]
 rayon.workspace = true
+xpd_facts.workspace = true
 xpd_rule_ir.workspace = true
 
 [lints]

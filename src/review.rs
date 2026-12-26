@@ -69,7 +69,7 @@ pub(crate) fn review_with_lazy_packs(
     let was_cached: Vec<bool> = preloaded.iter().map(Option::is_some).collect();
     let had_all_hits = !preloaded.is_empty() && was_cached.iter().all(|&hit| hit);
     let mut outcome = {
-        let cache = ScanCache::for_env(catalog, lazy.installed);
+        let cache = ScanCache::for_env(catalog, lazy.installed).in_project(request.root);
         let batch = ReviewBatch {
             root: request.root,
             files: request.files,
@@ -129,7 +129,7 @@ pub(crate) fn review_with_lazy_packs(
         lazy.installed,
         Some(&lazy.demand),
     )?;
-    let cache = ScanCache::for_env(catalog, lazy.installed);
+    let cache = ScanCache::for_env(catalog, lazy.installed).in_project(request.root);
     rescan_modified(
         request.root,
         request.files,

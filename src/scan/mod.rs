@@ -17,6 +17,7 @@ use ast_grep_core::matcher::MatcherExt;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
+use xpd_facts::FactsHost;
 
 use crate::catalog::Catalog;
 use crate::detection::Detected;
@@ -27,7 +28,7 @@ use crate::pack_names::OWN_PACK;
 use crate::package_check::Calls;
 use crate::python_ast::{is_optuna_integration_symbol, is_optuna_search_cv, resolved_call};
 use crate::report::{Issue, Position, RelatedLocation};
-use crate::rule::Rule;
+use crate::rule::{FactsOf, Rule};
 use crate::rule_id::RuleId;
 use crate::settings::Settings;
 use crate::severity::Severity;
@@ -135,7 +136,7 @@ pub(crate) fn scan(
 ) -> Result<Scanned> {
     use rayon::iter::{IntoParallelRefIterator, ParallelIterator};
 
-    let cache = ScanCache::new(catalog);
+    let cache = ScanCache::new(catalog).in_project(root);
     let per_file = files
         .par_iter()
         .map(|path| {
@@ -164,7 +165,7 @@ pub(crate) fn scan_source(
     cache: &ScanCache<'_>,
     settings: &Settings,
     fix: Option<Applicability>,
-    loaded: impl FnMut(&str) -> bool,
+    loaded: impl FnMut(&str) -> bool + Send,
 ) -> Result<ScannedFile> {
     let Some(source) = source else {
         return Ok(None);
@@ -378,6 +379,7 @@ pub(crate) struct ScanCache<'c> {
     /// The bundled packs that a file can activate.
     modules: HashSet<&'c str>,
     plans: RwLock<HashMap<ScanKey, Arc<ScanPlan<'c>>>>,
+    facts: FactsHost,
 }
 
 impl<'c> ScanCache<'c> {
@@ -424,6 +426,14 @@ impl<'c> ScanCache<'c> {
                 .map(|pack| pack.module.as_str())
                 .collect(),
             plans: RwLock::default(),
+            facts: FactsHost::new(Path::new("/")),
+        }
+    }
+
+    pub(crate) fn in_project(self, root: &Path) -> Self {
+        Self {
+            facts: FactsHost::new(root),
+            ..self
         }
     }
 
@@ -520,18 +530,14 @@ fn retain_rule_matches<'p, 'r>(
     rule: &'p Rule,
     raw: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
     disk: Option<&Path>,
+    facts: &FactsOf<'_>,
 ) -> Option<MatchedRule<'p, 'r>> {
-    let retain_ctx = crate::rule::RetainContext {
-        frames: &parsed.frames,
-        arrays: &parsed.arrays,
-        keys: &parsed.keys,
-    };
     let mut matches = rule.retain_matches(
         parsed.root,
         raw,
         disk,
-        pack.library_in(parsed.root, parsed.src, parsed.index()),
-        &retain_ctx,
+        pack.library_in(parsed.root, parsed.src),
+        facts,
     );
     if rule.id.package() == "python"
         && rule.id.name() == "pass-through-function"
@@ -963,12 +969,14 @@ fn matched_rules<'p, 'r>(
     parsed: &Parsed<'r>,
     plan: &ScanPlan<'p>,
     file: File<'_>,
+    host: &FactsHost,
 ) -> (Vec<MatchedRule<'p, 'r>>, bool) {
     let mut cross_file = false;
     let raw = match parsed.detected {
         Some(detected) => plan.compiled_matches(parsed, detected),
         None => plan.ast_grep_matches(parsed),
     };
+    let facts = FactsOf::new(host, file.disk, parsed.src);
     let found = raw
         .into_iter()
         .filter(|(_, raw)| !raw.is_empty())
@@ -976,9 +984,10 @@ fn matched_rules<'p, 'r>(
             if rule.has_unless_imported() {
                 cross_file = true;
             }
-            retain_rule_matches(parsed, pack, rule, raw, file.disk)
+            retain_rule_matches(parsed, pack, rule, raw, file.disk, &facts)
         })
         .collect();
+    cross_file |= facts.cross_files();
     (found, cross_file)
 }
 
@@ -1136,12 +1145,14 @@ fn validated_batch(
 }
 
 pub(crate) fn fix_source(
+    root: &Path,
     file: File<'_>,
     source: String,
     catalog: &Catalog,
     allowed: Applicability,
 ) -> Fixed {
     ScanCache::new(catalog)
+        .in_project(root)
         .fix(file, source, allowed, None, |_| true, |_| {})
         .expect("all packs available")
         .0
@@ -1154,8 +1165,8 @@ impl ScanCache<'_> {
         source: String,
         allowed: Applicability,
         report: Option<&Settings>,
-        loaded: impl FnMut(&str) -> bool,
-        record: impl FnMut(&RuleId),
+        loaded: impl FnMut(&str) -> bool + Send,
+        record: impl FnMut(&RuleId) + Send,
     ) -> Option<(Fixed, Linted)> {
         let default_settings = Settings::default();
         let active_settings = report.unwrap_or(&default_settings);
@@ -1164,15 +1175,17 @@ impl ScanCache<'_> {
         } else {
             FixReport::Skip
         };
-        self.fix_inner(
-            file,
-            source,
-            allowed,
-            active_settings,
-            report_mode,
-            loaded,
-            record,
-        )
+        on_worker(|| {
+            self.fix_inner(
+                file,
+                source,
+                allowed,
+                active_settings,
+                report_mode,
+                loaded,
+                record,
+            )
+        })
     }
 
     pub(crate) fn fix_without_report(
@@ -1181,18 +1194,20 @@ impl ScanCache<'_> {
         source: String,
         allowed: Applicability,
         settings: &Settings,
-        loaded: impl FnMut(&str) -> bool,
-        record: impl FnMut(&RuleId),
+        loaded: impl FnMut(&str) -> bool + Send,
+        record: impl FnMut(&RuleId) + Send,
     ) -> Option<Fixed> {
-        self.fix_inner(
-            file,
-            source,
-            allowed,
-            settings,
-            FixReport::Skip,
-            loaded,
-            record,
-        )
+        on_worker(|| {
+            self.fix_inner(
+                file,
+                source,
+                allowed,
+                settings,
+                FixReport::Skip,
+                loaded,
+                record,
+            )
+        })
         .map(|(fixed, _)| fixed)
     }
 
@@ -1322,20 +1337,22 @@ impl ScanCache<'_> {
         }) {
             return Linted::default();
         }
-        let root = parse_as(src, language);
-        let parsed = Parsed::new(src, language, &root, detected);
-        if python_hint == PythonHint::Valid && language == SupportLang::Python {
-            let _ = parsed.python.set(true);
-        }
-        analyze_parsed(
-            file,
-            &parsed,
-            self,
-            settings,
-            Edits::Report,
-            ReportMode::Full,
-        )
-        .in_source_order()
+        on_worker(|| {
+            let root = parse_as(src, language);
+            let parsed = Parsed::new(src, language, &root, detected);
+            if python_hint == PythonHint::Valid && language == SupportLang::Python {
+                let _ = parsed.python.set(true);
+            }
+            analyze_parsed(
+                file,
+                &parsed,
+                self,
+                settings,
+                Edits::Report,
+                ReportMode::Full,
+            )
+            .in_source_order()
+        })
     }
 
     /// Lints an already-parsed file, optionally skipping fixes, labels, and package-check calls.
@@ -1354,16 +1371,18 @@ impl ScanCache<'_> {
         }) {
             return Linted::default();
         }
-        let detected = self.detect(src, language);
-        analyze_parsed(
-            file,
-            &Parsed::new(src, language, root, detected.as_ref()),
-            self,
-            settings,
-            Edits::Report,
-            mode,
-        )
-        .in_source_order()
+        on_worker(|| {
+            let detected = self.detect(src, language);
+            analyze_parsed(
+                file,
+                &Parsed::new(src, language, root, detected.as_ref()),
+                self,
+                settings,
+                Edits::Report,
+                mode,
+            )
+            .in_source_order()
+        })
     }
 }
 
@@ -1622,8 +1641,22 @@ fn build_matched_issue(
     }
 }
 
-pub(crate) fn analyze(file: File<'_>, src: &str, catalog: &Catalog, settings: &Settings) -> Linted {
-    ScanCache::new(catalog).report(file, src, settings)
+pub(crate) fn analyze(
+    root: &Path,
+    file: File<'_>,
+    src: &str,
+    catalog: &Catalog,
+    settings: &Settings,
+) -> Linted {
+    ScanCache::new(catalog)
+        .in_project(root)
+        .report(file, src, settings)
+}
+
+/// Runs `work` in the Rayon pool, whose threads have the deep stacks that the facts need. A caller
+/// that is in the pool already goes on in its own thread.
+fn on_worker<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    rayon::scope(|_| work())
 }
 
 fn analyze_parsed(
@@ -1660,7 +1693,7 @@ fn analyze_parsed(
         import_offset: OnceCell::new(),
     };
     let mut found = Vec::new();
-    let (matched, cross_file) = matched_rules(parsed, &plan, file);
+    let (matched, cross_file) = matched_rules(parsed, &plan, file, &cache.facts);
     for MatchedRule {
         pack,
         rule,
@@ -2277,9 +2310,6 @@ pub(super) struct Parsed<'s> {
     import_facts: OnceCell<PythonImportFacts<'s>>,
     index: OnceCell<FileIndex<'s>>,
     plan_cache: OnceCell<crate::codemod::python_workspace::FilePlanCache<'s>>,
-    frames: OnceCell<crate::frames::Frames<'s>>,
-    arrays: OnceCell<crate::arrays::Arrays<'s>>,
-    keys: OnceCell<crate::key_guarantees::KeyGuarantees<'s>>,
     tokens: OnceCell<HashSet<&'s str>>,
     imports: OnceCell<Option<Vec<Import>>>,
     pub(super) src: &'s str,
@@ -2307,9 +2337,6 @@ impl<'s> Parsed<'s> {
             import_facts: OnceCell::new(),
             index: OnceCell::new(),
             plan_cache: OnceCell::new(),
-            frames: OnceCell::new(),
-            arrays: OnceCell::new(),
-            keys: OnceCell::new(),
             tokens: OnceCell::new(),
             imports: OnceCell::new(),
             src,

@@ -594,7 +594,6 @@ enum Cmd {
     Catalog(CatalogOptions),
 }
 
-/// Runs the command the arguments name.
 /// Runs the xpd command line and returns its exit code.
 pub fn run() -> ExitCode {
     let default_format = terminal_format();
@@ -1636,7 +1635,8 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Audit(_)
         | Cmd::Map(_)
         | Cmd::Catalog(_)
-        | Cmd::Lsp => true,
+        | Cmd::Lsp
+        | Cmd::Mcp(_) => true,
         Cmd::Find(args) => args.duplicates.is_some(),
         Cmd::Index(_)
         | Cmd::Present { .. }
@@ -1651,11 +1651,15 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Dspy { .. }
         | Cmd::Quest { .. }
         | Cmd::Equiv { .. }
-        | Cmd::Mcp(_)
         | Cmd::Completions { .. }
         | Cmd::Commands => false,
     }
 }
+
+/// The stack of each thread that lints. The facts about a value recurse through the values that it
+/// is made from, once for each step of a chain such as `df = df.dropna()`. This has room for more
+/// than 10,000 steps, and a system only gives a thread the pages that it touches.
+const STACK_SIZE: usize = 64 << 20;
 
 /// Configures the global Rayon thread pool once from `--jobs`, `RAYON_NUM_THREADS`, or a
 /// default cap of [`DEFAULT_MAX_THREADS`] bounded by [`std::thread::available_parallelism`].
@@ -1663,6 +1667,7 @@ fn configure_thread_pool(requested: Option<NonZeroUsize>) -> Result<()> {
     let threads = requested.map_or_else(env_or_default_worker_threads, NonZeroUsize::get);
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
+        .stack_size(STACK_SIZE)
         .build_global()
         .with_context(|| format!("failed to initialize Rayon pool with {threads} worker threads"))
 }

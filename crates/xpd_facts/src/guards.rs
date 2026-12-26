@@ -1,0 +1,311 @@
+//! What a check that stops the program proves about the code after it.
+
+use ruff_python_ast::name::Name;
+use ruff_python_ast::{self as ast, CmpOp, Expr, Stmt};
+use ruff_text_size::{Ranged, TextSize};
+use xpd_models::Library;
+use xpd_python::Source;
+
+use crate::code;
+use crate::eval::Eval;
+use crate::lattice::{ArrayFact, DomainFact, Key, Names, Strength, TableFact};
+use crate::objects::Object;
+
+struct KeyTest {
+    name: Name,
+    key: Names,
+    true_when_unique: bool,
+    library: Library,
+}
+
+impl<'db> Eval<'db> {
+    pub(crate) fn after_guards(
+        &self,
+        fact: DomainFact,
+        object: Object<'_, 'db>,
+        since: TextSize,
+        until: TextSize,
+    ) -> DomainFact {
+        let name = object.name;
+        if !matches!(
+            fact,
+            DomainFact::Table(_) | DomainFact::Array(_) | DomainFact::Unknown
+        ) {
+            return fact;
+        }
+        let mut ndim = None;
+        let mut keys = Vec::new();
+        for statement in code::dominating(object.levels, since) {
+            if let Some(test) = stopping_key_test(statement).filter(|test| test.name == *name)
+                && !self.changed_for(&test, object, statement.end(), until)
+            {
+                keys.push(Key {
+                    columns: test.key,
+                    library: test.library,
+                    strength: Strength::AllKeys,
+                });
+            }
+            if ndim.is_none()
+                && let Some(test) = leaving_condition(statement)
+                && !self.any_use(object, statement.end(), until, |found| {
+                    self.may_reshape(found)
+                })
+            {
+                ndim = self.guarded_ndim(test, name);
+            }
+        }
+        match &fact {
+            DomainFact::Table(table) if !keys.is_empty() => {
+                let mut table = (**table).clone();
+                table.keys.extend(keys);
+                table.into()
+            }
+            DomainFact::Unknown if !keys.is_empty() => TableFact {
+                keys,
+                ..TableFact::unproven()
+            }
+            .into(),
+            DomainFact::Array(array) => ArrayFact {
+                ndim: array.ndim.or(ndim),
+                ..*array
+            }
+            .into(),
+            DomainFact::Unknown => ArrayFact {
+                ndim,
+                ..ArrayFact::default()
+            }
+            .into(),
+            _ => fact,
+        }
+    }
+
+    fn changed_for(
+        &self,
+        test: &KeyTest,
+        object: Object<'_, 'db>,
+        since: TextSize,
+        until: TextSize,
+    ) -> bool {
+        self.any_use(object, since, until, |found| match test.library {
+            Library::Polars => found.effect.is_write(),
+            _ => self.may_change(found),
+        })
+    }
+
+    fn guarded_ndim(&self, test: &Expr, name: &str) -> Option<u8> {
+        if let Expr::BoolOp(operation) = test
+            && operation.op == ast::BoolOp::Or
+        {
+            return (operation.values.iter()).find_map(|part| self.guarded_ndim(part, name));
+        }
+        let (left, op, right) = comparison(test)?;
+        let is_ndim = |expr: &Expr| {
+            matches!(expr, Expr::Attribute(attribute)
+                if attribute.attr.as_str() == "ndim" && code::is_name(&attribute.value, name))
+        };
+        if op != CmpOp::NotEq {
+            return None;
+        }
+        let bound = if is_ndim(left) {
+            right
+        } else if is_ndim(right) {
+            left
+        } else {
+            return None;
+        };
+        self.constant(bound).and_then(|own| u8::try_from(own).ok())
+    }
+
+    pub(crate) fn has_element(&self, name: &ast::ExprName, index: i64) -> bool {
+        let required = if index < 0 {
+            index.unsigned_abs()
+        } else {
+            index.unsigned_abs().saturating_add(1)
+        };
+        let reaching = self.sem.before(name);
+        let since = self.bound_by(&reaching);
+        let levels = self.levels(name.start());
+        let until = Self::statement_start(&levels, name.start());
+        let object = Object {
+            name: &name.id,
+            definitions: &reaching.definitions,
+            levels: &levels,
+        };
+        code::dominating(&levels, since).any(|statement| {
+            leaving_condition(statement)
+                .is_some_and(|test| self.guards_length(test, &name.id, required))
+                && !self.any_use(object, statement.end(), until, |found| {
+                    self.may_change(found)
+                })
+        })
+    }
+
+    fn guards_length(&self, test: &Expr, name: &str, required: u64) -> bool {
+        if let Expr::BoolOp(operation) = test
+            && operation.op == ast::BoolOp::Or
+        {
+            return (operation.values.iter()).any(|part| self.guards_length(part, name, required));
+        }
+        let Some((left, op, right)) = comparison(test) else {
+            return false;
+        };
+        let (bound, op) = if is_length(left, name) {
+            (right, op)
+        } else if is_length(right, name) {
+            let mirrored = match op {
+                CmpOp::Gt => CmpOp::Lt,
+                CmpOp::GtE => CmpOp::LtE,
+                _ => return false,
+            };
+            (left, mirrored)
+        } else {
+            return false;
+        };
+        let Some(bound) = self.constant(bound).and_then(|own| u64::try_from(own).ok()) else {
+            return false;
+        };
+        match op {
+            CmpOp::Lt => bound >= required,
+            CmpOp::LtE => bound.saturating_add(1) >= required,
+            _ => false,
+        }
+    }
+
+    fn constant(&self, expr: &Expr) -> Option<i64> {
+        let Expr::Name(name) = expr else {
+            return code::integer(expr);
+        };
+        let reaching = self.sem.reaching(name);
+        let [definition] = reaching.definitions.as_slice() else {
+            return None;
+        };
+        match self.source(*definition) {
+            Source::Assigned { value, .. } => code::integer(value),
+            _ => None,
+        }
+    }
+}
+
+fn comparison(test: &Expr) -> Option<(&Expr, CmpOp, &Expr)> {
+    let comparison = test.as_compare_expr()?;
+    match (&*comparison.ops, &*comparison.operands) {
+        ([op], [left, right]) => Some((left, *op, right)),
+        _ => None,
+    }
+}
+
+fn leaving_condition(statement: &Stmt) -> Option<&Expr> {
+    let Stmt::If(node) = statement else {
+        return None;
+    };
+    code::always_leaves(&node.body).then_some(&*node.test)
+}
+
+fn is_length(expr: &Expr, name: &str) -> bool {
+    match expr {
+        Expr::Attribute(attribute) => {
+            attribute.attr.as_str() == "size" && code::is_name(&attribute.value, name)
+        }
+        Expr::Call(call) => {
+            code::is_name(&call.func, "len")
+                && code::positional(call, 0).is_some_and(|value| code::is_name(value, name))
+        }
+        Expr::Subscript(subscript) => {
+            matches!(&*subscript.value, Expr::Attribute(attribute)
+                if attribute.attr.as_str() == "shape" && code::is_name(&attribute.value, name))
+                && code::integer(&subscript.slice) == Some(0)
+        }
+        _ => false,
+    }
+}
+
+fn stopping_key_test(statement: &Stmt) -> Option<KeyTest> {
+    match statement {
+        Stmt::Assert(node) => key_test(&node.test).filter(|test| test.true_when_unique),
+        Stmt::If(node) => {
+            let raises = matches!(node.body.first(), Some(Stmt::Raise(_)));
+            key_test(&node.test).filter(|test| raises && !test.true_when_unique)
+        }
+        _ => None,
+    }
+}
+
+fn selected_key(expr: &Expr) -> Option<(Name, Names)> {
+    let subscript = expr.as_subscript_expr()?;
+    let name = subscript.value.as_name_expr()?;
+    Some((name.id.clone(), code::column_names(&subscript.slice)?))
+}
+
+fn key_test(test: &Expr) -> Option<KeyTest> {
+    match test {
+        Expr::UnaryOp(operation) if operation.op == ast::UnaryOp::Not => {
+            let inner = key_test(&operation.operand)?;
+            Some(KeyTest {
+                true_when_unique: !inner.true_when_unique,
+                ..inner
+            })
+        }
+        Expr::Attribute(attribute) if attribute.attr.as_str() == "is_unique" => {
+            let (name, key) = selected_key(&attribute.value)?;
+            Some(KeyTest {
+                name,
+                key,
+                true_when_unique: true,
+                library: Library::Pandas,
+            })
+        }
+        Expr::Call(_) => {
+            let (mask, "any", _) = code::method_call(test)? else {
+                return None;
+            };
+            let (receiver, method, call) = code::method_call(mask)?;
+            let library = match method {
+                "duplicated" => Library::Pandas,
+                "is_duplicated" => Library::Polars,
+                _ => return None,
+            };
+            let named = || {
+                let columns =
+                    code::keyword(call, "subset").or_else(|| code::positional(call, 0))?;
+                let key = code::column_names(columns).filter(|_| !code::passes_splat(call))?;
+                Some((receiver.as_name_expr()?.id.clone(), key))
+            };
+            let (name, key) = selected_key(receiver).or_else(named)?;
+            Some(KeyTest {
+                name,
+                key,
+                true_when_unique: false,
+                library,
+            })
+        }
+        Expr::Compare(_) => {
+            let (left, CmpOp::Eq, right) = comparison(test)? else {
+                return None;
+            };
+            distinct_count(left, right).or_else(|| distinct_count(right, left))
+        }
+        _ => None,
+    }
+}
+
+fn distinct_count(counted: &Expr, rows: &Expr) -> Option<KeyTest> {
+    let (receiver, method, _) = code::method_call(counted)?;
+    let library = match method {
+        "n_unique" => Library::Polars,
+        "nunique" => Library::Pandas,
+        _ => return None,
+    };
+    let (name, key) = selected_key(receiver)?;
+    let counts_rows = match rows {
+        Expr::Attribute(attribute) => {
+            attribute.attr.as_str() == "height" && code::is_name(&attribute.value, &name)
+        }
+        rows => is_length(rows, &name),
+    };
+    counts_rows.then_some(KeyTest {
+        name,
+        key,
+        true_when_unique: true,
+        library,
+    })
+}

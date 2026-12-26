@@ -5,21 +5,22 @@
 use std::collections::HashSet;
 use std::fmt;
 
-use ruff_db::files::{FileError, system_path_to_file};
+use ruff_db::files::{File, FileError, system_path_to_file};
 use ruff_db::parsed::{ParsedModuleRef, parsed_module};
 use ruff_db::system::SystemPath;
 use ruff_python_ast as ast;
 use ty_module_resolver::{ModuleName, file_to_module};
 use ty_python_core::definition::{Definition, DefinitionKind, DefinitionState};
 use ty_python_core::place::ScopedPlaceId;
+use ty_python_core::scope::ScopeKind;
 use ty_python_core::{
     BindingWithConstraintsIterator, EnclosingSnapshotResult, FileScopeId, PlaceExprRef,
     SemanticIndex, semantic_index,
 };
 use ty_python_semantic::types::{Type, TypeDefinition};
-use ty_python_semantic::{Db as _, HasType, SemanticModel};
+use ty_python_semantic::{HasType, SemanticModel};
 
-use crate::ProjectDatabase;
+use crate::Db;
 
 /// An answer that keeps "I do not know" apart from "no".
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,19 +83,26 @@ pub struct Reaching<'db> {
     pub definitions: Vec<Definition<'db>>,
     /// Whether some path reaches the read without any of the definitions.
     pub may_be_unbound: bool,
+    /// Whether the definitions stand outside the function that holds the read, so that the
+    /// function can run after any other code has changed what they bind.
+    pub outside_function: bool,
 }
 
 /// Answers questions about one file. Every AST node passed in must come from [`Semantics::parsed`].
 pub struct Semantics<'db> {
-    model: SemanticModel<'db>,
+    pub(crate) model: SemanticModel<'db>,
 }
 
 impl<'db> Semantics<'db> {
-    pub fn new(db: &'db ProjectDatabase, path: &SystemPath) -> Result<Self, FileError> {
-        let file = system_path_to_file(db, path)?;
-        Ok(Self {
+    pub fn new(db: &'db dyn Db, path: &SystemPath) -> Result<Self, FileError> {
+        Ok(Self::of(db, system_path_to_file(db, path)?))
+    }
+
+    /// Answers questions about `file`, which `db` has already read.
+    pub fn of(db: &'db dyn Db, file: File) -> Self {
+        Self {
             model: SemanticModel::new(db, db.program_file(file)),
-        })
+        }
     }
 
     /// The syntax tree of the file.
@@ -125,7 +133,16 @@ impl<'db> Semantics<'db> {
         if ends_here || !here.definitions.is_empty() {
             return here;
         }
+        let mut outside_function = false;
+        let mut inner = read.scope;
         for (scope, _) in index.visible_ancestor_scopes(read.scope).skip(1) {
+            while inner != scope {
+                outside_function |= index.scope(inner).kind() == ScopeKind::Function;
+                let Some(parent) = index.parent_scope_id(inner) else {
+                    break;
+                };
+                inner = parent;
+            }
             if symbol.is_global() && !scope.is_global() {
                 continue;
             }
@@ -140,10 +157,14 @@ impl<'db> Semantics<'db> {
             if let EnclosingSnapshotResult::FoundBindings(bindings) =
                 index.enclosing_snapshot(db, scope, place, read.scope)
             {
-                return self.collect(index, scope, bindings);
+                return Reaching {
+                    outside_function,
+                    ..self.collect(index, scope, bindings)
+                };
             }
             let definitions = index.use_def_map(db, scope);
             return Reaching {
+                outside_function,
                 may_be_unbound: definitions
                     .end_of_scope_symbol_bindings(outer)
                     .any(|binding| binding.binding.definition().is_none()),
@@ -179,15 +200,24 @@ impl<'db> Semantics<'db> {
 
     /// The class that the value of `expr` is an instance of, by the type that ty infers.
     pub fn class_of(&self, expr: &ast::Expr) -> Resolution<QualifiedName> {
-        self.join_types(expr, |ty| match ty {
+        self.join_types(expr, |ty| self.global_name(self.instance_class(ty)?))
+    }
+
+    /// The definition of the class that the value of `expr` is an instance of.
+    pub fn class_definition_of(&self, expr: &ast::Expr) -> Resolution<Definition<'db>> {
+        self.join_types(expr, |ty| self.instance_class(ty))
+    }
+
+    fn instance_class(&self, ty: Type<'db>) -> Option<Definition<'db>> {
+        match ty {
             Type::NominalInstance(_) | Type::LiteralValue(_) | Type::ProtocolInstance(_) => {
                 match self.definition_of(ty)? {
-                    TypeDefinition::StaticClass(class) => self.global_name(class),
+                    TypeDefinition::StaticClass(class) => Some(class),
                     _ => None,
                 }
             }
             _ => None,
-        })
+        }
     }
 
     /// The function or class that `call` calls, in whichever file defines it.
@@ -228,7 +258,7 @@ impl<'db> Semantics<'db> {
 
     /// Reads `bindings` of `scope`, and follows the stand-ins that ty records for loops and for
     /// writes from nested scopes to the definitions behind them.
-    fn collect(
+    pub(crate) fn collect(
         &self,
         index: &SemanticIndex<'db>,
         scope: FileScopeId,
@@ -270,8 +300,9 @@ impl<'db> Semantics<'db> {
         found
     }
 
-    /// The dotted path that `definition` binds its name to.
-    fn defined_name(&self, definition: Definition<'db>) -> Option<QualifiedName> {
+    /// The dotted path that `definition` binds its name to: what an import names, or a function or
+    /// a class at the top of its module.
+    pub fn defined_name(&self, definition: Definition<'db>) -> Option<QualifiedName> {
         let db = self.model.db();
         let module = self.parsed();
         match definition.kind(db) {
@@ -322,6 +353,7 @@ mod tests {
     use xpd_db::{Environment, OverlaySystem};
 
     use super::*;
+    use crate::ProjectDatabase;
 
     const PACKAGES: &str = "/venv/site-packages";
     const PANDAS: (&str, &str) = (

@@ -4200,7 +4200,9 @@ dependencies = [
  "toml_edit",
  "tower-service",
  "unicode-normalization",
+ "xpd_facts",
  "xpd_lint",
+ "xpd_models",
  "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",
@@ -4222,6 +4224,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_facts"
+version = "0.0.0"
+dependencies = [
+ "ruff_db",
+ "ruff_python_ast",
+ "ruff_python_stdlib",
+ "ruff_text_size",
+ "salsa",
+ "serde",
+ "xpd_db",
+ "xpd_models",
+ "xpd_python",
+]
+
+[[package]]
 name = "xpd_lint"
 version = "0.0.0"
 dependencies = [
@@ -4233,6 +4250,15 @@ dependencies = [
  "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",
+]
+
+[[package]]
+name = "xpd_models"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -4295,6 +4321,7 @@ dependencies = [
  "bit-set",
  "rayon",
  "serde_json",
+ "xpd_facts",
  "xpd_lint",
  "xpd_python",
  "xpd_rule_ir",

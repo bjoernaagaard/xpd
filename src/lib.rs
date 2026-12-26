@@ -1,6 +1,7 @@
 //! xpd is an opinionated linter for Python library habits that give slow or wrong results, for
 //! humans and coding agents. Each library gets one rule pack under `rules/`.
 
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod arrays;
 mod audit;
 mod bloat;
@@ -18,6 +19,7 @@ mod fix_driver;
 mod fix_plan;
 mod fix_safety;
 mod fix_spec;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod frames;
 mod git;
 mod harden;
@@ -25,6 +27,7 @@ mod imports;
 mod index;
 mod javascript;
 mod journal;
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 mod key_guarantees;
 mod local_index;
 mod lookalikes;

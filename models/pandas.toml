@@ -1,0 +1,291 @@
+library = "pandas"
+
+[classes]
+DataFrame = "frame"
+Series = "series"
+Index = "index"
+"api.typing.DataFrameGroupBy" = "grouped"
+"api.typing.SeriesGroupBy" = "grouped"
+"api.typing.Rolling" = "grouped"
+"api.typing.Expanding" = "grouped"
+"api.typing.ExponentialMovingWindow" = "grouped"
+"api.typing.Resampler" = "grouped"
+
+[[functions]]
+returns = "frame"
+unless = ["chunksize", "iterator", "sheet_name", "squeeze", "typ"]
+names = [
+  "read_clipboard",
+  "read_csv",
+  "read_excel",
+  "read_feather",
+  "read_fwf",
+  "read_gbq",
+  "read_json",
+  "read_orc",
+  "read_parquet",
+  "read_sas",
+  "read_spss",
+  "read_sql",
+  "read_sql_query",
+  "read_sql_table",
+  "read_stata",
+  "read_table",
+  "read_xml",
+]
+
+[[functions]]
+returns = "frame"
+names = [
+  "DataFrame.from_dict",
+  "DataFrame.from_records",
+  "crosstab",
+  "get_dummies",
+  "json_normalize",
+  "melt",
+  "merge",
+  "merge_asof",
+  "merge_ordered",
+  "pivot",
+  "pivot_table",
+  "wide_to_long",
+]
+
+[[functions]]
+returns = "concat"
+names = ["concat"]
+
+[[methods]]
+on = ["frame", "series"]
+returns = "receiver"
+unless = ["inplace"]
+names = [
+  "abs",
+  "add_prefix",
+  "add_suffix",
+  "asfreq",
+  "astype",
+  "bfill",
+  "clip",
+  "convert_dtypes",
+  "copy",
+  "cummax",
+  "cummin",
+  "cumprod",
+  "cumsum",
+  "diff",
+  "drop",
+  "drop_duplicates",
+  "droplevel",
+  "dropna",
+  "explode",
+  "ffill",
+  "fillna",
+  "filter",
+  "head",
+  "infer_objects",
+  "interpolate",
+  "mask",
+  "nlargest",
+  "nsmallest",
+  "pct_change",
+  "rank",
+  "reindex",
+  "rename",
+  "rename_axis",
+  "reorder_levels",
+  "replace",
+  "round",
+  "sample",
+  "set_axis",
+  "shift",
+  "sort_index",
+  "sort_values",
+  "swaplevel",
+  "tail",
+  "truncate",
+  "tz_convert",
+  "tz_localize",
+  "where",
+]
+
+[[methods]]
+on = ["frame", "series"]
+returns = "reset"
+unless = ["inplace"]
+names = ["reset_index"]
+
+[[methods]]
+on = ["frame"]
+returns = "frame"
+unless = ["inplace"]
+names = [
+  "assign",
+  "join",
+  "melt",
+  "merge",
+  "pivot",
+  "pivot_table",
+  "query",
+  "select_dtypes",
+  "set_index",
+]
+
+[[methods]]
+on = ["frame", "series"]
+returns = "grouped"
+names = ["ewm", "expanding", "groupby", "resample", "rolling"]
+
+[[methods]]
+on = ["grouped"]
+returns = "frame-or-series"
+names = [
+  "agg",
+  "aggregate",
+  "bfill",
+  "count",
+  "cummax",
+  "cummin",
+  "cumprod",
+  "cumsum",
+  "ffill",
+  "first",
+  "last",
+  "max",
+  "mean",
+  "median",
+  "min",
+  "nunique",
+  "ohlc",
+  "prod",
+  "quantile",
+  "sem",
+  "size",
+  "std",
+  "sum",
+  "var",
+]
+
+[[methods]]
+on = ["index"]
+returns = "index"
+names = ["copy", "drop_duplicates", "dropna", "unique"]
+
+[[attributes]]
+on = ["frame", "series"]
+returns = "index"
+names = ["index"]
+
+[[attributes]]
+on = ["frame"]
+returns = "index"
+names = ["columns"]
+
+[[attributes]]
+on = ["frame"]
+returns = "frame"
+names = ["T"]
+
+[[attributes]]
+on = ["index"]
+returns = "levels"
+names = ["levels"]
+
+[sets]
+masks = [
+  "between",
+  "contains",
+  "duplicated",
+  "endswith",
+  "eq",
+  "fullmatch",
+  "ge",
+  "gt",
+  "isin",
+  "isna",
+  "isnull",
+  "le",
+  "lt",
+  "match",
+  "ne",
+  "notna",
+  "notnull",
+  "startswith",
+]
+lazy_attributes = [
+  "__iter__",
+  "ewm",
+  "expanding",
+  "groupby",
+  "items",
+  "iteritems",
+  "iterrows",
+  "itertuples",
+  "plot",
+  "resample",
+  "rolling",
+]
+leaking_attributes = ["__dict__", "attrs", "flags", "pipe", "style"]
+indexers = ["at", "iat", "iloc", "loc"]
+data_attributes = [
+  "T",
+  "axes",
+  "columns",
+  "dtypes",
+  "empty",
+  "index",
+  "ndim",
+  "shape",
+  "size",
+  "values",
+]
+group_aggregators = [
+  "agg",
+  "aggregate",
+  "all",
+  "any",
+  "count",
+  "first",
+  "last",
+  "max",
+  "mean",
+  "median",
+  "min",
+  "nunique",
+  "prod",
+  "sem",
+  "size",
+  "std",
+  "sum",
+  "var",
+]
+row_preservers = [
+  "copy",
+  "dropna",
+  "head",
+  "nlargest",
+  "nsmallest",
+  "query",
+  "sort_index",
+  "sort_values",
+  "tail",
+]
+read_only_callees = [
+  "concat",
+  "equals",
+  "id",
+  "isin",
+  "isinstance",
+  "join",
+  "join_asof",
+  "len",
+  "merge",
+  "merge_asof",
+  "merge_ordered",
+  "print",
+  "repr",
+  "str",
+  "type",
+  "vstack",
+]
+receiver_mutators = ["append", "clear", "extend", "insert", "pop", "remove", "update"]

@@ -1,0 +1,96 @@
+library = "polars"
+
+[classes]
+DataFrame = "frame"
+LazyFrame = "lazy"
+Series = "series"
+
+[[functions]]
+returns = "frame"
+names = [
+  "read_avro",
+  "read_clipboard",
+  "read_csv",
+  "read_database",
+  "read_database_uri",
+  "read_delta",
+  "read_ipc",
+  "read_ipc_stream",
+  "read_json",
+  "read_ndjson",
+  "read_ods",
+  "read_parquet",
+]
+
+[[functions]]
+returns = "lazy"
+names = ["scan_csv", "scan_delta", "scan_iceberg", "scan_ipc", "scan_ndjson", "scan_parquet"]
+
+[[methods]]
+on = ["frame", "lazy"]
+returns = "receiver"
+names = [
+  "bottom_k",
+  "cast",
+  "clone",
+  "drop",
+  "drop_nulls",
+  "explode",
+  "fill_nan",
+  "fill_null",
+  "filter",
+  "gather_every",
+  "head",
+  "interpolate",
+  "limit",
+  "rename",
+  "reverse",
+  "select",
+  "shift",
+  "slice",
+  "sort",
+  "tail",
+  "top_k",
+  "unique",
+  "with_columns",
+  "with_row_index",
+]
+
+[[methods]]
+on = ["frame", "lazy"]
+returns = "receiver"
+names = ["join", "join_asof"]
+
+[[methods]]
+on = ["frame", "lazy"]
+returns = "grouped"
+names = ["group_by"]
+
+[[methods]]
+on = ["frame", "lazy"]
+returns = "lazy"
+names = ["lazy"]
+
+[[methods]]
+on = ["lazy"]
+returns = "frame"
+names = ["collect"]
+
+[sets]
+masks = ["is_in", "is_not_null"]
+group_aggregators = [
+  "agg",
+  "all",
+  "count",
+  "first",
+  "last",
+  "len",
+  "max",
+  "mean",
+  "median",
+  "min",
+  "n_unique",
+  "quantile",
+  "sum",
+]
+row_preservers = ["clone", "drop_nulls", "head", "sort", "tail"]

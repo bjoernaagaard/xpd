@@ -25,9 +25,9 @@ use xpd_rule_ir::DocumentId;
 use crate::category::{Category, Policy, Prefixes, RuleCategory};
 use crate::detection::Demand;
 use crate::index::CallableKind;
-use crate::names::{Library, Shape};
+use crate::names::Shape;
 use crate::pack_names::{self, OWN_PACK};
-use crate::rule::{Origin, Rule};
+use crate::rule::{Library, Origin, Rule};
 use crate::rule_id::RuleId;
 use crate::source::File;
 use crate::syntax::Root;
@@ -953,14 +953,8 @@ impl Pack {
     }
 
     /// The pack's library as the parsed file uses it.
-    pub(crate) fn library_in<'p, 't>(
-        &'p self,
-        root: &Root,
-        src: &str,
-        index: &'p crate::names::FileIndex<'t>,
-    ) -> Library<'p, 't> {
+    pub(crate) fn library_in(&self, root: &Root, src: &str) -> Library<'_> {
         Library {
-            index,
             module: &self.module,
             stand_in: self.stand_in(root, src),
         }

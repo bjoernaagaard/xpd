@@ -1,0 +1,664 @@
+//! Reads the fact of an expression from its parts.
+//!
+//! The functions here follow no name themselves. They ask [`definition_fact`] for what a name
+//! holds, so every step that can repeat is a query and nothing needs a depth limit.
+
+use std::cell::Cell;
+
+use ruff_db::files::File;
+use ruff_db::parsed::ParsedModuleRef;
+use ruff_db::source::source_text;
+use ruff_python_ast::name::Name;
+use ruff_python_ast::visitor::{Visitor, walk_expr, walk_stmt};
+use ruff_python_ast::{self as ast, Expr, PythonVersion, Stmt};
+use ruff_python_stdlib::builtins::is_python_builtin;
+use ruff_text_size::{Ranged, TextRange, TextSize};
+use xpd_models::{Dtype, Library, Returns};
+use xpd_python::{Db, Definition, Reaching, Resolution, Semantics, Source};
+
+use crate::code::{self, Nesting};
+use crate::lattice::{ArrayFact, DomainFact, EstimatorFact, TableFact};
+use crate::objects::Object;
+use crate::queries::{
+    Evidence, Export, Exported, Reach, definition_fact, exported_fact, return_fact,
+};
+use crate::uses::Effect;
+
+pub(crate) enum Callee<'db> {
+    Local(Definition<'db>),
+    Project(Exported),
+    Library(String),
+    Builtin,
+    Unresolved,
+}
+
+pub(crate) struct Eval<'db> {
+    pub(crate) db: &'db dyn Db,
+    pub(crate) file: File,
+    pub(crate) sem: Semantics<'db>,
+    pub(crate) parsed: ParsedModuleRef,
+    reach: Cell<Reach>,
+}
+
+impl<'db> Eval<'db> {
+    pub(crate) fn new(db: &'db dyn Db, file: File) -> Self {
+        let sem = Semantics::of(db, file);
+        let parsed = sem.parsed();
+        Self {
+            db,
+            file,
+            sem,
+            parsed,
+            reach: Cell::default(),
+        }
+    }
+
+    pub(crate) fn evidence(&self, fact: DomainFact) -> Evidence {
+        Evidence {
+            fact,
+            reach: self.reach.get(),
+        }
+    }
+
+    pub(crate) fn reach(&self) -> Reach {
+        self.reach.get()
+    }
+
+    pub(crate) fn widen(&self, reach: Reach) {
+        self.reach.set(self.reach.get().join(reach));
+    }
+
+    fn returned(&self, definition: Definition<'db>, slot: Option<usize>) -> DomainFact {
+        self.widen(if definition.file(self.db) == self.file {
+            Reach::FUNCTION
+        } else {
+            Reach::FILE
+        });
+        self.take(return_fact(self.db, definition, slot))
+    }
+
+    pub(crate) fn source(&self, definition: Definition<'db>) -> Source<'_> {
+        self.sem.source(definition, &self.parsed)
+    }
+
+    pub(crate) fn take(&self, evidence: &Evidence) -> DomainFact {
+        self.widen(evidence.reach);
+        evidence.fact.clone()
+    }
+
+    pub(crate) fn module(&self) -> &[Stmt] {
+        &self.parsed.syntax().body
+    }
+
+    pub(crate) fn levels(&self, at: TextSize) -> Vec<Nesting<'_>> {
+        code::levels(self.module(), at)
+    }
+
+    /// The outermost expression at `range`, which may include parentheses around it.
+    pub(crate) fn expression_at(&self, range: TextRange) -> Option<&Expr> {
+        struct Finder<'a> {
+            range: TextRange,
+            found: Option<&'a Expr>,
+        }
+        impl<'a> Visitor<'a> for Finder<'a> {
+            fn visit_stmt(&mut self, statement: &'a Stmt) {
+                if self.found.is_none() && statement.range().contains_range(self.range) {
+                    walk_stmt(self, statement);
+                }
+            }
+
+            fn visit_expr(&mut self, expr: &'a Expr) {
+                if self.found.is_some() {
+                    return;
+                }
+                if self.range.contains_range(expr.range()) {
+                    self.found = Some(expr);
+                } else if expr.range().contains_range(self.range) {
+                    walk_expr(self, expr);
+                }
+            }
+        }
+        let mut finder = Finder { range, found: None };
+        finder.visit_body(self.module());
+        let found = finder.found?;
+        let text = source_text(self.db, self.file);
+        let wraps = |range: TextRange| {
+            (text.as_str()[range].lines())
+                .map(|line| line.split('#').next().unwrap_or(line))
+                .flat_map(str::chars)
+                .all(|sign| sign.is_whitespace() || matches!(sign, '(' | ')' | '\\'))
+        };
+        let before = TextRange::new(range.start(), found.start());
+        let after = TextRange::new(found.end(), range.end());
+        (wraps(before) && wraps(after)).then_some(found)
+    }
+
+    pub(crate) fn alias_at(&self, range: TextRange) -> Option<(Name, Definition<'db>)> {
+        struct Finder<'a> {
+            range: TextRange,
+            found: Option<&'a ast::Alias>,
+        }
+        impl<'a> Visitor<'a> for Finder<'a> {
+            fn visit_stmt(&mut self, statement: &'a Stmt) {
+                if self.found.is_none() && statement.range().contains_range(self.range) {
+                    walk_stmt(self, statement);
+                }
+            }
+
+            fn visit_alias(&mut self, alias: &'a ast::Alias) {
+                if alias.range().contains_range(self.range) {
+                    self.found = Some(alias);
+                }
+            }
+        }
+        let mut finder = Finder { range, found: None };
+        finder.visit_body(self.module());
+        let alias = finder.found?;
+        let name = alias.asname.as_ref().unwrap_or(&alias.name);
+        Some((name.id.clone(), self.sem.alias_definition(alias)?))
+    }
+
+    pub(crate) fn defined(&self, definition: Definition<'db>) -> DomainFact {
+        match self.source(definition) {
+            Source::Assigned { value, annotation } => {
+                let hint = annotation.map_or(DomainFact::Unknown, |hint| self.annotated(hint));
+                let hinted_from = self.reach.get();
+                let own = self.fact(value);
+                if hint != DomainFact::Unknown {
+                    self.reach.set(Reach {
+                        functions: hinted_from.functions,
+                        ..self.reach.get()
+                    });
+                }
+                match (hint, own) {
+                    (DomainFact::Array(hint), DomainFact::Array(own)) => {
+                        hint.refined_by(own).into()
+                    }
+                    (DomainFact::Table(hint), DomainFact::Table(own))
+                        if own.shape.is_none() || own.shape == hint.shape =>
+                    {
+                        TableFact {
+                            shape: hint.shape,
+                            library: hint.library,
+                            ..(*own).clone()
+                        }
+                        .into()
+                    }
+                    (DomainFact::Unknown, own) => own,
+                    (hint, _) => hint,
+                }
+            }
+            Source::Element { value, slot } => self.element(value, slot),
+            Source::Parameter {
+                function,
+                parameter,
+                position,
+                variadic: false,
+            } => match &parameter.annotation {
+                Some(hint) => self.annotated(hint),
+                None if position == Some(0) => (self.class_of_receiver(function))
+                    .map_or(DomainFact::Unknown, |class| {
+                        self.class_kind(class).instance()
+                    }),
+                None => DomainFact::Unknown,
+            },
+            Source::Import => self
+                .imported(definition)
+                .map_or(DomainFact::Unknown, |found| found.value),
+            Source::Parameter { .. }
+            | Source::Function(_)
+            | Source::Class(_)
+            | Source::TypeAlias(_)
+            | Source::Other => DomainFact::Unknown,
+        }
+    }
+
+    pub(crate) fn class_of_method(
+        &self,
+        function: &ast::StmtFunctionDef,
+    ) -> Option<Definition<'db>> {
+        let levels = self.levels(function.start());
+        let [.., class, own] = levels.as_slice() else {
+            return None;
+        };
+        let (Some(Stmt::ClassDef(class)), Some(own)) = (class.statement(), own.statement()) else {
+            return None;
+        };
+        (own.range() == function.range())
+            .then(|| self.sem.class_definition(class))
+            .flatten()
+    }
+
+    /// The class whose instances the first parameter of the method `function` holds. A decorator
+    /// can pass something else, as `@classmethod` does.
+    pub(crate) fn class_of_receiver(
+        &self,
+        function: &ast::StmtFunctionDef,
+    ) -> Option<Definition<'db>> {
+        self.class_of_method(function)
+            .filter(|_| function.decorator_list.is_empty())
+    }
+
+    pub(crate) fn imported(&self, definition: Definition<'db>) -> Option<Exported> {
+        self.project_export(self.sem.defined_name(definition)?.as_str())
+    }
+
+    pub(crate) fn project_export(&self, path: &str) -> Option<Exported> {
+        if is_modelled(path) {
+            return None;
+        }
+        let (file, name) = self.sem.first_party(path)?;
+        self.widen(Reach::FILE);
+        Some(exported_fact(self.db, Export::new(self.db, file, Name::new(name))).clone())
+    }
+
+    pub(crate) fn callee(&self, callee: &Expr) -> Callee<'db> {
+        if let Expr::Name(name) = callee {
+            let reaching = self.sem.reaching(name);
+            if reaching.definitions.is_empty() && is_builtin(&name.id) {
+                return Callee::Builtin;
+            }
+            if let [definition] = reaching.definitions.as_slice()
+                && matches!(
+                    self.source(*definition),
+                    Source::Function(_) | Source::Class(_)
+                )
+            {
+                return Callee::Local(*definition);
+            }
+        }
+        match self.sem.qualified_name(callee) {
+            Resolution::Known(path) => match self.project_export(path.as_str()) {
+                Some(found) => Callee::Project(found),
+                None => Callee::Library(path.as_str().to_owned()),
+            },
+            Resolution::Ambiguous(_) | Resolution::Unknown => Callee::Unresolved,
+        }
+    }
+
+    pub(crate) fn fact(&self, expr: &Expr) -> DomainFact {
+        match expr {
+            Expr::Name(name) => self.name(name),
+            Expr::Named(named) => self.fact(&named.value),
+            Expr::Call(call) => self.call(call),
+            Expr::Attribute(attribute) => self.attribute(attribute),
+            Expr::Subscript(subscript) => self.subscript(subscript),
+            Expr::If(choice) => self.fact(&choice.body).join(self.fact(&choice.orelse)),
+            Expr::BoolOp(operation) => (operation.values.iter())
+                .fold(DomainFact::Bottom, |fact, value| {
+                    fact.join(self.fact(value))
+                }),
+            Expr::Compare(comparison) => {
+                let array = comparison
+                    .operands
+                    .iter()
+                    .any(|part| self.fact(part).array().array);
+                ArrayFact {
+                    array,
+                    dtype: Some(Dtype::Bool),
+                    finite: true,
+                    ..ArrayFact::default()
+                }
+                .into()
+            }
+            Expr::UnaryOp(operation) => self.unary(operation),
+            Expr::BinOp(operation) => self.binary(operation),
+            Expr::BooleanLiteral(_) => ArrayFact::scalar(Dtype::Bool, true).into(),
+            Expr::NumberLiteral(number) => match number.value {
+                ast::Number::Int(_) => ArrayFact::scalar(Dtype::Int, true).into(),
+                ast::Number::Float(_) => ArrayFact::scalar(Dtype::Float64, true).into(),
+                ast::Number::Complex { .. } => DomainFact::Other,
+            },
+            Expr::List(_) | Expr::Tuple(_) | Expr::ListComp(_) => ArrayFact::sequence().into(),
+            Expr::Dict(_)
+            | Expr::Set(_)
+            | Expr::DictComp(_)
+            | Expr::SetComp(_)
+            | Expr::Generator(_)
+            | Expr::Lambda(_)
+            | Expr::StringLiteral(_)
+            | Expr::BytesLiteral(_)
+            | Expr::FString(_)
+            | Expr::TString(_)
+            | Expr::NoneLiteral(_) => DomainFact::Other,
+            Expr::Await(_)
+            | Expr::Yield(_)
+            | Expr::YieldFrom(_)
+            | Expr::EllipsisLiteral(_)
+            | Expr::Starred(_)
+            | Expr::Slice(_)
+            | Expr::IpyEscapeCommand(_) => DomainFact::Unknown,
+        }
+    }
+
+    fn name(&self, name: &ast::ExprName) -> DomainFact {
+        let reaching = self.sem.before(name);
+        if reaching.definitions.is_empty() || reaching.may_be_unbound {
+            return DomainFact::Unknown;
+        }
+        let levels = self.levels(name.start());
+        let until = Self::statement_start(&levels, name.start());
+        let object = Object {
+            name: &name.id,
+            definitions: &reaching.definitions,
+            levels: &levels,
+        };
+        let mut fact = DomainFact::Bottom;
+        for definition in &reaching.definitions {
+            let held = self.take(definition_fact(self.db, *definition));
+            fact = fact.join(if reaching.outside_function {
+                match self.source(*definition) {
+                    Source::Import => held.after_unseen_code(),
+                    _ => DomainFact::Unknown,
+                }
+            } else {
+                self.after_uses(held, *definition, object, until)
+            });
+        }
+        let since = self.bound_by(&reaching);
+        self.after_guards(fact, object, since, until)
+    }
+
+    pub(crate) fn bound_at(&self, definition: Definition<'db>) -> TextSize {
+        definition.full_range(self.db, &self.parsed).range().end()
+    }
+
+    pub(crate) fn bound_by(&self, reaching: &Reaching<'db>) -> TextSize {
+        (reaching.definitions.iter())
+            .map(|definition| self.bound_at(*definition))
+            .max()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn owner(levels: &[Nesting<'_>]) -> Option<TextSize> {
+        let inner = code::within_function(levels).len();
+        let function = levels.len().checked_sub(inner + 1)?;
+        levels[function].statement().map(Ranged::start)
+    }
+
+    pub(crate) fn body(levels: &[Nesting<'_>]) -> TextRange {
+        let owner = Self::owner(levels);
+        (levels.iter().filter_map(|level| level.statement()))
+            .find(|statement| Some(statement.start()) == owner)
+            .map_or(
+                TextRange::new(TextSize::new(0), TextSize::new(u32::MAX)),
+                Ranged::range,
+            )
+    }
+
+    pub(crate) fn statement_start(levels: &[Nesting<'_>], at: TextSize) -> TextSize {
+        (levels.last().and_then(|level| level.statement())).map_or(at, Ranged::start)
+    }
+
+    fn after_uses(
+        &self,
+        fact: DomainFact,
+        definition: Definition<'db>,
+        object: Object<'_, 'db>,
+        until: TextSize,
+    ) -> DomainFact {
+        if !matches!(fact, DomainFact::Table(_) | DomainFact::Array(_)) {
+            return fact;
+        }
+        let definitions = std::slice::from_ref(&definition);
+        let object = Object {
+            definitions,
+            ..object
+        };
+        (self
+            .uses_of(object, self.bound_at(definition), until)
+            .into_iter())
+        .fold(fact, |fact, found| match &found.effect {
+            Effect::Read | Effect::Bind => fact,
+            Effect::Write(column) => fact.after_write(column.clone()),
+            Effect::Reshape => fact.after_reshape(),
+            Effect::Aliased(_) | Effect::Shared => fact.after_escape(),
+            Effect::Passed(_) if !self.changes(found) => fact,
+            Effect::Passed(_) if self.may_reshape(found) => fact.after_reshape(),
+            Effect::Passed(_) => fact.after_pass(),
+        })
+    }
+
+    fn call(&self, call: &ast::ExprCall) -> DomainFact {
+        match self.callee(&call.func) {
+            Callee::Local(definition) => match self.source(definition) {
+                Source::Class(_) => self.class_kind(definition).instance(),
+                _ => self.returned(definition, None),
+            },
+            Callee::Project(found) => found.called,
+            Callee::Library(path) => self.library_call(&path, call),
+            Callee::Builtin => self.builtin_call(call),
+            Callee::Unresolved => self.method(call),
+        }
+    }
+
+    fn library_call(&self, path: &str, call: &ast::ExprCall) -> DomainFact {
+        if let Some(class) = xpd_models::class(path) {
+            return match DomainFact::of_shape(class.library, class.shape) {
+                DomainFact::Estimator(_) => DomainFact::Estimator(EstimatorFact {
+                    class: Some(class.name),
+                }),
+                fact => Self::constructed(fact, call),
+            };
+        }
+        if let Some(function) = xpd_models::function(path) {
+            if code::passes(call, function.unless) {
+                return DomainFact::Unknown;
+            }
+            let fact = match function.returns {
+                Returns::Shape(shape) => DomainFact::of_shape(function.library, shape),
+                Returns::Concat => self.concat(call),
+                Returns::Receiver | Returns::Reset | Returns::Levels => DomainFact::Unknown,
+            };
+            return self.joined(fact, call);
+        }
+        if let Some(transfer) = xpd_models::array_function(path, None) {
+            return self.transfer(transfer, call, None).into();
+        }
+        DomainFact::Unknown
+    }
+
+    fn method(&self, call: &ast::ExprCall) -> DomainFact {
+        let Expr::Attribute(function) = &*call.func else {
+            return DomainFact::Unknown;
+        };
+        let method = function.attr.as_str();
+        let receiver = self.fact(&function.value);
+        match &receiver {
+            DomainFact::Bottom => return DomainFact::Bottom,
+            DomainFact::Table(_) => return self.table_method(&receiver, method, call),
+            DomainFact::Estimator(_) => {
+                return modelled_method(
+                    &receiver,
+                    Library::Sklearn,
+                    xpd_models::Shape::Estimator,
+                    method,
+                );
+            }
+            DomainFact::Figure => {
+                return modelled_method(
+                    &receiver,
+                    Library::Plotly,
+                    xpd_models::Shape::Figure,
+                    method,
+                );
+            }
+            DomainFact::Array(_) | DomainFact::Other | DomainFact::Unknown => {}
+        }
+        if let Some(definition) = self.own_method(&function.value, method) {
+            if self.returns_receiver(definition) {
+                self.widen(Reach::FUNCTION);
+                return receiver;
+            }
+            let known = self.returned(definition, None);
+            if known != DomainFact::Unknown {
+                return known;
+            }
+        }
+        if receiver == DomainFact::Other {
+            return DomainFact::Unknown;
+        }
+        let array = (xpd_models::array_method(method)).map_or(ArrayFact::default(), |transfer| {
+            self.transfer(transfer, call, Some(receiver.array()))
+        });
+        if array != ArrayFact::default() || receiver.array().array {
+            return array.into();
+        }
+        self.table_method(&receiver, method, call)
+    }
+
+    fn attribute(&self, attribute: &ast::ExprAttribute) -> DomainFact {
+        let name = attribute.attr.as_str();
+        let object = self.fact(&attribute.value);
+        if matches!(name, "size" | "ndim") && object != DomainFact::Other {
+            return ArrayFact::scalar(Dtype::Int, true).into();
+        }
+        match &object {
+            DomainFact::Bottom => return DomainFact::Bottom,
+            DomainFact::Table(table) => return Self::table_attribute(table, name),
+            DomainFact::Array(array) if array.array && name == "T" => return object,
+            _ => {}
+        }
+        if let Some(field) = self.field(&attribute.value, name) {
+            return field;
+        }
+        match self.sem.qualified_name(&Expr::Attribute(attribute.clone())) {
+            Resolution::Known(path) => (self.project_export(path.as_str()))
+                .map_or(DomainFact::Unknown, |found| found.value),
+            Resolution::Ambiguous(_) | Resolution::Unknown => DomainFact::Unknown,
+        }
+    }
+
+    fn subscript(&self, subscript: &ast::ExprSubscript) -> DomainFact {
+        if let Expr::Attribute(attribute) = &*subscript.value
+            && attribute.attr.as_str() == "shape"
+            && self.fact(&attribute.value) != DomainFact::Other
+        {
+            return match &*subscript.slice {
+                Expr::Slice(_) => ArrayFact::sequence(),
+                _ => ArrayFact::scalar(Dtype::Int, true),
+            }
+            .into();
+        }
+        if let Some(fact) = self.selection(subscript) {
+            return fact;
+        }
+        match self.fact(&subscript.value) {
+            DomainFact::Bottom => DomainFact::Bottom,
+            DomainFact::Array(array) => self.array_element(array, &subscript.slice).into(),
+            _ => DomainFact::Unknown,
+        }
+    }
+
+    pub(crate) fn function_result(
+        &self,
+        function: &ast::StmtFunctionDef,
+        slot: Option<usize>,
+    ) -> DomainFact {
+        let body = code::returned(function).map_or(DomainFact::Unknown, |values| {
+            values.into_iter().fold(DomainFact::Bottom, |fact, value| {
+                fact.join(match (slot, value) {
+                    (None, value) => self.fact(value),
+                    (Some(slot), Expr::Tuple(tuple)) => (tuple.elts.get(slot))
+                        .map_or(DomainFact::Unknown, |element| self.fact(element)),
+                    (Some(_), _) => DomainFact::Unknown,
+                })
+            })
+        });
+        match (&function.returns, body) {
+            (Some(hint), DomainFact::Unknown) if slot.is_none() && !function.is_async => {
+                self.annotated(hint)
+            }
+            (_, body) => body,
+        }
+    }
+
+    fn element(&self, value: &Expr, slot: usize) -> DomainFact {
+        match value {
+            Expr::Tuple(tuple) => {
+                (tuple.elts.get(slot)).map_or(DomainFact::Unknown, |element| self.fact(element))
+            }
+            Expr::Call(call) => match self.callee(&call.func) {
+                Callee::Local(definition) => self.returned(definition, Some(slot)),
+                Callee::Library(path) => u8::try_from(slot)
+                    .ok()
+                    .and_then(|slot| xpd_models::array_function(&path, Some(slot)))
+                    .map_or(DomainFact::Unknown, |transfer| {
+                        self.transfer(transfer, call, None).into()
+                    }),
+                Callee::Unresolved => match &*call.func {
+                    Expr::Attribute(function) => self
+                        .own_method(&function.value, function.attr.as_str())
+                        .map_or(DomainFact::Unknown, |definition| {
+                            self.returned(definition, Some(slot))
+                        }),
+                    _ => DomainFact::Unknown,
+                },
+                Callee::Project(_) | Callee::Builtin => DomainFact::Unknown,
+            },
+            _ => DomainFact::Unknown,
+        }
+    }
+
+    pub(crate) fn annotated(&self, hint: &Expr) -> DomainFact {
+        if let Expr::Subscript(subscript) = hint {
+            return Self::array_hint(subscript).into();
+        }
+        if let Expr::Name(name) = hint {
+            let reaching = self.sem.reaching(name);
+            if let [definition] = reaching.definitions.as_slice()
+                && matches!(
+                    self.source(*definition),
+                    Source::TypeAlias(_) | Source::Assigned { .. }
+                )
+            {
+                return self.take(alias_fact(self.db, *definition));
+            }
+        }
+        self.class_of_hint(hint).instance()
+    }
+
+    pub(crate) fn array_of(&self, expr: &Expr) -> ArrayFact {
+        self.fact(expr).array()
+    }
+}
+
+#[salsa::tracked(
+    returns(ref),
+    cycle_initial = |_, _, _, _| Evidence { fact: DomainFact::Unknown, reach: Reach::default() }
+)]
+fn alias_fact<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Evidence {
+    let eval = Eval::new(db, definition.file(db));
+    let fact = match eval.source(definition) {
+        Source::TypeAlias(alias) => eval.annotated(&alias.value),
+        Source::Assigned { value, .. } => eval.annotated(value),
+        _ => DomainFact::Unknown,
+    };
+    eval.evidence(fact)
+}
+
+pub(crate) fn is_builtin(name: &str) -> bool {
+    is_python_builtin(name, PythonVersion::latest().minor, false)
+}
+
+/// Whether `models/` describes the library that holds the dotted path `path`.
+pub fn is_modelled(path: &str) -> bool {
+    let root = path.split('.').next().unwrap_or(path);
+    matches!(
+        root,
+        "numpy" | "pandas" | "plotly" | "polars" | "scipy" | "sklearn"
+    )
+}
+
+fn modelled_method(
+    receiver: &DomainFact,
+    library: Library,
+    shape: xpd_models::Shape,
+    method: &str,
+) -> DomainFact {
+    match xpd_models::method(library, shape, method).map(|member| member.returns) {
+        Some(Returns::Receiver) => receiver.clone(),
+        Some(Returns::Shape(shape)) => DomainFact::of_shape(library, shape),
+        _ => DomainFact::Unknown,
+    }
+}

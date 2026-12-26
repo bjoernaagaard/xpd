@@ -1,27 +1,30 @@
 //! One lint rule: an ast-grep rule, plus the settings xpd reads from its `metadata`.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
+use std::ops::{Deref, Range};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
 use ast_grep_config::{RuleConfig, SerializableRule};
 use ast_grep_core::NodeMatch;
+use ast_grep_core::matcher::MatcherExt;
+use ast_grep_core::meta_var::{MetaVarEnv, MetaVariable};
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use serde::Deserialize;
+use xpd_facts::{ArrayReq, FactsHost, FileFacts, Role, Truth};
 use xpd_rule_ir::DocumentId;
 
-use crate::arrays;
 use crate::fix_safety::Applicability;
-use crate::frames;
 use crate::imports;
-use crate::names::{self, Library, Shape};
+use crate::names::Shape;
 use crate::rule_id::RuleId;
 use crate::severity::Severity;
 use crate::style::{Mark, Style};
-use crate::syntax::Root;
+use crate::syntax::{Node, Root};
 use crate::version::Version;
 
 /// Where a rule document comes from, which decides how its `metadata` is read and whether
@@ -116,16 +119,16 @@ metadata! {
     style: Option<Mark>,
     /// The captured variable must hold a pandas frame at the start of the statement.
     #[serde(default)]
-    frame: BTreeMap<String, frames::Role> => "frame",
+    frame: BTreeMap<String, Role> => "frame",
     /// Drops a match when every variable in `unlessFrame` satisfies its frame proof.
     #[serde(default)]
-    unless_frame: BTreeMap<String, frames::Role> => "unlessFrame",
+    unless_frame: BTreeMap<String, Role> => "unlessFrame",
     /// The captured variable must satisfy `NumPy` array facts proven from the file.
     #[serde(default)]
-    array: BTreeMap<String, arrays::ArrayReq> => "array",
+    array: BTreeMap<String, ArrayReq> => "array",
     /// Drops a match when every variable in `unlessArray` satisfies its static array proof.
     #[serde(default)]
-    unless_array: BTreeMap<String, arrays::ArrayReq> => "unlessArray",
+    unless_array: BTreeMap<String, ArrayReq> => "unlessArray",
     /// Rule relies on IEEE-754 float reassociation or finiteness under `[tool.xpd] safe-numeric`.
     #[serde(default)]
     safe_numeric: bool => "safeNumeric",
@@ -195,13 +198,6 @@ pub(crate) enum NodeDispatchRef {
     Ident(&'static [&'static str]),
 }
 
-/// Shared per-file static proof caches reused across all rules matching a single parsed file.
-pub(crate) struct RetainContext<'a, 'r> {
-    pub(crate) frames: &'a std::cell::OnceCell<frames::Frames<'r>>,
-    pub(crate) arrays: &'a std::cell::OnceCell<arrays::Arrays<'r>>,
-    pub(crate) keys: &'a std::cell::OnceCell<crate::key_guarantees::KeyGuarantees<'r>>,
-}
-
 /// One rule document of a pack.
 #[expect(
     clippy::struct_excessive_bools,
@@ -232,7 +228,7 @@ pub(crate) struct Rule {
     /// syntax, so they run only for a Python rule of a pack.
     python_checks: bool,
     /// From `metadata.holds`: each variable of the rule that must hold a value of a shape,
-    /// which `names::holds` proves from the file. A match that does not bind the variable is
+    /// which the file's `xpd_facts` origins prove. A match that does not bind the variable is
     /// kept, so a rule can match `px.bar(...).update_xaxes(...)` and `fig.update_xaxes(...)`
     /// in one `any`.
     holds: Vec<(String, Shape)>,
@@ -244,20 +240,20 @@ pub(crate) struct Rule {
     /// From `metadata.style`. `None` for a rule that is not about style.
     pub(crate) style: Option<Mark>,
     /// From `metadata.frame`: each variable of the rule that must name a pandas frame, which
-    /// `frames::holds` proves from the file.
-    frames: Vec<(String, frames::Role)>,
+    /// `xpd_facts` proves from the file.
+    frames: Vec<(String, Role)>,
     /// Complement of `frames`, so a fallback rule stays silent when the safe variant matches.
-    unless_frames: Vec<(String, frames::Role)>,
+    unless_frames: Vec<(String, Role)>,
     /// From `metadata.array`: each variable of the rule that must satisfy static `NumPy` array
-    /// proofs from `arrays::Arrays`.
-    arrays: Vec<(String, arrays::ArrayReq)>,
+    /// proofs from `xpd_facts`.
+    arrays: Vec<(String, ArrayReq)>,
     /// Complement of `arrays`, so a fallback rule stays silent when the safe variant matches.
-    unless_arrays: Vec<(String, arrays::ArrayReq)>,
+    unless_arrays: Vec<(String, ArrayReq)>,
     /// From `metadata.frameScript`: the fewest frame statements at the top of a module that
-    /// make it a script, which `frames::script_start` counts.
+    /// make it a script, which `FileFacts::script_start` counts.
     frame_script: Option<usize>,
     /// From `metadata.unlessKeysProven`: the rule matches a join call, and a join whose two
-    /// keys `key_guarantees` proves unique is left alone, because it cannot repeat a row.
+    /// keys `xpd_facts` proves unique is left alone, because it cannot repeat a row.
     unless_keys_proven: bool,
     /// The document in the compiled program of [`crate::pack::Pack::linter`], or in the bundled
     /// one for a pack without it. `None` when ast-grep or Rust code finds the matches.
@@ -308,10 +304,10 @@ fn glob_set(globs: &impl serde::Serialize) -> Result<GlobSet> {
 
 /// The variables of `metadata.frame` with their roles. Each must be a variable of the rule.
 fn frame_roles(
-    roles: BTreeMap<String, frames::Role>,
+    roles: BTreeMap<String, Role>,
     config: &RuleConfig<SupportLang>,
     key: &str,
-) -> Result<Vec<(String, frames::Role)>> {
+) -> Result<Vec<(String, Role)>> {
     for variable in roles.keys() {
         ensure!(
             config.matcher.defined_vars().contains(variable.as_str()),
@@ -324,10 +320,10 @@ fn frame_roles(
 /// The variables of `metadata.array` with their static requirements. Each must be a variable of
 /// the rule.
 fn array_reqs(
-    reqs: BTreeMap<String, arrays::ArrayReq>,
+    reqs: BTreeMap<String, ArrayReq>,
     config: &RuleConfig<SupportLang>,
     key: &str,
-) -> Result<Vec<(String, arrays::ArrayReq)>> {
+) -> Result<Vec<(String, ArrayReq)>> {
     for variable in reqs.keys() {
         ensure!(
             config.matcher.defined_vars().contains(variable.as_str()),
@@ -527,10 +523,9 @@ impl Rule {
             && self.files.as_ref().is_none_or(|set| set.is_match(path))
     }
 
-    /// What the rule reports in the parsed file `root`: the shared scanner's matches that
-    /// `metadata.holds`, `metadata.frame` and `metadata.frameScript` keep, or nothing when
-    /// `metadata.unlessImported` silences the file. A rule without the Python checks reports
-    /// every match.
+    /// What the rule reports in the parsed file `root`: the shared scanner's matches that the
+    /// metadata keeps, or nothing when `metadata.unlessImported` silences the file. A rule
+    /// without the Python checks reports every match.
     /// `disk` is where the file is, from which its imports are followed. Without it no import
     /// is read. A value proof starts from the pack's `library` as the file uses it.
     pub(crate) fn retain_matches<'r>(
@@ -538,76 +533,36 @@ impl Rule {
         root: &'r Root,
         matches: Vec<NodeMatch<'r, StrDoc<SupportLang>>>,
         disk: Option<&Path>,
-        library: Library<'_, '_>,
-        retain_ctx: &RetainContext<'_, 'r>,
+        library: Library<'_>,
+        facts: &FactsOf<'_>,
     ) -> Vec<NodeMatch<'r, StrDoc<SupportLang>>> {
         if !self.python_checks {
             return matches;
         }
-        let proven = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
-                      conditions: &[(String, Shape)]| {
-            let context = found.ancestors().find(|node| {
-                node.parent()
-                    .is_some_and(|parent| matches!(&*parent.kind(), "block" | "module"))
-            });
-            context.is_none_or(|context| names::imports_match(found, &context))
-                && conditions.iter().all(|(variable, shape)| {
-                    (found.get_env().get_match(variable))
-                        .is_none_or(|usage| names::holds(usage, shape, library))
-                })
+        let proof = Proof {
+            root,
+            library,
+            facts,
         };
-        let frames_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
-                            roles: &[(String, frames::Role)]| {
-            if roles.is_empty() {
-                return true;
-            }
-            let frames = retain_ctx.frames.get_or_init(frames::Frames::new);
-            roles.iter().all(|(variable, role)| {
-                (found.get_env().get_match(variable)).is_none_or(|usage| frames.holds(usage, *role))
-            })
-        };
-        let is_frame = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            frames_match(found, &self.frames)
-                && (self.unless_frames.is_empty() || !frames_match(found, &self.unless_frames))
-        };
-        let keys_unproven = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            if !self.unless_keys_proven {
-                return true;
-            }
-            let keys = retain_ctx
-                .keys
-                .get_or_init(crate::key_guarantees::KeyGuarantees::new);
-            !keys.join_keys_proven(found.get_node())
-        };
-        let script = std::cell::OnceCell::new();
-        let starts_script = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
+        let script = OnceCell::new();
+        let starts_script = |found: &Match<'r>| {
             self.frame_script.is_none_or(|least| {
-                let frames = retain_ctx.frames.get_or_init(frames::Frames::new);
-                *script.get_or_init(|| frames.script_start(root, least)) == Some(found.node_id())
+                *script.get_or_init(|| facts.script_start(least)) == Some(found.range())
             })
-        };
-        let arrays_match = |found: &NodeMatch<'r, StrDoc<SupportLang>>,
-                            reqs: &[(String, arrays::ArrayReq)]| {
-            let array_facts = retain_ctx.arrays.get_or_init(|| arrays::Arrays::new(root));
-            let env = found.get_env();
-            reqs.iter().all(|(variable, req)| {
-                env.get_match(variable)
-                    .is_none_or(|usage| array_facts.holds(usage, req, env))
-            })
-        };
-        let arrays_ok = |found: &NodeMatch<'r, StrDoc<SupportLang>>| {
-            (self.arrays.is_empty() || arrays_match(found, &self.arrays))
-                && (self.unless_arrays.is_empty() || !arrays_match(found, &self.unless_arrays))
         };
         let found: Vec<_> = matches
             .into_iter()
             .filter(|found| {
-                proven(found, &self.holds)
-                    && (self.unless_holds.is_empty() || !proven(found, &self.unless_holds))
-                    && is_frame(found)
-                    && arrays_ok(found)
-                    && keys_unproven(found)
+                proof.imports_and_shapes_hold(found, &self.holds)
+                    && (self.unless_holds.is_empty()
+                        || !proof.imports_and_shapes_hold(found, &self.unless_holds))
+                    && proof.frames(found, &self.frames)
+                    && (self.unless_frames.is_empty() || !proof.frames(found, &self.unless_frames))
+                    && proof.arrays(found, &self.arrays)
+                    && (self.unless_arrays.is_empty() || !proof.arrays(found, &self.unless_arrays))
+                    && !(self.unless_keys_proven && facts.join_keeps_rows(&found.range()))
                     && starts_script(found)
+                    && !proof.is_foreign(found)
             })
             .collect();
         let silenced = !found.is_empty()
@@ -621,6 +576,282 @@ impl Rule {
                 })
             });
         if silenced { Vec::new() } else { found }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Library<'p> {
+    pub(crate) module: &'p str,
+    /// The expression that stands for the library's module in this file. `None` in a file
+    /// without the pack's `alsoOn` setting.
+    pub(crate) stand_in: Option<&'p Shape>,
+}
+
+type Match<'r> = NodeMatch<'r, StrDoc<SupportLang>>;
+
+pub(crate) struct FactsOf<'a> {
+    host: &'a FactsHost,
+    disk: Option<&'a Path>,
+    text: &'a str,
+    found: OnceCell<FileFacts>,
+}
+
+impl<'a> FactsOf<'a> {
+    pub(crate) fn new(host: &'a FactsHost, disk: Option<&'a Path>, text: &'a str) -> Self {
+        Self {
+            host,
+            disk,
+            text,
+            found: OnceCell::new(),
+        }
+    }
+
+    pub(crate) fn cross_files(&self) -> bool {
+        (self.found.get()).is_some_and(FileFacts::depends_on_other_files)
+    }
+}
+
+impl Deref for FactsOf<'_> {
+    type Target = FileFacts;
+
+    fn deref(&self) -> &FileFacts {
+        (self.found).get_or_init(|| self.host.file(self.disk, self.text))
+    }
+}
+
+struct Proof<'p, 'r> {
+    root: &'r Root,
+    library: Library<'p>,
+    facts: &'p FactsOf<'p>,
+}
+
+impl<'r> Proof<'_, 'r> {
+    fn imports_and_shapes_hold(&self, found: &Match<'r>, conditions: &[(String, Shape)]) -> bool {
+        let context = found.ancestors().find(|node| {
+            (node.parent()).is_some_and(|parent| matches!(&*parent.kind(), "block" | "module"))
+        });
+        context.is_none_or(|context| self.imports_match(found, &context))
+            && conditions.iter().all(|(variable, shape)| {
+                (found.get_env().get_match(variable))
+                    .is_none_or(|usage| self.holds(usage.clone(), shape))
+            })
+    }
+
+    fn holds(&self, usage: Node<'r>, shape: &Shape) -> bool {
+        let mut proven = false;
+        let mut followed = HashSet::new();
+        let mut open = vec![usage];
+        while let Some(value) = open.pop() {
+            if self.has_shape(&value, shape) {
+                proven = true;
+                continue;
+            }
+            if value.kind() != "identifier" {
+                return false;
+            }
+            if !followed.insert(value.node_id()) {
+                continue;
+            }
+            let Some(origins) = self.facts.origins(&value.range()) else {
+                return false;
+            };
+            for origin in origins {
+                let hinted = (origin.annotation)
+                    .and_then(|hint| self.node_at(&hint))
+                    .is_some_and(|hint| self.has_shape(&hint, shape));
+                if hinted {
+                    proven = true;
+                    continue;
+                }
+                let Some(values) = origin.values else {
+                    return false;
+                };
+                for value in values {
+                    let Some(value) = self.node_at(&value) else {
+                        return false;
+                    };
+                    open.push(value);
+                }
+            }
+        }
+        proven
+    }
+
+    fn has_shape(&self, value: &Node<'_>, shape: &Shape) -> bool {
+        (shape.match_node(value.clone())).is_some_and(|found| {
+            self.imports_match(&found, value)
+                && ((self.library.stand_in).is_some_and(|stand_in| {
+                    links(value).any(|link| stand_in.match_node(link).is_some())
+                }) || (self.facts).starts_at_import(&value.range(), self.library.module))
+        })
+    }
+
+    /// Whether the import aliases that the shape captured still name their modules in `context`.
+    /// ast-grep compares repeated captures by their text, so a capture can be the import and not
+    /// the use.
+    fn imports_match(&self, found: &Match<'_>, context: &Node<'_>) -> bool {
+        let env = found.get_env();
+        env.get_matched_variables().all(|variable| {
+            let MetaVariable::Capture(name, _) = variable else {
+                return true;
+            };
+            let Some(alias) = env.get_match(&name) else {
+                return true;
+            };
+            let is_alias = alias.parent().is_some_and(|import| {
+                import.kind() == "aliased_import"
+                    && (import.field("alias")).is_some_and(|own| own.node_id() == alias.node_id())
+            });
+            !is_alias || self.facts.alias_holds(&alias.range(), &context.range())
+        })
+    }
+
+    fn frames(&self, found: &Match<'_>, roles: &[(String, Role)]) -> bool {
+        roles.iter().all(|(variable, role)| {
+            (found.get_env().get_match(variable))
+                .is_none_or(|usage| self.facts.frame(&usage.range(), *role) == Truth::Yes)
+        })
+    }
+
+    fn arrays(&self, found: &Match<'_>, required: &[(String, ArrayReq)]) -> bool {
+        let env = found.get_env();
+        required.iter().all(|(variable, required)| {
+            env.get_match(variable).is_none_or(|usage| {
+                let index = (required.guarded_index.as_ref())
+                    .and_then(|index| resolve_index_spec(index, env));
+                self.facts.array(&usage.range(), required, index)
+            })
+        })
+    }
+
+    /// Whether the match is about a value that is certainly none of the library. Around the call and
+    /// in a capture, only an object of a project class counts: a rule can be about a list of arrays.
+    fn is_foreign(&self, found: &Match<'_>) -> bool {
+        xpd_facts::is_modelled(self.library.module)
+            && (method_receiver(found)
+                .is_some_and(|receiver| self.facts.is_foreign(&receiver.range()))
+                || self
+                    .outer_receiver((**found).clone())
+                    .into_iter()
+                    .chain(captured_receivers(found))
+                    .any(|receiver| self.facts.is_project_object(&receiver.range())))
+    }
+
+    /// The object whose attribute the outermost call or indexer reads, also inside a call of a
+    /// builtin such as `len`.
+    fn outer_receiver<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
+        let mut node = node;
+        loop {
+            node = match &*node.kind() {
+                "assignment" | "augmented_assignment" => node.field("left")?,
+                "expression_statement" | "parenthesized_expression" => {
+                    node.named_children().next()?
+                }
+                "subscript" => return indexed(&node),
+                "call" => {
+                    if let Some(object) = method_receiver(&node) {
+                        return Some(indexed(&object).unwrap_or(object));
+                    }
+                    (node.field("function"))
+                        .filter(|function| self.facts.is_builtin(&function.range()))?;
+                    node.field("arguments")?.named_children().next()?
+                }
+                _ => return None,
+            };
+        }
+    }
+
+    fn node_at(&self, range: &Range<usize>) -> Option<Node<'r>> {
+        let mut node = self.root.root();
+        loop {
+            let inner = node.children().find(|child| {
+                let own = child.range();
+                own.start <= range.start && range.end <= own.end
+            });
+            node = inner?;
+            if node.range() == *range {
+                return Some(node);
+            }
+        }
+    }
+}
+
+/// The captured values that the match reads an attribute of.
+fn captured_receivers<'m, 't>(
+    found: &'m Match<'t>,
+) -> impl Iterator<Item = Node<'t>> + use<'m, 't> {
+    let matched = found.range();
+    let env = found.get_env();
+    env.get_matched_variables().filter_map(move |variable| {
+        let MetaVariable::Capture(name, _) = variable else {
+            return None;
+        };
+        let object = env.get_match(&name)?.clone();
+        let attribute = object.parent().filter(|own| own.kind() == "attribute")?;
+        let own = attribute.range();
+        let within = matched.start <= own.start && own.end <= matched.end;
+        let is_object =
+            (attribute.field("object")).is_some_and(|node| node.node_id() == object.node_id());
+        (within && is_object).then_some(object)
+    })
+}
+
+fn method_receiver<'t>(call: &Node<'t>) -> Option<Node<'t>> {
+    let function = (call.kind() == "call").then(|| call.field("function"))??;
+    (function.kind() == "attribute").then(|| function.field("object"))?
+}
+
+/// The object `x` of `x.loc[...]`, also below more subscripts.
+fn indexed<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    let mut node = node.clone();
+    while node.kind() == "subscript" {
+        node = node.field("value")?;
+    }
+    let name = (node.kind() == "attribute").then(|| node.field("attribute"))??;
+    xpd_models::sets::pandas::INDEXERS
+        .contains(&&*name.text())
+        .then(|| node.field("object"))?
+}
+
+fn links<'t>(value: &Node<'t>) -> impl Iterator<Item = Node<'t>> {
+    std::iter::successors(Some(value.clone()), |link| match &*link.kind() {
+        "call" => link.field("function"),
+        "attribute" => link.field("object"),
+        "type" => link.named_children().next(),
+        _ => None,
+    })
+}
+
+pub(crate) fn resolve_index_spec(
+    spec: &str,
+    env: &MetaVarEnv<'_, StrDoc<SupportLang>>,
+) -> Option<i64> {
+    if let Some(var) = spec.strip_prefix("-$") {
+        let matched = env.get_match(var)?;
+        let val = parse_int_literal(matched)?;
+        return val.checked_neg();
+    }
+    if let Some(var) = spec.strip_prefix('$') {
+        let matched = env.get_match(var)?;
+        return parse_int_literal(matched);
+    }
+    spec.parse::<i64>().ok()
+}
+
+pub(crate) fn parse_int_literal(node: &Node<'_>) -> Option<i64> {
+    match node.kind().as_ref() {
+        "integer" => node.text().replace('_', "").parse::<i64>().ok(),
+        "unary_operator" => {
+            let op = node.field("operator")?;
+            let arg = node.field("argument")?;
+            let val = parse_int_literal(&arg)?;
+            match op.text().as_ref() {
+                "-" => val.checked_neg(),
+                "+" => Some(val),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

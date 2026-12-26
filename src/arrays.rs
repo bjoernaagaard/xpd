@@ -11,6 +11,7 @@ use ast_grep_language::SupportLang;
 use serde::Deserialize;
 
 use crate::names::{self, Binders, Binding, LibraryNames};
+use crate::rule::{parse_int_literal, resolve_index_spec};
 use crate::syntax::{self, Node, Root};
 
 /// The module name `NumPy` is imported under.
@@ -1378,36 +1379,6 @@ fn if_body_always_exits(if_stmt: &Node<'_>) -> bool {
             "return_statement" | "raise_statement" | "break_statement" | "continue_statement"
         )
     })
-}
-
-fn resolve_index_spec(spec: &str, env: &MetaVarEnv<'_, StrDoc<SupportLang>>) -> Option<i64> {
-    if let Some(var) = spec.strip_prefix("-$") {
-        let matched = env.get_match(var)?;
-        let val = parse_int_literal(matched)?;
-        return val.checked_neg();
-    }
-    if let Some(var) = spec.strip_prefix('$') {
-        let matched = env.get_match(var)?;
-        return parse_int_literal(matched);
-    }
-    spec.parse::<i64>().ok()
-}
-
-fn parse_int_literal(node: &Node<'_>) -> Option<i64> {
-    match node.kind().as_ref() {
-        "integer" => node.text().replace('_', "").parse::<i64>().ok(),
-        "unary_operator" => {
-            let op = node.field("operator")?;
-            let arg = node.field("argument")?;
-            let val = parse_int_literal(&arg)?;
-            match op.text().as_ref() {
-                "-" => val.checked_neg(),
-                "+" => Some(val),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
 }
 
 fn dtype_from_token(raw: &str) -> Option<Dtype> {
