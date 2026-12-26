@@ -659,7 +659,6 @@ struct DefFacts<'t> {
     bound: HashSet<&'t str>,
     /// Positional indices of parameters mutated by this body.
     mutated_params: HashSet<usize>,
-    /// Names of parameters mutated by this body.
     mutated_param_names: HashSet<&'t str>,
     /// Whether every direct return allocates a fresh value (subject to `return_callees`).
     returns_fresh: bool,
@@ -858,7 +857,6 @@ fn ordered_parameter_names(params: PyNode<'_>) -> Vec<&str> {
     names
 }
 
-/// The parameter names of a `parameters` node.
 fn parameter_names(params: PyNode<'_>) -> HashSet<&str> {
     let mut names = HashSet::new();
     for child in params.children() {

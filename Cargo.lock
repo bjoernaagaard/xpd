@@ -4246,7 +4246,6 @@ dependencies = [
  "memchr",
  "regex-automata",
  "rustc-hash",
- "serde_json",
  "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",

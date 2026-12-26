@@ -7,6 +7,7 @@ ndarray = "array"
 array = "argument"
 dtype = "promoted"
 ndim = "argument"
+set = "elementwise"
 names = [
   "abs",
   "absolute",
@@ -64,6 +65,7 @@ names = [
 dtype = "bool"
 ndim = "argument"
 finite = "always"
+set = "predicates"
 names = [
   "isclose",
   "isfinite",
@@ -198,70 +200,6 @@ argument_writers = [
   "put_along_axis",
   "putmask",
   "random.shuffle",
-]
-elementwise = [
-  "abs",
-  "absolute",
-  "arccos",
-  "arccosh",
-  "arcsin",
-  "arcsinh",
-  "arctan",
-  "arctan2",
-  "arctanh",
-  "cbrt",
-  "ceil",
-  "clip",
-  "cos",
-  "cosh",
-  "deg2rad",
-  "degrees",
-  "exp",
-  "exp2",
-  "expm1",
-  "fabs",
-  "floor",
-  "fmax",
-  "fmin",
-  "fmod",
-  "hypot",
-  "log",
-  "log10",
-  "log1p",
-  "log2",
-  "logaddexp",
-  "maximum",
-  "minimum",
-  "mod",
-  "negative",
-  "positive",
-  "power",
-  "rad2deg",
-  "radians",
-  "reciprocal",
-  "remainder",
-  "rint",
-  "round",
-  "sign",
-  "sin",
-  "sinh",
-  "sqrt",
-  "square",
-  "tan",
-  "tanh",
-  "trunc",
-]
-predicates = [
-  "isclose",
-  "isfinite",
-  "isinf",
-  "isnan",
-  "isneginf",
-  "isposinf",
-  "logical_and",
-  "logical_not",
-  "logical_or",
-  "logical_xor",
 ]
 pure_functions = [
   "abs",

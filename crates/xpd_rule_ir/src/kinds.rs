@@ -8,7 +8,6 @@ pub struct KindId(pub u8);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FieldId(pub u8);
 
-/// A set of kinds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct KindSet([u64; 4]);
 

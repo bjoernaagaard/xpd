@@ -11,7 +11,6 @@ pub enum CompileTier {
     Native,
 }
 
-/// The tier of one rule document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocumentTier {
     /// The rule as `<pack>/<rule>`.
