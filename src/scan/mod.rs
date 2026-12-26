@@ -2300,7 +2300,6 @@ fn push_matched_found(
         .python_node(m)
         .is_some_and(xpd_fix::rewrite::LegacyRandom::has_shared_seed)
     {
-        // A brief lets the caller coordinate random_state with the NumPy migration.
         fix_plan = None;
         issue.fix_plan = None;
     }

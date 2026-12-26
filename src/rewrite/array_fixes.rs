@@ -1218,7 +1218,6 @@ fn element_ndenumerate_loop(
 }
 
 fn range_to_slice(args: &[Node<'_>]) -> Option<String> {
-    // A negative range endpoint is absolute, whereas a slice counts from the end.
     if args.iter().any(|arg| arg.kind() == "unary_operator")
         || args
             .get(2)
@@ -2897,8 +2896,6 @@ pub(super) fn numpy_slice_fill_searchsorted(
     let [starts_arg, vals_arg] = zip_pos.as_slice() else {
         return None;
     };
-    // Sorting cannot preserve last-write-wins for descending starts, and
-    // searchsorted does not implement negative offsets or zip truncation.
     let sequence = |node: &Node<'_>| matches!(node.kind().as_ref(), "tuple" | "list");
     if !sequence(starts_arg) || !sequence(vals_arg) {
         return None;
