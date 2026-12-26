@@ -9,9 +9,15 @@ pub fn root_name(node: PyNode<'_>) -> Option<&str> {
         SynKind::Attribute => root_name(node.field(SynField::Object)?),
         SynKind::Subscript => root_name(node.field(SynField::Value)?),
         SynKind::Call => root_name(node.field(SynField::Function)?),
-        SynKind::ParenthesizedExpression => root_name(node.child(1)?),
+        SynKind::ParenthesizedExpression => root_name(code_children(node).next()?),
         _ => None,
     }
+}
+
+/// The named children of `node` without its comments and line continuations.
+pub fn code_children(node: PyNode<'_>) -> impl Iterator<Item = PyNode<'_>> {
+    node.named_children()
+        .filter(|child| !matches!(child.kind(), SynKind::Comment | SynKind::LineContinuation))
 }
 
 /// The last name of what `call` calls, as `groupby` in `frame.groupby(keys)`.
@@ -102,24 +108,21 @@ pub fn local_nodes(root: PyNode<'_>) -> impl Iterator<Item = PyNode<'_>> {
     LocalNodes { stack }
 }
 
-/// The nodes that run in `body`'s own scope: not the bodies of the functions, classes and
-/// lambdas inside it.
+/// The nodes that run in `body`'s own scope: the decorators but not the bodies of the functions
+/// and classes inside it, and no lambdas.
 pub fn own_nodes(body: PyNode<'_>) -> Vec<PyNode<'_>> {
     let mut nodes = Vec::new();
     let mut stack = vec![body];
     while let Some(node) = stack.pop() {
         for child in node.children() {
-            if matches!(
-                child.kind(),
-                SynKind::FunctionDefinition
-                    | SynKind::ClassDefinition
-                    | SynKind::Lambda
-                    | SynKind::DecoratedDefinition
-            ) {
-                continue;
+            match child.kind() {
+                SynKind::FunctionDefinition | SynKind::ClassDefinition | SynKind::Lambda => {}
+                SynKind::DecoratedDefinition => stack.push(child),
+                _ => {
+                    nodes.push(child);
+                    stack.push(child);
+                }
             }
-            nodes.push(child);
-            stack.push(child);
         }
     }
     nodes
@@ -128,8 +131,8 @@ pub fn own_nodes(body: PyNode<'_>) -> Vec<PyNode<'_>> {
 /// Returns the positional (non-keyword, non-comment) arguments of a Python `call`.
 pub fn positional_call_args(call: PyNode<'_>) -> Vec<PyNode<'_>> {
     (call.field(SynField::Arguments).into_iter())
-        .flat_map(PyNode::named_children)
-        .filter(|arg| !matches!(arg.kind(), SynKind::KeywordArgument | SynKind::Comment))
+        .flat_map(code_children)
+        .filter(|arg| arg.kind() != SynKind::KeywordArgument)
         .collect()
 }
 
@@ -160,14 +163,13 @@ pub fn is_docstring(node: PyNode<'_>) -> bool {
     if !is_doc_container {
         return false;
     }
-    parent
-        .children()
-        .find(|child| child.is_named() && child.kind() != SynKind::Comment)
+    code_children(parent)
+        .next()
         .is_some_and(|first| first.range() == node.range())
 }
 
 fn is_docstring_expression(statement: PyNode<'_>) -> bool {
-    let mut named = statement.named_children();
+    let mut named = code_children(statement);
     let Some(mut value) = named.next() else {
         return false;
     };
@@ -176,9 +178,7 @@ fn is_docstring_expression(statement: PyNode<'_>) -> bool {
     }
     while value.kind() == SynKind::ParenthesizedExpression {
         let inner = {
-            let mut inside = value
-                .named_children()
-                .filter(|node| node.kind() != SynKind::Comment);
+            let mut inside = code_children(value);
             let Some(inner) = inside.next() else {
                 return false;
             };
@@ -266,6 +266,16 @@ pub fn is_bound(identifier: PyNode<'_>) -> bool {
         SynKind::ExpressionList => parent
             .parent()
             .is_some_and(|p| p.kind() == SynKind::DeleteStatement),
+        SynKind::SplatPattern => true,
+        SynKind::AsPattern => parent
+            .child(0)
+            .is_some_and(|pattern| pattern.kind() == SynKind::CasePattern),
+        SynKind::DottedName if in_case_pattern(parent) => {
+            parent.named_children().count() == 1
+                && parent
+                    .parent()
+                    .is_some_and(|around| around.kind() != SynKind::ClassPattern)
+        }
         SynKind::DottedName => {
             parent.child(0) == Some(target)
                 && parent.parent().is_some_and(|import| {
@@ -281,12 +291,13 @@ pub fn is_bound(identifier: PyNode<'_>) -> bool {
         || identifier
             .ancestors()
             .take_while(|around| !matches!(around.kind(), SynKind::Block | SynKind::Module))
-            .any(|around| {
-                matches!(
-                    around.kind(),
-                    SynKind::AsPatternTarget | SynKind::CasePattern
-                )
-            })
+            .any(|around| around.kind() == SynKind::AsPatternTarget)
+}
+
+fn in_case_pattern(node: PyNode<'_>) -> bool {
+    node.ancestors()
+        .take_while(|around| !matches!(around.kind(), SynKind::Block | SynKind::Module))
+        .any(|around| around.kind() == SynKind::CasePattern)
 }
 
 /// Whether the identifier is the name of a parameter of a `def`, as `frame` is in
@@ -362,6 +373,14 @@ mod tests {
             ("lambda a, b=c: d\n", vec!["a", "b"]),
             ("def a(b, c=d): ...\n", vec!["a"]),
             ("a.b = c\na[b] = c\n", vec![]),
+            (
+                "match a:\n    case [b, *c] | {'k': b, **c} as d: ...\n",
+                vec!["b", "c", "b", "c", "d"],
+            ),
+            (
+                "match a:\n    case A(b, c=d) | B.C | {D.E: f} if g: ...\n",
+                vec!["b", "d", "f"],
+            ),
         ] {
             assert_eq!(names(source, is_bound), bound, "{source}");
         }
@@ -404,7 +423,7 @@ mod tests {
 
     #[test]
     fn a_call_shows_its_parts() {
-        let source = "a.b[0].c(1, x=2, # note\n y)\n";
+        let source = "a.b[0].c(1, x=2, # note\n \\\n y)\n";
         first(source, SynKind::Call, |call| {
             assert_eq!(root_name(call), Some("a"));
             assert_eq!(called_method_name(call), Some("c"));
@@ -423,6 +442,7 @@ mod tests {
         for (source, found) in [
             ("'a'\n", true),
             ("# note\n('a')\n", true),
+            ("('a' \\\n)\n", true),
             ("'a'.b\n", false),
         ] {
             assert_eq!(
@@ -433,6 +453,19 @@ mod tests {
         }
         let source = "if x:\n    'a'\n";
         assert!(!first(source, SynKind::ExpressionStatement, is_docstring));
+    }
+
+    #[test]
+    fn a_decorator_runs_in_the_scope_around_its_function() {
+        let source = "def f():\n    @a(b)\n    def g(c):\n        d\n    e\n";
+        first(source, SynKind::Block, |body| {
+            let mut found: Vec<_> = (own_nodes(body).into_iter())
+                .filter(|node| node.kind() == SynKind::Identifier)
+                .map(PyNode::text)
+                .collect();
+            found.sort_unstable();
+            assert_eq!(found, ["a", "b", "e"]);
+        });
     }
 
     #[test]

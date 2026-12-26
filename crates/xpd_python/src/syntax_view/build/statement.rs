@@ -132,6 +132,7 @@ impl<'s> Builder<'s> {
             }
             Stmt::Import(m) => {
                 let node = self.open(SynKind::ImportStatement, SynField::None);
+                self.expect(TokenKind::Lazy);
                 self.token();
                 self.aliases(&m.names);
                 self.close(node);
@@ -469,6 +470,7 @@ impl<'s> Builder<'s> {
             },
             SynField::None,
         );
+        self.expect(TokenKind::Lazy);
         self.token();
         if future {
             self.token_as(SynKind::TokenFuture, SynField::None);
@@ -550,6 +552,10 @@ impl<'s> Builder<'s> {
                 self.token();
                 self.identifier(SynField::None);
                 self.close(group);
+            }
+            if let Some(default) = item.default() {
+                self.token();
+                self.type_annotation(default, SynField::None);
             }
             self.close(node);
         }
