@@ -21,6 +21,193 @@ env:
   XPD_CACHE_DIR: ${{ github.workspace }}/.xpd-cache
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      conflicts: ${{ steps.filter.outputs.conflicts }}
+      search: ${{ steps.filter.outputs.search }}
+      deny: ${{ steps.filter.outputs.deny }}
+    steps:
+      - name: Classify changed files
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          NON_RUST_PREFIXES = ("docs/", "website/", ".agents/", "tools/")
+          NON_RUST_EXACT = {
+              "README.md",
+              ".github/workflows/docs.yml",
+              ".github/workflows/astral-canary.yml",
+          }
+
+          CONFLICT_PREFIXES = ("src/", "crates/", "rules/", "samples/", ".cargo/")
+          CONFLICT_EXACT = {
+              "Cargo.toml",
+              "Cargo.lock",
+              "build.rs",
+              "rust-toolchain.toml",
+              ".github/workflows/ci.yml",
+              ".github/ruff-xpd-stances.json",
+              ".github/ci-ruff-config.json",
+              ".github/ci-ty-config.json",
+              ".github/scripts/check_rule_conflicts.py",
+              ".github/scripts/check_ty_conflicts.py",
+              ".github/scripts/_gate_lib.py",
+          }
+          NON_CONFLICT_PREFIXES = (
+              "tests/",
+              "indexes/",
+              "examples/",
+              "docs/",
+              "website/",
+              ".agents/",
+              "tools/",
+          )
+
+          SEARCH_PREFIXES = ("src/", "crates/", "rules/", "indexes/", ".cargo/")
+          SEARCH_EXACT = {
+              "Cargo.toml",
+              "Cargo.lock",
+              "build.rs",
+              "rust-toolchain.toml",
+              ".github/workflows/ci.yml",
+          }
+          NON_SEARCH_PREFIXES = (
+              "tests/",
+              "samples/",
+              "examples/",
+              ".github/scripts/",
+              "docs/",
+              "website/",
+              ".agents/",
+              "tools/",
+          )
+
+          DENY_EXACT = {
+              "Cargo.toml",
+              "Cargo.lock",
+              "deny.toml",
+              ".github/workflows/ci.yml",
+          }
+
+
+          def is_non_rust(path: str) -> bool:
+              return (
+                  path in NON_RUST_EXACT
+                  or path.startswith(NON_RUST_PREFIXES)
+                  or ("/" not in path and path.startswith("LICENSE"))
+              )
+
+
+          def affects_conflicts(path: str) -> bool:
+              if path in CONFLICT_EXACT or path.startswith(CONFLICT_PREFIXES):
+                  return True
+              if is_non_rust(path) or path.startswith(NON_CONFLICT_PREFIXES):
+                  return False
+              return True
+
+
+          def affects_search(path: str) -> bool:
+              if path in SEARCH_EXACT or path.startswith(SEARCH_PREFIXES):
+                  return True
+              if is_non_rust(path) or path.startswith(NON_SEARCH_PREFIXES):
+                  return False
+              return True
+
+
+          def affects_deny(path: str) -> bool:
+              return path in DENY_EXACT or (
+                  path.startswith("crates/") and path.endswith("/Cargo.toml")
+              )
+
+
+          def classify(files: list[str]) -> dict[str, bool]:
+              if not files:
+                  return {"rust": True, "conflicts": True, "search": True, "deny": True}
+              rust = not all(is_non_rust(path) for path in files)
+              return {
+                  "rust": rust,
+                  "conflicts": rust and any(affects_conflicts(path) for path in files),
+                  "search": rust and any(affects_search(path) for path in files),
+                  "deny": any(affects_deny(path) for path in files),
+              }
+
+
+          def write_outputs(outputs: dict[str, bool], reason: str) -> None:
+              print(f"change-detection: {reason}")
+              output_path = os.environ["GITHUB_OUTPUT"]
+              with open(output_path, "a", encoding="utf-8") as handle:
+                  for key in ("rust", "conflicts", "search", "deny"):
+                      val = "true" if outputs[key] else "false"
+                      print(f"  {key}={val}")
+                      handle.write(f"{key}={val}\n")
+
+
+          def main() -> int:
+              all_true = {"rust": True, "conflicts": True, "search": True, "deny": True}
+              event_name = os.environ.get("EVENT_NAME", "")
+              pr_number = os.environ.get("PR_NUMBER", "").strip()
+              repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
+
+              if event_name != "pull_request" or not pr_number or not repo:
+                  write_outputs(all_true, f"running all jobs (event={event_name or 'unknown'})")
+                  return 0
+
+              try:
+                  proc = subprocess.run(
+                      [
+                          "gh",
+                          "api",
+                          "--paginate",
+                          f"repos/{repo}/pulls/{pr_number}/files",
+                          "--jq",
+                          ".[] | (.filename, (.previous_filename // empty))",
+                      ],
+                      capture_output=True,
+                      text=True,
+                      check=False,
+                  )
+              except OSError as exc:
+                  print(f"gh api invocation failed: {exc}", file=sys.stderr)
+                  write_outputs(all_true, "fail-open (gh invocation error)")
+                  return 0
+
+              if proc.returncode != 0:
+                  if proc.stderr:
+                      print(proc.stderr.strip(), file=sys.stderr)
+                  write_outputs(all_true, f"fail-open (gh api exited {proc.returncode})")
+                  return 0
+
+              files = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+              if not files:
+                  write_outputs(all_true, "fail-open (empty changed file list)")
+                  return 0
+              if len(files) >= 3000:
+                  write_outputs(all_true, f"fail-open ({len(files)} paths reached GitHub API cap)")
+                  return 0
+
+              outputs = classify(files)
+              write_outputs(outputs, f"classified {len(files)} changed path(s)")
+              return 0
+
+
+          if __name__ == "__main__":
+              raise SystemExit(main())
+          PY
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -88,6 +275,8 @@ jobs:
         run: uvx zizmor==1.33.1 --no-progress .github/workflows
 
   clippy:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -109,6 +298,8 @@ jobs:
         run: cargo doc --locked --workspace --no-deps
 
   test:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -135,6 +326,8 @@ jobs:
         run: cargo test --locked --workspace --doc
 
   self-check:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.rust == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -163,6 +356,8 @@ jobs:
         run: target/debug/examples/xtask check-rule-admission
 
   check-conflicts:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.conflicts == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -190,6 +385,8 @@ jobs:
         run: uv run --no-project --with ty==1.5.0 -- python3 .github/scripts/check_ty_conflicts.py --xpd target/debug/xpd
 
   check-search:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.search == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -216,6 +413,8 @@ jobs:
         run: target/debug/xpd find --check indexes/questions.json
 
   deny:
+    needs: [changes]
+    if: ${{ !cancelled() && needs.changes.outputs.deny == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -231,7 +430,7 @@ jobs:
 
   required:
     if: always()
-    needs: [lint, clippy, test, self-check, check-conflicts, check-search, deny]
+    needs: [changes, lint, clippy, test, self-check, check-conflicts, check-search, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
