@@ -408,7 +408,7 @@
     "name": "pymoo/numpy-seed-ignored#1",
     "rule": "pymoo/numpy-seed-ignored",
     "cause": "unqualified callee matching",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nfrom pymoo.optimize import minimize\nimport scipy.optimize\ndef f(problem, algo, fun, x0):\n    np.random.seed(42)\n    a = minimize(problem, algo)\n    b = scipy.optimize.minimize(fun, x0)\n",
     "buggy": "import numpy as np\nfrom pymoo.optimize import minimize\nimport scipy.optimize\ndef f(problem, algo, fun, x0):\n    a = minimize(problem, algo, seed=0)\n    b = scipy.optimize.minimize(fun, x0, seed=0)\n",
     "correct": null

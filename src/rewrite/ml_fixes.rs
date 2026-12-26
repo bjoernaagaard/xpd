@@ -531,6 +531,9 @@ fn pymoo_seed_minimize_doc1(seed_call: &Node<'_>, source: &str) -> Option<Vec<Re
         if node.kind() != "call" || callee_leaf(&node).as_deref() != Some("minimize") {
             continue;
         }
+        if node.field("function")?.kind() != "identifier" {
+            return None;
+        }
         let Some(args) = node.field("arguments") else {
             continue;
         };
