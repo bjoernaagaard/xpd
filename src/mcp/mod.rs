@@ -374,7 +374,6 @@ fn server_instructions() -> String {
 /// Returns an error if the Tokio runtime, transport binding, or server initialization fails.
 pub(crate) fn run_mcp_server(policy: ProjectPolicy, options: McpOptions) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
-        .thread_stack_size(crate::cli::STACK_SIZE)
         .enable_all()
         .build()
         .context("xpd-mcp: failed to build tokio runtime")?;

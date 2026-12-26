@@ -1,6 +1,6 @@
 //! The questions that a lint rule asks about the bytes that it matched.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::ops::Range;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -186,6 +186,7 @@ impl FactsHost {
             file,
             crossed: Cell::new(false),
             type_queries: Cell::new(0),
+            sees_project_classes: OnceCell::new(),
         }
     }
 
@@ -202,7 +203,7 @@ impl FactsHost {
             }
         };
         self.system
-            .set(&path, text)
+            .set_unlisted(&path, text)
             .expect("a new file can be put in memory");
         system_path_to_file(db, &path).expect("the text was just put there")
     }
@@ -214,6 +215,9 @@ pub struct FileFacts {
     file: File,
     crossed: Cell<bool>,
     type_queries: Cell<usize>,
+    /// A file without a class of its own and without imports of the project holds no object of a
+    /// project class, so nothing has to ask ty for the type of a value.
+    sees_project_classes: OnceCell<bool>,
 }
 
 fn text_range(range: &Range<usize>) -> Option<TextRange> {
@@ -354,19 +358,42 @@ impl FileFacts {
         .unwrap_or(false)
     }
 
-    /// Whether the method call at `range` calls a method of a value that no modelled library made.
-    pub fn calls_foreign_method(&self, range: &Range<usize>) -> bool {
+    /// Whether the value at `range` is certainly none of a modelled library.
+    pub fn is_foreign(&self, range: &Range<usize>) -> bool {
         self.ask(range, |eval, expr| {
-            let (receiver, _, _) = code::method_call(expr)?;
             if !matches!(
-                eval.sem.qualified_name(receiver),
+                eval.sem.qualified_name(expr),
                 Resolution::Unknown | Resolution::Ambiguous(_)
             ) {
                 return Some(false);
             }
-            Some(self.known(eval, receiver) == DomainFact::Other)
+            Some(self.known(eval, expr) == DomainFact::Other)
         })
         .unwrap_or(false)
+    }
+
+    /// Whether the name at `range` is a function or class that Python itself provides.
+    pub fn is_builtin(&self, range: &Range<usize>) -> bool {
+        self.ask(range, |eval, expr| {
+            Some(matches!(eval.callee(expr), Callee::Builtin))
+        })
+        .unwrap_or(false)
+    }
+
+    /// Whether the value at `range` is an object of a class that the project defines and that
+    /// inherits from no modelled library.
+    pub fn is_project_object(&self, range: &Range<usize>) -> bool {
+        let sees_classes = self.sees_project_classes.get_or_init(|| {
+            let sem = Eval::new(&self.db, self.file).sem;
+            sem.defines_class() || sem.imports_first_party()
+        });
+        *sees_classes
+            && self.is_foreign(range)
+            && self
+                .ask(range, |eval, expr| {
+                    Some(eval.class_of_value(expr).is_some() || is_typed_by_project(eval, expr))
+                })
+                .unwrap_or(false)
     }
 
     /// Where the name at `range` gets its value from. `None` when something other than a plain
@@ -519,6 +546,15 @@ fn truth(proven: bool) -> Truth {
 fn is_frame(fact: &DomainFact) -> bool {
     fact.table()
         .is_some_and(|table| table.is_pandas(Shape::Frame))
+}
+
+fn is_typed_by_project(eval: &Eval<'_>, expr: &Expr) -> bool {
+    let Resolution::Known(class) = eval.sem.class_definition_of(expr) else {
+        return false;
+    };
+    class.file(eval.db) == eval.file
+        || (eval.sem.defined_name(class))
+            .is_some_and(|name| eval.sem.first_party(name.as_str()).is_some())
 }
 
 fn is_passed_frame(eval: &Eval<'_>, expr: &Expr) -> bool {

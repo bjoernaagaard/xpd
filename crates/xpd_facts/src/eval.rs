@@ -18,10 +18,11 @@ use xpd_python::{Db, Definition, Reaching, Resolution, Semantics, Source};
 
 use crate::code::{self, Nesting};
 use crate::lattice::{ArrayFact, DomainFact, EstimatorFact, TableFact};
+use crate::objects::Object;
 use crate::queries::{
     Evidence, Export, Exported, Reach, definition_fact, exported_fact, return_fact,
 };
-use crate::uses::{Effect, loops_around, mutations, uses_between};
+use crate::uses::Effect;
 
 pub(crate) enum Callee<'db> {
     Local(Definition<'db>),
@@ -68,7 +69,11 @@ impl<'db> Eval<'db> {
     }
 
     fn returned(&self, definition: Definition<'db>, slot: Option<usize>) -> DomainFact {
-        self.widen(Reach::FUNCTION);
+        self.widen(if definition.file(self.db) == self.file {
+            Reach::FUNCTION
+        } else {
+            Reach::FILE
+        });
         self.take(return_fact(self.db, definition, slot))
     }
 
@@ -76,7 +81,7 @@ impl<'db> Eval<'db> {
         self.sem.source(definition, &self.parsed)
     }
 
-    fn take(&self, evidence: &Evidence) -> DomainFact {
+    pub(crate) fn take(&self, evidence: &Evidence) -> DomainFact {
         self.widen(evidence.reach);
         evidence.fact.clone()
     }
@@ -226,7 +231,10 @@ impl<'db> Eval<'db> {
 
     /// The class whose instances the first parameter of the method `function` holds. A decorator
     /// can pass something else, as `@classmethod` does.
-    fn class_of_receiver(&self, function: &ast::StmtFunctionDef) -> Option<Definition<'db>> {
+    pub(crate) fn class_of_receiver(
+        &self,
+        function: &ast::StmtFunctionDef,
+    ) -> Option<Definition<'db>> {
         self.class_of_method(function)
             .filter(|_| function.decorator_list.is_empty())
     }
@@ -330,6 +338,11 @@ impl<'db> Eval<'db> {
         }
         let levels = self.levels(name.start());
         let until = Self::statement_start(&levels, name.start());
+        let object = Object {
+            name: &name.id,
+            definitions: &reaching.definitions,
+            levels: &levels,
+        };
         let mut fact = DomainFact::Bottom;
         for definition in &reaching.definitions {
             let held = self.take(definition_fact(self.db, *definition));
@@ -339,11 +352,11 @@ impl<'db> Eval<'db> {
                     _ => DomainFact::Unknown,
                 }
             } else {
-                self.after_uses(held, &name.id, *definition, until, &levels)
+                self.after_uses(held, *definition, object, until)
             });
         }
         let since = self.bound_by(&reaching);
-        self.after_guards(fact, &name.id, since, until, &levels)
+        self.after_guards(fact, object, since, until)
     }
 
     pub(crate) fn bound_at(&self, definition: Definition<'db>) -> TextSize {
@@ -380,84 +393,30 @@ impl<'db> Eval<'db> {
     fn after_uses(
         &self,
         fact: DomainFact,
-        name: &Name,
         definition: Definition<'db>,
+        object: Object<'_, 'db>,
         until: TextSize,
-        levels: &[Nesting<'_>],
     ) -> DomainFact {
         if !matches!(fact, DomainFact::Table(_) | DomainFact::Array(_)) {
             return fact;
         }
-        let index = mutations(self.db, self.file);
-        let owner = Self::owner(levels);
-        let since = self.bound_at(definition);
-        let loops = loops_around(levels, since, until);
-        let mut fact = fact;
-        for found in uses_between(index.within(owner, name), since, until, &loops) {
-            fact = match &found.effect {
-                Effect::Read | Effect::Shared | Effect::Bind => fact,
-                Effect::Write(column) => fact.after_write(column.clone()),
-                Effect::Reshape => fact.after_reshape(),
-                Effect::Passed(call) => {
-                    if self.call_may_change(*call, found.range) {
-                        fact.after_pass()
-                    } else {
-                        fact
-                    }
-                }
-                Effect::Aliased(other) => {
-                    if other != name
-                        && self.alias_changes(owner, other, found.range.end(), until, &loops)
-                    {
-                        fact.after_reshape()
-                    } else {
-                        fact
-                    }
-                }
-            };
-        }
-        let changed_by_nested = (index.nested(owner, Self::body(levels), name))
-            .any(|found| self.changes(found) && self.captures(found, |own| own == definition));
-        if changed_by_nested {
-            fact.after_reshape()
-        } else {
-            fact
-        }
-    }
-
-    fn alias_changes(
-        &self,
-        owner: Option<TextSize>,
-        alias: &str,
-        since: TextSize,
-        until: TextSize,
-        loops: &[TextRange],
-    ) -> bool {
-        let index = mutations(self.db, self.file);
-        let mut open = vec![Name::new(alias)];
-        let mut followed = Vec::new();
-        while let Some(alias) = open.pop() {
-            for found in uses_between(index.within(owner, &alias), since, until, loops) {
-                match &found.effect {
-                    _ if self.changes(found) => return true,
-                    Effect::Aliased(next) if !followed.contains(next) => open.push(next.clone()),
-                    _ => {}
-                }
-            }
-            followed.push(alias);
-        }
-        false
-    }
-
-    pub(crate) fn changed(
-        &self,
-        name: &Name,
-        since: TextSize,
-        until: TextSize,
-        levels: &[Nesting<'_>],
-    ) -> bool {
-        let loops = loops_around(levels, since, until);
-        self.alias_changes(Self::owner(levels), name, since, until, &loops)
+        let definitions = std::slice::from_ref(&definition);
+        let object = Object {
+            definitions,
+            ..object
+        };
+        (self
+            .uses_of(object, self.bound_at(definition), until)
+            .into_iter())
+        .fold(fact, |fact, found| match &found.effect {
+            Effect::Read | Effect::Bind => fact,
+            Effect::Write(column) => fact.after_write(column.clone()),
+            Effect::Reshape => fact.after_reshape(),
+            Effect::Aliased(_) | Effect::Shared => fact.after_escape(),
+            Effect::Passed(_) if !self.changes(found) => fact,
+            Effect::Passed(_) if self.may_reshape(found) => fact.after_reshape(),
+            Effect::Passed(_) => fact.after_pass(),
+        })
     }
 
     fn call(&self, call: &ast::ExprCall) -> DomainFact {
@@ -527,6 +486,10 @@ impl<'db> Eval<'db> {
             DomainFact::Array(_) | DomainFact::Other | DomainFact::Unknown => {}
         }
         if let Some(definition) = self.own_method(&function.value, method) {
+            if self.returns_receiver(definition) {
+                self.widen(Reach::FUNCTION);
+                return receiver;
+            }
             let known = self.returned(definition, None);
             if known != DomainFact::Unknown {
                 return known;
@@ -544,76 +507,20 @@ impl<'db> Eval<'db> {
         self.table_method(&receiver, method, call)
     }
 
-    pub(crate) fn own_method(&self, receiver: &Expr, name: &str) -> Option<Definition<'db>> {
-        let class = self.class_of_value(receiver)?;
-        let Source::Class(class) = self.source(class) else {
-            return None;
-        };
-        class.body.iter().find_map(|statement| match statement {
-            Stmt::FunctionDef(function) if function.name.id == name => {
-                self.sem.function_definition(function)
-            }
-            _ => None,
-        })
-    }
-
-    fn class_of_value(&self, value: &Expr) -> Option<Definition<'db>> {
-        let reaching = self.sem.before(value.as_name_expr()?);
-        let [definition] = reaching.definitions.as_slice() else {
-            return None;
-        };
-        let class_at = |expr: &Expr| {
-            let reaching = self.sem.reaching(expr.as_name_expr()?);
-            let [class] = reaching.definitions.as_slice() else {
-                return None;
-            };
-            matches!(self.source(*class), Source::Class(_)).then_some(*class)
-        };
-        match self.source(*definition) {
-            Source::Assigned {
-                annotation: Some(hint),
-                ..
-            } => class_at(hint),
-            Source::Assigned {
-                value: Expr::Call(call),
-                ..
-            } => class_at(&call.func),
-            Source::Parameter {
-                function,
-                parameter,
-                position,
-                ..
-            } => match &parameter.annotation {
-                Some(hint) => class_at(hint),
-                None if position == Some(0) => self.class_of_receiver(function),
-                None => None,
-            },
-            _ => None,
-        }
-    }
-
     fn attribute(&self, attribute: &ast::ExprAttribute) -> DomainFact {
         let name = attribute.attr.as_str();
-        if matches!(name, "size" | "ndim") {
+        let object = self.fact(&attribute.value);
+        if matches!(name, "size" | "ndim") && object != DomainFact::Other {
             return ArrayFact::scalar(Dtype::Int, true).into();
         }
-        let object = self.fact(&attribute.value);
         match &object {
             DomainFact::Bottom => return DomainFact::Bottom,
             DomainFact::Table(table) => return Self::table_attribute(table, name),
             DomainFact::Array(array) if array.array && name == "T" => return object,
             _ => {}
         }
-        if let Some(class) = self.class_of_value(&attribute.value)
-            && let Source::Class(class) = self.source(class)
-            && let Some(hint) = class.body.iter().find_map(|statement| match statement {
-                Stmt::AnnAssign(field) if code::is_name(&field.target, name) => {
-                    Some(&*field.annotation)
-                }
-                _ => None,
-            })
-        {
-            return self.annotated(hint);
+        if let Some(field) = self.field(&attribute.value, name) {
+            return field;
         }
         match self.sem.qualified_name(&Expr::Attribute(attribute.clone())) {
             Resolution::Known(path) => (self.project_export(path.as_str()))
@@ -625,8 +532,13 @@ impl<'db> Eval<'db> {
     fn subscript(&self, subscript: &ast::ExprSubscript) -> DomainFact {
         if let Expr::Attribute(attribute) = &*subscript.value
             && attribute.attr.as_str() == "shape"
+            && self.fact(&attribute.value) != DomainFact::Other
         {
-            return ArrayFact::scalar(Dtype::Int, true).into();
+            return match &*subscript.slice {
+                Expr::Slice(_) => ArrayFact::sequence(),
+                _ => ArrayFact::scalar(Dtype::Int, true),
+            }
+            .into();
         }
         if let Some(fact) = self.selection(subscript) {
             return fact;

@@ -9,6 +9,7 @@ use xpd_python::Source;
 use crate::code;
 use crate::eval::{Callee, Eval};
 use crate::lattice::{ArrayFact, Columns, DomainFact, Grouping, Key, Names, Strength, TableFact};
+use crate::objects::Object;
 
 struct Join<'a> {
     left: &'a Expr,
@@ -84,6 +85,15 @@ impl DomainFact {
             }
             .into(),
             fact => fact,
+        }
+    }
+
+    /// The fact after other code got a reference to the object that nothing here follows.
+    #[must_use]
+    pub(crate) fn after_escape(self) -> Self {
+        match self {
+            Self::Array(array) if array.array || array.sequence => self.after_reshape(),
+            fact => fact.after_pass(),
         }
     }
 
@@ -163,7 +173,13 @@ impl Eval<'_> {
         }
         let levels = self.levels(name.start());
         let since = self.bound_at(*definition);
-        let writes = self.written(&name.id, since, name.start(), &levels);
+        let definitions = std::slice::from_ref(definition);
+        let object = Object {
+            name: &name.id,
+            definitions,
+            levels: &levels,
+        };
+        let writes = self.any_use(object, since, name.start(), |found| found.effect.is_write());
         code::column_names(value).filter(|_| !writes)
     }
 

@@ -595,19 +595,7 @@ enum Cmd {
 }
 
 /// Runs the xpd command line and returns its exit code.
-///
-/// The command runs on a thread of its own, because the first one gets a stack of 1 MB on Windows.
 pub fn run() -> ExitCode {
-    std::thread::Builder::new()
-        .name("xpd".to_owned())
-        .stack_size(STACK_SIZE)
-        .spawn(run_command)
-        .expect("the system starts a thread")
-        .join()
-        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-}
-
-fn run_command() -> ExitCode {
     let default_format = terminal_format();
     let cli = Cli::parse();
     if uses_thread_pool(&cli.cmd) {
@@ -1647,7 +1635,8 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Audit(_)
         | Cmd::Map(_)
         | Cmd::Catalog(_)
-        | Cmd::Lsp => true,
+        | Cmd::Lsp
+        | Cmd::Mcp(_) => true,
         Cmd::Find(args) => args.duplicates.is_some(),
         Cmd::Index(_)
         | Cmd::Present { .. }
@@ -1662,7 +1651,6 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
         | Cmd::Dspy { .. }
         | Cmd::Quest { .. }
         | Cmd::Equiv { .. }
-        | Cmd::Mcp(_)
         | Cmd::Completions { .. }
         | Cmd::Commands => false,
     }
@@ -1671,7 +1659,7 @@ fn uses_thread_pool(cmd: &Cmd) -> bool {
 /// The stack of each thread that lints. The facts about a value recurse through the values that it
 /// is made from, once for each step of a chain such as `df = df.dropna()`. This has room for more
 /// than 10,000 steps, and a system only gives a thread the pages that it touches.
-pub(crate) const STACK_SIZE: usize = 64 << 20;
+const STACK_SIZE: usize = 64 << 20;
 
 /// Configures the global Rayon thread pool once from `--jobs`, `RAYON_NUM_THREADS`, or a
 /// default cap of [`DEFAULT_MAX_THREADS`] bounded by [`std::thread::available_parallelism`].

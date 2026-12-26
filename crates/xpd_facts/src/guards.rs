@@ -6,10 +6,10 @@ use ruff_text_size::{Ranged, TextSize};
 use xpd_models::Library;
 use xpd_python::Source;
 
-use crate::code::{self, Nesting};
+use crate::code;
 use crate::eval::Eval;
 use crate::lattice::{ArrayFact, DomainFact, Key, Names, Strength, TableFact};
-use crate::uses::{Effect, Use, loops_around, mutations, uses_between};
+use crate::objects::Object;
 
 struct KeyTest {
     name: Name,
@@ -18,15 +18,15 @@ struct KeyTest {
     library: Library,
 }
 
-impl Eval<'_> {
+impl<'db> Eval<'db> {
     pub(crate) fn after_guards(
         &self,
         fact: DomainFact,
-        name: &Name,
+        object: Object<'_, 'db>,
         since: TextSize,
         until: TextSize,
-        levels: &[Nesting<'_>],
     ) -> DomainFact {
+        let name = object.name;
         if !matches!(
             fact,
             DomainFact::Table(_) | DomainFact::Array(_) | DomainFact::Unknown
@@ -35,9 +35,9 @@ impl Eval<'_> {
         }
         let mut ndim = None;
         let mut keys = Vec::new();
-        for statement in code::dominating(levels, since) {
+        for statement in code::dominating(object.levels, since) {
             if let Some(test) = stopping_key_test(statement).filter(|test| test.name == *name)
-                && !self.changed_for(&test, statement.end(), until, levels)
+                && !self.changed_for(&test, object, statement.end(), until)
             {
                 keys.push(Key {
                     columns: test.key,
@@ -47,7 +47,9 @@ impl Eval<'_> {
             }
             if ndim.is_none()
                 && let Some(test) = leaving_condition(statement)
-                && !self.reshaped(name, statement.end(), until, levels)
+                && !self.any_use(object, statement.end(), until, |found| {
+                    self.may_reshape(found)
+                })
             {
                 ndim = self.guarded_ndim(test, name);
             }
@@ -80,51 +82,14 @@ impl Eval<'_> {
     fn changed_for(
         &self,
         test: &KeyTest,
+        object: Object<'_, 'db>,
         since: TextSize,
         until: TextSize,
-        levels: &[Nesting<'_>],
     ) -> bool {
-        if test.library == Library::Polars {
-            self.written(&test.name, since, until, levels)
-        } else {
-            self.changed(&test.name, since, until, levels)
-        }
-    }
-
-    pub(crate) fn written(
-        &self,
-        name: &Name,
-        since: TextSize,
-        until: TextSize,
-        levels: &[Nesting<'_>],
-    ) -> bool {
-        self.any_use(name, since, until, levels, |found| found.effect.is_write())
-    }
-
-    fn reshaped(
-        &self,
-        name: &Name,
-        since: TextSize,
-        until: TextSize,
-        levels: &[Nesting<'_>],
-    ) -> bool {
-        self.any_use(name, since, until, levels, |found| {
-            found.effect == Effect::Reshape
+        self.any_use(object, since, until, |found| match test.library {
+            Library::Polars => found.effect.is_write(),
+            _ => self.may_change(found),
         })
-    }
-
-    fn any_use(
-        &self,
-        name: &Name,
-        since: TextSize,
-        until: TextSize,
-        levels: &[Nesting<'_>],
-        matches: impl Fn(&Use) -> bool,
-    ) -> bool {
-        let loops = loops_around(levels, since, until);
-        let index = mutations(self.db, self.file);
-        let uses = index.within(Self::owner(levels), name);
-        uses_between(uses, since, until, &loops).any(matches)
     }
 
     fn guarded_ndim(&self, test: &Expr, name: &str) -> Option<u8> {
@@ -157,13 +122,21 @@ impl Eval<'_> {
         } else {
             index.unsigned_abs().saturating_add(1)
         };
-        let since = self.bound_by(&self.sem.before(name));
+        let reaching = self.sem.before(name);
+        let since = self.bound_by(&reaching);
         let levels = self.levels(name.start());
         let until = Self::statement_start(&levels, name.start());
+        let object = Object {
+            name: &name.id,
+            definitions: &reaching.definitions,
+            levels: &levels,
+        };
         code::dominating(&levels, since).any(|statement| {
             leaving_condition(statement)
                 .is_some_and(|test| self.guards_length(test, &name.id, required))
-                && !self.changed(&name.id, statement.end(), until, &levels)
+                && !self.any_use(object, statement.end(), until, |found| {
+                    self.may_change(found)
+                })
         })
     }
 

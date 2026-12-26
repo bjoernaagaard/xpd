@@ -165,7 +165,7 @@ pub(crate) fn scan_source(
     cache: &ScanCache<'_>,
     settings: &Settings,
     fix: Option<Applicability>,
-    loaded: impl FnMut(&str) -> bool,
+    loaded: impl FnMut(&str) -> bool + Send,
 ) -> Result<ScannedFile> {
     let Some(source) = source else {
         return Ok(None);
@@ -1165,8 +1165,8 @@ impl ScanCache<'_> {
         source: String,
         allowed: Applicability,
         report: Option<&Settings>,
-        loaded: impl FnMut(&str) -> bool,
-        record: impl FnMut(&RuleId),
+        loaded: impl FnMut(&str) -> bool + Send,
+        record: impl FnMut(&RuleId) + Send,
     ) -> Option<(Fixed, Linted)> {
         let default_settings = Settings::default();
         let active_settings = report.unwrap_or(&default_settings);
@@ -1175,15 +1175,17 @@ impl ScanCache<'_> {
         } else {
             FixReport::Skip
         };
-        self.fix_inner(
-            file,
-            source,
-            allowed,
-            active_settings,
-            report_mode,
-            loaded,
-            record,
-        )
+        on_worker(|| {
+            self.fix_inner(
+                file,
+                source,
+                allowed,
+                active_settings,
+                report_mode,
+                loaded,
+                record,
+            )
+        })
     }
 
     pub(crate) fn fix_without_report(
@@ -1192,18 +1194,20 @@ impl ScanCache<'_> {
         source: String,
         allowed: Applicability,
         settings: &Settings,
-        loaded: impl FnMut(&str) -> bool,
-        record: impl FnMut(&RuleId),
+        loaded: impl FnMut(&str) -> bool + Send,
+        record: impl FnMut(&RuleId) + Send,
     ) -> Option<Fixed> {
-        self.fix_inner(
-            file,
-            source,
-            allowed,
-            settings,
-            FixReport::Skip,
-            loaded,
-            record,
-        )
+        on_worker(|| {
+            self.fix_inner(
+                file,
+                source,
+                allowed,
+                settings,
+                FixReport::Skip,
+                loaded,
+                record,
+            )
+        })
         .map(|(fixed, _)| fixed)
     }
 
@@ -1333,20 +1337,22 @@ impl ScanCache<'_> {
         }) {
             return Linted::default();
         }
-        let root = parse_as(src, language);
-        let parsed = Parsed::new(src, language, &root, detected);
-        if python_hint == PythonHint::Valid && language == SupportLang::Python {
-            let _ = parsed.python.set(true);
-        }
-        analyze_parsed(
-            file,
-            &parsed,
-            self,
-            settings,
-            Edits::Report,
-            ReportMode::Full,
-        )
-        .in_source_order()
+        on_worker(|| {
+            let root = parse_as(src, language);
+            let parsed = Parsed::new(src, language, &root, detected);
+            if python_hint == PythonHint::Valid && language == SupportLang::Python {
+                let _ = parsed.python.set(true);
+            }
+            analyze_parsed(
+                file,
+                &parsed,
+                self,
+                settings,
+                Edits::Report,
+                ReportMode::Full,
+            )
+            .in_source_order()
+        })
     }
 
     /// Lints an already-parsed file, optionally skipping fixes, labels, and package-check calls.
@@ -1365,16 +1371,18 @@ impl ScanCache<'_> {
         }) {
             return Linted::default();
         }
-        let detected = self.detect(src, language);
-        analyze_parsed(
-            file,
-            &Parsed::new(src, language, root, detected.as_ref()),
-            self,
-            settings,
-            Edits::Report,
-            mode,
-        )
-        .in_source_order()
+        on_worker(|| {
+            let detected = self.detect(src, language);
+            analyze_parsed(
+                file,
+                &Parsed::new(src, language, root, detected.as_ref()),
+                self,
+                settings,
+                Edits::Report,
+                mode,
+            )
+            .in_source_order()
+        })
     }
 }
 
@@ -1643,6 +1651,12 @@ pub(crate) fn analyze(
     ScanCache::new(catalog)
         .in_project(root)
         .report(file, src, settings)
+}
+
+/// Runs `work` in the Rayon pool, whose threads have the deep stacks that the facts need. A caller
+/// that is in the pool already goes on in its own thread.
+fn on_worker<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    rayon::scope(|_| work())
 }
 
 fn analyze_parsed(

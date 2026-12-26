@@ -139,6 +139,38 @@ fn advisory(item: &Value, kind: &str) {
 }
 
 #[test]
+fn a_class_of_the_project_gets_no_library_findings() {
+    let methods = "    def groupby(self, key):\n        return self\n\n    def apply(self, function):\n        return self\n\n    def drop(self, columns=None, inplace=False):\n        return self\n\n    def merge(self, other, on=None):\n        return self\n\n    def append(self, other):\n        return self\n\n    def sort_values(self, key):\n        return self\n\n    def reset_index(self, drop=False):\n        return self\n\n    def unique(self):\n        return [1]\n\n    @property\n    def loc(self):\n        return {}\n";
+    let uses = "    r.drop(columns=['a'], inplace=True)\n    r.groupby('a').apply(lambda g: g)\n    r.merge(other, on='k')\n    r.loc[0]['a'] = 1\n    r.loc[0, 'a'] = 1\n    x = r.append(other)\n    y = r.sort_values('a').reset_index(drop=True)\n    return x, y, len(r.unique())\n";
+    let header = "import numpy as np\nimport pandas as pd\n";
+    let local = format!(
+        "{header}\n\nclass Registry:\n{methods}\n\ndef use(other):\n    r = Registry()\n{uses}"
+    );
+    let imported =
+        format!("{header}from reg import Registry\n\n\ndef use(r: Registry, other):\n{uses}");
+    let frame = format!("{header}\n\ndef use(r: pd.DataFrame, other):\n{uses}");
+    let dir = project(
+        "[project]\nname = \"app\"\n",
+        &[
+            ("reg.py", &format!("class Registry:\n{methods}")),
+            ("local.py", &local),
+            ("imported.py", &imported),
+            ("frame.py", &frame),
+        ],
+    );
+    let pandas = |file: &str| {
+        let report = check(dir.path(), &[file]);
+        (rows(&report, "issues").iter())
+            .filter(|issue| issue["package"] == "pandas")
+            .map(|issue| format!("{}:{}", issue["line"], issue["rule"]))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pandas("local.py"), Vec::<String>::new());
+    assert_eq!(pandas("imported.py"), Vec::<String>::new());
+    assert!(pandas("frame.py").len() >= 6, "{:?}", pandas("frame.py"));
+}
+
+#[test]
 fn cli_modes() {
     let out = xpd(Path::new(ROOT))
         .args(["check", "--help"])

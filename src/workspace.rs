@@ -203,7 +203,7 @@ impl Workspace {
             Option<&str>,
             &scan::ScanCache<'_>,
             &Settings,
-            &mut dyn FnMut(&str) -> bool,
+            &mut (dyn FnMut(&str) -> bool + Send),
         ) -> Result<T>
         + Sync,
     ) -> Result<(Self, Vec<PathBuf>, Vec<T>)> {

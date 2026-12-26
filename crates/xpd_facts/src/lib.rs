@@ -15,6 +15,8 @@ mod eval;
 mod file;
 mod guards;
 mod lattice;
+mod members;
+mod objects;
 mod queries;
 mod table;
 mod uses;

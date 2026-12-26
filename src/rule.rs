@@ -724,11 +724,41 @@ impl<'r> Proof<'_, 'r> {
         })
     }
 
+    /// Whether the match is about a value that is certainly none of the library. Around the call and
+    /// in a capture, only an object of a project class counts: a rule can be about a list of arrays.
     fn is_foreign(&self, found: &Match<'_>) -> bool {
         xpd_facts::is_modelled(self.library.module)
-            && found.kind() == "call"
-            && (found.field("function")).is_some_and(|function| function.kind() == "attribute")
-            && self.facts.calls_foreign_method(&found.range())
+            && (method_receiver(found)
+                .is_some_and(|receiver| self.facts.is_foreign(&receiver.range()))
+                || self
+                    .outer_receiver((**found).clone())
+                    .into_iter()
+                    .chain(captured_receivers(found))
+                    .any(|receiver| self.facts.is_project_object(&receiver.range())))
+    }
+
+    /// The object whose attribute the outermost call or indexer reads, also inside a call of a
+    /// builtin such as `len`.
+    fn outer_receiver<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
+        let mut node = node;
+        loop {
+            node = match &*node.kind() {
+                "assignment" | "augmented_assignment" => node.field("left")?,
+                "expression_statement" | "parenthesized_expression" => {
+                    node.named_children().next()?
+                }
+                "subscript" => return indexed(&node),
+                "call" => {
+                    if let Some(object) = method_receiver(&node) {
+                        return Some(indexed(&object).unwrap_or(object));
+                    }
+                    (node.field("function"))
+                        .filter(|function| self.facts.is_builtin(&function.range()))?;
+                    node.field("arguments")?.named_children().next()?
+                }
+                _ => return None,
+            };
+        }
     }
 
     fn node_at(&self, range: &Range<usize>) -> Option<Node<'r>> {
@@ -744,6 +774,43 @@ impl<'r> Proof<'_, 'r> {
             }
         }
     }
+}
+
+/// The captured values that the match reads an attribute of.
+fn captured_receivers<'m, 't>(
+    found: &'m Match<'t>,
+) -> impl Iterator<Item = Node<'t>> + use<'m, 't> {
+    let matched = found.range();
+    let env = found.get_env();
+    env.get_matched_variables().filter_map(move |variable| {
+        let MetaVariable::Capture(name, _) = variable else {
+            return None;
+        };
+        let object = env.get_match(&name)?.clone();
+        let attribute = object.parent().filter(|own| own.kind() == "attribute")?;
+        let own = attribute.range();
+        let within = matched.start <= own.start && own.end <= matched.end;
+        let is_object =
+            (attribute.field("object")).is_some_and(|node| node.node_id() == object.node_id());
+        (within && is_object).then_some(object)
+    })
+}
+
+fn method_receiver<'t>(call: &Node<'t>) -> Option<Node<'t>> {
+    let function = (call.kind() == "call").then(|| call.field("function"))??;
+    (function.kind() == "attribute").then(|| function.field("object"))?
+}
+
+/// The object `x` of `x.loc[...]`, also below more subscripts.
+fn indexed<'t>(node: &Node<'t>) -> Option<Node<'t>> {
+    let mut node = node.clone();
+    while node.kind() == "subscript" {
+        node = node.field("value")?;
+    }
+    let name = (node.kind() == "attribute").then(|| node.field("attribute"))??;
+    xpd_models::sets::pandas::INDEXERS
+        .contains(&&*name.text())
+        .then(|| node.field("object"))?
 }
 
 fn links<'t>(value: &Node<'t>) -> impl Iterator<Item = Node<'t>> {

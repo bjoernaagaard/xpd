@@ -28,8 +28,8 @@ pub enum Effect {
     Reshape,
     /// Passes it to the call at this range, which may change it or keep it.
     Passed(TextRange),
-    /// Gives it a second name.
-    Aliased(Name),
+    /// Gives it more names.
+    Aliased(Vec<Name>),
     /// Keeps a reference to it in a way that this index does not follow.
     Shared,
     /// Gives the name another object.
@@ -187,9 +187,7 @@ impl<'a> Index<'a> {
         match self.above(0) {
             Some(AnyNodeRef::ExprAttribute(attribute)) => self.attribute_effect(attribute),
             Some(AnyNodeRef::ExprSubscript(subscript)) => {
-                if subscript.value.range() != name.range() {
-                    Effect::Shared
-                } else if subscript.ctx.is_load() {
+                if subscript.value.range() != name.range() || subscript.ctx.is_load() {
                     Effect::Read
                 } else {
                     Effect::Write(self.written_column(&subscript.slice))
@@ -197,16 +195,27 @@ impl<'a> Index<'a> {
             }
             Some(AnyNodeRef::Arguments(_)) => Self::argument_effect(self.above(1)),
             Some(AnyNodeRef::Keyword(_)) => Self::argument_effect(self.above(2)),
-            Some(AnyNodeRef::StmtAssign(assign)) => match assign.targets.as_slice() {
-                [Expr::Name(target)] => Effect::Aliased(target.id.clone()),
-                _ => Effect::Shared,
-            },
+            Some(AnyNodeRef::StmtAssign(assign)) => {
+                let targets: Option<_> = (assign.targets.iter())
+                    .map(|target| Some(target.as_name_expr()?.id.clone()))
+                    .collect();
+                targets.map_or(Effect::Shared, Effect::Aliased)
+            }
             Some(AnyNodeRef::StmtAnnAssign(assign)) => match &*assign.target {
-                Expr::Name(target) => Effect::Aliased(target.id.clone()),
+                Expr::Name(target) => Effect::Aliased(vec![target.id.clone()]),
                 _ => Effect::Shared,
             },
             Some(
-                AnyNodeRef::StmtExpr(_) | AnyNodeRef::ExprBinOp(_) | AnyNodeRef::ExprCompare(_),
+                AnyNodeRef::StmtExpr(_)
+                | AnyNodeRef::StmtIf(_)
+                | AnyNodeRef::ElifElseClause(_)
+                | AnyNodeRef::StmtWhile(_)
+                | AnyNodeRef::StmtAssert(_)
+                | AnyNodeRef::StmtAugAssign(_)
+                | AnyNodeRef::ExprBinOp(_)
+                | AnyNodeRef::ExprUnaryOp(_)
+                | AnyNodeRef::ExprCompare(_)
+                | AnyNodeRef::InterpolatedElement(_),
             ) => Effect::Read,
             _ => Effect::Shared,
         }

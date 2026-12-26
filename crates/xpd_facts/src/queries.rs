@@ -380,7 +380,7 @@ pub fn function_effects<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Ef
 }
 
 impl<'db> Eval<'db> {
-    fn may_change(&self, found: &Use) -> bool {
+    pub(crate) fn may_change(&self, found: &Use) -> bool {
         matches!(found.effect, Effect::Aliased(_) | Effect::Shared) || self.changes(found)
     }
 
@@ -389,6 +389,33 @@ impl<'db> Eval<'db> {
             Effect::Write(_) | Effect::Reshape => true,
             Effect::Passed(call) => self.call_may_change(call, found.range),
             Effect::Read | Effect::Bind | Effect::Aliased(_) | Effect::Shared => false,
+        }
+    }
+
+    /// Whether the use may give an array another shape. Code outside the file is trusted not to:
+    /// a function that reshapes its argument in place is rare, and this fact is common.
+    pub(crate) fn may_reshape(&self, found: &Use) -> bool {
+        match found.effect {
+            Effect::Reshape | Effect::Shared | Effect::Aliased(_) => true,
+            Effect::Passed(call) => {
+                let call = self.expression_at(call).and_then(Expr::as_call_expr);
+                call.is_some_and(|call| self.called_function(call).is_some()) && self.changes(found)
+            }
+            Effect::Read | Effect::Write(_) | Effect::Bind => false,
+        }
+    }
+
+    fn called_function(
+        &self,
+        call: &ast::ExprCall,
+    ) -> Option<(Definition<'db>, &ast::StmtFunctionDef)> {
+        let reaching = self.sem.reaching(call.func.as_name_expr()?);
+        let [definition] = reaching.definitions.as_slice() else {
+            return None;
+        };
+        match self.source(*definition) {
+            Source::Function(function) => Some((*definition, function)),
+            _ => None,
         }
     }
 
@@ -421,18 +448,11 @@ impl<'db> Eval<'db> {
                 || code::keyword(call, "out").is_some()
                 || xpd_models::sets::numpy::ARGUMENT_WRITERS.contains(&function);
         }
-        let Expr::Name(name) = &*call.func else {
-            return true;
-        };
-        let reaching = self.sem.reaching(name);
-        let [definition] = reaching.definitions.as_slice() else {
-            return true;
-        };
-        let Source::Function(function) = self.source(*definition) else {
+        let Some((definition, function)) = self.called_function(call) else {
             return true;
         };
         filled_parameter(call, argument, function).is_none_or(|parameter| {
-            function_effects(self.db, *definition)
+            function_effects(self.db, definition)
                 .changes
                 .contains(&parameter)
         })

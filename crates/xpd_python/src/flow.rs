@@ -7,7 +7,7 @@
 use ruff_db::files::File;
 use ruff_db::parsed::ParsedModuleRef;
 use ruff_python_ast as ast;
-use ruff_python_ast::visitor::{Visitor, walk_stmt};
+use ruff_python_ast::statement_visitor::{StatementVisitor, walk_stmt};
 use ruff_text_size::{Ranged, TextRange};
 use ty_module_resolver::{ModuleName, SearchPath, resolve_module};
 use ty_python_core::definition::{Definition, DefinitionKind};
@@ -145,39 +145,42 @@ impl<'db> Semantics<'db> {
             .then(|| Some((module.file(db)?, member.to_owned())))?
     }
 
+    /// Whether the file has a `class` statement.
+    pub fn defines_class(&self) -> bool {
+        self.any_statement(ast::Stmt::is_class_def_stmt)
+    }
+
     /// Whether the file imports a module of the project.
     pub fn imports_first_party(&self) -> bool {
-        struct Imports<'s, 'db> {
-            semantics: &'s Semantics<'db>,
+        self.any_statement(|statement| match statement {
+            ast::Stmt::Import(import) => {
+                (import.names.iter()).any(|alias| self.is_first_party(&alias.name))
+            }
+            ast::Stmt::ImportFrom(import) => {
+                import.level > 0
+                    || (import.module.as_ref()).is_some_and(|module| self.is_first_party(module))
+            }
+            _ => false,
+        })
+    }
+
+    fn any_statement(&self, test: impl Fn(&ast::Stmt) -> bool) -> bool {
+        struct Statements<F> {
+            test: F,
             found: bool,
         }
-        impl<'a> Visitor<'a> for Imports<'_, '_> {
+        impl<'a, F: Fn(&ast::Stmt) -> bool> StatementVisitor<'a> for Statements<F> {
             fn visit_stmt(&mut self, statement: &'a ast::Stmt) {
-                self.found = self.found
-                    || match statement {
-                        ast::Stmt::Import(import) => (import.names.iter())
-                            .any(|alias| self.semantics.is_first_party(&alias.name)),
-                        ast::Stmt::ImportFrom(import) => {
-                            import.level > 0
-                                || (import.module.as_ref())
-                                    .is_some_and(|module| self.semantics.is_first_party(module))
-                        }
-                        _ => false,
-                    };
+                self.found = self.found || (self.test)(statement);
                 if !self.found {
                     walk_stmt(self, statement);
                 }
             }
-
-            fn visit_expr(&mut self, _: &'a ast::Expr) {}
         }
         let parsed = self.parsed();
-        let mut imports = Imports {
-            semantics: self,
-            found: false,
-        };
-        imports.visit_body(&parsed.syntax().body);
-        imports.found
+        let mut statements = Statements { test, found: false };
+        statements.visit_body(&parsed.syntax().body);
+        statements.found
     }
 
     fn is_first_party(&self, module: &str) -> bool {

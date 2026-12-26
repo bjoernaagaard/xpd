@@ -93,7 +93,7 @@ fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
             let bytes = |range: &Range<u32>| range.start as usize..range.end as usize;
             let mut asked = 0;
             for found in modelled {
-                facts.calls_foreign_method(&bytes(&(found.start..found.end)));
+                facts.is_foreign(&bytes(&(found.start..found.end)));
                 for captured in found.captures.iter().filter(|captured| !captured.multiple) {
                     if let Some(range) = &captured.range {
                         facts.fact(&bytes(range));

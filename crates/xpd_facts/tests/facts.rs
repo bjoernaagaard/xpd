@@ -241,7 +241,11 @@ def use(pd: Registry, own: Special, failure: Failure, open: Open, other):
     open.merge(own)
 ";
     let asked = ask(text);
-    let foreign = |call: &str| asked.facts.calls_foreign_method(&asked.last(call));
+    let foreign = |call: &str| {
+        let receiver = call.split('.').next().unwrap();
+        let start = asked.last(call).start;
+        asked.facts.is_foreign(&(start..start + receiver.len()))
+    };
     assert!(foreign("pd.merge(other, on='k')"));
     assert!(foreign("failure.merge(own)"));
     assert!(!foreign("open.merge(own)"));
@@ -314,6 +318,90 @@ fn a_join_on_a_unique_key_keeps_its_rows() {
     ));
     assert!(!keeps(
         "c = b.groupby('k').sum()\n    change(c)\n    b = c.reset_index()"
+    ));
+}
+
+#[test]
+fn a_change_through_any_name_of_a_table_counts() {
+    let keeps = |body: &str, read: &str| {
+        let call = format!("a.merge({read}, on='k', how='left')");
+        let asked = ask(&format!(
+            "import pandas as pd\n\n\ndef f(a: pd.DataFrame, b: pd.DataFrame, c, box):\n    b = b.drop_duplicates('k')\n    {body}\n    return {call}\n"
+        ));
+        asked.facts.join_keeps_rows(&asked.last(&call))
+    };
+    for (body, read, kept) in [
+        ("x = b", "x", true),
+        ("x = b\n    print(b['k'])", "x", true),
+        ("x = b\n    b['k'] = 1", "x", false),
+        ("x = b\n    b.drop(columns='k', inplace=True)", "x", false),
+        ("x = b\n    x['k'] = 1", "b", false),
+        ("x = y = b", "x", true),
+        ("x = y = b\n    x['k'] = 1", "b", false),
+        ("x = y = b\n    b['k'] = 1", "y", false),
+        ("x = y = b\n    x['k'] = 1", "y", false),
+        ("x = b\n    y = b\n    x['k'] = 1", "y", false),
+        ("x = b\n    y = x\n    b['k'] = 1", "y", false),
+        ("x = b if c else b\n    b['k'] = 1", "x", false),
+        ("x, y = b, c\n    b['k'] = 1", "x", false),
+        (
+            "x = b\n    def g():\n        b['k'] = 1\n    g()",
+            "x",
+            false,
+        ),
+        ("x = b\n    b = c\n    b['k'] = 1", "x", true),
+        ("x = b\n    x = c\n    x['k'] = 1", "b", true),
+        ("x = [b]\n    x[0]['k'] = 1", "b", false),
+        ("box.table = b\n    box.change()", "b", false),
+        ("if c:\n        x = b\n        x['k'] = 1", "b", false),
+        ("for _ in c:\n        x = b\n        x['k'] = 1", "b", false),
+    ] {
+        assert_eq!(keeps(body, read), kept, "{read}\n{body}");
+    }
+}
+
+#[test]
+fn an_array_that_changes_shape_under_another_name_keeps_no_guard() {
+    let flat = |between: &str, read: &str| {
+        let asked = ask(&format!(
+            "import numpy as np\n\n\ndef reshape(x):\n    x.shape = (1, -1)\n\n\ndef f(a):\n    x = np.asarray(a, dtype=np.float64)\n    if x.ndim != 1:\n        return\n    {between}\n    show({read})\n"
+        ));
+        let required = ArrayReq {
+            array: true,
+            ndim: Some(1),
+            ..ArrayReq::default()
+        };
+        (asked.facts).array(&asked.shown_range(), &required, None)
+    };
+    for (between, read, kept) in [
+        ("y = x", "y", true),
+        ("y = x\n    x.resize((2, 2))", "y", false),
+        ("y = x\n    y.resize((2, 2))", "x", false),
+        ("y = z = x\n    z.shape = (2, 2)", "y", false),
+        ("y = [x]\n    y[0].resize((2, 2))", "x", false),
+        ("reshape(x)", "x", false),
+        ("print(f'{x}', -x, x[0])", "x", true),
+    ] {
+        assert_eq!(flat(between, read), kept, "{read}\n{between}");
+    }
+}
+
+#[test]
+fn a_part_of_a_shape_is_a_number_only_for_one_index() {
+    let sliced = array(&shown(
+        "a = np.zeros((2, 3))\npart = a.shape[:1]\nshow(part)\n",
+    ));
+    assert_eq!((sliced.dtype, sliced.ndim), (None, None));
+    let one = array(&shown("a = np.zeros((2, 3))\nshow(a.shape[0])\n"));
+    assert_eq!((one.dtype, one.ndim), (Some(Dtype::Int), Some(0)));
+    let own = "class Store:\n    shape = 'ab'\n    size = 'ab'\n\n\ns = Store()\n";
+    assert!(!matches!(
+        shown(&format!("{own}show(s.shape[0])\n")),
+        DomainFact::Array(_)
+    ));
+    assert!(!matches!(
+        shown(&format!("{own}show(s.size)\n")),
+        DomainFact::Array(_)
     ));
 }
 
@@ -416,8 +504,60 @@ fn a_base_class_in_another_file_counts_as_that_file() {
     ]);
     let facts = host.file(Some(Path::new("/main.py")), main);
     let start = main.find("x.merge").unwrap();
-    assert!(facts.calls_foreign_method(&(start..start + "x.merge(y)".len())));
+    assert!(facts.is_foreign(&(start..start + 1)));
     assert!(facts.depends_on_other_files());
+}
+
+#[test]
+fn a_method_of_a_project_class_is_found_wherever_it_is_defined() {
+    let base = "class Base:\n    def group(self, key):\n        return self\n\n    def frame(self):\n        import pandas as pd\n        return pd.DataFrame()\n";
+    let store = "from base import Base\n\n\nclass Store(Base):\n    def sort(self, key):\n        return self\n\n    def loop(self):\n        return self.loop()\n\n\ndef make():\n    return Store()\n";
+    let package = "from store import Store, make\n";
+    for (setup, value, foreign) in [
+        ("from store import Store\n\ns = Store()", "s.sort(1)", true),
+        ("from store import Store\n\ns = Store()", "s.group(1)", true),
+        (
+            "from store import Store\n\ns = Store()",
+            "s.group(1).sort(1).group(1)",
+            true,
+        ),
+        (
+            "from package import Store\n\ns = Store()",
+            "s.sort(1)",
+            true,
+        ),
+        ("import store\n\ns = store.Store()", "s.sort(1)", true),
+        ("from package import make\n\ns = make()", "s.sort(1)", true),
+        ("from store import Store\n\ns = Store()", "s.frame()", false),
+        ("from store import Store\n\ns = Store()", "s.loop()", false),
+        (
+            "from store import Store\n\ns = Store()",
+            "s.absent()",
+            false,
+        ),
+        (
+            "from absent import Store\n\ns = Store()",
+            "s.sort(1)",
+            false,
+        ),
+    ] {
+        let text = format!("{setup}\nshow({value})\n");
+        let facts = host(&[
+            ("/main.py", &text),
+            ("/base.py", base),
+            ("/store.py", store),
+            ("/package.py", package),
+        ])
+        .file(Some(Path::new("/main.py")), &text);
+        let asked = Asked { facts, text };
+        let range = asked.shown_range();
+        assert_eq!(asked.facts.is_foreign(&range), foreign, "{}", asked.text);
+        if foreign {
+            assert!(asked.facts.depends_on_other_files());
+        }
+        let is_frame = asked.facts.frame(&range, Role::Frame) == Truth::Yes;
+        assert_eq!(is_frame, value == "s.frame()", "{}", asked.text);
+    }
 }
 
 #[test]

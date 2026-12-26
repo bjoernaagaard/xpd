@@ -21,18 +21,37 @@ use ruff_python_ast::PySourceType;
 pub struct OverlaySystem {
     base: Arc<dyn System>,
     edits: MemoryFileSystem,
+    unlisted: MemoryFileSystem,
 }
 
 impl OverlaySystem {
     pub fn new(base: Arc<dyn System>) -> Self {
-        let edits = MemoryFileSystem::with_current_directory(base.current_directory());
-        Self { base, edits }
+        let memory = || MemoryFileSystem::with_current_directory(base.current_directory());
+        let (edits, unlisted) = (memory(), memory());
+        Self {
+            base,
+            edits,
+            unlisted,
+        }
     }
 
     /// Puts `text` in front of whatever `path` holds. A database that has read `path` must sync it
     /// afterwards.
     pub fn set(&self, path: &SystemPath, text: &str) -> Result<()> {
         self.edits.write_file_all(path, text)
+    }
+
+    /// Puts `text` at `path` without a trace in any folder. A path that no database has read can be
+    /// set while other threads query, because nothing that they read changes.
+    pub fn set_unlisted(&self, path: &SystemPath, text: &str) -> Result<()> {
+        self.unlisted.write_file_all(path, text)
+    }
+
+    /// The memory that holds a file at `path`.
+    fn memory(&self, path: &SystemPath) -> Option<&MemoryFileSystem> {
+        [&self.edits, &self.unlisted]
+            .into_iter()
+            .find(|memory| memory.is_file(path))
     }
 
     /// Shows the base file at `path` again. Does nothing when `path` has no text in memory.
@@ -61,8 +80,8 @@ impl OverlaySystem {
 
 impl System for OverlaySystem {
     fn path_metadata(&self, path: &SystemPath) -> Result<Metadata> {
-        if self.edits.is_file(path) {
-            return self.edits.metadata(path);
+        if let Some(memory) = self.memory(path) {
+            return memory.metadata(path);
         }
         self.base
             .path_metadata(path)
@@ -70,9 +89,10 @@ impl System for OverlaySystem {
     }
 
     fn canonicalize_path(&self, path: &SystemPath) -> Result<SystemPathBuf> {
-        self.base
-            .canonicalize_path(path)
-            .or_else(|error| self.edits.canonicalize(path).map_err(|_| error))
+        self.base.canonicalize_path(path).or_else(|error| {
+            let memory = self.memory(path).unwrap_or(&self.edits);
+            memory.canonicalize(path).map_err(|_| error)
+        })
     }
 
     fn is_same_file(&self, first: &SystemPath, second: &SystemPath) -> Result<bool> {
@@ -100,15 +120,15 @@ impl System for OverlaySystem {
     }
 
     fn read_to_string(&self, path: &SystemPath) -> Result<String> {
-        if self.edits.is_file(path) {
-            return self.edits.read_to_string(path);
+        if let Some(memory) = self.memory(path) {
+            return memory.read_to_string(path);
         }
         self.base.read_to_string(path)
     }
 
     fn read_to_notebook(&self, path: &SystemPath) -> std::result::Result<Notebook, NotebookError> {
-        if self.edits.is_file(path) {
-            return Notebook::from_source_code(&self.edits.read_to_string(path)?);
+        if let Some(memory) = self.memory(path) {
+            return Notebook::from_source_code(&memory.read_to_string(path)?);
         }
         self.base.read_to_notebook(path)
     }
@@ -223,6 +243,21 @@ mod tests {
         system.clear(ghost).unwrap();
         assert!(!system.is_directory(SystemPath::new("/app/ghost_pkg")));
         assert_eq!(names(&system, "/app"), ["a.py", "b.py", "new.py"]);
+    }
+
+    #[test]
+    fn an_unlisted_file_shows_only_at_its_own_path() {
+        let base = TestSystem::default();
+        (base.memory_file_system())
+            .write_file_all("/app/a.py", "saved")
+            .unwrap();
+        let system = OverlaySystem::new(Arc::new(base));
+        let hidden = SystemPath::new("/app/pkg/hidden.py");
+        system.set_unlisted(hidden, "text").unwrap();
+        assert_eq!(system.read_to_string(hidden).unwrap(), "text");
+        assert!(system.is_file(hidden));
+        assert_eq!(names(&system, "/app"), ["a.py"]);
+        assert!(!system.is_directory(SystemPath::new("/app/pkg")));
     }
 
     #[test]
