@@ -316,14 +316,18 @@ message: The delim_whitespace argument was removed in pandas 3, and False was it
 rule:
   kind: keyword_argument
   regex: '^delim_whitespace\s*=\s*False$'
-  follows: { regex: '^,$' }
   inside:
     kind: argument_list
     inside: { kind: call, has: { field: function, regex: '(^|\.)(read_csv|read_table)$' } }
-fix:
-  template: ''
-  expandStart: { regex: ',' }
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [delim_whitespace]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.read_csv(path)"
 ---
 id: removed-in-pandas-3
 language: python
@@ -343,9 +347,7 @@ rule:
               kind: argument_list
               not:
                 has: { kind: keyword_argument, has: { field: name, regex: ^(sep|delimiter)$ } }
-      - all:
-          - regex: '^delim_whitespace\s*=\s*False$'
-          - follows: { regex: '^,$' }
+      - regex: '^delim_whitespace\s*=\s*False$'
 metadata:
   fixPlan:
     kind: replaceCallArgs
@@ -419,7 +421,14 @@ rule:
   pattern: $PD.$R($$$ARGS)
   regex: '^[^\n]*$'
   has: { field: arguments, has: { kind: keyword_argument, regex: '^squeeze\s*=\s*True$' } }
-  not: { has: { field: arguments, has: { kind: dictionary_splat } } }
+  not:
+    has:
+      field: arguments
+      has:
+        any:
+          - kind: dictionary_splat
+          - kind: keyword_argument
+            has: { field: name, regex: '^(chunksize|iterator)$' }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   R: { regex: '^read_(csv|table|excel)$' }
@@ -452,12 +461,16 @@ message: read_csv and read_excel no longer take squeeze, and False was its defau
 rule:
   kind: keyword_argument
   regex: '^squeeze\s*=\s*False$'
-  follows: { regex: '^,$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.read_(csv|table|excel)$' } } }
-fix:
-  template: ''
-  expandStart: { regex: ',' }
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [squeeze]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.read_csv(path)"
 ---
 id: removed-in-pandas-3
 language: python
@@ -476,15 +489,20 @@ rule:
               inside:
                 kind: call
                 regex: '^[^\n]*$'
-                not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-      - all:
-          - regex: '^squeeze\s*=\s*False$'
-          - follows: { regex: '^,$' }
+                not:
+                  has:
+                    field: arguments
+                    has:
+                      any:
+                        - kind: dictionary_splat
+                        - kind: keyword_argument
+                          has: { field: name, regex: '^(chunksize|iterator)$' }
+      - regex: '^squeeze\s*=\s*False$'
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [squeeze]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'pd.read_csv(path).squeeze("columns")'
 ---
 id: removed-in-pandas-3
 language: python
@@ -814,10 +832,10 @@ rule:
   has: { field: name, regex: '^(loffset|base|kind)$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.resample$' } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [loffset, base, kind]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'df.resample("D", offset="1h")'
 ---
 id: removed-in-pandas-3
 language: python
@@ -840,7 +858,10 @@ rule:
   all:
     - has: { field: name, regex: '^closed$' }
     - has: { field: value, pattern: $V, regex: '^["''](left|right)["'']$' }
-  inside: { kind: argument_list, inside: { kind: call, has: { field: function, pattern: $F, regex: '(^|\.)(date_range|bdate_range)$' } } }
+  inside:
+    kind: argument_list
+    inside: { kind: call, has: { field: function, pattern: $F, regex: '(^|\.)(date_range|bdate_range)$' } }
+    not: { has: { kind: keyword_argument, has: { field: name, regex: '^inclusive$' } } }
 fix: inclusive=$V
 metadata: { fix: unsafe }
 ---
@@ -852,8 +873,13 @@ rule:
   any:
     - kind: keyword_argument
       has: { field: name, regex: '^closed$' }
-      not: { has: { field: value, regex: '^["''](left|right)["'']$' } }
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(date_range|bdate_range)$' } } }
+      not:
+        all:
+          - has: { field: value, regex: '^(None|["''](left|right)["''])$' }
+          - inside:
+              kind: argument_list
+              not: { has: { kind: keyword_argument, has: { field: name, regex: '^inclusive$' } } }
     - all:
         - not: { follows: { regex: '^,$' } }
         - matches: dropped-argument
@@ -870,10 +896,6 @@ rule:
       regex: '^fill_method\s*=\s*["''](pad|ffill|bfill|backfill)["'']$'
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.pct_change$' } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [closed, inclusive, date_parser, errors, fill_method, include_start, include_end]
   fixPlan:
     kind: replaceNode
     target: call

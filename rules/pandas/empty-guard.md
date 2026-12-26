@@ -7,10 +7,12 @@ The mean, median and similar reductions of an empty Series are already NaN, with
 
 ## What the rule reports
 
-The rule reports `x if len(frame) else nan` where `x` is `mean`, `median`, `std`, `var`, `min`,
-`max` or `quantile` of a column picked with a string key. It leaves `sum` alone, because the sum
-of an empty Series is 0, and it leaves a NumPy array alone, because `np.mean` of an empty array
-warns.
+The rule reports `x if guard else missing` where `x` is `mean`, `median`, `std`, `var`, `min`,
+`max`, `quantile`, `sem`, `skew` or `kurt` of a column picked with a string key (optionally wrapped
+in `float(...)`), `guard` is `len(frame)`, `len(frame) > 0`, `not frame.empty` or `frame.size`, and
+`missing` is `float("nan")`, `np.nan`, `numpy.nan`, `math.nan` or `pd.NA`. It leaves `sum` alone,
+because the sum of an empty Series is 0, and it leaves a NumPy array alone, because `np.mean` of an
+empty array warns.
 
 ## How to fix it
 
