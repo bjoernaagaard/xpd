@@ -131,6 +131,41 @@ fn a_call_with_the_same_answer_is_made_once() {
             vec![("repeated-call", vec![2, 3])],
         ),
         (
+            "a comment ends the branch that returns",
+            "def f(xs, up):\n    if up:\n        return score(xs) + 1  # fast\n    return score(xs) - 1\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "an elif condition runs when the branch before it did not",
+            "def f(xs, up):\n    if up:\n        print(score(xs) + 1)\n    elif score(xs) > 0:\n        print(2)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "an elif condition runs before its own branch",
+            "def f(xs, up):\n    if up:\n        print(1)\n    elif score(xs) > 0:\n        print(score(xs) + 1)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![4, 5])],
+        ),
+        (
+            "an elif condition runs before the else branch",
+            "def f(xs, up):\n    if up:\n        print(1)\n    elif score(xs) > 0:\n        print(2)\n    else:\n        print(score(xs) + 1)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![4, 7])],
+        ),
+        (
+            "a comment inside a condition changes nothing",
+            "def f(xs, kind):\n    if kind in ('a', 'b'):\n        print(score(xs) + 1)\n    if kind in ('c',  # note\n                'd'):\n        print(score(xs) - 1)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "strings differ only in their spaces",
+            "def f(xs):\n    return score(xs, ' ') + score(xs, '  ')\ndef score(xs, sep):\n    return len(sep) + sum(xs)\n",
+            vec![],
+        ),
+        (
+            "the spaces around the arguments do not count",
+            "def f(xs):\n    return score(xs, ' ') + score(xs,   ' ')\ndef score(xs, sep):\n    return len(sep) + sum(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
             "commented conditional consequence and alternative stay mutually exclusive",
             "def f(xs, flag):\n    return (score(xs) if # why\n        flag else # other\n        score(xs))\ndef score(xs):\n    return sum(xs) / len(xs)\n",
             vec![],
@@ -159,6 +194,11 @@ fn a_mask_is_built_once() {
             vec![],
         ),
         (
+            "a comparison of plain numbers is no mask",
+            "def f(n: int):\n    log(n > 0)\n    run(n > 0)\n",
+            vec![],
+        ),
+        (
             "same-line assignment to frame column after both masks still reports",
             "def f(df):\n    df['y'] = df[df['x'] > 1].sum() + df[df['x'] > 1].mean()\n    return df\n",
             vec![("repeated-mask", vec![2, 2])],
@@ -175,6 +215,16 @@ fn work_that_no_pass_changes_leaves_the_loop() {
             "the argument comes from outside",
             "def f(rows, base):\n    for row in rows:\n        print(row * score(base))\ndef score(xs):\n    return sum(xs) / len(xs)\n",
             vec![("loop-invariant-call", vec![3])],
+        ),
+        (
+            "a pattern gives the argument its value",
+            "def f(rows):\n    for row in rows:\n        match row:\n            case (key, value):\n                print(value * score(key))\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "the code after the last pass runs once",
+            "def f(rows, base):\n    for row in rows:\n        print(row)\n    else:\n        print(score(base) + 1)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
         ),
         (
             "the argument is the row",
@@ -286,6 +336,11 @@ fn a_list_is_no_set() {
             "a list",
             "def f(rows):\n    allowed = [row.key for row in rows]\n    return [row for row in rows if row in allowed]\n",
             vec![("linear-scan-in-loop", vec![3])],
+        ),
+        (
+            "a list that became a set",
+            "def f(rows):\n    allowed = [row.key for row in rows]\n    allowed = set(allowed)\n    return [row for row in rows if row in allowed]\n",
+            vec![],
         ),
         (
             "a set",
@@ -427,12 +482,13 @@ fn a_mock_that_answers_the_assertion_tests_nothing() {
 
 #[test]
 fn steps_run_after_the_steps_they_read() {
-    let ordered = |report: &str| {
+    let in_body = |report: &str| {
         let source = format!(
             "def add_cost(frame):\n    cost = pd.DataFrame(index=frame.index).assign(cost=frame['fuel'] * 2)\n    return frame.join(cost)\n\
              def add_margin(frame):\n    return frame.assign(margin=frame['price'] - frame['cost'])\n\
              def add_other(frame):\n    cost = pd.DataFrame(index=frame.index).assign(cost=frame['fuel'] * 3)\n    return frame.join(cost)\n\
-             def report(frame):\n    return frame{report}\n"
+             def add_noted(frame):\n    cost = pd.DataFrame(index=frame.index).assign(cost=1)\n    return (\n        # note\n        frame.join(cost)\n    )\n\
+             def report(frame, other, fast):\n{report}\n"
         );
         on_root(&source, |root| {
             (steps::read_parsed(root).into_iter())
@@ -441,6 +497,7 @@ fn steps_run_after_the_steps_they_read() {
                 .collect::<Vec<_>>()
         })
     };
+    let ordered = |chain: &str| in_body(&format!("    return frame{chain}"));
     assert_eq!(ordered(".pipe(add_cost).pipe(add_margin)"), []);
     let late = ordered(".pipe(add_margin).pipe(add_cost)");
     assert_eq!(late.len(), 1);
@@ -451,6 +508,52 @@ fn steps_run_after_the_steps_they_read() {
     let twice = ordered(".pipe(add_cost).pipe(add_other)");
     assert_eq!(twice.len(), 1);
     assert_eq!(twice[0].0, "step-joins-existing-column");
+
+    for body in [
+        "    frame = add_cost(frame)\n    frame = add_other(frame)",
+        "    frame = add_cost(  # note\n        frame)\n    return add_other(frame)",
+        "    frame = add_cost(frame)\n    frame = frame.dropna()\n    return add_other(frame)",
+        "    frame = add_cost(frame)\n    return add_cost(frame)",
+        "    frame = add_noted(frame)\n    return add_cost(frame)",
+        "    if fast:\n        frame = add_cost(frame)\n    frame = add_other(frame)",
+        "    both = frame.pipe(add_cost)\n    both = add_other(both)",
+    ] {
+        let found = in_body(body);
+        assert_eq!(found.len(), 1, "{body}: {found:?}");
+        assert_eq!(found[0].0, "step-joins-existing-column", "{body}");
+    }
+    for body in [
+        "    if fast:\n        frame = add_cost(frame)\n    else:\n        frame = add_other(frame)\n    return frame",
+        "    if fast:\n        frame = add_cost(frame)\n        return frame\n    frame = add_other(frame)\n    return frame",
+        "    frame = add_cost(frame)\n    other = add_other(other)\n    return frame, other",
+        "    frame = add_cost(frame)\n    other = add_cost(other)\n    return frame, other",
+        "    frame = add_cost(frame)\n    frame = load()\n    return add_other(frame)",
+    ] {
+        assert_eq!(in_body(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_chain_in_parentheses_is_read_once() {
+    let source = "orders = pd.DataFrame()\nx = (orders.assign(a=1).assign(b=2)).assign(c=3)\n";
+    let steps: Vec<usize> = on_root(source, |root| {
+        (steps::read_parsed(root).iter())
+            .map(|pipeline| pipeline.steps.len())
+            .collect()
+    });
+    assert_eq!(steps, [3]);
+}
+
+#[test]
+fn a_comment_in_a_list_of_columns_hides_no_name() {
+    let source =
+        "x = (orders.assign(a=lambda d: d[['price',  # unit\n 'qty']].sum(axis=1)).assign(b=2))\n";
+    let columns: Vec<Vec<String>> = on_root(source, |root| {
+        (steps::read_parsed(root).into_iter())
+            .map(|pipeline| pipeline.source)
+            .collect()
+    });
+    assert_eq!(columns, [["price", "qty"]]);
 }
 
 #[test]

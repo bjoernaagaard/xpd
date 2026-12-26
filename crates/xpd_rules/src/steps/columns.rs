@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
-use xpd_python::query::python_string_literal;
+use xpd_python::query::{code_children, python_string_literal};
 use xpd_python::{PyNode, SynField, SynKind};
 
 use super::{Function, Step, StepKind, receiver};
@@ -162,12 +162,12 @@ impl<'r, 'a> Reader<'r, 'a> {
                 self.names(*value, depth + 1)
             }
             SynKind::ParenthesizedExpression => {
-                let inner = node.named_children().next()?;
+                let inner = code_children(node).next()?;
                 self.names(inner, depth + 1)
             }
             SynKind::List => {
                 let mut all = Vec::new();
-                for item in node.named_children() {
+                for item in code_children(node) {
                     all.extend(self.names(item, depth + 1)?);
                 }
                 Some(all)
@@ -230,8 +230,7 @@ impl<'r, 'a> Reader<'r, 'a> {
                 .locals
                 .get(index.text())
                 .is_some_and(|value| self.selects_rows(*value, depth + 1)),
-            SynKind::ParenthesizedExpression => index
-                .named_children()
+            SynKind::ParenthesizedExpression => code_children(index)
                 .next()
                 .is_some_and(|inner| self.selects_rows(inner, depth + 1)),
             _ => false,
@@ -401,7 +400,7 @@ impl<'r, 'a> Reader<'r, 'a> {
         for returned in body
             .dfs()
             .filter(|n| n.kind() == SynKind::ReturnStatement)
-            .filter_map(|r| r.named_children().next())
+            .filter_map(|r| code_children(r).next())
         {
             let computed = self.returned(returned, found, 0);
             found.computed |= computed;
@@ -440,8 +439,7 @@ impl<'r, 'a> Reader<'r, 'a> {
             return true;
         }
         match node.kind() {
-            SynKind::ParenthesizedExpression => node
-                .named_children()
+            SynKind::ParenthesizedExpression => code_children(node)
                 .next()
                 .is_some_and(|inner| self.returned(inner, found, depth + 1)),
             SynKind::Identifier => {
@@ -472,7 +470,7 @@ impl<'r, 'a> Reader<'r, 'a> {
                     "join" => {
                         let argument = node
                             .field(SynField::Arguments)
-                            .and_then(|a| a.named_children().next());
+                            .and_then(|a| code_children(a).next());
                         computed |= argument.is_none_or(|a| self.joined_frame(a, found, 0));
                     }
                     _ => {}
@@ -496,8 +494,7 @@ impl<'r, 'a> Reader<'r, 'a> {
                 .is_none_or(|value| self.joined_frame(*value, found, depth + 1));
         }
         if node.kind() == SynKind::ParenthesizedExpression {
-            return node
-                .named_children()
+            return code_children(node)
                 .next()
                 .is_none_or(|inner| self.joined_frame(inner, found, depth + 1));
         }
@@ -555,8 +552,7 @@ impl<'r, 'a> Reader<'r, 'a> {
                 Some(value) => self.canonical(*value, depth + 1),
                 None => node.text().to_owned(),
             },
-            SynKind::ParenthesizedExpression => node
-                .named_children()
+            SynKind::ParenthesizedExpression => code_children(node)
                 .next()
                 .map_or_else(String::new, |inner| self.canonical(inner, depth + 1)),
             SynKind::Subscript => match self.frame_index(node).and_then(|i| self.names(i, 0)) {
@@ -598,7 +594,7 @@ impl<'r, 'a> Reader<'r, 'a> {
     /// The terms of `a + b + c`, or of `a * b * c`, each in canonical form.
     fn terms(&self, node: PyNode<'r>, operator: &str, depth: usize, terms: &mut Vec<String>) {
         let inner = if node.kind() == SynKind::ParenthesizedExpression {
-            node.named_children().next()
+            code_children(node).next()
         } else {
             None
         };
@@ -643,7 +639,7 @@ pub(super) fn col_name(node: PyNode<'_>) -> Option<String> {
         return None;
     }
     let arguments = node.field(SynField::Arguments)?;
-    let mut arguments = arguments.named_children();
+    let mut arguments = code_children(arguments);
     let name = arguments.next().filter(|a| a.kind() == SynKind::String)?;
     arguments
         .next()
@@ -655,7 +651,7 @@ pub(super) fn col_name(node: PyNode<'_>) -> Option<String> {
 /// The one parameter of a lambda, as `d` in `lambda d: d["a"] * 2`.
 pub(super) fn lambda_parameter(lambda: PyNode<'_>) -> Option<String> {
     let parameters = lambda.field(SynField::Parameters)?;
-    let mut parameters = parameters.named_children();
+    let mut parameters = code_children(parameters);
     let only = parameters
         .next()
         .filter(|p| p.kind() == SynKind::Identifier)?;

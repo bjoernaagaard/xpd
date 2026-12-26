@@ -16,8 +16,10 @@ mod columns;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+use xpd_python::query::code_children;
 use xpd_python::{PyNode, SynField, SynKind};
 
+use crate::optimize::branches::{arms, exclusive, terminating_arm_ranges};
 use columns::{Reader, StepBody, Way, Write, is_method_call, is_new_frame};
 
 /// The pipeline-order rules of the `pandas` pack that this reader proves.
@@ -153,6 +155,14 @@ enum StepRef<'r> {
     Link(PyNode<'r>),
 }
 
+/// A step in the order that its function runs the steps.
+struct OrderedStep<'r> {
+    id: usize,
+    step: StepRef<'r>,
+    /// The steps that the same frame passes through before this one, by `id`.
+    earlier: BTreeSet<usize>,
+}
+
 /// A step that reads columns an earlier step adds.
 #[derive(Debug, Clone)]
 pub struct Link {
@@ -182,7 +192,7 @@ struct Module<'r> {
 /// What the top of the Python module in `root` defines.
 fn python_module(root: PyNode<'_>) -> Module<'_> {
     let mut module = Module::default();
-    for stmt in root.named_children() {
+    for stmt in code_children(root) {
         match stmt.kind() {
             SynKind::FunctionDefinition => module.functions.extend(top_function(stmt)),
             SynKind::DecoratedDefinition => {
@@ -194,8 +204,7 @@ fn python_module(root: PyNode<'_>) -> Module<'_> {
                 }
             }
             SynKind::ExpressionStatement => {
-                if let Some(assign) = stmt
-                    .named_children()
+                if let Some(assign) = code_children(stmt)
                     .next()
                     .filter(|n| n.kind() == SynKind::Assignment)
                     && let Some(left) = assign
@@ -217,8 +226,7 @@ fn top_function(definition: PyNode<'_>) -> Option<Function<'_>> {
     let parameters = definition
         .field(SynField::Parameters)
         .map_or_default(|params| {
-            params
-                .named_children()
+            code_children(params)
                 .filter_map(|param| plain_parameter_name(param))
                 .collect()
         });
@@ -233,7 +241,7 @@ fn top_function(definition: PyNode<'_>) -> Option<Function<'_>> {
 fn plain_parameter_name(param: PyNode<'_>) -> Option<String> {
     let name = match param.kind() {
         SynKind::Identifier => param,
-        SynKind::TypedParameter => param.named_children().next()?,
+        SynKind::TypedParameter => code_children(param).next()?,
         SynKind::DefaultParameter | SynKind::TypedDefaultParameter => {
             param.field(SynField::Name)?
         }
@@ -252,7 +260,7 @@ pub fn read_parsed(root: PyNode<'_>) -> Vec<Pipeline> {
         .map(|function| (function.name.clone(), function))
         .collect();
     let constants: BTreeMap<String, PyNode<'_>> = assignments.into_iter().collect();
-    let mut orders: Vec<(&str, &Function<'_>, Vec<StepRef<'_>>)> = functions
+    let mut orders: Vec<(&str, &Function<'_>, Vec<OrderedStep<'_>>)> = functions
         .iter()
         .filter_map(|(name, function)| {
             let body = function.definition.field(SynField::Body)?;
@@ -260,7 +268,7 @@ pub fn read_parsed(root: PyNode<'_>) -> Vec<Pipeline> {
             Some((name.as_str(), function, order))
         })
         .collect();
-    let statements: Vec<(PyNode<'_>, Vec<StepRef<'_>>)> = root
+    let statements: Vec<(PyNode<'_>, Vec<OrderedStep<'_>>)> = root
         .children()
         .filter(|statement| statement.kind() == SynKind::ExpressionStatement)
         .map(|statement| {
@@ -268,21 +276,21 @@ pub fn read_parsed(root: PyNode<'_>) -> Vec<Pipeline> {
             (statement, order)
         })
         .filter(|(_, order)| {
-            order.len() >= MIN_STEPS && order.iter().any(|s| matches!(s, StepRef::Link(_)))
+            order.len() >= MIN_STEPS && order.iter().any(|s| matches!(s.step, StepRef::Link(_)))
         })
         .collect();
     let run_as_step: BTreeSet<String> = orders
         .iter()
         .flat_map(|(_, _, order)| order)
         .chain(statements.iter().flat_map(|(_, order)| order))
-        .filter_map(|step| match step {
+        .filter_map(|step| match &step.step {
             StepRef::Function(name) => Some(name.clone()),
             StepRef::Link(_) => None,
         })
         .collect();
     for (name, _, order) in &mut orders {
         if run_as_step.contains(*name) {
-            order.retain(|step| matches!(step, StepRef::Function(..)));
+            order.retain(|step| matches!(step.step, StepRef::Function(..)));
         }
     }
     let mut pipelines: Vec<Pipeline> = orders
@@ -319,6 +327,13 @@ fn simple_assignment(statement: PyNode<'_>) -> Option<(String, PyNode<'_>)> {
 /// The fewest steps that make a pipeline, and the fewest links that make a chain of steps.
 const MIN_STEPS: usize = 2;
 
+/// One place in a function that runs a step.
+struct Application<'r> {
+    at: usize,
+    step: StepRef<'r>,
+    call: PyNode<'r>,
+}
+
 /// The steps that the code in `body` passes a frame through, in the order they run: the module
 /// functions, and the `.assign(...)` links of each method chain with two or more steps. `own`
 /// is the function that holds `body`, which is no step of itself.
@@ -326,11 +341,10 @@ fn step_order<'r>(
     body: PyNode<'r>,
     own: Option<&str>,
     functions: &BTreeMap<String, Function<'r>>,
-) -> Vec<StepRef<'r>> {
+) -> Vec<OrderedStep<'r>> {
     let is_step = |name: &str| functions.contains_key(name) && own != Some(name);
-    let mut found: Vec<(usize, String)> = Vec::new();
-    let mut links: Vec<(usize, PyNode<'r>)> = Vec::new();
-    let mut returned: Vec<(usize, String, String)> = Vec::new();
+    let mut found: Vec<Application<'r>> = Vec::new();
+    let mut returned: Vec<(Application<'r>, String)> = Vec::new();
     let mut reassigned: BTreeSet<String> = BTreeSet::new();
     for call in body.dfs().filter(|n| n.kind() == SynKind::Call) {
         if !heads_method_chain(call) {
@@ -342,21 +356,29 @@ fn step_order<'r>(
                 })
                 .count();
             if steps >= MIN_STEPS {
-                links.extend(chain.into_iter().filter(|c| is_link(*c)).filter_map(|c| {
-                    let at = c.field(SynField::Arguments)?.range().start;
-                    Some((at, c))
-                }));
+                found.extend(
+                    chain
+                        .into_iter()
+                        .filter(|c| is_link(*c))
+                        .filter_map(|call| {
+                            let at = call.field(SynField::Arguments)?.range().start;
+                            let step = StepRef::Link(call);
+                            Some(Application { at, step, call })
+                        }),
+                );
             }
         }
         let Some(target) = call.field(SynField::Function) else {
             continue;
         };
-        let first = call
-            .field(SynField::Arguments)
-            .and_then(|a| a.named_children().next());
+        let function = |name: PyNode<'r>| Application {
+            at: name.range().start,
+            step: StepRef::Function(name.text().to_owned()),
+            call,
+        };
         if target.kind() == SynKind::Attribute {
             if let Some(step) = piped_step(call).filter(|step| is_step(step.text())) {
-                found.push((step.range().start, step.text().to_owned()));
+                found.push(function(step));
             }
         } else if target.kind() == SynKind::Identifier && is_step(target.text()) {
             let heads_chain = call.parent().is_some_and(|p| {
@@ -364,49 +386,164 @@ fn step_order<'r>(
                     && p.field(SynField::Attribute)
                         .is_some_and(|a| a.text() == "pipe")
             });
+            let passed = first_argument(call).filter(|f| f.kind() == SynKind::Identifier);
             let reassigns = call.parent().is_some_and(|p| {
                 let left = p
                     .field(SynField::Left)
                     .filter(|l| l.kind() == SynKind::Identifier);
-                let passed = first.filter(|f| f.kind() == SynKind::Identifier);
                 p.kind() == SynKind::Assignment
                     && left.zip(passed).is_some_and(|(l, f)| l.text() == f.text())
             });
-            let passed = first.filter(|f| f.kind() == SynKind::Identifier);
             if heads_chain || reassigns {
-                found.push((target.range().start, target.text().to_owned()));
+                found.push(function(target));
                 reassigned.extend(passed.filter(|_| reassigns).map(|f| f.text().to_owned()));
             } else if let Some(frame) = passed.filter(|_| {
                 call.parent()
                     .is_some_and(|p| p.kind() == SynKind::ReturnStatement)
             }) {
-                returned.push((
-                    target.range().start,
-                    target.text().to_owned(),
-                    frame.text().to_owned(),
-                ));
+                returned.push((function(target), frame.text().to_owned()));
             }
         }
     }
     found.extend(
         (returned.into_iter())
-            .filter(|(_, _, frame)| reassigned.contains(frame))
-            .map(|(at, step, _)| (at, step)),
+            .filter(|(_, frame)| reassigned.contains(frame))
+            .map(|(application, _)| application),
     );
-    found.sort();
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut order: Vec<(usize, StepRef<'r>)> = found
-        .into_iter()
-        .filter(|(_, name)| seen.insert(name.clone()))
-        .map(|(at, name)| (at, StepRef::Function(name)))
+    found.sort_by_key(|application| application.at);
+    let earlier = earlier_steps(body, &found);
+    merged(found, &earlier)
+}
+
+/// The steps of `found`, where a function that runs on several frames, or in several branches,
+/// is one step. `earlier` holds the steps that ran on the frame of each one before it.
+fn merged<'r>(found: Vec<Application<'r>>, earlier: &[BTreeSet<usize>]) -> Vec<OrderedStep<'r>> {
+    let mut order: Vec<OrderedStep<'r>> = Vec::new();
+    let mut place_of: Vec<usize> = Vec::with_capacity(found.len());
+    for (application, before) in found.into_iter().zip(earlier) {
+        let before: BTreeSet<usize> = before.iter().map(|index| place_of[*index]).collect();
+        let known = order.iter().rposition(|known| {
+            matches!((&known.step, &application.step),
+                (StepRef::Function(known), StepRef::Function(name)) if known == name)
+        });
+        if let Some(known) = known.filter(|known| !before.contains(known)) {
+            let before = before.into_iter().filter(|place| *place < known);
+            order[known].earlier.extend(before);
+            place_of.push(known);
+        } else {
+            place_of.push(order.len());
+            order.push(OrderedStep {
+                id: order.len(),
+                step: application.step,
+                earlier: before,
+            });
+        }
+    }
+    order
+}
+
+/// For each step of `found`, the steps that its frame passed through before it.
+fn earlier_steps<'r>(body: PyNode<'r>, found: &[Application<'r>]) -> Vec<BTreeSet<usize>> {
+    enum Event<'r> {
+        Step(usize),
+        Binding(PyNode<'r>, PyNode<'r>),
+    }
+    let mut events: Vec<(usize, Event<'r>)> = (found.iter().enumerate())
+        .map(|(index, application)| (application.at, Event::Step(index)))
         .collect();
-    order.extend(
-        links
-            .into_iter()
-            .map(|(at, link)| (at, StepRef::Link(link))),
+    events.extend(
+        body.dfs()
+            .filter(|node| node.kind() == SynKind::Assignment)
+            .filter_map(|node| {
+                let left = node.field(SynField::Left)?;
+                let right = node.field(SynField::Right)?;
+                (left.kind() == SynKind::Identifier)
+                    .then(|| (node.range().end, Event::Binding(left, right)))
+            }),
     );
-    order.sort_by_key(|(at, _)| *at);
-    order.into_iter().map(|(_, step)| step).collect()
+    events.sort_by_key(|(at, _)| *at);
+    let paths: Vec<_> = (found.iter())
+        .map(|application| {
+            (
+                arms(application.call, body),
+                terminating_arm_ranges(application.call, body),
+            )
+        })
+        .collect();
+    let mut frames = Frames {
+        by_call: (found.iter().enumerate())
+            .map(|(index, application)| (application.call.index(), index))
+            .collect(),
+        by_name: BTreeMap::new(),
+    };
+    let mut earlier = vec![BTreeSet::new(); found.len()];
+    for (_, event) in events {
+        match event {
+            Event::Step(index) => {
+                let call = found[index].call;
+                let mut before = frames.input_steps(call);
+                before.retain(|other| {
+                    let (arms_of, terminating) = &paths[*other];
+                    *other < index
+                        && !exclusive(arms_of, terminating, &paths[index].0, call.range())
+                });
+                earlier[index] = before;
+            }
+            Event::Binding(name, value) => {
+                let steps = frames.steps(value);
+                let conditional = !arms(name, body).is_empty();
+                let known = frames.by_name.entry(name.text()).or_default();
+                if !conditional {
+                    known.clear();
+                }
+                known.extend(steps);
+            }
+        }
+    }
+    earlier
+}
+
+/// The steps that each frame has passed through so far.
+struct Frames<'r> {
+    by_call: BTreeMap<u32, usize>,
+    by_name: BTreeMap<&'r str, BTreeSet<usize>>,
+}
+
+impl<'r> Frames<'r> {
+    /// The steps that made the value of `node`.
+    fn steps(&self, node: PyNode<'r>) -> BTreeSet<usize> {
+        let object = match node.kind() {
+            SynKind::Identifier => {
+                return self.by_name.get(node.text()).cloned().unwrap_or_default();
+            }
+            SynKind::Call => {
+                let mut steps = self.input_steps(node);
+                steps.extend(self.by_call.get(&node.index()));
+                return steps;
+            }
+            SynKind::ParenthesizedExpression => code_children(node).next(),
+            SynKind::Attribute => node.field(SynField::Object),
+            SynKind::Subscript => node.field(SynField::Value),
+            _ => None,
+        };
+        object.map_or_else(BTreeSet::new, |object| self.steps(object))
+    }
+
+    /// The steps that made the frame that `call` works on: the object of a method, or the first
+    /// argument of a function.
+    fn input_steps(&self, call: PyNode<'r>) -> BTreeSet<usize> {
+        let frame = match call.field(SynField::Function) {
+            Some(function) if function.kind() == SynKind::Attribute => {
+                function.field(SynField::Object)
+            }
+            _ => first_argument(call),
+        };
+        frame.map_or_else(BTreeSet::new, |frame| self.steps(frame))
+    }
+}
+
+fn first_argument(call: PyNode<'_>) -> Option<PyNode<'_>> {
+    code_children(call.field(SynField::Arguments)?).next()
 }
 
 /// The function that `call` pipes a frame through, when `call` is `frame.pipe(step, ...)`.
@@ -414,18 +551,25 @@ fn piped_step(call: PyNode<'_>) -> Option<PyNode<'_>> {
     if !is_method_call(call, "pipe") {
         return None;
     }
-    let first = call.field(SynField::Arguments)?.named_children().next()?;
+    let first = first_argument(call)?;
     (first.kind() == SynKind::Identifier).then_some(first)
 }
 
 /// Whether a method is called on the result of `call`, so that `call` is not the last call of
 /// its chain.
 fn heads_method_chain(call: PyNode<'_>) -> bool {
-    call.parent().is_some_and(|attribute| {
+    let mut object = call;
+    while let Some(around) = object
+        .parent()
+        .filter(|around| around.kind() == SynKind::ParenthesizedExpression)
+    {
+        object = around;
+    }
+    object.parent().is_some_and(|attribute| {
         attribute.kind() == SynKind::Attribute
             && attribute
                 .field(SynField::Object)
-                .is_some_and(|o| o.range() == call.range())
+                .is_some_and(|o| o.range() == object.range())
             && attribute
                 .parent()
                 .is_some_and(|outer| outer.kind() == SynKind::Call)
@@ -451,7 +595,7 @@ fn receiver(call: PyNode<'_>) -> Option<PyNode<'_>> {
         .filter(|f| f.kind() == SynKind::Attribute)?;
     let mut object = target.field(SynField::Object)?;
     while object.kind() == SynKind::ParenthesizedExpression {
-        let inner = object.named_children().next()?;
+        let inner = code_children(object).next()?;
         object = inner;
     }
     Some(object)
@@ -461,19 +605,24 @@ fn receiver(call: PyNode<'_>) -> Option<PyNode<'_>> {
 fn pipeline<'r>(
     name: &str,
     line: usize,
-    order: &[StepRef<'r>],
+    order: &[OrderedStep<'r>],
     functions: &BTreeMap<String, Function<'r>>,
     constants: &BTreeMap<String, PyNode<'r>>,
 ) -> Pipeline {
-    let mut bodies: Vec<StepBody> = order
+    let (mut bodies, places): (Vec<StepBody>, Vec<&OrderedStep<'r>>) = order
         .iter()
-        .filter_map(|step| match step {
-            StepRef::Function(step) => {
-                Reader::new(step, functions.get(step)?, constants).map(Reader::read)
-            }
-            StepRef::Link(call) => Some(Reader::for_link(call, constants).read_link()),
+        .filter_map(|ordered| {
+            let body = match &ordered.step {
+                StepRef::Function(step) => {
+                    Reader::new(step, functions.get(step)?, constants).map(Reader::read)?
+                }
+                StepRef::Link(call) => Reader::for_link(call, constants).read_link(),
+            };
+            Some((body, ordered))
         })
-        .collect();
+        .unzip();
+    let follows =
+        |later: usize, earlier: usize| places[later].earlier.contains(&places[earlier].id);
     name_links_apart(&mut bodies);
     let added: BTreeSet<String> = bodies
         .iter()
@@ -496,9 +645,9 @@ fn pipeline<'r>(
                 .iter()
                 .enumerate()
                 .flat_map(|(at, b)| b.writes.iter().map(move |w| (at, w)))
-                .filter(|(at, w)| w.name == *column && *at != index)
+                .filter(|(at, w)| w.name == *column && (follows(index, *at) || follows(*at, index)))
                 .collect();
-            if let Some((from, _)) = writers.iter().rev().find(|(at, _)| *at < index) {
+            if let Some((from, _)) = writers.iter().rev().find(|(at, _)| follows(index, *at)) {
                 links
                     .entry((*from, index))
                     .or_default()
@@ -517,7 +666,7 @@ fn pipeline<'r>(
                 });
             }
         }
-        findings.extend(joined_again(index, &bodies));
+        findings.extend(joined_again(index, &bodies, follows));
     }
     let source = source_columns(&bodies);
     let links = links
@@ -574,14 +723,19 @@ fn source_columns(bodies: &[StepBody]) -> Vec<String> {
     source.into_iter().collect()
 }
 
-/// A column that the step at `index` joins and an earlier step added already.
-fn joined_again(index: usize, bodies: &[StepBody]) -> Vec<OrderFinding> {
+/// A column that the step at `index` joins and an earlier step of its frame added already.
+fn joined_again(
+    index: usize,
+    bodies: &[StepBody],
+    follows: impl Fn(usize, usize) -> bool,
+) -> Vec<OrderFinding> {
     let body = &bodies[index];
     let mut findings = Vec::new();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for write in body.writes.iter().filter(|w| w.way == Way::Join) {
-        let earlier = bodies[..index]
-            .iter()
+        let earlier = (bodies[..index].iter().enumerate())
+            .filter(|(at, _)| follows(index, *at))
+            .map(|(_, body)| body)
             .find(|b| b.writes.iter().any(|w| w.name == write.name));
         if let Some(earlier) = earlier.filter(|_| seen.insert(&write.name)) {
             findings.push(OrderFinding {
