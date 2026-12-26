@@ -124,6 +124,7 @@ metadata:
     choices:
       - "eye_array"
       - "diags_array"
+      - "dia_array"
       - "block_array"
       - "random_array"
 utils:

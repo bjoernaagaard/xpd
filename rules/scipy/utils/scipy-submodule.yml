@@ -1,0 +1,17 @@
+id: scipy-submodule
+language: python
+arguments: [SUB, FULL]
+rule:
+  any:
+  - kind: attribute
+    all:
+    - has: { field: object, matches: root-module }
+    - has: { field: attribute, matches: SUB }
+  - matches:
+      scipy-imported-submodule:
+        PARENT: { regex: ^scipy$ }
+        LEAF: { matches: SUB }
+        FULL: { matches: FULL }
+utils:
+  root-module:
+    matches: scipy-module-root

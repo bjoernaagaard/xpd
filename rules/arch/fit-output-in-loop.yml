@@ -6,23 +6,12 @@ rule:
   kind: call
   pattern: $F($$$ARGS)
   all:
-    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^fit$' } }, { has: { field: object, matches: model } }] }
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^fit$' } }, { has: { field: object, matches: arch-model } }] }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^disp$' } }, { kind: dictionary_splat }, { kind: list_splat }] } } }
     - not: { has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { kind: keyword_argument } } } }
     - inside:
         stopBy: { kind: function_definition }
         any: [{ kind: for_statement }, { kind: while_statement }, { kind: list_comprehension }, { kind: dictionary_comprehension }, { kind: generator_expression }, { kind: set_comprehension }]
-utils:
-  model-call: { kind: call, has: { field: function, regex: '(^|\.)(arch_model|ConstantMean|ZeroMean|ARX|HARX|LS|MAMean|ARCHInMean)$' } }
-  model:
-    any:
-      - matches: model-call
-      - kind: identifier
-        pattern: $M
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
 rewriters:
   - id: keep
     rule: { pattern: $ARG, not: { any: [{ kind: comment }, { kind: line_continuation }] } }

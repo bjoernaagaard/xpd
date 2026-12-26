@@ -450,45 +450,36 @@ fn path() -> Result<PathBuf> {
     Ok(cache_folder()?.join("models").join(FILE))
 }
 
-/// The folder for installed companion data files: `$XDG_DATA_HOME/xpd`, or else `xpd` in the
-/// platform's user data folder.
-pub(crate) fn data_folder() -> Result<PathBuf> {
+fn platform_folder(xdg_var: &str, macos_dir: &str, unix_parts: &[&str]) -> Result<PathBuf> {
     let var = |name| env::var_os(name).filter(|value| !value.is_empty());
-    let data = if let Some(data) = var("XDG_DATA_HOME") {
-        PathBuf::from(data)
+    let base = if let Some(dir) = var(xdg_var) {
+        PathBuf::from(dir)
     } else if cfg!(windows) {
         PathBuf::from(var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
     } else {
         let home = env::home_dir().context("this user has no home folder")?;
         if cfg!(target_os = "macos") {
-            home.join("Library").join("Application Support")
+            home.join("Library").join(macos_dir)
         } else {
-            home.join(".local").join("share")
+            unix_parts.iter().fold(home, |path, part| path.join(part))
         }
     };
-    Ok(data.join("xpd"))
+    Ok(base.join("xpd"))
+}
+
+/// The folder for installed companion data files: `$XDG_DATA_HOME/xpd`, or else `xpd` in the
+/// platform's user data folder.
+pub(crate) fn data_folder() -> Result<PathBuf> {
+    platform_folder("XDG_DATA_HOME", "Application Support", &[".local", "share"])
 }
 
 /// The folder for files that xpd can make again: `$XPD_CACHE_DIR`, `$XDG_CACHE_HOME/xpd`, or the
 /// platform's cache folder.
 pub(crate) fn cache_folder() -> Result<PathBuf> {
-    let var = |name| env::var_os(name).filter(|value| !value.is_empty());
-    if let Some(cache) = var("XPD_CACHE_DIR") {
+    if let Some(cache) = env::var_os("XPD_CACHE_DIR").filter(|value| !value.is_empty()) {
         return Ok(PathBuf::from(cache));
     }
-    let cache = if let Some(cache) = var("XDG_CACHE_HOME") {
-        PathBuf::from(cache)
-    } else if cfg!(windows) {
-        PathBuf::from(var("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
-    } else {
-        let home = env::home_dir().context("this user has no home folder")?;
-        if cfg!(target_os = "macos") {
-            home.join("Library").join("Caches")
-        } else {
-            home.join(".cache")
-        }
-    };
-    Ok(cache.join("xpd"))
+    platform_folder("XDG_CACHE_HOME", "Caches", &[".cache"])
 }
 
 /// Downloads the model to a file of this process and renames it into place, so a stopped run

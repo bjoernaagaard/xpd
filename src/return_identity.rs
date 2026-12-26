@@ -402,11 +402,14 @@ fn parse(text: &str) -> Option<Expr> {
     let tokens: Vec<&str> = text
         .split_inclusive(['(', ')', ' '])
         .flat_map(|chunk| {
-            let (body, end) = chunk.split_at(chunk.len() - 1);
-            match end {
-                "(" | ")" => vec![body, end],
-                " " => vec![body],
-                _ => vec![chunk],
+            if let Some(body) = chunk.strip_suffix('(') {
+                [body, "("]
+            } else if let Some(body) = chunk.strip_suffix(')') {
+                [body, ")"]
+            } else if let Some(body) = chunk.strip_suffix(' ') {
+                [body, ""]
+            } else {
+                [chunk, ""]
             }
         })
         .filter(|token| !token.is_empty())
@@ -512,5 +515,21 @@ impl ReturnValues {
             }
         }
         defined >= IDENTITY_DEFINED_POINTS
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ReturnValues, parse};
+
+    #[test]
+    fn parse_ignores_multibyte_corrupt_expressions_without_panicking() {
+        for bad in ["", "é", "(+ $0 é)", "😀", "fooé"] {
+            assert!(parse(bad).is_none(), "expected None for {bad:?}");
+        }
+        let values =
+            ReturnValues::new([Some("é"), Some("(+ $0 $1)"), Some("(+ $1 $0)")].into_iter());
+        assert!(!values.equal(0, 1));
+        assert!(values.equal(1, 2));
     }
 }

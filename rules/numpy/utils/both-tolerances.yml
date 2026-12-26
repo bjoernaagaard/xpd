@@ -1,0 +1,12 @@
+id: both-tolerances
+language: python
+rule:
+  all:
+    - any:
+        - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
+        - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
+        - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
+        - pattern: "assert $NP.allclose($A, $B, $R, $T)"
+    - matches: no-assert-message
+    - matches: first-two-plain
+    - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain-argument }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain-argument }, { regex: '^(rtol|atol)\s*=' }] } }] } }

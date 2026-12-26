@@ -115,18 +115,7 @@ utils:
                   - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(y)$' } } } }
           - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|log_y|base)$' } } } }
           - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-      - matches: go-bar-figure
-  go-bar-figure:
-    kind: call
-    all:
-      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-      - has:
-          stopBy: end
-          kind: call
-          all:
-            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-            - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|base)$' } } } }
-            - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
+      - matches: { go-bar-figure: { GO: { pattern: $GO } } }
   figure-expr:
     any:
       - matches: new-bar-figure
@@ -185,7 +174,7 @@ utils:
     kind: call
     all:
       - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-      - not: { matches: go-bar-figure }
+      - not: { matches: { go-bar-figure: { GO: { pattern: $GO } } } }
   upright-bar:
     kind: call
     all:
@@ -211,17 +200,6 @@ utils:
     inside:
       stopBy: { kind: block, inside: { kind: function_definition } }
       all: [{ not: { matches: holds-binder } }, { follows: { stopBy: { matches: holds-binder }, matches: bar-added } }]
-  go-bar-figure:
-    kind: call
-    all:
-      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-      - has:
-          stopBy: end
-          kind: call
-          all:
-            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-            - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|base)$' } } } }
-            - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
   figure-expr:
     any:
       - matches: new-figure-without-bars
@@ -229,10 +207,6 @@ utils:
         all:
           - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
           - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: new-figure-without-bars }
-  figure:
-    any:
-      - matches: figure-expr
-      - { kind: identifier, pattern: $FIG }
   fig-target:
     any:
       - pattern: $FIG
@@ -261,7 +235,7 @@ rule:
             field: value
             all:
               - has: { field: name, regex: '^layout_yaxis_range$' }
-              - inside: { kind: argument_list, inside: { matches: go-bar-figure } }
+              - inside: { kind: argument_list, inside: { matches: { go-bar-figure: { GO: { pattern: $GO } } } } }
         - inside:
             field: value
             any: [{ kind: keyword_argument, has: { field: name, regex: '^range$' } }, { kind: pair, has: { field: key, regex: '^["'']range["'']$' } }]
@@ -276,7 +250,7 @@ rule:
                   kind: keyword_argument
                   all:
                     - has: { field: name, regex: '^layout$' }
-                    - inside: { kind: argument_list, inside: { matches: go-bar-figure } }
+                    - inside: { kind: argument_list, inside: { matches: { go-bar-figure: { GO: { pattern: $GO } } } } }
     - not: { inside: { stopBy: end, kind: module, regex: '\blog(_y)?\b' } }
 transform:
   FIXED:
@@ -285,40 +259,4 @@ transform:
       replace: '^\[\s*[^,]+,'
       by: '[0,'
 fix: $FIXED
-utils:
-  new-bar-figure:
-    kind: call
-    any:
-      - all:
-          - any:
-              - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(bar)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
-              - all:
-                  - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(histogram)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
-                  - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(x)$' } } }
-                  - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(y)$' } } } }
-          - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|log_y|base)$' } } } }
-          - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-      - matches: go-bar-figure
-  go-bar-figure:
-    kind: call
-    all:
-      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-      - has:
-          stopBy: end
-          kind: call
-          all:
-            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-            - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|base)$' } } } }
-            - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-  figure-expr:
-    any:
-      - matches: new-bar-figure
-      - kind: call
-        all:
-          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
-          - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: new-bar-figure }
-  figure:
-    any:
-      - matches: figure-expr
-      - { kind: identifier, pattern: $FIG }
-metadata: { holds: { FIG: { matches: figure-expr } }, fix: unsafe }
+metadata: { fix: unsafe }

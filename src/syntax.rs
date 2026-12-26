@@ -20,7 +20,6 @@ pub(crate) fn parse(src: &str) -> Root {
     parse_as(src, SupportLang::Python)
 }
 
-/// Parses source of `language`.
 pub(crate) fn parse_as(src: &str, language: SupportLang) -> Root {
     use ast_grep_core::tree_sitter::LanguageExt;
 
@@ -91,7 +90,6 @@ pub(crate) fn repeated_imports(root: &Root) -> usize {
     repeats
 }
 
-/// Whether `after` is an accepted rewrite of `before` for `language`.
 pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &str) -> bool {
     if language == SupportLang::Python {
         accepts_python_rewrite(before, after)

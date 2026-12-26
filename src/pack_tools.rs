@@ -30,7 +30,6 @@ pub struct IndexOptions {
     pub category_report: bool,
 }
 
-/// Builds the static search index of one library from its source without importing it.
 /// Re-links each symbol of the bundled index `path` to the rules of its pack that target it,
 /// without parsing the library again. Run it after adding or changing a rule.
 ///
@@ -178,13 +177,8 @@ pub fn scan_sample_for_rule(
         rules: vec![rule_id.to_owned()],
         severity: None,
     };
-    let catalog = crate::catalog::Catalog::load_filtered(
-        None,
-        None,
-        crate::style::Style::Default,
-        crate::catalog::LocalRuleLanguages::All,
-        &filters,
-    )?;
+    let catalog =
+        crate::catalog::Catalog::load_filtered(None, None, crate::style::Style::Default, &filters)?;
     let cache = crate::scan::ScanCache::new(&catalog);
     let linted = cache.report(
         crate::source::File::on_disk(sample_path),

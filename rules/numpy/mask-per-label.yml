@@ -19,7 +19,7 @@ metadata:
   structuralFix: numpy-mask-per-label
   fixPlan:
     kind: refactorBrief
-    contract: Replace the per-label boolean mask loop with np.bincount or np.add.at.
+    contract: Replace the per-label list comprehension with a broadcast comparison across all labels, such as array == np.arange(n)[:, None].
 ---
 id: mask-per-label
 language: python
@@ -40,4 +40,4 @@ metadata:
   structuralFix: numpy-mask-per-label
   fixPlan:
     kind: refactorBrief
-    contract: Replace the per-label boolean mask loop with np.bincount or np.add.at.
+    contract: Group by the labels once (such as pd.DataFrame(values).groupby(labels)) instead of scanning the array with a boolean mask per label.

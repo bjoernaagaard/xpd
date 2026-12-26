@@ -1,0 +1,12 @@
+id: seeded-file
+language: python
+rule:
+  inside:
+    kind: module
+    stopBy: end
+    any:
+      - has: { stopBy: end, pattern: '$NP.random.seed($$$S)' }
+      - all:
+          - has: { stopBy: end, kind: call, has: { field: function, pattern: $HELPER, any: [{ kind: identifier, regex: '^(set_\w*seed|fix_\w*seed|seed_\w+)$' }, { kind: attribute, regex: '\.seed_everything$' }] } }
+          - not: { has: { stopBy: end, kind: function_definition, has: { field: name, pattern: $HELPER } } }
+          - not: { has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^(tensorflow|torch|random)(\.|$)' } }, { has: { kind: dotted_name, pattern: $HELPER } }] } }

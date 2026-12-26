@@ -133,6 +133,23 @@ rule:
                   - { kind: typed_parameter, has: { kind: identifier, pattern: $Q } }
                   - { kind: default_parameter, has: { field: name, pattern: $Q } }
                   - { kind: typed_default_parameter, has: { field: name, pattern: $Q } }
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - { kind: assignment, has: { field: left, pattern: $Q } }
+                  - { kind: assignment, has: { field: left, kind: pattern_list, has: { pattern: $Q } } }
+                  - { kind: for_statement, has: { field: left, pattern: $Q } }
+          - not:
+              has:
+                stopBy: end
+                any:
+                  - kind: assignment
+                    all:
+                      - has: { field: left, pattern: $L }
+                      - not: { has: { field: right, kind: identifier, pattern: $Q } }
+                  - { kind: assignment, has: { field: left, kind: pattern_list, has: { pattern: $L } } }
+                  - { kind: for_statement, has: { field: left, pattern: $L } }
           - any:
               - inside: { kind: module }
               - inside:

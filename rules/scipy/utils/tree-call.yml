@@ -1,0 +1,39 @@
+id: tree-call
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    any:
+      - { pattern: $M.$K, matches: spatial-module }
+      - { kind: identifier, pattern: $K, matches: from-spatial }
+    regex: '(^|\.)c?KDTree$'
+utils:
+  spatial-module:
+    any:
+      - has: { field: object, regex: '^scipy\.spatial$' }
+      - all:
+          - has: { field: object, pattern: $S.spatial }
+          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $S } }] } } }
+      - all:
+          - has: { field: object, pattern: $M }
+          - inside:
+              stopBy: end
+              kind: module
+              has:
+                any:
+                  - kind: import_statement
+                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial$' } }, { has: { field: alias, pattern: $M } }] }
+                  - kind: import_from_statement
+                    all:
+                      - has: { field: module_name, regex: '^scipy$' }
+                      - any:
+                          - has: { kind: dotted_name, pattern: $M, regex: '^spatial$' }
+                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^spatial$' } }, { has: { field: alias, pattern: $M } }] }
+  from-spatial:
+    inside:
+      stopBy: end
+      kind: module
+      has:
+        kind: import_from_statement
+        all: [{ has: { field: module_name, regex: '^scipy\.spatial$' } }, { has: { kind: dotted_name, pattern: $K } }]

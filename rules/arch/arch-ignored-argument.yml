@@ -188,6 +188,7 @@ rule:
           - any:
               - has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^lags$' } }, { has: { field: value, kind: integer } }] }
               - has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: integer }
+  not: { matches: expected-to-raise }
 metadata:
   fix: unsafe
   rewrite:

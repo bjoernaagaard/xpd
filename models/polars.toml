@@ -54,12 +54,9 @@ names = [
   "unique",
   "with_columns",
   "with_row_index",
+  "join",
+  "join_asof",
 ]
-
-[[methods]]
-on = ["frame", "lazy"]
-returns = "receiver"
-names = ["join", "join_asof"]
 
 [[methods]]
 on = ["frame", "lazy"]

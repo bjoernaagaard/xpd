@@ -75,14 +75,6 @@ message: Copy-on-write is always on in pandas 3, and this option is deprecated. 
 rule:
   matches: copy-on-write-option
   inside: { kind: module }
-utils:
-  copy-on-write-option:
-    kind: expression_statement
-    has:
-      any:
-        - pattern: pd.set_option("mode.copy_on_write", $V)
-        - pattern: pd.set_option('mode.copy_on_write', $V)
-        - pattern: pd.options.mode.copy_on_write = $V
 fix: ""
 metadata: { fix: unsafe }
 ---
@@ -94,14 +86,6 @@ rule:
   matches: copy-on-write-option
   not: { inside: { kind: module } }
   inside: { kind: block, has: { not: { any: [{ kind: comment }, { matches: copy-on-write-option }] } } }
-utils:
-  copy-on-write-option:
-    kind: expression_statement
-    has:
-      any:
-        - pattern: pd.set_option("mode.copy_on_write", $V)
-        - pattern: pd.set_option('mode.copy_on_write', $V)
-        - pattern: pd.options.mode.copy_on_write = $V
 fix: ""
 metadata: { fix: unsafe }
 ---
@@ -115,14 +99,6 @@ rule:
     any:
       - inside: { kind: module }
       - inside: { kind: block, has: { not: { any: [{ kind: comment }, { matches: copy-on-write-option }] } } }
-utils:
-  copy-on-write-option:
-    kind: expression_statement
-    has:
-      any:
-        - pattern: pd.set_option("mode.copy_on_write", $V)
-        - pattern: pd.set_option('mode.copy_on_write', $V)
-        - pattern: pd.options.mode.copy_on_write = $V
 metadata:
   fix: unsafe
   structuralFix: delete-or-pass-statement

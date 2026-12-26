@@ -11,4 +11,4 @@ Implicit and explicit binding each returned 3 rows.
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to rewrite string-literal `pl.sql` calls to `pl.SQLContext(frames={...}).execute(...)`, or construct `SQLContext` by hand for dynamic queries.

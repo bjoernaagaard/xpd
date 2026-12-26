@@ -1,0 +1,20 @@
+id: scipy-nested-submodule
+language: python
+arguments: [PARENT_SUB, PARENT_FULL, SUB, FULL]
+rule:
+  any:
+  - kind: attribute
+    all:
+    - has: { field: object, matches: parent-submodule }
+    - has: { field: attribute, matches: SUB }
+  - matches:
+      scipy-imported-submodule:
+        PARENT: { matches: PARENT_FULL }
+        LEAF: { matches: SUB }
+        FULL: { matches: FULL }
+utils:
+  parent-submodule:
+    matches:
+      scipy-submodule:
+        SUB: { matches: PARENT_SUB }
+        FULL: { matches: PARENT_FULL }

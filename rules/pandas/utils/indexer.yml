@@ -1,0 +1,5 @@
+id: indexer
+language: python
+rule:
+  kind: attribute
+  has: { field: attribute, regex: ^(loc|iloc|at|iat)$ }

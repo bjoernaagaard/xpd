@@ -1,0 +1,38 @@
+id: distance-module
+language: python
+rule:
+  any:
+    - has: { field: object, regex: '^scipy\.spatial\.distance$' }
+    - all:
+        - has: { field: object, pattern: $S.spatial.distance }
+        - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $S } }] } } }
+    - all:
+        - has: { field: object, pattern: $P.distance }
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              any:
+                - kind: import_statement
+                  has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial$' } }, { has: { field: alias, pattern: $P } }] }
+                - kind: import_from_statement
+                  all:
+                    - has: { field: module_name, regex: '^scipy$' }
+                    - any:
+                        - has: { kind: dotted_name, pattern: $P, regex: '^spatial$' }
+                        - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^spatial$' } }, { has: { field: alias, pattern: $P } }] }
+    - all:
+        - has: { field: object, pattern: $D }
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              any:
+                - kind: import_statement
+                  has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial\.distance$' } }, { has: { field: alias, pattern: $D } }] }
+                - kind: import_from_statement
+                  all:
+                    - has: { field: module_name, regex: '^scipy\.spatial$' }
+                    - any:
+                        - has: { kind: dotted_name, pattern: $D, regex: '^distance$' }
+                        - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^distance$' } }, { has: { field: alias, pattern: $D } }] }

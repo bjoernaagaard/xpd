@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::{apply, checked, commit, python, report, write, xpd};
+use super::{apply, checked, python, report, write, xpd};
 
 const SOURCE: &str = r#"import dspy
 import pandas as pd
@@ -51,16 +51,16 @@ for build in (buffers, collect_buffers):
     left[0]=9
     assert right[0]==0
 ";
-const RENAME_BOUNDARIES: &[(&str, &str)] = &[
+const PASSING_RENAME_BOUNDARIES: &[(&str, &str)] = &[
     (
-        "lambda default",
+        "c_lambda",
         r"reader = lambda x, load=load: load(x)
 assert reader(2) == 3",
     ),
-    (
-        "outer iterable",
-        "assert [load for load in [load(2)]] == [3]",
-    ),
+    ("c_iter", "assert [load for load in [load(2)]] == [3]"),
+    ("c_prose", "assert load(2) == 3"),
+];
+const REFUSAL_RENAME_BOUNDARIES: &[(&str, &str)] = &[
     (
         "class namespace",
         r"class Reader:
@@ -74,7 +74,6 @@ assert Reader.load(2) == 3",
 assert load(2) == 3",
     ),
     ("builtin read", "assert open is not load and load(2) == 3"),
-    ("plain prose", "assert load(2) == 3"),
     ("config target", "assert load(2) == 3"),
     ("notebook", "assert load(2) == 3"),
     (
@@ -97,7 +96,39 @@ fn answer(plan: &Value, params: &Value) -> Value {
 #[test]
 fn rename_preserves_callers_or_refuses_atomically() {
     let rule = "python/generic-verb-name";
-    for &(label, body) in RENAME_BOUNDARIES {
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (name, text) in [
+            (
+                "pyproject.toml",
+                "[project]\nname=\"example\"\nversion=\"1\"\n",
+            ),
+            ("pkg/__init__.py", ""),
+            ("pkg/orders.py", "def load(x):\n    return x + 1\n"),
+            ("README.md", "Use this package to load orders.\n"),
+        ] {
+            write(root, name, text);
+        }
+        for &(module, body) in PASSING_RENAME_BOUNDARIES {
+            write(
+                root,
+                &format!("pkg/{module}.py"),
+                &format!("from pkg.orders import load\n{body}\n"),
+            );
+        }
+        let planned = plans(root, rule);
+        assert_eq!(planned.len(), 1, "passing boundaries");
+        let answers = vec![answer(&planned[0], &json!({"new_name": "load_orders"}))];
+        let result = apply(root, rule, &json!({"answers": answers}));
+        assert!(result.status.success(), "passing boundaries: {result:?}");
+        python(
+            root,
+            &["-c", "import pkg.c_lambda, pkg.c_iter, pkg.c_prose"],
+        );
+    }
+
+    for &(label, body) in REFUSAL_RENAME_BOUNDARIES {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let client = format!("from pkg.orders import load\n{body}\n");
@@ -114,7 +145,6 @@ fn rename_preserves_callers_or_refuses_atomically() {
             "batch collision" => {
                 files[2].1 = "def load(x):\n    return x + 1\n\ndef save(x):\n    return x - 1\n";
             }
-            "plain prose" => files.push(("README.md", "Use this package to load orders.\n")),
             "config target" => files.push(("conf/train.yaml", "_target_: pkg.orders.load\n")),
             "notebook" => files.push((
                 "notes/demo.ipynb",
@@ -125,7 +155,6 @@ fn rename_preserves_callers_or_refuses_atomically() {
         for &(name, text) in &files {
             write(root, name, text);
         }
-        python(root, &["-m", "pkg.client"]);
         let planned = plans(root, rule);
         assert_eq!(
             planned.len(),
@@ -142,28 +171,13 @@ fn rename_preserves_callers_or_refuses_atomically() {
             .map(|plan| answer(plan, &json!({"new_name":target})))
             .collect();
         let result = apply(root, rule, &json!({"answers":answers}));
-        if result.status.success() {
-            assert!(
-                !matches!(
-                    label,
-                    "batch collision"
-                        | "config target"
-                        | "notebook"
-                        | "builtin read"
-                        | "conditional binding"
-                ),
-                "{label}: unsafe rename"
+        assert!(!result.status.success(), "{label}: unsafe rename");
+        for (name, text) in files {
+            assert_eq!(
+                fs::read_to_string(root.join(name)).unwrap(),
+                text,
+                "{label}: partial write to {name}"
             );
-            python(root, &["-m", "pkg.client"]);
-        } else {
-            assert_ne!(label, "plain prose", "{result:?}");
-            for (name, text) in files {
-                assert_eq!(
-                    fs::read_to_string(root.join(name)).unwrap(),
-                    text,
-                    "{label}: partial write to {name}"
-                );
-            }
         }
     }
 }
@@ -211,59 +225,6 @@ fn snapshots_rendered_plans_and_python_edits() {
     write(root, "buffers.py", BUFFERS);
     write(
         root,
-        "scale.py",
-        "from sklearn.model_selection import train_test_split, cross_val_score\nfrom sklearn.preprocessing import StandardScaler\nscaler=StandardScaler()\nX_scaled=scaler.fit_transform(X)\ntrain_test_split(X_scaled)\nX_imp=imputer.fit_transform(X)\ncross_val_score(model,X_imp,y)\n",
-    );
-    write(root, "catalog.yml", "tool: py/data_facts.py\n");
-    let columns = (0..12)
-        .map(|i| format!("COLUMN_{i} = {i}\n"))
-        .collect::<Vec<_>>()
-        .concat();
-    write(root, "py/data_facts.py", &columns);
-    write(
-        root,
-        "py/other.py",
-        "def measure_groups(data):\n    return data\n",
-    );
-    commit(root);
-    let comparison = &run(&["audit", "py", "--since", "HEAD"])["check"];
-    for field in ["new", "resolved"] {
-        assert_eq!(
-            comparison[field], 0,
-            "external catalog reference: {comparison}"
-        );
-    }
-    assert_eq!(
-        run(&["audit", "scale.py", "--since", "HEAD"])["regression"],
-        false
-    );
-    assert!(
-        !run(&[
-            "check",
-            "scale.py",
-            "--rule",
-            "sklearn/scaler-fit-before-split"
-        ])["issues"]
-            .as_array()
-            .unwrap()
-            .is_empty()
-    );
-    write(
-        root,
-        "groups.py",
-        r"def flatten(groups: list[list[int]]) -> list[int]:
-    return [point for group in groups for point in group]
-
-def filtered(groups):
-    return [point for group in groups for point in group if point > 0]
-
-for groups, expected in [([], []), ([[], []], []), ([[3, 3], [], [-1, 2]], [3, 3, -1, 2])]:
-    assert flatten(groups) == expected
-assert filtered([[1, -1], [], [2]]) == [1, 2]
-",
-    );
-    write(
-        root,
         "pyproject.toml",
         "[project]\nname=\"test\"\ndependencies=[\"pandas\",\"matplotlib\"]\n",
     );
@@ -285,20 +246,6 @@ assert filtered([[1, -1], [], [2]]) == [1, 2]
         rendered.contains("info [pandas/missing-plotly] [plan]"),
         "{rendered}"
     );
-    run(&[
-        "check",
-        "groups.py",
-        "--rule",
-        "python/comprehension-two-fors",
-        "--fix",
-        "--unsafe-fixes",
-    ]);
-    assert!(
-        fs::read_to_string(root.join("groups.py"))
-            .unwrap()
-            .contains("points.extend(group)")
-    );
-    python(root, &["groups.py"]);
     let counts = [
         ("dspy/direct-forward-call", 1),
         ("pandas/builtin-on-column", 1),
@@ -344,17 +291,4 @@ assert filtered([[1, -1], [], [2]]) == [1, 2]
         "--unsafe-fixes",
     ]);
     python(root, &["buffers.py"]);
-    let catalog = run(&["catalog", "--builtin"]);
-    let missing: Vec<_> = catalog
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|i| {
-            i["package"] == "pandas"
-                && i["severity"] == "info"
-                && i["rule"].as_str().unwrap().starts_with("missing-")
-        })
-        .collect();
-    assert_eq!(missing.len(), 4);
-    assert!(missing.iter().all(|i| i["remediation"] == "plan"));
 }

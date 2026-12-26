@@ -16,10 +16,6 @@
     "rules/lightgbm/cv-regression-stratified.yml",
     "rules/lightgbm/dart-early-stopping.yml",
     "rules/linearmodels/deprecated-in-linearmodels.yml",
-    "rules/linearmodels/first-difference-constant.yml",
-    "rules/linearmodels/formula-power-term.yml",
-    "rules/linearmodels/formula-without-constant.yml",
-    "rules/linearmodels/panel-ols-without-effects.yml",
     "rules/linearmodels/removed-in-linearmodels.yml",
     "rules/mapie/quantile-estimator-loss.yml",
     "rules/mapie/removed-in-mapie.yml",
@@ -62,15 +58,10 @@
     "rules/pandas/repeated-reset-index.yml",
     "rules/pandas/silent-dtype-coercion.yml",
     "rules/plotly/all-caps-title.yml",
-    "rules/plotly/default-template.yml",
     "rules/plotly/rainbow-colorscale.yml",
-    "rules/polars/deprecated-in-polars.yml",
-    "rules/polars/polars-concat-in-loop.yml",
     "rules/polars/polars-expr-boolean-op.yml",
     "rules/polars/polars-expr-mask-precedence.yml",
-    "rules/polars/polars-mixed-dtype-arithmetic.yml",
     "rules/polars/polars-silent-dtype-coercion.yml",
-    "rules/polars/polars-sql-frame-globals.yml",
     "rules/polars/removed-in-polars.yml",
     "rules/pymc/removed-data-container.yml",
     "rules/python/citation-outside-references.yml",
@@ -118,7 +109,6 @@
     "rules/utilsforecast/future-exog-zero-horizon.yml"
   ],
   "generic_only_doc_tokens": [
-    "rules/lightgbm/dart-early-stopping.yml",
     "rules/lightgbm/deprecated-eval-set.yml",
     "rules/linearmodels/panel-default-covariance.yml",
     "rules/mapie/prefit-estimator-not-fitted.yml",
@@ -717,12 +707,6 @@
     "rules/polars/polars-removed-parameter.yml#41",
     "rules/polars/polars-removed-parameter.yml#42",
     "rules/polars/polars-removed-parameter.yml#43",
-    "rules/polars/polars-removed-parameter.yml#44",
-    "rules/polars/polars-removed-parameter.yml#45",
-    "rules/polars/polars-removed-parameter.yml#46",
-    "rules/polars/polars-removed-parameter.yml#47",
-    "rules/polars/polars-removed-parameter.yml#48",
-    "rules/polars/polars-removed-parameter.yml#49",
     "rules/polars/polars-removed-parameter.yml#5",
     "rules/polars/polars-removed-parameter.yml#6",
     "rules/polars/polars-removed-parameter.yml#7",
@@ -1338,6 +1322,18 @@
     "python/wildcard-import"
   ],
   "admitted_error_rules": {
+    "rules/effector/find-regions-feature-conflict.yml#1": {
+      "justification": "Split from #0 for effector .find_regions(...) calls passing neither feature nor features (or only explicit None values, without *args/**kwargs), which unconditionally raise ValueError in effector; emits an inject-call-arg fix plan to supply feature=.",
+      "negative_sample": "samples/effector/valid_regions.py"
+    },
+    "rules/feature_engine/forecasting-nonpositive-periods.yml#1": {
+      "justification": "Split from #0 for LagFeatures(periods=[...]) literal lists containing proven nonpositive integer literals alongside positive integer literals (with no unknown expressions, comments, or splats), which raise ValueError in feature_engine; auto-fixes by dropping only the nonpositive integer literals while preserving positive lags.",
+      "negative_sample": "samples/feature_engine/valid_forecasting.py"
+    },
+    "rules/feature_engine/forecasting-nonpositive-periods.yml#2": {
+      "justification": "Split from #0 for LagFeatures and WindowFeatures periods=[...] lists containing a proven nonpositive integer literal that cannot be safely auto-fixed (no positive integer literal, unknown expressions/comments/splats, or WindowFeatures which requires a scalar int), all of which raise ValueError in feature_engine; emits a replace-node fix plan.",
+      "negative_sample": "samples/feature_engine/valid_forecasting.py"
+    },
     "rules/numpy/weighted-quantile-method.yml#0": {
       "justification": "The call passes weights= and a string method= other than \"inverted_cdf\"; NumPy 2 raises ValueError for every such method (checked on NumPy 2.5.5) and NumPy 1 has no weights= keyword.",
       "negative_sample": "samples/numpy/weighted-quantiles.py"
@@ -1347,27 +1343,27 @@
       "negative_sample": "samples/numpy/weighted-quantiles.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#55": {
-      "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the fillna(method=ffill|pad) removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#56": {
-      "justification": "Safe twin of the fillna(method=bfill|backfill) removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the fillna(method=bfill|backfill) removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#57": {
-      "justification": "Safe twin of the iteritems removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the iteritems removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/removed-in-pandas-3.yml#58": {
-      "justification": "Safe twin of the pad removal: fires only when src/frames.rs proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of the pad removal: fires only when crates/xpd_facts proves the receiver a DataFrame or Series, where the replacement is the same call; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/frame-append.yml#3": {
-      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b]): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b]): fires only when crates/xpd_facts proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/frame-append.yml#4": {
-      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when src/frames.rs proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
+      "justification": "Safe twin of frame-append rewriting to pd.concat([a, b], ignore_index=...): fires only when crates/xpd_facts proves both the receiver and the argument DataFrames and the module imports pandas as pd, where DataFrame.append was concat of the two; the unsafe original carries unlessFrame so each match reports once.",
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/step-reads-later-column.yml#0": {
@@ -1377,6 +1373,10 @@
     "rules/pandas/step-joins-existing-column.yml#0": {
       "justification": "crates/xpd_rules/src/steps.rs proves the join raises ValueError (columns overlap): an earlier step of the same pipeline already added the joined column by name.",
       "negative_sample": "samples/pandas/steps.py"
+    },
+    "rules/skfolio/skfolio-panel-inactive-policy.yml#6": {
+      "justification": "Split from #3 so FieldCategorical with a non-missing/ignore string inactive_policy (including \"zero\") offers only InactivePolicy.MISSING and InactivePolicy.IGNORE, since FieldCategorical raises TypeError for strings and ValueError for InactivePolicy.ZERO.",
+      "negative_sample": "samples/skfolio/portfolio.py"
     }
   },
   "admitted_info_rules": {

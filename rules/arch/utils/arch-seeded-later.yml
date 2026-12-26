@@ -1,0 +1,15 @@
+id: arch-seeded-later
+language: python
+rule:
+  inside:
+    kind: assignment
+    all:
+      - has: { field: left, pattern: $B }
+      - inside:
+          kind: module
+          stopBy: end
+          has:
+            stopBy: end
+            any:
+              - { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^seed$' } }, { has: { field: object, pattern: $B } }] } }
+              - { kind: assignment, has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^(state|generator)$' } }, { has: { field: object, pattern: $B } }] } }

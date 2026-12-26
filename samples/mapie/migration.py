@@ -86,6 +86,7 @@ def removed_keywords():
     cross = CrossConformalRegressor(LinearRegression(), cv="split", random_state=0)  # xpd: removed-in-mapie
     naive = CrossConformalRegressor(LinearRegression(), method="naive", random_state=0)  # xpd: removed-in-mapie
     scored = SplitConformalClassifier(LogisticRegression().fit(X_train, y_train > 0), method="score")  # xpd: removed-in-mapie
+    reg_method = SplitConformalRegressor(model, method="plus")  # xpd: removed-in-mapie
     ranked = SplitConformalClassifier(LogisticRegression().fit(X_train, y_train > 0), method="aps")  # xpd: removed-in-mapie
     calibrator = TopLabelCalibrator(LogisticRegression().fit(X_train, y_train > 0), method="top_label", cv="prefit")  # xpd: removed-in-mapie
     conformal = SplitConformalRegressor(model, confidence_level=0.9).conformalize(X_conf, y_conf)
@@ -98,7 +99,7 @@ def removed_keywords():
     kfolds = CrossConformalRegressor(LinearRegression(), random_state=0)
     kfolds.fit(X_train, y_train)  # xpd: removed-in-mapie
     y_old = conformal.predict(X_test, alpha=0.1)  # xpd: removed-in-mapie
-    return split, prefit, cross, naive, scored, ranked, calibrator, y_pred, y_intervals, weighted, learner, levels, kfolds, y_old
+    return split, prefit, cross, naive, scored, reg_method, ranked, calibrator, y_pred, y_intervals, weighted, learner, levels, kfolds, y_old
 
 
 def removed_metric_arguments():

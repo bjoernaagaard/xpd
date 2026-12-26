@@ -23,9 +23,10 @@ def target_scalers():
     good_mad = LocalRobustScaler("mad")
     bad_global = GlobalSklearnTransformer(FunctionTransformer(np.log1p))  # xpd: global-target-without-inverse
     bad_global_kw = GlobalSklearnTransformer(transformer=FunctionTransformer(func=np.log1p, inverse_func=None))  # xpd: global-target-without-inverse
+    bad_global_unknown = GlobalSklearnTransformer(FunctionTransformer(np.cbrt))  # xpd: global-target-without-inverse
     good_global = GlobalSklearnTransformer(FunctionTransformer(np.log1p, inverse_func=np.expm1))
     good_global_scaler = GlobalSklearnTransformer(StandardScaler())
-    return bad, good_iqr, good_mad, bad_global, bad_global_kw, good_global, good_global_scaler
+    return bad, good_iqr, good_mad, bad_global, bad_global_kw, bad_global_unknown, good_global, good_global_scaler
 
 
 def weighted_pipeline(train):

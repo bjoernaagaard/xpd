@@ -20,30 +20,6 @@ rule:
             pattern: train_test_split($$$S)
 constraints:
   Y: { not: { any: [{ kind: none }, { kind: keyword_argument }] } }
-utils:
-  optbinning-ctor:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|BinningProcess|MDLP|SBOptimalBinning|OptimalBinning2D|ContinuousOptimalBinning2D)$'
-  is-optbinning-binner:
-    has:
-      field: function
-      has:
-        field: object
-        any:
-          - matches: optbinning-ctor
-          - pattern: $OBJ
-            kind: identifier
-            inside:
-              kind: module
-              stopBy: end
-              has:
-                stopBy: end
-                kind: assignment
-                all:
-                  - has: { field: left, pattern: $OBJ }
-                  - has: { field: right, matches: optbinning-ctor }
 metadata:
   fix: unsafe
   structuralFix: encode-before-split
@@ -66,30 +42,6 @@ constraints:
     regex: '(?i)(^|_)(test|holdout)($|_)|(?i)^x_?test'
     not: { regex: '(?i)train|trn|fit|val|dev' }
   Y: { not: { any: [{ kind: none }, { kind: keyword_argument }] } }
-utils:
-  optbinning-ctor:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|BinningProcess|MDLP|SBOptimalBinning|OptimalBinning2D|ContinuousOptimalBinning2D)$'
-  is-optbinning-binner:
-    has:
-      field: function
-      has:
-        field: object
-        any:
-          - matches: optbinning-ctor
-          - pattern: $OBJ
-            kind: identifier
-            inside:
-              kind: module
-              stopBy: end
-              has:
-                stopBy: end
-                kind: assignment
-                all:
-                  - has: { field: left, pattern: $OBJ }
-                  - has: { field: right, matches: optbinning-ctor }
 metadata:
   fixPlan:
     kind: replaceCallArgs

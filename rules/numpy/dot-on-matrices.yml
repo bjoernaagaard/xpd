@@ -9,15 +9,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   A: { not: { kind: keyword_argument } }
   B: { not: { kind: keyword_argument } }
-utils:
-  tight-context:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: unary_operator }
-      - inside: { kind: binary_operator, has: { field: operator, regex: '^\*\*$' } }
-      - inside: { kind: binary_operator, field: right, has: { field: operator, regex: '^(\*|/|//|%|@)$' } }
 rewriters:
   - id: tight
     rule: { pattern: $X, any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }, { kind: call }, { kind: parenthesized_expression }] }
@@ -42,15 +33,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   A: { not: { kind: keyword_argument } }
   B: { not: { kind: keyword_argument } }
-utils:
-  tight-context:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: unary_operator }
-      - inside: { kind: binary_operator, has: { field: operator, regex: '^\*\*$' } }
-      - inside: { kind: binary_operator, field: right, has: { field: operator, regex: '^(\*|/|//|%|@)$' } }
 rewriters:
   - id: tight
     rule: { pattern: $X, any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }, { kind: call }, { kind: parenthesized_expression }] }

@@ -104,7 +104,6 @@ rule:
                             all:
                               - {nthChild: 9}
                               - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
-                              - {regex: '(?s)^'}
                       - {has: {field: arguments, has: {any: [{kind: dictionary_splat}, {kind: list_splat}]}}}
     - {not: {matches: skfolio-expected-exception}}
 metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:Portfolio)$'}}, fix: safe}
@@ -141,7 +140,6 @@ rule:
                             all:
                               - {nthChild: 5}
                               - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
-                              - {regex: '(?s)^'}
                       - {has: {field: arguments, has: {any: [{kind: dictionary_splat}, {kind: list_splat}]}}}
     - {not: {matches: skfolio-expected-exception}}
 metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:MultiPeriodPortfolio)$'}}, fix: safe}
@@ -178,7 +176,6 @@ rule:
                             all:
                               - {nthChild: 2}
                               - {not: {any: [{kind: keyword_argument}, {kind: list_splat}, {kind: dictionary_splat}]}}
-                              - {regex: '(?s)^'}
                       - {has: {field: arguments, has: {any: [{kind: dictionary_splat}, {kind: list_splat}]}}}
     - {not: {matches: skfolio-expected-exception}}
 metadata: {since: 1.14.4, holds: {F: {regex: '(^|\.)(?:ImpliedCovariance)$'}}, fix: safe}

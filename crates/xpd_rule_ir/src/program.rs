@@ -171,7 +171,6 @@ pub struct Pattern {
     pub node: PatternNode,
 }
 
-/// A node of a [`Pattern`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PatternNode {
     /// `$NAME`, or `$$NAME` when `named` is false and the node may be punctuation.
@@ -199,7 +198,6 @@ pub enum PatternNode {
     },
 }
 
-/// A set of texts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextSet {
     /// In ascending order, so that a lookup can bisect it.
@@ -220,7 +218,6 @@ pub struct TextPattern {
     pub anchored: bool,
 }
 
-/// One compiled rule document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleDocument {
     pub pack: PackId,

@@ -87,7 +87,7 @@ rule:
 utils:
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [entity_effects, time_effects, other_effects]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'PanelOLS.from_formula("y ~ 1 + x + EntityEffects", data)'

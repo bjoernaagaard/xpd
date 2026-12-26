@@ -5,14 +5,6 @@ message: sum walks the array one value at a time in Python. Write $E.sum(axis=0)
 rule: { pattern: sum($E) }
 constraints:
   E: { matches: numpy-call }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: $E.sum(axis=0)
 metadata: { fix: unsafe }
 ---
@@ -23,14 +15,6 @@ message: sum walks the mask one value at a time in Python. Write ($E).sum(axis=0
 rule: { pattern: sum($E) }
 constraints:
   E: { matches: numpy-comparison }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: ($E).sum(axis=0)
 metadata: { fix: unsafe }
 ---
@@ -42,14 +26,6 @@ rule: { pattern: $B($E) }
 constraints:
   B: { regex: '^(min|max)$' }
   E: { matches: numpy-call }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: $E.$B(axis=0)
 metadata: { fix: unsafe }
 ---
@@ -61,14 +37,6 @@ rule: { pattern: $B($E) }
 constraints:
   B: { regex: '^(min|max)$' }
   E: { matches: numpy-comparison }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: ($E).$B(axis=0)
 metadata: { fix: unsafe }
 ---
@@ -79,14 +47,6 @@ message: sorted compares the values one pair at a time in Python. Write np.sort(
 rule: { pattern: sorted($E) }
 constraints:
   E: { matches: numpy-call }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: np.sort($E)
 metadata: { fix: unsafe }
 ---
@@ -97,13 +57,5 @@ message: list makes one NumPy scalar per value in Python. Write $E.tolist(), whi
 rule: { pattern: list($E) }
 constraints:
   E: { matches: numpy-call }
-utils:
-  numpy-call:
-    kind: call
-    has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }
-  numpy-comparison:
-    kind: comparison_operator
-    not: { regex: '\b(in|is)\b' }
-    has: { matches: numpy-call }
 fix: $E.tolist()
 metadata: { fix: unsafe }

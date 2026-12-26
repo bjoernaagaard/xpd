@@ -224,29 +224,28 @@ const ROWS: &[Row] = &[
 
 #[test]
 fn inline_exported_expression_boundary_table() {
+    let base_formulas = file_expressions(&crate::syntax::parse(FORMULAS).root());
+    let empty_site = file_expressions(&crate::syntax::parse("").root());
     for &(label, module, code, expected) in ROWS {
-        let (site_path, formulas_code, site_code) = if module == "pkg.formulas" {
-            (
-                "pkg/formulas.py",
-                format!("{FORMULAS}{code}"),
-                String::new(),
-            )
+        let combined;
+        let parsed_site;
+        let (site_path, formulas, site) = if module == "pkg.formulas" {
+            combined = file_expressions(&crate::syntax::parse(&format!("{FORMULAS}{code}")).root());
+            ("pkg/formulas.py", &combined, &empty_site)
         } else {
-            (
-                match module {
-                    "pkg.user" => "pkg/user.py",
-                    "pkg.sub.user" => "pkg/sub/user.py",
-                    _ => "other/user.py",
-                },
-                FORMULAS.to_owned(),
-                format!("import numpy as np\n\n\n{code}"),
-            )
+            let site_path = match module {
+                "pkg.user" => "pkg/user.py",
+                "pkg.sub.user" => "pkg/sub/user.py",
+                _ => "other/user.py",
+            };
+            parsed_site = file_expressions(
+                &crate::syntax::parse(&format!("import numpy as np\n\n\n{code}")).root(),
+            );
+            (site_path, &base_formulas, &parsed_site)
         };
-        let formulas = file_expressions(&crate::syntax::parse(&formulas_code).root());
-        let site = file_expressions(&crate::syntax::parse(&site_code).root());
         let files = [
-            ("pkg/formulas.py", Some("pkg.formulas"), &formulas),
-            (site_path, Some(module), &site),
+            ("pkg/formulas.py", Some("pkg.formulas"), formulas),
+            (site_path, Some(module), site),
         ];
         let found: Vec<String> = inline_expressions(&files, &[])
             .into_iter()

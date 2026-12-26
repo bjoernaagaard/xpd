@@ -1,0 +1,7 @@
+id: scale-sensitive
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'

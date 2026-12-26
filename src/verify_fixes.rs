@@ -290,20 +290,22 @@ fn verify_single_plan(
                 .found
                 .iter()
                 .any(|f| f.id().to_string() == item.rule && f.range == target);
-            let cleared = if matches!(
-                spec,
-                crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. }
-            ) {
-                occurrence_cleared
-                    && !after_linted.found.iter().any(|f| {
-                        f.id().to_string() == item.rule
-                            && matches!(
-                                f.fix_plan,
-                                Some(crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. })
-                            )
-                    })
-            } else {
-                occurrence_cleared && after_count < before_count
+            let cleared = match spec {
+                crate::fix_spec::FixPlanSpec::InsertStatementBefore { template, .. }
+                    if !template.contains("{receiver}") =>
+                {
+                    occurrence_cleared
+                        && !after_linted.found.iter().any(|f| {
+                            f.id().to_string() == item.rule
+                                && matches!(
+                                    f.fix_plan,
+                                    Some(
+                                        crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. }
+                                    )
+                                )
+                        })
+                }
+                _ => occurrence_cleared && after_count < before_count,
             };
             if cleared {
                 SinglePlanOutcome {
@@ -560,6 +562,20 @@ struct Report {
 }
 
 impl Report {
+    fn push_failure(&mut self, failure: Failure) {
+        match failure.kind {
+            Kind::PassLimit => self.pass_limit_failures += 1,
+            Kind::Parse => self.parse_failures += 1,
+            Kind::Idempotence => self.idempotence_failures += 1,
+            Kind::PlanApply => self.plan_failures += 1,
+            Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
+            Kind::UnfixedRule => self.unfixed_rule_failures += 1,
+            Kind::DeadZone => self.dead_zone_failures += 1,
+            Kind::DualMode => self.dual_mode_failures += 1,
+        }
+        self.failures.push(failure);
+    }
+
     fn add(&mut self, file: FileResult) {
         self.files_scanned += 1;
         self.files_modified += usize::from(file.modified);
@@ -570,17 +586,7 @@ impl Report {
             self.total_fixes += count;
         }
         for failure in file.failures {
-            match failure.kind {
-                Kind::PassLimit => self.pass_limit_failures += 1,
-                Kind::Parse => self.parse_failures += 1,
-                Kind::Idempotence => self.idempotence_failures += 1,
-                Kind::PlanApply => self.plan_failures += 1,
-                Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
-                Kind::UnfixedRule => self.unfixed_rule_failures += 1,
-                Kind::DeadZone => self.dead_zone_failures += 1,
-                Kind::DualMode => self.dual_mode_failures += 1,
-            }
-            self.failures.push(failure);
+            self.push_failure(failure);
         }
     }
 
@@ -801,17 +807,7 @@ fn verify_workspace_plans_in_memory(
         report.workspace_plans_verified += outcome.workspace_plans_verified;
         report.plans_verified += outcome.plans_verified;
         for failure in outcome.failures {
-            match failure.kind {
-                Kind::PassLimit => report.pass_limit_failures += 1,
-                Kind::Parse => report.parse_failures += 1,
-                Kind::Idempotence => report.idempotence_failures += 1,
-                Kind::PlanApply => report.plan_failures += 1,
-                Kind::PlanNotCleared => report.plan_not_cleared_failures += 1,
-                Kind::UnfixedRule => report.unfixed_rule_failures += 1,
-                Kind::DeadZone => report.dead_zone_failures += 1,
-                Kind::DualMode => report.dual_mode_failures += 1,
-            }
-            report.failures.push(failure);
+            report.push_failure(failure);
         }
     }
     Ok(())
@@ -1162,6 +1158,20 @@ fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
 }
 
 impl Args {
+    /// Builds the full-sample verification arguments used by `xtask gate`.
+    #[must_use]
+    pub fn for_samples_gate() -> Self {
+        Self {
+            paths: vec![PathBuf::from("samples")],
+            unsafe_fixes: true,
+            verify_plans: true,
+            rules: Vec::new(),
+            config: None,
+            format: None,
+            jobs: None,
+        }
+    }
+
     /// Runs in-memory fix verification using terminal-aware default output formatting.
     pub fn run_cli(self) -> Result<ExitCode> {
         use std::io::IsTerminal as _;
@@ -1250,3 +1260,7 @@ impl Args {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/verify_plans.rs"]
+mod tests;

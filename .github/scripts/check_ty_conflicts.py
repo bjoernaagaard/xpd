@@ -38,13 +38,7 @@ from _gate_lib import diff_sides, isolated_env
 SAMPLES_PYTHON = Path("samples/python")
 XPD = ["xpd"]
 DIAG_LINE = re.compile(r"^([^:]+)(?::\d+:\d+)?:\s+(error|warning)\[([^\]]+)\]\s+(.*)$")
-TY_GATE_PROFILES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("core", ()),
-    ("pure-python", ("pure-python",)),
-    ("scientific", ("scientific",)),
-    ("pep723-script", ("pep723-script",)),
-    ("legacy-baseline", ("legacy-baseline",)),
-)
+TY_GATE_PROFILES = ("core", "pure-python", "scientific", "pep723-script", "legacy-baseline")
 SCRIPT_PROFILES = {"pep723-script"}
 TY_ANALYSIS_KEYS = {
     "respect_type_ignore_comments": "respect-type-ignore-comments",
@@ -276,7 +270,7 @@ def ty_diagnostics(
 
 def profile_configs() -> dict[str, str]:
     """Return every gate profile's config from `.github/ci-ty-config.json`."""
-    return {profile: ty_config_toml(dump_spec(profile)) for profile, _ in TY_GATE_PROFILES}
+    return {profile: ty_config_toml(dump_spec(profile)) for profile in TY_GATE_PROFILES}
 
 
 def ty_profile_rejections(
@@ -344,7 +338,7 @@ def check_catalog_sync(root: Path) -> list[str]:
         return [f"ty explain rule failed: {done.stderr.strip()}"]
     installed = {rule["name"] for rule in json.loads(done.stdout)}
     errors: list[str] = []
-    for profile, _ in TY_GATE_PROFILES:
+    for profile in TY_GATE_PROFILES:
         spec = dump_spec(profile)
         for name in sorted(spec["ty"]["rules"]):
             if name not in installed:

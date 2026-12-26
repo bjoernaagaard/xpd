@@ -11,4 +11,4 @@ Calls to `mlforecast.target_transforms.GlobalSklearnTransformer` wrapping a `Fun
 
 ## How to fix it
 
-Supply the matching `inverse_func` on `FunctionTransformer`, or use a reversible transformer such as `PowerTransformer`, `QuantileTransformer`, or `RobustScaler`.
+Run `xpd check --fix --unsafe-fixes` to add `inverse_func` automatically for known bijections such as `np.log1p` (`np.expm1`). For other transforms, supply the matching `inverse_func` on `FunctionTransformer` (or via `xpd check --plan`), or use a reversible transformer such as `PowerTransformer`, `QuantileTransformer`, or `RobustScaler`.

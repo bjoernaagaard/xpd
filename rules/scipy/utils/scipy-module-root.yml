@@ -1,0 +1,60 @@
+id: scipy-module-root
+language: python
+rule:
+  all:
+  - kind: identifier
+    pattern: $S
+    any:
+    - regex: ^scipy$
+    - any:
+      - inside:
+          stopBy: end
+          kind: module
+          has:
+            any:
+            - kind: import_statement
+              has: { stopBy: end, matches: scipy-alias }
+            - kind: try_statement
+              has: { stopBy: end, matches: scipy-alias }
+            - kind: if_statement
+              has: { stopBy: end, matches: scipy-alias }
+      - inside:
+          stopBy: end
+          kind: function_definition
+          has: { stopBy: end, matches: scipy-alias }
+  - not:
+      inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: identifier
+            pattern: $S
+            any:
+            - nthChild: 1
+              inside:
+                kind: dotted_name
+                inside: { kind: import_statement, field: name }
+                not: { regex: ^(scipy)(\.|$) }
+            - inside:
+                kind: aliased_import
+                field: alias
+                inside: { kind: import_statement }
+                not: { has: { field: name, regex: ^(scipy)$ } }
+            - inside:
+                kind: dotted_name
+                inside: { kind: import_from_statement, field: name }
+            - inside:
+                kind: aliased_import
+                field: alias
+                inside: { kind: import_from_statement }
+          - kind: import_from_statement
+            has: { kind: wildcard_import }
+utils:
+  scipy-alias:
+    kind: aliased_import
+    inside: { kind: import_statement }
+    all:
+    - has: { field: name, regex: ^scipy$ }
+    - has: { field: alias, pattern: $S }

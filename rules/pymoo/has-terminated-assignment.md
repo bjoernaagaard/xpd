@@ -14,4 +14,4 @@ The rule reports `has_terminated = False` on a name that the file assigns from `
 
 ## How to fix it
 
-Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to replace the assignment with a new termination carrying your chosen generation limit.

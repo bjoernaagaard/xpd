@@ -1,0 +1,8 @@
+id: whole-array-body
+language: python
+rule:
+  has:
+    field: arguments
+    has:
+      kind: list_comprehension
+      has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }

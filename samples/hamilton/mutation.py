@@ -74,6 +74,20 @@ def with_spread_local(raw: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def with_alias_copy(defaults: dict) -> dict:
+    out = defaults
+    out = out.copy()
+    out["checked"] = True
+    return out
+
+
+def with_rebound_alias(defaults: dict) -> dict:
+    defaults = defaults.copy()
+    out = defaults
+    out["checked"] = True
+    return out
+
+
 def uk_clean_new(uk: pd.Series) -> pd.Series:
     return uk.clip(lower=0)
 

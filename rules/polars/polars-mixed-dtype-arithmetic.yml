@@ -15,50 +15,10 @@ rule:
           field: left
           all:
           - pattern: $R
-          - kind: call
-            all:
-            - has:
-                field: function
-                matches:
-                  polars-member:
-                    MEMBER:
-                      regex: ^(Series)$
-            - has:
-                field: arguments
-                has:
-                  kind: list
-                  all:
-                  - has:
-                      kind: string
-                  - not:
-                      has:
-                        all:
-                        - not:
-                            kind: string
-                        - regex: ^[^\s\[\],#]
-                  nthChild:
-                    position: 1
-                    ofRule:
-                      not:
-                        any:
-                        - kind: comment
-                        - kind: line_continuation
-            - not:
-                has:
-                  field: arguments
-                  has:
-                    any:
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(dtype)$
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(values)$
-                    - kind: dictionary_splat
+          - matches:
+              polars-literal-series:
+                VALUE:
+                  kind: string
       - has:
           field: right
           any:
@@ -67,103 +27,21 @@ rule:
             - kind: float
           - all:
             - pattern: $S
-            - kind: call
-              all:
-              - has:
-                  field: function
-                  matches:
-                    polars-member:
-                      MEMBER:
-                        regex: ^(Series)$
-              - has:
-                  field: arguments
-                  has:
-                    kind: list
-                    all:
-                    - has:
-                        any:
-                        - kind: integer
-                        - kind: float
-                    - not:
-                        has:
-                          all:
-                          - not:
-                              any:
-                              - kind: integer
-                              - kind: float
-                          - regex: ^[^\s\[\],#]
-                    nthChild:
-                      position: 1
-                      ofRule:
-                        not:
-                          any:
-                          - kind: comment
-                          - kind: line_continuation
-              - not:
-                  has:
-                    field: arguments
-                    has:
-                      any:
-                      - kind: keyword_argument
-                        all:
-                        - has:
-                            field: name
-                            regex: ^(dtype)$
-                      - kind: keyword_argument
-                        all:
-                        - has:
-                            field: name
-                            regex: ^(values)$
-                      - kind: dictionary_splat
+            - matches:
+                polars-literal-series:
+                  VALUE:
+                    any:
+                    - kind: integer
+                    - kind: float
     - all:
       - has:
           field: right
           all:
           - pattern: $R
-          - kind: call
-            all:
-            - has:
-                field: function
-                matches:
-                  polars-member:
-                    MEMBER:
-                      regex: ^(Series)$
-            - has:
-                field: arguments
-                has:
-                  kind: list
-                  all:
-                  - has:
-                      kind: string
-                  - not:
-                      has:
-                        all:
-                        - not:
-                            kind: string
-                        - regex: ^[^\s\[\],#]
-                  nthChild:
-                    position: 1
-                    ofRule:
-                      not:
-                        any:
-                        - kind: comment
-                        - kind: line_continuation
-            - not:
-                has:
-                  field: arguments
-                  has:
-                    any:
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(dtype)$
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(values)$
-                    - kind: dictionary_splat
+          - matches:
+              polars-literal-series:
+                VALUE:
+                  kind: string
       - has:
           field: left
           any:
@@ -172,107 +50,23 @@ rule:
             - kind: float
           - all:
             - pattern: $S
-            - kind: call
-              all:
-              - has:
-                  field: function
-                  matches:
-                    polars-member:
-                      MEMBER:
-                        regex: ^(Series)$
-              - has:
-                  field: arguments
-                  has:
-                    kind: list
-                    all:
-                    - has:
-                        any:
-                        - kind: integer
-                        - kind: float
-                    - not:
-                        has:
-                          all:
-                          - not:
-                              any:
-                              - kind: integer
-                              - kind: float
-                          - regex: ^[^\s\[\],#]
-                    nthChild:
-                      position: 1
-                      ofRule:
-                        not:
-                          any:
-                          - kind: comment
-                          - kind: line_continuation
-              - not:
-                  has:
-                    field: arguments
-                    has:
-                      any:
-                      - kind: keyword_argument
-                        all:
-                        - has:
-                            field: name
-                            regex: ^(dtype)$
-                      - kind: keyword_argument
-                        all:
-                        - has:
-                            field: name
-                            regex: ^(values)$
-                      - kind: dictionary_splat
+            - matches:
+                polars-literal-series:
+                  VALUE:
+                    any:
+                    - kind: integer
+                    - kind: float
     - all:
       - has:
           field: left
           all:
           - pattern: $R
-          - kind: call
-            all:
-            - has:
-                field: function
-                matches:
-                  polars-member:
-                    MEMBER:
-                      regex: ^(Series)$
-            - has:
-                field: arguments
-                has:
-                  kind: list
-                  all:
-                  - has:
-                      any:
-                      - kind: integer
-                      - kind: float
-                  - not:
-                      has:
-                        all:
-                        - not:
-                            any:
-                            - kind: integer
-                            - kind: float
-                        - regex: ^[^\s\[\],#]
-                  nthChild:
-                    position: 1
-                    ofRule:
-                      not:
-                        any:
-                        - kind: comment
-                        - kind: line_continuation
-            - not:
-                has:
-                  field: arguments
-                  has:
-                    any:
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(dtype)$
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(values)$
-                    - kind: dictionary_splat
+          - matches:
+              polars-literal-series:
+                VALUE:
+                  any:
+                  - kind: integer
+                  - kind: float
       - has:
           field: right
           kind: string
@@ -281,54 +75,12 @@ rule:
           field: right
           all:
           - pattern: $R
-          - kind: call
-            all:
-            - has:
-                field: function
-                matches:
-                  polars-member:
-                    MEMBER:
-                      regex: ^(Series)$
-            - has:
-                field: arguments
-                has:
-                  kind: list
-                  all:
-                  - has:
-                      any:
-                      - kind: integer
-                      - kind: float
-                  - not:
-                      has:
-                        all:
-                        - not:
-                            any:
-                            - kind: integer
-                            - kind: float
-                        - regex: ^[^\s\[\],#]
-                  nthChild:
-                    position: 1
-                    ofRule:
-                      not:
-                        any:
-                        - kind: comment
-                        - kind: line_continuation
-            - not:
-                has:
-                  field: arguments
-                  has:
-                    any:
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(dtype)$
-                    - kind: keyword_argument
-                      all:
-                      - has:
-                          field: name
-                          regex: ^(values)$
-                    - kind: dictionary_splat
+          - matches:
+              polars-literal-series:
+                VALUE:
+                  any:
+                  - kind: integer
+                  - kind: float
       - has:
           field: left
           kind: string

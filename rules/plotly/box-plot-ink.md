@@ -33,10 +33,14 @@ statistical convention are needed. The whiskers of a default box end at the last
 1.5 times the interquartile range of the box, and the two ends need not be the minimum and the
 maximum. A drawing from the minimum to the maximum therefore shows another statistic.
 
+## How to fix it
+
+Run `xpd check --fix --unsafe-fixes` to simplify the box ink (`points=False` or `boxpoints=False`, transparent `fillcolor`, and `line_width=1`). Because the unsafe fix hides outlier points and keeps a box trace rather than building Tufte's offset quartile plot in `go.Scatter`, review the diff and edit by hand when outliers or the full five-number summary matter.
+
 The book prefers the quartile plot with the middle half offset (page 124), and says that the
 choice also rests on statistical and aesthetic criteria. The table gives what plotly 7.1.0 drew
 for four groups. The numbers measure the drawing and do not show that the two forms are equal
-as statistics, so the rule has no fix.
+as statistics.
 
 | Drawing of four groups | Straight segments | Filled box area in square pixels |
 | --- | --- | --- |

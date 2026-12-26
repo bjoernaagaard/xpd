@@ -5,29 +5,9 @@ message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a
 rule:
   kind: call
   all:
-    - has:
-        field: function
-        any:
-          - { kind: identifier, regex: '^LinearExplainer$' }
-          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
-    - has:
-        field: arguments
-        has:
-          kind: keyword_argument
-          all:
-            - has: { field: name, regex: '^feature_perturbation$' }
-            - not: { has: { field: value, kind: none } }
-    - matches: has-pos2
-utils:
-  has-pos2:
-    has:
-      field: arguments
-      all:
-        - not: { has: { kind: list_splat } }
-        - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
-        - has:
-            nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
-            not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { regex: 'maskers\.' }] }
+    - matches: linear-explainer-call
+    - matches: linear-explainer-interventional
+    - matches: linear-explainer-pos2-data
 metadata:
   fix: unsafe
   fixImports: [shap]
@@ -44,28 +24,9 @@ message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a
 rule:
   kind: call
   all:
-    - has:
-        field: function
-        any:
-          - { kind: identifier, regex: '^LinearExplainer$' }
-          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
-    - has:
-        field: arguments
-        has:
-          kind: keyword_argument
-          all:
-            - has: { field: name, regex: '^feature_perturbation$' }
-            - not: { has: { field: value, kind: none } }
-    - matches: has-masker-kw
-utils:
-  has-masker-kw:
-    has:
-      field: arguments
-      has:
-        kind: keyword_argument
-        all:
-          - has: { field: name, regex: '^masker$' }
-          - has: { field: value, not: { regex: 'maskers\.' } }
+    - matches: linear-explainer-call
+    - matches: linear-explainer-interventional
+    - matches: linear-explainer-masker-data
 metadata:
   fix: unsafe
   fixImports: [shap]
@@ -82,39 +43,73 @@ message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a
 rule:
   kind: call
   all:
-    - has:
-        field: function
-        any:
-          - { kind: identifier, regex: '^LinearExplainer$' }
-          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
-    - has:
-        field: arguments
-        has:
-          kind: keyword_argument
-          all:
-            - has: { field: name, regex: '^feature_perturbation$' }
-            - not: { has: { field: value, kind: none } }
-    - not: { any: [{ matches: has-pos2 }, { matches: has-masker-kw }] }
-utils:
-  has-pos2:
-    has:
-      field: arguments
-      all:
-        - not: { has: { kind: list_splat } }
-        - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
-        - has:
-            nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
-            not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { regex: 'maskers\.' }] }
-  has-masker-kw:
-    has:
-      field: arguments
-      has:
-        kind: keyword_argument
-        all:
-          - has: { field: name, regex: '^masker$' }
-          - has: { field: value, not: { regex: 'maskers\.' } }
+    - matches: linear-explainer-call
+    - matches: linear-explainer-correlation-dependent
+    - matches: linear-explainer-pos2-data
+metadata:
+  fix: unsafe
+  fixImports: [shap]
+  rewrite:
+    op: callEdit
+    replacePositional:
+      1: "shap.maskers.Impute({arg1})"
+    deleteKwarg: [feature_perturbation]
+---
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - matches: linear-explainer-call
+    - matches: linear-explainer-correlation-dependent
+    - matches: linear-explainer-masker-data
+metadata:
+  fix: unsafe
+  fixImports: [shap]
+  rewrite:
+    op: callEdit
+    setKwarg:
+      masker: "shap.maskers.Impute({expr})"
+    deleteKwarg: [feature_perturbation]
+---
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - matches: linear-explainer-call
+    - matches: linear-explainer-explicit-masker
+    - not: { any: [{ matches: linear-explainer-pos2-data }, { matches: linear-explainer-masker-data }] }
 metadata:
   fix: unsafe
   rewrite:
     op: callEdit
     deleteKwarg: [feature_perturbation]
+---
+id: linear-explainer-deprecated-perturbation
+language: python
+severity: warning
+message: feature_perturbation= on shap.LinearExplainer is deprecated and emits a FutureWarning. Pass shap.maskers.Independent(data) or shap.maskers.Impute(data) as the masker instead.
+rule:
+  kind: call
+  all:
+    - matches: linear-explainer-call
+    - not:
+        any:
+          - matches: linear-explainer-explicit-masker
+          - all:
+              - any:
+                  - matches: linear-explainer-interventional
+                  - matches: linear-explainer-correlation-dependent
+              - any:
+                  - matches: linear-explainer-pos2-data
+                  - matches: linear-explainer-masker-data
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "shap.LinearExplainer(model, shap.maskers.Independent(X_train))"

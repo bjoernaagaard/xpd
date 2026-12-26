@@ -18,21 +18,9 @@ rule:
           has:
             any:
               - kind: keyword_argument
-                all:
-                  - has: { field: name, regex: '^rng$' }
-                  - has: { field: value, not: { regex: '^\(*\s*None\s*\)*$' } }
-              - kind: keyword_argument
-                has: { field: name, regex: '^random_state$' }
+                has: { field: name, regex: '^(rng|random_state)$' }
               - kind: dictionary_splat
               - kind: list_splat
-    - not:
-        has:
-          field: arguments
-          has:
-            kind: keyword_argument
-            all:
-              - has: { field: name, regex: '^rng$' }
-              - has: { field: value, regex: '^\(*\s*None\s*\)*$' }
 constraints:
   C:
     regex: '^(compute_marginal|plot_marginal|compute_partial_dependence|compute_permutation_importance|plot_permutation_importance)$'

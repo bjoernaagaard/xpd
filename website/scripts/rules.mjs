@@ -3,6 +3,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DOMAIN_GROUPS } from '../lib/domain-groups.mjs';
 import { editUrl, firstSentence, page, parseMarkdown, splitTitle, yaml } from '../src/markdown.mjs';
 import { orderedPacks, packPage } from '../src/packs.mjs';
 import { buildXpd, run } from './exec.mjs';
@@ -33,28 +34,7 @@ function severityText(rule) {
   return `${rule.severities.default}${strict}. A rule of the [house style](../../../commands/check/#house-style)`;
 }
 
-function reviewQuestions(rule, exampleGalleries) {
-  if (!rule.questions?.length) return [];
-  return [
-    '## Questions of the presentation review',
-    '',
-    'The rule reports in code what these questions of the presentation review (`xpv look --checklist`) ask of the drawn display.',
-    '',
-    '| Question | Page | Principle | What it asks |',
-    '| --- | --- | --- | --- |',
-    ...rule.questions.map((question) => {
-      const { id } = question;
-      const slug = exampleGalleries instanceof Map
-        ? exampleGalleries.get(id)
-        : (exampleGalleries.has(id) ? 'chart-examples' : undefined);
-      const link = slug ? `[${id}](../../../guides/${slug}/${id}/)` : id;
-      return `| ${link} | ${question.page} | ${question.principle} | ${question.text.replaceAll('|', '\\|')} |`;
-    }),
-    '',
-  ];
-}
-
-export function generateRules(xpd, exampleIds = new Set()) {
+export function generateRules(xpd) {
   const catalog = JSON.parse(
     run(xpd, ['catalog', '--builtin', '--format', 'json'], { cwd: repository }),
   );
@@ -104,7 +84,6 @@ export function generateRules(xpd, exampleIds = new Set()) {
         '',
         siteLinks(rule.doc.replaceAll(/`xpd (?=check\b|find\b|plan\b|equiv\b)/g, '`uvx xpd@latest '), pack, 2),
         '',
-        ...reviewQuestions(rule, exampleIds),
         '## Diagnostic message',
         '',
         '```text',
@@ -206,15 +185,6 @@ export function generateRules(xpd, exampleIds = new Set()) {
     ),
   );
 
-  const DOMAIN_GROUPS = [
-    { name: 'Dataframes & Arrays', packs: ['pandas', 'polars', 'numpy', 'scipy'] },
-    { name: 'Features & Preprocessing', packs: ['feature-engineering', 'feature_engine', 'skrub', 'category_encoders', 'optbinning'] },
-    { name: 'ML, Ensembles & Tuning', packs: ['sklearn', 'sklego', 'lightgbm', 'xgboost', 'glum', 'quantile_forest', 'optuna', 'optuna_integration', 'skore'] },
-    { name: 'Uncertainty & Explainability', packs: ['mapie', 'venn_abers', 'pymc', 'model_diagnostics', 'interpret', 'shap', 'fippy', 'effector'] },
-    { name: 'Time Series & Econometrics', packs: ['time-series', 'statsmodels', 'linearmodels', 'arch', 'tslearn', 'coreforecast', 'statsforecast', 'mlforecast', 'hierarchicalforecast', 'utilsforecast'] },
-    { name: 'Optimization, Pipelines & AI', packs: ['cvxpy', 'pymoo', 'skfolio', 'plotly', 'hamilton', 'dspy'] },
-    { name: 'Python & Code Quality', packs: ['python', 'optimize', 'harden', 'untangle', 'xpd'] },
-  ];
   const groupByPack = new Map();
   for (const g of DOMAIN_GROUPS) {
     for (const p of g.packs) groupByPack.set(p, g.name);

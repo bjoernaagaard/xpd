@@ -20,13 +20,6 @@ rule:
         - has: { field: name, regex: ^method$ }
         - has: { field: value, regex: '^["''](ffill|pad)["'']$' }
   not: { has: { field: arguments, has: { not: { matches: movable } } } }
-utils:
-  movable:
-    any:
-      - regex: ^[(),]$
-      - kind: comment
-      - kind: keyword_argument
-        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
 rewriters:
   - id: drop-method
     rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }
@@ -64,13 +57,6 @@ rule:
         - has: { field: name, regex: ^method$ }
         - has: { field: value, regex: '^["''](bfill|backfill)["'']$' }
   not: { has: { field: arguments, has: { not: { matches: movable } } } }
-utils:
-  movable:
-    any:
-      - regex: ^[(),]$
-      - kind: comment
-      - kind: keyword_argument
-        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
 rewriters:
   - id: drop-method
     rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }
@@ -113,13 +99,6 @@ rule:
               - has: { field: name, regex: ^method$ }
               - has: { field: value, regex: '^["''](ffill|pad|bfill|backfill)["'']$' }
       - not: { has: { field: arguments, has: { not: { matches: movable } } } }
-utils:
-  movable:
-    any:
-      - regex: ^[(),]$
-      - kind: comment
-      - kind: keyword_argument
-        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -337,14 +316,18 @@ message: The delim_whitespace argument was removed in pandas 3, and False was it
 rule:
   kind: keyword_argument
   regex: '^delim_whitespace\s*=\s*False$'
-  follows: { regex: '^,$' }
   inside:
     kind: argument_list
     inside: { kind: call, has: { field: function, regex: '(^|\.)(read_csv|read_table)$' } }
-fix:
-  template: ''
-  expandStart: { regex: ',' }
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [delim_whitespace]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.read_csv(path)"
 ---
 id: removed-in-pandas-3
 language: python
@@ -364,9 +347,7 @@ rule:
               kind: argument_list
               not:
                 has: { kind: keyword_argument, has: { field: name, regex: ^(sep|delimiter)$ } }
-      - all:
-          - regex: '^delim_whitespace\s*=\s*False$'
-          - follows: { regex: '^,$' }
+      - regex: '^delim_whitespace\s*=\s*False$'
 metadata:
   fixPlan:
     kind: replaceCallArgs
@@ -440,7 +421,14 @@ rule:
   pattern: $PD.$R($$$ARGS)
   regex: '^[^\n]*$'
   has: { field: arguments, has: { kind: keyword_argument, regex: '^squeeze\s*=\s*True$' } }
-  not: { has: { field: arguments, has: { kind: dictionary_splat } } }
+  not:
+    has:
+      field: arguments
+      has:
+        any:
+          - kind: dictionary_splat
+          - kind: keyword_argument
+            has: { field: name, regex: '^(chunksize|iterator)$' }
 constraints:
   PD: { regex: '^(pd|pandas)$' }
   R: { regex: '^read_(csv|table|excel)$' }
@@ -473,12 +461,16 @@ message: read_csv and read_excel no longer take squeeze, and False was its defau
 rule:
   kind: keyword_argument
   regex: '^squeeze\s*=\s*False$'
-  follows: { regex: '^,$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.read_(csv|table|excel)$' } } }
-fix:
-  template: ''
-  expandStart: { regex: ',' }
-metadata: { fix: unsafe }
+metadata:
+  fix: unsafe
+  rewrite:
+    op: callEdit
+    deleteKwarg: [squeeze]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "pd.read_csv(path)"
 ---
 id: removed-in-pandas-3
 language: python
@@ -497,15 +489,20 @@ rule:
               inside:
                 kind: call
                 regex: '^[^\n]*$'
-                not: { has: { field: arguments, has: { kind: dictionary_splat } } }
-      - all:
-          - regex: '^squeeze\s*=\s*False$'
-          - follows: { regex: '^,$' }
+                not:
+                  has:
+                    field: arguments
+                    has:
+                      any:
+                        - kind: dictionary_splat
+                        - kind: keyword_argument
+                          has: { field: name, regex: '^(chunksize|iterator)$' }
+      - regex: '^squeeze\s*=\s*False$'
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [squeeze]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'pd.read_csv(path).squeeze("columns")'
 ---
 id: removed-in-pandas-3
 language: python
@@ -835,10 +832,10 @@ rule:
   has: { field: name, regex: '^(loffset|base|kind)$' }
   inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.resample$' } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [loffset, base, kind]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'df.resample("D", offset="1h")'
 ---
 id: removed-in-pandas-3
 language: python
@@ -847,15 +844,6 @@ message: This argument was removed and raises on pandas 3. Drop it.
 rule:
   follows: { regex: '^,$' }
   matches: dropped-argument
-utils:
-  dropped-argument:
-    any:
-      - kind: keyword_argument
-        has: { field: name, regex: '^infer_datetime_format$' }
-        inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)to_datetime$' } } }
-      - kind: keyword_argument
-        has: { field: name, regex: '^freq$' }
-        inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.Timestamp$' } } }
 fix:
   template: ''
   expandStart: { regex: ',' }
@@ -870,7 +858,10 @@ rule:
   all:
     - has: { field: name, regex: '^closed$' }
     - has: { field: value, pattern: $V, regex: '^["''](left|right)["'']$' }
-  inside: { kind: argument_list, inside: { kind: call, has: { field: function, pattern: $F, regex: '(^|\.)(date_range|bdate_range)$' } } }
+  inside:
+    kind: argument_list
+    inside: { kind: call, has: { field: function, pattern: $F, regex: '(^|\.)(date_range|bdate_range)$' } }
+    not: { has: { kind: keyword_argument, has: { field: name, regex: '^inclusive$' } } }
 fix: inclusive=$V
 metadata: { fix: unsafe }
 ---
@@ -882,8 +873,13 @@ rule:
   any:
     - kind: keyword_argument
       has: { field: name, regex: '^closed$' }
-      not: { has: { field: value, regex: '^["''](left|right)["'']$' } }
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)(date_range|bdate_range)$' } } }
+      not:
+        all:
+          - has: { field: value, regex: '^(None|["''](left|right)["''])$' }
+          - inside:
+              kind: argument_list
+              not: { has: { kind: keyword_argument, has: { field: name, regex: '^inclusive$' } } }
     - all:
         - not: { follows: { regex: '^,$' } }
         - matches: dropped-argument
@@ -899,20 +895,7 @@ rule:
     - kind: keyword_argument
       regex: '^fill_method\s*=\s*["''](pad|ffill|bfill|backfill)["'']$'
       inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '\.pct_change$' } } }
-utils:
-  dropped-argument:
-    any:
-      - kind: keyword_argument
-        has: { field: name, regex: '^infer_datetime_format$' }
-        inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)to_datetime$' } } }
-      - kind: keyword_argument
-        has: { field: name, regex: '^freq$' }
-        inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.Timestamp$' } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [closed, inclusive, date_parser, errors, fill_method, include_start, include_end]
   fixPlan:
     kind: replaceNode
     target: call
@@ -979,24 +962,6 @@ message: pandas 3 raises ValueError for an ambiguous or nonexistent time, and no
 rule:
   pattern: $E
   all: [{ matches: pytz-error }, { matches: pandas-handler }]
-utils:
-  pytz-error:
-    any:
-      - kind: attribute
-        regex: '^pytz\.(exceptions\.)?(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-      - kind: identifier
-        regex: '^(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-        not: { inside: { kind: attribute } }
-  pandas-handler:
-    any:
-      - inside: { kind: except_clause, matches: pandas-try }
-      - inside: { kind: as_pattern, inside: { kind: except_clause, matches: pandas-try } }
-  pandas-try:
-    not: { regex: '^except[^:]*\b(ValueError|Exception|BaseException)\b' }
-    inside:
-      kind: try_statement
-      has: { field: body, regex: 'tz_localize|tz_convert|\b(pd|pandas)\.|\.dt\.|\.(floor|ceil|round|shift|resample|normalize)\(' }
-      not: { has: { field: body, regex: '\.localize\(' } }
 fix: ($E, ValueError)
 metadata: { fix: unsafe }
 ---
@@ -1009,24 +974,6 @@ rule:
   matches: pytz-error
   nthChild: { position: 1, reverse: true }
   inside: { kind: tuple, matches: pandas-handler }
-utils:
-  pytz-error:
-    any:
-      - kind: attribute
-        regex: '^pytz\.(exceptions\.)?(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-      - kind: identifier
-        regex: '^(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-        not: { inside: { kind: attribute } }
-  pandas-handler:
-    any:
-      - inside: { kind: except_clause, matches: pandas-try }
-      - inside: { kind: as_pattern, inside: { kind: except_clause, matches: pandas-try } }
-  pandas-try:
-    not: { regex: '^except[^:]*\b(ValueError|Exception|BaseException)\b' }
-    inside:
-      kind: try_statement
-      has: { field: body, regex: 'tz_localize|tz_convert|\b(pd|pandas)\.|\.dt\.|\.(floor|ceil|round|shift|resample|normalize)\(' }
-      not: { has: { field: body, regex: '\.localize\(' } }
 fix: $E, ValueError
 metadata: { fix: unsafe }
 ---
@@ -1043,24 +990,6 @@ rule:
       - all:
           - nthChild: { position: 1, reverse: true }
           - inside: { kind: tuple, matches: pandas-handler }
-utils:
-  pytz-error:
-    any:
-      - kind: attribute
-        regex: '^pytz\.(exceptions\.)?(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-      - kind: identifier
-        regex: '^(AmbiguousTimeError|NonExistentTimeError|InvalidTimeError)$'
-        not: { inside: { kind: attribute } }
-  pandas-handler:
-    any:
-      - inside: { kind: except_clause, matches: pandas-try }
-      - inside: { kind: as_pattern, inside: { kind: except_clause, matches: pandas-try } }
-  pandas-try:
-    not: { regex: '^except[^:]*\b(ValueError|Exception|BaseException)\b' }
-    inside:
-      kind: try_statement
-      has: { field: body, regex: 'tz_localize|tz_convert|\b(pd|pandas)\.|\.dt\.|\.(floor|ceil|round|shift|resample|normalize)\(' }
-      not: { has: { field: body, regex: '\.localize\(' } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -1116,13 +1045,6 @@ rule:
         - has: { field: name, regex: ^method$ }
         - has: { field: value, regex: '^["''](ffill|pad)["'']$' }
   not: { has: { field: arguments, has: { not: { matches: movable } } } }
-utils:
-  movable:
-    any:
-      - regex: ^[(),]$
-      - kind: comment
-      - kind: keyword_argument
-        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
 rewriters:
   - id: drop-method
     rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }
@@ -1160,13 +1082,6 @@ rule:
         - has: { field: name, regex: ^method$ }
         - has: { field: value, regex: '^["''](bfill|backfill)["'']$' }
   not: { has: { field: arguments, has: { not: { matches: movable } } } }
-utils:
-  movable:
-    any:
-      - regex: ^[(),]$
-      - kind: comment
-      - kind: keyword_argument
-        has: { field: name, regex: ^(method|limit|axis|inplace)$ }
 rewriters:
   - id: drop-method
     rule: { kind: keyword_argument, has: { field: name, regex: ^method$ } }

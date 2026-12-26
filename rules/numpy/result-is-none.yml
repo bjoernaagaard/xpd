@@ -24,7 +24,6 @@ rule:
   not:
     any:
       - pattern: $X = $X.sort($$$ARGS)
-      - has: { field: right, matches: sort-with-value }
       - has: { matches: sort-with-value }
 constraints:
   N: { any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }] }

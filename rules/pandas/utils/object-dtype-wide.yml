@@ -1,0 +1,4 @@
+id: object-dtype-wide
+language: python
+rule:
+  regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$'

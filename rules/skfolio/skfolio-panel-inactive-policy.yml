@@ -97,7 +97,7 @@ rule:
         field: function
         all:
           - {pattern: $F}
-          - {regex: '(^|\.)(?:Field2D|Field3D|FieldCategorical)$'}
+          - {regex: '(^|\.)(?:Field2D|Field3D)$'}
     - has:
         field: arguments
         has:
@@ -106,29 +106,17 @@ rule:
             - {has: {field: name, regex: '^(?:inactive_policy)$'}}
             - {has: {field: value, all: [{kind: string}, {not: {has: {kind: interpolation}}}]}}
     - not:
-        any:
-          - all:
-              - has: {field: function, regex: '(^|\.)(?:Field2D|Field3D)$'}
-              - has:
-                  field: arguments
-                  has:
-                    all:
-                      - {kind: keyword_argument}
-                      - {has: {field: name, regex: '^(?:inactive_policy)$'}}
-                      - {has: {field: value, regex: '^[''"](zero|missing|ignore)[''"]$'}}
-          - all:
-              - has: {field: function, regex: '(^|\.)(?:FieldCategorical)$'}
-              - has:
-                  field: arguments
-                  has:
-                    all:
-                      - {kind: keyword_argument}
-                      - {has: {field: name, regex: '^(?:inactive_policy)$'}}
-                      - {has: {field: value, regex: '^[''"](missing|ignore)[''"]$'}}
+        has:
+          field: arguments
+          has:
+            all:
+              - {kind: keyword_argument}
+              - {has: {field: name, regex: '^(?:inactive_policy)$'}}
+              - {has: {field: value, regex: '^[''"](zero|missing|ignore)[''"]$'}}
     - {not: {matches: skfolio-expected-exception}}
 metadata:
   since: 1.14.4
-  holds: {F: {regex: '(^|\.)(?:Field2D|Field3D|FieldCategorical)$'}}
+  holds: {F: {regex: '(^|\.)(?:Field2D|Field3D)$'}}
   fixPlan:
     kind: chooseKwargEnum
     kwarg: inactive_policy
@@ -229,3 +217,42 @@ metadata:
         - has:
             field: function
             regex: (^|\.)(?:load_sp500_dataset|load_ftse100_dataset|load_nasdaq_dataset|prices_to_returns)$
+---
+id: skfolio-panel-inactive-policy
+language: python
+severity: error
+message: skfolio panel fields raise TypeError for string inactive_policy values. Pass an InactivePolicy member.
+rule:
+  all:
+    - {kind: call}
+    - has:
+        field: function
+        all:
+          - {pattern: $F}
+          - {regex: '(^|\.)(?:FieldCategorical)$'}
+    - has:
+        field: arguments
+        has:
+          all:
+            - {kind: keyword_argument}
+            - {has: {field: name, regex: '^(?:inactive_policy)$'}}
+            - {has: {field: value, all: [{kind: string}, {not: {has: {kind: interpolation}}}]}}
+    - not:
+        has:
+          field: arguments
+          has:
+            all:
+              - {kind: keyword_argument}
+              - {has: {field: name, regex: '^(?:inactive_policy)$'}}
+              - {has: {field: value, regex: '^[''"](missing|ignore)[''"]$'}}
+    - {not: {matches: skfolio-expected-exception}}
+metadata:
+  since: 1.14.4
+  holds: {F: {regex: '(^|\.)(?:FieldCategorical)$'}}
+  fixPlan:
+    kind: chooseKwargEnum
+    kwarg: inactive_policy
+    replaceExisting: true
+    choices:
+      - 'InactivePolicy.MISSING'
+      - 'InactivePolicy.IGNORE'

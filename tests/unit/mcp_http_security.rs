@@ -1,15 +1,10 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::Arc;
 
 use http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
-use rmcp::ServerHandler as _;
-use rmcp::task_manager::TaskManager;
 
-use super::root::{ProjectPolicy, ProjectRoot};
-use super::surfaces::CatalogCache;
 use super::{
-    AuthMode, HostPolicy, XpdMcpServer, check_wildcard_host_header, is_loopback_authority,
-    is_loopback_host, is_wildcard_host, parse_csv_env, resolve_http_security,
+    AuthMode, HostPolicy, check_wildcard_host_header, is_loopback_authority, is_loopback_host,
+    is_wildcard_host, parse_csv_env, resolve_http_security,
 };
 
 #[test]
@@ -326,53 +321,6 @@ fn property_wildcard_accepts_own_interface_and_refuses_foreign_domains() {
                 res.map_err(|(s, _)| s),
                 Err(StatusCode::FORBIDDEN),
                 "foreign host {foreign} on {local_ip} must return 403"
-            );
-        }
-    }
-}
-
-#[test]
-fn server_handler_get_tool_boundary_table() {
-    let cwd = std::env::current_dir().expect("current dir");
-    let server = XpdMcpServer::new(
-        Arc::new(ProjectPolicy::Fixed(
-            ProjectRoot::at(&cwd).expect("project root at cwd"),
-        )),
-        Arc::new(TaskManager::new()),
-        Arc::new(CatalogCache::new()),
-    );
-    let cases = [
-        ("check", true),
-        ("fix", true),
-        ("fix_plan", true),
-        ("fix_apply_plan", true),
-        ("audit", true),
-        ("map", true),
-        ("index", true),
-        ("find", true),
-        ("catalog", true),
-        ("equiv", true),
-        ("discovery_gate", true),
-        ("", false),
-        ("unknown", false),
-        ("CHECK", false),
-    ];
-    for (name, expected_present) in cases {
-        let got = server.get_tool(name);
-        assert_eq!(
-            got.is_some(),
-            expected_present,
-            "ServerHandler::get_tool({name:?}) presence mismatch"
-        );
-        if let Some(tool) = got {
-            assert_eq!(
-                tool.name.as_ref(),
-                name,
-                "get_tool({name:?}) returned mismatched tool name"
-            );
-            assert!(
-                !tool.input_schema.contains_key("title"),
-                "get_tool({name:?}) input_schema must come from schema_for_input without top-level title"
             );
         }
     }

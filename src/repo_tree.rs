@@ -81,9 +81,19 @@ pub(crate) struct Tree<'p> {
 impl Tree<'_> {
     /// The path of the file at `path` below the top of the repository, as git writes it.
     pub(crate) fn tracked(&self, absolute: &Path) -> Option<String> {
-        self.top
-            .and_then(|top| absolute.strip_prefix(top).ok())
-            .map(|below| below.to_string_lossy().replace('\\', "/"))
+        let top = self.top?;
+        let below = absolute
+            .strip_prefix(top)
+            .ok()
+            .map(Path::to_path_buf)
+            .or_else(|| {
+                absolute
+                    .is_absolute()
+                    .then(|| fs::canonicalize(absolute).ok())
+                    .flatten()
+                    .and_then(|canonical| canonical.strip_prefix(top).ok().map(Path::to_path_buf))
+            })?;
+        Some(below.to_string_lossy().replace('\\', "/"))
     }
 
     /// The path as the ledger prints it, without the `./` of a walk that starts in this folder.

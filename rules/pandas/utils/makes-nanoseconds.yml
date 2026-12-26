@@ -1,0 +1,4 @@
+id: makes-nanoseconds
+language: python
+rule:
+  inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' }

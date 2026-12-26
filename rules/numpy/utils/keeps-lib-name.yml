@@ -1,0 +1,9 @@
+id: keeps-lib-name
+language: python
+rule:
+  has:
+    any:
+      - kind: dotted_name
+        not: { any: [{ inside: { kind: import_from_statement, field: module_name } }, { matches: moved-lib-name }] }
+      - { kind: aliased_import, not: { has: { field: name, matches: moved-lib-name } } }
+      - kind: wildcard_import

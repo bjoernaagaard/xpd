@@ -30,10 +30,6 @@ impl Truth {
             _ => Self::Unknown,
         }
     }
-
-    pub fn is_yes(self) -> bool {
-        self == Self::Yes
-    }
 }
 
 /// What a value is.

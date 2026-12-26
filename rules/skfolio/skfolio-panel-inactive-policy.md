@@ -11,4 +11,4 @@ Reserve -1 for missing categorical codes. For numeric fields, use NaN under MISS
 
 ## How to fix it
 
-Use `xpd check --fix --unsafe-fixes` to switch `InactivePolicy.ZERO` on `FieldCategorical` to `InactivePolicy.MISSING` and to convert string `inactive_policy` values to `InactivePolicy` enum members.
+Use `xpd check --fix --unsafe-fixes` to switch `InactivePolicy.ZERO` on `FieldCategorical` to `InactivePolicy.MISSING`, convert `"zero"`, `"missing"`, or `"ignore"` on `Field2D`/`Field3D` to `InactivePolicy` members, and convert `"missing"` or `"ignore"` on `FieldCategorical` to `InactivePolicy` members. Other string `inactive_policy` values (including `"zero"` on `FieldCategorical`) emit a `choose-kwarg-enum` fix plan via `xpd check --plan`. Raw numeric `AssetPanel` fields with `active_mask` and DataFrame `characteristics=` on `CharacteristicsFactorModel.fit`/`partial_fit` emit a `replace-node` fix plan.

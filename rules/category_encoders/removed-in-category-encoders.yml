@@ -96,10 +96,13 @@ rule:
     - not: { has: { field: arguments, any: [{ has: { kind: keyword_argument, has: { field: name, regex: '^sigma$' } } }, { has: { kind: keyword_argument, regex: '^randomized\s*=\s*False$' } }] } }
 metadata:
   since: "2.0"
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [randomized]
+  fixPlan:
+    kind: replaceCallArgs
+    deleteKwargs: [randomized]
+    slots:
+      - name: sigma
+        kwarg: sigma
+        default: "0.05"
 ---
 id: removed-in-category-encoders
 language: python

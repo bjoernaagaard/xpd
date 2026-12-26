@@ -1,0 +1,4 @@
+id: primary
+language: python
+rule:
+  any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }, { kind: call }, { kind: parenthesized_expression }]

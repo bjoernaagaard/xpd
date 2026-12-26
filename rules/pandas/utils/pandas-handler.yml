@@ -1,0 +1,6 @@
+id: pandas-handler
+language: python
+rule:
+  any:
+    - inside: { kind: except_clause, matches: pandas-try }
+    - inside: { kind: as_pattern, inside: { kind: except_clause, matches: pandas-try } }

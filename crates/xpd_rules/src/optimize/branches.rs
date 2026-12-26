@@ -90,8 +90,13 @@ pub(super) fn arms<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<(usize, us
                 Some((statement, above.range().start))
             }
             SynKind::ConditionalExpression => {
-                let at = (above.children()).position(|child| child.range() == below.range());
-                at.filter(|at| *at != 2).map(|at| (above.range().start, at))
+                let at = above
+                    .named_children()
+                    .filter(|child| {
+                        !matches!(child.kind(), SynKind::Comment | SynKind::LineContinuation)
+                    })
+                    .position(|child| child.range() == below.range());
+                at.filter(|at| *at != 1).map(|at| (above.range().start, at))
             }
             _ => None,
         };
@@ -148,11 +153,10 @@ pub(super) enum GuardPred {
 pub(super) struct GuardFact<'t> {
     pub(super) var: String,
     pub(super) root: &'t str,
-    pub(super) guard_line: usize,
+    pub(super) guard_pos: usize,
     pub(super) pred: GuardPred,
 }
 
-/// Unwraps parentheses around `node`.
 pub(super) fn unwrap_parens(node: PyNode<'_>) -> PyNode<'_> {
     let mut cur = node;
     while cur.kind() == SynKind::ParenthesizedExpression {
@@ -164,7 +168,6 @@ pub(super) fn unwrap_parens(node: PyNode<'_>) -> PyNode<'_> {
     cur
 }
 
-/// Parses a plain Python literal node into a `GuardValue`.
 pub(super) fn parse_guard_literal(node: PyNode<'_>) -> Option<GuardValue> {
     let node = unwrap_parens(node);
     match node.kind() {
@@ -279,7 +282,7 @@ pub(super) fn guard_preds_contradict(a: &GuardPred, b: &GuardPred) -> bool {
 /// Collects conjunctive equality/membership guard facts from an `if`/`elif` condition.
 pub(super) fn extract_condition_guards<'t>(
     cond: PyNode<'t>,
-    guard_line: usize,
+    guard_pos: usize,
     out: &mut Vec<GuardFact<'t>>,
 ) {
     let cond = unwrap_parens(cond);
@@ -289,10 +292,10 @@ pub(super) fn extract_condition_guards<'t>(
             .is_some_and(|op| op.text() == "and")
         {
             if let Some(left) = cond.field(SynField::Left) {
-                extract_condition_guards(left, guard_line, out);
+                extract_condition_guards(left, guard_pos, out);
             }
             if let Some(right) = cond.field(SynField::Right) {
-                extract_condition_guards(right, guard_line, out);
+                extract_condition_guards(right, guard_pos, out);
             }
         }
         return;
@@ -330,7 +333,7 @@ pub(super) fn extract_condition_guards<'t>(
     out.extend(found.map(|((var, root), pred)| GuardFact {
         var,
         root,
-        guard_line,
+        guard_pos,
         pred,
     }));
 }
@@ -349,7 +352,7 @@ pub(super) fn guards_of<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<Guard
                 .is_some_and(|body| body.range() == below.range())
             && let Some(cond) = above.field(SynField::Condition)
         {
-            extract_condition_guards(cond, above.line(), &mut facts);
+            extract_condition_guards(cond, cond.range().end, &mut facts);
         }
         below = above;
     }

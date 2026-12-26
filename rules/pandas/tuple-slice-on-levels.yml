@@ -28,13 +28,6 @@ rule:
     - has: { kind: call, has: { field: function, regex: ^slice$ }, not: { pattern: slice(None) } }
     - inside: { kind: subscript, has: { field: value, kind: attribute, has: { field: attribute, regex: ^loc$ } } }
     - not: { has: { matches: odd-slice } }
-utils:
-  odd-slice:
-    kind: call
-    has: { field: function, regex: ^slice$ }
-    any:
-      - not: { any: [{ pattern: slice($A) }, { pattern: 'slice($A, $B)' }, { pattern: 'slice($A, $B, $C)' }] }
-      - has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
 rewriters:
   - id: slice-none
     rule: { pattern: slice(None) }
@@ -66,13 +59,6 @@ rule:
     - has: { kind: call, has: { field: function, regex: ^slice$ }, not: { pattern: slice(None) } }
     - inside: { kind: subscript, has: { field: value, kind: attribute, has: { field: attribute, regex: ^loc$ } } }
     - has: { matches: odd-slice }
-utils:
-  odd-slice:
-    kind: call
-    has: { field: function, regex: ^slice$ }
-    any:
-      - not: { any: [{ pattern: slice($A) }, { pattern: 'slice($A, $B)' }, { pattern: 'slice($A, $B, $C)' }] }
-      - has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
 metadata:
   style: house
   fixPlan:

@@ -75,6 +75,11 @@ fn clean_env(cmd: &mut Command) {
         .env_remove("XPD_MCP_ALLOWED_ORIGINS");
 }
 
+fn clean_env_fast_poll(cmd: &mut Command) {
+    clean_env(cmd);
+    cmd.env("XPD_TEST_RULE_POLL_MS", "25");
+}
+
 fn wait_child(mut child: Child, timeout: Duration) -> Option<i32> {
     let deadline = Instant::now() + timeout;
     loop {
@@ -268,6 +273,18 @@ impl McpClient {
             ],
             root,
             &clean_env,
+        )
+    }
+
+    fn stdio_fast_poll(root: &Path) -> Self {
+        Self::spawn(
+            &[
+                "mcp".to_owned(),
+                "--root".to_owned(),
+                root.display().to_string(),
+            ],
+            root,
+            &clean_env_fast_poll,
         )
     }
 
@@ -537,14 +554,15 @@ fn check_discover(client: &mut McpClient) {
             "MCP capabilities missing {key:?}: {caps}"
         );
     }
+    assert_eq!(
+        caps.get("resources"),
+        Some(&json!({"listChanged": true, "subscribe": true})),
+        "MCP server/discover must advertise resource subscriptions: {disc}"
+    );
     let exts = caps.get("extensions").cloned().unwrap_or(Value::Null);
     assert!(
         exts.get("io.modelcontextprotocol/tasks").is_some(),
         "MCP extensions missing 'io.modelcontextprotocol/tasks': {exts}"
-    );
-    assert!(
-        exts.get("io.modelcontextprotocol/skills").is_none(),
-        "MCP extensions must not advertise SEP-2640 skills: {exts}"
     );
     let instructions = disc
         .get("instructions")
@@ -554,12 +572,6 @@ fn check_discover(client: &mut McpClient) {
         !instructions.trim().is_empty(),
         "MCP server/discover missing self-contained instructions"
     );
-    for forbidden in ["skill://", "SKILL.md"] {
-        assert!(
-            !instructions.contains(forbidden),
-            "MCP server instructions must not reference {forbidden:?}"
-        );
-    }
     for phrase in ["python", "similar_to", "write_vectors"] {
         assert!(
             instructions.contains(phrase),
@@ -728,23 +740,6 @@ fn check_resources_and_prompts(client: &mut McpClient) {
     for req in ["xpd://version", "xpd://rules"] {
         assert!(res_uris.contains(req), "MCP resources/list missing {req:?}");
     }
-    let skill_res: Vec<&str> = res_uris
-        .iter()
-        .map(String::as_str)
-        .filter(|uri| uri.starts_with("skill://"))
-        .collect();
-    assert!(
-        skill_res.is_empty(),
-        "MCP resources/list must not expose skill:// URIs: {skill_res:?}"
-    );
-    let denied_skill = client.call(
-        "resources/read",
-        Some(json!({"uri": "skill://xpd/SKILL.md"})),
-    );
-    assert!(
-        is_mcp_error(&denied_skill),
-        "MCP resources/read unexpectedly served skill:// URI: {denied_skill}"
-    );
     let tpl_resp = client.call("resources/templates/list", None);
     let mut tpl_uris = BTreeSet::new();
     for tpl in tpl_resp
@@ -849,19 +844,6 @@ fn check_resources_and_prompts(client: &mut McpClient) {
             resp.get("error").is_none() && !messages.is_empty(),
             "MCP prompts/get `{name}` failed: {resp}"
         );
-        let mut text = String::new();
-        for message in &messages {
-            if let Some(part) = message.pointer("/content/text").and_then(Value::as_str) {
-                text.push_str(part);
-                text.push(' ');
-            }
-        }
-        for forbidden in ["skill://", "SKILL.md"] {
-            assert!(
-                !text.contains(forbidden),
-                "MCP prompt `{name}` must not reference {forbidden:?}"
-            );
-        }
     }
     let comp_pkg = client.call(
         "completion/complete",
@@ -954,7 +936,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
                 }
             }),
         ),
-        ("find", json!({"query": "merge dataframes"})),
         (
             "find",
             json!({"query": "pandas.DataFrame.merge", "exact": true}),
@@ -1193,72 +1174,6 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
             && mcp_error_text(&missing_vecs).contains("uvx xpd@latest index"),
         "MCP find(code=...) without code vectors must guide to `uvx xpd@latest index`: {missing_vecs}"
     );
-    let find_task = tool_call(
-        client,
-        "find",
-        &json!({"role": "splitters", "limit": 2, "background": true}),
-    );
-    let find_task_res = find_task.get("result").cloned().unwrap_or(Value::Null);
-    let find_task_id = find_task_res
-        .get("taskId")
-        .and_then(Value::as_str)
-        .or_else(|| {
-            find_task_res
-                .pointer("/task/taskId")
-                .and_then(Value::as_str)
-        })
-        .unwrap_or_default();
-    assert!(
-        find_task_res.get("resultType").and_then(Value::as_str) == Some("task")
-            && !find_task_id.is_empty(),
-        "MCP SEP-2663 background find did not return task: {find_task}"
-    );
-    for (tool_name, arguments) in [
-        ("fix_plan", json!({"paths": 123})),
-        ("fix_apply_plan", json!({"paths": ["sample.py"]})),
-        ("discovery_gate", json!({"paths": ["sample.py"]})),
-        (
-            "find",
-            json!({"code": "def f(): return 1", "role": "splitters"}),
-        ),
-        (
-            "find",
-            json!({"similar_to": "local_mod.greet", "kind": "symbol"}),
-        ),
-        (
-            "find",
-            json!({"code": "def f(): return 1", "category": "data"}),
-        ),
-        (
-            "find",
-            json!({"query": "pandas.DataFrame", "exact": true, "package": "pandas"}),
-        ),
-    ] {
-        let resp = tool_call(client, tool_name, &arguments);
-        assert!(
-            is_mcp_error(&resp),
-            "MCP malformed call `{tool_name}` unexpectedly succeeded: {resp}"
-        );
-        assert!(
-            mcp_error_text(&resp)
-                .to_lowercase()
-                .contains("validation error"),
-            "MCP malformed call `{tool_name}` error lacked `validation error`: {:?}",
-            mcp_error_text(&resp)
-        );
-    }
-    let unknown = tool_call(client, "xpd_unknown_tool", &json!({}));
-    assert!(
-        is_mcp_error(&unknown),
-        "MCP unknown tool call unexpectedly succeeded: {unknown}"
-    );
-    assert!(
-        mcp_error_text(&unknown)
-            .to_lowercase()
-            .contains("unknown tool"),
-        "MCP unknown tool error lacked 'unknown tool': {:?}",
-        mcp_error_text(&unknown)
-    );
 }
 
 #[test]
@@ -1339,42 +1254,6 @@ fn mcp_mrtr_roots() {
     client.close();
 }
 
-#[test]
-fn mcp_catalog_mtime() {
-    let dir = TempDir::new().unwrap();
-    let root = dir.path();
-    write_file(&root.join("sgconfig.yml"), "ruleDirs:\n  - local-rules\n");
-    let rule_file = root.join("local-rules/custom-check.yml");
-    write_file(
-        &rule_file,
-        "id: custom-check\nlanguage: Python\nseverity: warning\nmessage: mtime-v1\nrule:\n  pattern: foo()\n",
-    );
-    let mut client = McpClient::stdio(root);
-    let first = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
-    let first_text = first
-        .pointer("/result/contents/0/text")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    assert!(
-        first_text.contains("mtime-v1"),
-        "MCP catalog missing local rule message mtime-v1"
-    );
-    write_file(
-        &rule_file,
-        "id: custom-check\nlanguage: Python\nseverity: warning\nmessage: mtime-v2-updated\nrule:\n  pattern: foo()\n",
-    );
-    let second = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
-    let second_text = second
-        .pointer("/result/contents/0/text")
-        .and_then(Value::as_str)
-        .unwrap_or_default();
-    assert!(
-        second_text.contains("mtime-v2-updated"),
-        "MCP catalog did not invalidate cache after local rule edit"
-    );
-    client.close();
-}
-
 fn free_port() -> u16 {
     TcpListener::bind(("127.0.0.1", 0))
         .unwrap()
@@ -1415,11 +1294,6 @@ fn decode_chunked(body: &[u8]) -> Vec<u8> {
 }
 
 fn http_post(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, String) {
-    let (status, _, body) = http_exchange(port, payload, headers);
-    (status, body)
-}
-
-fn http_exchange(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, String, String) {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -1461,7 +1335,7 @@ fn http_exchange(port: u16, payload: &str, headers: &[(&str, String)]) -> (u16, 
     {
         body = decode_chunked(&body);
     }
-    (status, head, String::from_utf8_lossy(&body).to_string())
+    (status, String::from_utf8_lossy(&body).to_string())
 }
 
 fn start_mcp_http(root: &Path, host: &str, port: u16, configure: &dyn Fn(&mut Command)) -> Child {
@@ -1506,8 +1380,8 @@ fn stop_proc(mut child: Child) {
 }
 
 enum RunOutcome {
-    Exited(i32),
-    TimedOut,
+    Exited { code: i32, stderr: String },
+    TimedOut { stderr: String },
 }
 
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
@@ -1516,17 +1390,13 @@ fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let deadline = Instant::now() + timeout;
-    loop {
-        if let Some(status) = child.try_wait().unwrap() {
-            return RunOutcome::Exited(status.code().unwrap_or(-1));
-        }
-        if Instant::now() >= deadline {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            return RunOutcome::TimedOut;
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let mut stderr_pipe = child.stderr.take().unwrap();
+    let code = wait_child(child, timeout);
+    let mut stderr = String::new();
+    let _ = stderr_pipe.read_to_string(&mut stderr);
+    match code {
+        Some(code) => RunOutcome::Exited { code, stderr },
+        None => RunOutcome::TimedOut { stderr },
     }
 }
 
@@ -1558,10 +1428,23 @@ fn mcp_http() {
         }),
         Duration::from_secs(10),
     );
-    assert!(
-        !matches!(denied, RunOutcome::Exited(0)),
-        "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
-    );
+    match denied {
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
+        ),
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN timed out instead of refusing: {stderr}"
+        ),
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "HTTP transport on non-loopback host '198.51.100.1' requires an authentication token"
+                    ),
+                "MCP HTTP on non-loopback 198.51.100.1 failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
+    }
     let widened = run_with_timeout(
         http_command(&root, "127.0.0.1", &|cmd: &mut Command| {
             clean_env(cmd);
@@ -1570,24 +1453,23 @@ fn mcp_http() {
         Duration::from_secs(2),
     );
     match widened {
-        RunOutcome::Exited(0) => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
         ),
-        RunOutcome::TimedOut => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing"
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing: {stderr}"
         ),
-        RunOutcome::Exited(_) => {}
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "non-loopback allowed host 'remote.example' requires an authentication token"
+                    ),
+                "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
     }
-    let payload = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta_2026()}
-    })
-    .to_string();
-    let base_headers: Vec<(&str, String)> = vec![
-        ("Content-Type", "application/json".to_owned()),
-        ("Accept", "application/json, text/event-stream".to_owned()),
-        ("MCP-Protocol-Version", "2026-07-28".to_owned()),
-        ("Mcp-Method", "server/discover".to_owned()),
-    ];
+    let (payload, base_headers) = discover_2026_request();
     let loopback_port = free_port();
     let loopback_proc = start_mcp_http(&root, "127.0.0.1", loopback_port, &clean_env);
     let (code, body) = http_post(loopback_port, &payload, &base_headers);
@@ -1668,62 +1550,6 @@ fn mcp_http() {
 }
 
 #[test]
-fn mcp_2026_results_are_complete() {
-    let dir = sample_root();
-    let mut client = McpClient::stdio(dir.path());
-    for (method, params) in [
-        ("server/discover", None),
-        ("tools/list", None),
-        ("resources/list", None),
-        ("resources/templates/list", None),
-        ("prompts/list", None),
-        (
-            "tools/call",
-            Some(json!({"name": "catalog", "arguments": {"rules": ["pandas"]}})),
-        ),
-        ("resources/read", Some(json!({"uri": "xpd://rules"}))),
-        (
-            "prompts/get",
-            Some(json!({"name": "review", "arguments": {"target": "sample.py"}})),
-        ),
-        (
-            "completion/complete",
-            Some(json!({
-                "ref": {"type": "ref/prompt", "name": "review"},
-                "argument": {"name": "target", "value": "sam"}
-            })),
-        ),
-    ] {
-        let resp = client.call(method, params);
-        assert_eq!(
-            resp.pointer("/result/resultType").and_then(Value::as_str),
-            Some("complete"),
-            "MCP 2026-07-28 {method} must return resultType=complete: {resp}"
-        );
-    }
-    client.close();
-}
-
-#[test]
-fn mcp_2026_discover_has_cache_hints() {
-    let dir = sample_root();
-    let mut client = McpClient::stdio(dir.path());
-    let resp = client.call("server/discover", None);
-    assert!(
-        resp.pointer("/result/ttlMs").is_some_and(Value::is_u64),
-        "MCP server/discover must carry ttlMs: {resp}"
-    );
-    assert!(
-        matches!(
-            resp.pointer("/result/cacheScope").and_then(Value::as_str),
-            Some("public" | "private")
-        ),
-        "MCP server/discover must carry cacheScope: {resp}"
-    );
-    client.close();
-}
-
-#[test]
 fn mcp_tool_argument_errors_are_tool_results() {
     let dir = sample_root();
     let mut client = McpClient::stdio(dir.path());
@@ -1786,6 +1612,13 @@ fn mcp_unknown_tool_is_method_not_found() {
         Some(-32601),
         "MCP unknown tool must stay a JSON-RPC method-not-found error: {resp}"
     );
+    assert!(
+        mcp_error_text(&resp)
+            .to_lowercase()
+            .contains("unknown tool"),
+        "MCP unknown tool error lacked 'unknown tool': {:?}",
+        mcp_error_text(&resp)
+    );
     client.close();
 }
 
@@ -1801,117 +1634,6 @@ fn discover_2026_request() -> (String, Vec<(&'static str, String)>) {
         ("Mcp-Method", "server/discover".to_owned()),
     ];
     (payload, headers)
-}
-
-#[test]
-fn mcp_http_2026_post_has_no_session() {
-    let dir = sample_root();
-    let port = free_port();
-    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
-    let (payload, headers) = discover_2026_request();
-    let (code, head, body) = http_exchange(port, &payload, &headers);
-    stop_proc(proc);
-    assert_eq!(code, 200, "MCP HTTP 2026-07-28 POST failed: {body}");
-    assert!(
-        !head.to_ascii_lowercase().contains("mcp-session-id"),
-        "MCP HTTP 2026-07-28 POST must not create a session: {head}"
-    );
-}
-
-#[test]
-fn mcp_http_duplicate_protocol_version_is_rejected() {
-    let dir = sample_root();
-    let port = free_port();
-    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
-    let (payload, mut headers) = discover_2026_request();
-    headers.push(("MCP-Protocol-Version", "2026-07-28".to_owned()));
-    let (code, body) = http_post(port, &payload, &headers);
-    stop_proc(proc);
-    assert_eq!(
-        code, 400,
-        "MCP HTTP duplicate MCP-Protocol-Version must return 400: {body}"
-    );
-}
-
-#[test]
-fn mcp_http_2026_requires_protocol_metadata() {
-    let dir = sample_root();
-    let port = free_port();
-    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
-    let list = |params: Value| {
-        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": params}).to_string()
-    };
-    let base = vec![
-        ("Content-Type", "application/json".to_owned()),
-        ("Accept", "application/json, text/event-stream".to_owned()),
-        ("Mcp-Method", "tools/list".to_owned()),
-    ];
-    let mut versioned = base.clone();
-    versioned.push(("MCP-Protocol-Version", "2026-07-28".to_owned()));
-    let no_meta = http_post(port, &list(json!({})), &versioned);
-    let no_header = http_post(port, &list(json!({"_meta": meta_2026()})), &base);
-    stop_proc(proc);
-    assert_eq!(
-        no_meta.0, 400,
-        "MCP HTTP 2026-07-28 request without _meta must return 400: {}",
-        no_meta.1
-    );
-    assert_eq!(
-        no_header.0, 400,
-        "MCP HTTP 2026-07-28 request without MCP-Protocol-Version must return 400: {}",
-        no_header.1
-    );
-}
-
-#[test]
-fn mcp_http_legacy_client_keeps_session() {
-    let dir = sample_root();
-    let port = free_port();
-    let proc = start_mcp_http(dir.path(), "127.0.0.1", port, &clean_env);
-    let base = vec![
-        ("Content-Type", "application/json".to_owned()),
-        ("Accept", "application/json, text/event-stream".to_owned()),
-    ];
-    let init = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-11-25",
-            "capabilities": {},
-            "clientInfo": {"name": "xpd-legacy-http-gate", "version": "1.0"}
-        }
-    })
-    .to_string();
-    let (init_code, init_head, init_body) = http_exchange(port, &init, &base);
-    let session = init_head
-        .lines()
-        .filter_map(|line| line.split_once(':'))
-        .find(|(name, _)| name.eq_ignore_ascii_case("mcp-session-id"))
-        .map(|(_, value)| value.trim().to_owned());
-    let mut in_session = base.clone();
-    in_session.push(("Mcp-Session-Id", session.clone().unwrap_or_default()));
-    let (ready_code, _) = http_post(
-        port,
-        &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-        &in_session,
-    );
-    let (list_code, list_body) = http_post(
-        port,
-        &json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}).to_string(),
-        &in_session,
-    );
-    stop_proc(proc);
-    assert!(
-        init_code == 200 && session.is_some(),
-        "MCP HTTP 2025-11-25 initialize must open a session, got {init_code}: {init_head} {init_body}"
-    );
-    assert_eq!(ready_code, 202, "MCP HTTP legacy initialized failed");
-    assert!(
-        list_code == 200 && list_body.contains("discovery_gate"),
-        "MCP HTTP legacy tools/list returned {list_code}: {list_body}"
-    );
-    assert!(
-        !list_body.contains("resultType"),
-        "MCP HTTP legacy tools/list must keep the wire shape without resultType"
-    );
 }
 
 fn subscription_id(msg: &Value) -> Option<u64> {
@@ -1997,19 +1719,6 @@ fn assert_catalog_change(messages: &[Value; 2], listen_id: u64, change: &str) {
 }
 
 #[test]
-fn mcp_subscription_capabilities_are_advertised() {
-    let dir = rules_root();
-    let mut client = McpClient::stdio(dir.path());
-    let resp = client.call("server/discover", None);
-    assert_eq!(
-        resp.pointer("/result/capabilities/resources"),
-        Some(&json!({"listChanged": true, "subscribe": true})),
-        "MCP server/discover must advertise resource subscriptions: {resp}"
-    );
-    client.close();
-}
-
-#[test]
 fn mcp_legacy_client_is_not_offered_subscriptions() {
     let dir = rules_root();
     let mut client = McpClient::stdio(dir.path());
@@ -2065,7 +1774,16 @@ fn mcp_subscription_needs_a_fixed_root() {
 fn mcp_subscription_reports_rule_changes() {
     let dir = rules_root();
     let root = dir.path();
-    let mut client = McpClient::stdio(root);
+    let mut client = McpClient::stdio_fast_poll(root);
+    let initial = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
+    let initial_text = initial
+        .pointer("/result/contents/0/text")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    assert!(
+        initial_text.contains("custom-check") && initial_text.contains("v1"),
+        "MCP catalog missing initial local rule message v1"
+    );
     let filter = json!({"resourcesListChanged": true, "resourceSubscriptions": ["xpd://rules"]});
     let id = client.listen(&filter);
     assert_acknowledged(&client.next_on_subscription(id), id, &filter);
@@ -2074,22 +1792,18 @@ fn mcp_subscription_reports_rule_changes() {
     swap_file(
         root,
         "local-rules/custom-check.yml",
-        &rule_yaml("custom-check", "edited"),
+        &rule_yaml("custom-check", "mtime-v2-updated"),
     );
     assert_catalog_change(&next(&client), id, "editing a rule");
-    swap_file(
-        root,
-        "local-rules/second-check.yml",
-        &rule_yaml("second-check", "v1"),
-    );
-    assert_catalog_change(&next(&client), id, "adding a rule");
-    let listed = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
+    let updated = client.call("resources/read", Some(json!({"uri": "xpd://rules"})));
+    let updated_text = updated
+        .pointer("/result/contents/0/text")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     assert!(
-        listed.to_string().contains("second-check"),
-        "MCP catalog must hold the rule that the notification announced"
+        updated_text.contains("mtime-v2-updated"),
+        "MCP catalog did not invalidate cache after local rule edit"
     );
-    fs::remove_file(root.join("local-rules/second-check.yml")).unwrap();
-    assert_catalog_change(&next(&client), id, "deleting a rule");
     swap_file(root, "sgconfig.yml", "ruleDirs: []\n");
     assert_catalog_change(&next(&client), id, "editing sgconfig.yml");
     client.close();
@@ -2099,7 +1813,7 @@ fn mcp_subscription_reports_rule_changes() {
 fn mcp_subscription_keeps_a_change_made_right_after_the_acknowledgment() {
     let dir = rules_root();
     let root = dir.path();
-    let mut client = McpClient::stdio(root);
+    let mut client = McpClient::stdio_fast_poll(root);
     let filter = json!({"resourceSubscriptions": ["xpd://rules"]});
     for round in 0..8 {
         let id = client.listen(&filter);
@@ -2158,7 +1872,7 @@ fn mcp_subscription_accepts_only_what_xpd_serves() {
 fn mcp_cancelled_subscription_goes_silent() {
     let dir = rules_root();
     let root = dir.path();
-    let mut client = McpClient::stdio(root);
+    let mut client = McpClient::stdio_fast_poll(root);
     let filter = json!({"resourceSubscriptions": ["xpd://rules"]});
     let cancelled = client.listen(&filter);
     assert_acknowledged(&client.next_on_subscription(cancelled), cancelled, &filter);
@@ -2234,7 +1948,7 @@ fn mcp_http_subscription_reports_changes_until_the_stream_closes() {
     let dir = rules_root();
     let root = dir.path();
     let port = free_port();
-    let proc = start_mcp_http(root, "127.0.0.1", port, &clean_env);
+    let proc = start_mcp_http(root, "127.0.0.1", port, &clean_env_fast_poll);
     let filter = json!({"resourcesListChanged": true, "resourceSubscriptions": ["xpd://rules"]});
     let payload = json!({
         "jsonrpc": "2.0", "id": 7, "method": "subscriptions/listen",

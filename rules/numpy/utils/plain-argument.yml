@@ -1,0 +1,4 @@
+id: plain-argument
+language: python
+rule:
+  not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] }

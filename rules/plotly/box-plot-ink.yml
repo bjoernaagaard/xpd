@@ -1,7 +1,7 @@
 id: box-plot-ink
 language: python
 severity: info
-message: Tufte's quartile plot reduces box outlines when only a five-number summary is needed. If that suits this figure, compute the minimum, quartiles, median and maximum and draw an offset middle half with a median gap using go.Scatter with mode='lines'. Default box whiskers end at sample values within the 1.5 IQR fences, which can differ from the minimum and maximum, so retain the box when its outlier, notch or hover information matters. Choose on statistical and aesthetic grounds. No automatic fix is offered.
+message: Tufte's quartile plot reduces box outlines when only a five-number summary is needed. If that suits this figure, compute the minimum, quartiles, median and maximum and draw an offset middle half with a median gap using go.Scatter with mode='lines'. Default box whiskers end at sample values within the 1.5 IQR fences, which can differ from the minimum and maximum, so retain the box when its outlier, notch or hover information matters. Choose on statistical and aesthetic grounds. The unsafe fix strips box fill, thins lines and hides points (including outliers), so apply it only when a minimal box outline suits the figure.
 rule:
   kind: call
   all:

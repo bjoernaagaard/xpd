@@ -1,0 +1,17 @@
+id: prefit-split
+language: python
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '(^|\.)(Conditional)?SplitConformal(Regressor|Classifier)$' }
+    - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^prefit$' } }, { not: { has: { field: value, regex: '^True$' } } }] }, { kind: dictionary_splat }] } } }
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - all: [{ nthChild: 1 }, { matches: new-estimator }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)SplitConformal(Regressor|Classifier)$' } } } }]
+              - kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^estimator$' }
+                  - has: { field: value, matches: new-estimator }

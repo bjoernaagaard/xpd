@@ -5,30 +5,55 @@ message: LagFeatures and WindowFeatures require periods >= 1 to prevent contempo
 rule:
   kind: call
   all:
-    - has:
-        field: function
-        any:
-          - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
-          - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
+    - has: { field: function, matches: forecasting-features-callee }
     - has:
         field: arguments
         has:
           kind: keyword_argument
           all:
             - has: { field: name, regex: '^periods$' }
-            - has:
-                field: value
-                any:
-                  - matches: nonpositive-int
-                  - kind: list
-                    has: { matches: nonpositive-int }
-utils:
-  nonpositive-int:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: unary_operator, regex: '^-' }
+            - has: { field: value, matches: nonpositive-int-literal }
 metadata:
   fix: unsafe
   rewrite:
     op: callEdit
     setKwarg: { periods: "1" }
+---
+id: forecasting-nonpositive-periods
+language: python
+severity: error
+message: LagFeatures and WindowFeatures require periods >= 1 to prevent contemporaneous leakage and raise ValueError for zero or negative periods. Pass a positive integer (or list of positive integers for LagFeatures).
+rule:
+  kind: list
+  pattern: '[$$$ITEMS]'
+  matches: fixable-lag-periods-list
+rewriters:
+  - id: drop
+    rule: { matches: nonpositive-int-literal }
+    fix: ""
+  - id: keep
+    rule: { pattern: $ITEM, matches: positive-int-literal }
+    fix: "$ITEM, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ITEMS, rewriters: [drop, keep], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: '[$REST]'
+metadata:
+  fix: unsafe
+---
+id: forecasting-nonpositive-periods
+language: python
+severity: error
+message: LagFeatures and WindowFeatures require periods >= 1 to prevent contemporaneous leakage and raise ValueError for zero or negative periods. Pass a positive integer (or list of positive integers for LagFeatures).
+rule:
+  kind: list
+  all:
+    - matches: forecasting-periods-list
+    - not: { matches: fixable-lag-periods-list }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    example: "1"

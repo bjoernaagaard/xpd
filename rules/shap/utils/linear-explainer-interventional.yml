@@ -1,0 +1,15 @@
+id: linear-explainer-interventional
+language: python
+rule:
+  has:
+    field: arguments
+    has:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^feature_perturbation$' }
+        - has:
+            field: value
+            all:
+              - kind: string
+              - regex: '^[''"]interventional[''"]$'
+              - not: { has: { kind: interpolation } }

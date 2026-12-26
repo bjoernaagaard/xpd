@@ -1,0 +1,9 @@
+id: select-dtypes-keyword-argument
+language: python
+rule:
+  inside:
+    kind: keyword_argument
+    has: { field: name, regex: ^(include|exclude)$ }
+    inside:
+      kind: argument_list
+      inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }

@@ -23,6 +23,7 @@ calls a graphic that "purveys Graphical Style rather than quantitative informati
 | `mode="number"`, the default | 0 | 2 |
 
 plotly draws the dial only when `mode` names it. The rule does not report a `gauge` argument
-with the default mode, because it drew no shape. A gauge with `shape="bullet"` is a bar and not a
-dial, and is left alone. The rule has no fix, because a gauge can carry a threshold that the
-number alone does not show.
+with the default mode, because it drew no shape. A gauge with `shape="bullet"` draws a bar and
+is left alone. The unsafe fix adds `shape="bullet"` to the `gauge` setting so any configured
+range or threshold stays in place. Switch to `mode="number+delta"` by hand when only the number
+and delta are needed.

@@ -1,0 +1,9 @@
+id: copy-on-write-option
+language: python
+rule:
+  kind: expression_statement
+  has:
+    any:
+      - pattern: pd.set_option("mode.copy_on_write", $V)
+      - pattern: pd.set_option('mode.copy_on_write', $V)
+      - pattern: pd.options.mode.copy_on_write = $V

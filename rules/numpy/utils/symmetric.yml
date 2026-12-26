@@ -1,0 +1,11 @@
+id: symmetric
+language: python
+rule:
+  any:
+    - pattern: $X @ $X.T
+    - pattern: $X.T @ $X
+    - pattern: $Q.dot($X, $X.T)
+    - pattern: $Q.dot($X.T, $X)
+    - pattern: $X + $X.T
+    - pattern: $Q.cov($$$A)
+    - pattern: $Q.corrcoef($$$A)

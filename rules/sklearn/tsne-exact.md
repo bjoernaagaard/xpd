@@ -15,8 +15,6 @@ The rule reports `TSNE(method="exact")`.
 
 The unsafe fix drops `method="exact"`, which gives another embedding.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 The fix is unsafe, because the default Barnes-Hut method approximates the forces between distant
 points. Its embedding therefore differs from the exact one, so no speed proof applies. Over 20 seeds on
 `make_classification` data, with the default number of threads, Barnes-Hut gave a trustworthiness

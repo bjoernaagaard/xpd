@@ -18,6 +18,12 @@ a number of folds, `JackknifeAfterBootstrapRegressor`, `Subsample`, `BlockBootst
 
 The rule leaves alone:
 
+- a file that calls `np.random.seed`, after which the same objects gave the same result twice
+- a call with `shuffle=False` or `**`
+- a `JackknifeAfterBootstrapRegressor` whose `resampling` is a `Subsample`, which is reported
+  itself
+- a call whose result is thrown away
+
 ## How to fix it
 
 The seed is not in the file. Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
@@ -32,12 +38,6 @@ The cross classes shuffle their folds when `cv` is a number, which is the defaul
 same intervals with `cv=KFold(5)` and with `cv=-1`, so a splitter and a negative number are left
 alone. `SplitConformalClassifier` gave the same sets twice with the `"lac"` and `"top_k"` scores.
 It is reported only with `"aps"` and `"raps"`, which draw a random number for each row.
-
-- a file that calls `np.random.seed`, after which the same objects gave the same result twice
-- a call with `shuffle=False` or `**`
-- a `JackknifeAfterBootstrapRegressor` whose `resampling` is a `Subsample`, which is reported
-  itself
-- a call whose result is thrown away
 
 A splitter that shuffles draws its own seed, and `random_state` of the cross class doesn't reach
 it. `CrossConformalRegressor(model, cv=KFold(5, shuffle=True), random_state=0)` gave other

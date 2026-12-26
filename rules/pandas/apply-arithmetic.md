@@ -7,7 +7,7 @@ Arithmetic inside `apply` runs Python once for every value. Write the same arith
 
 ## What the rule reports
 
-The rule reports `df["b"].apply(lambda v: v * 2 + 1)`, which calls Python once per value where the same arithmetic on the column runs once. The fix is unsafe, because a column method returns a missing value where the lambda raised. The dtype can also change, as when `dt.year` gives int32 where the lambda gave int64.
+The rule reports `df["b"].apply(lambda v: v * 2 + 1)`, which calls Python once per value where the same arithmetic on the column runs once. The fix is unsafe, because column arithmetic can return a missing value or `inf` where the lambda raised, and can keep a narrower or nullable column dtype where Python arithmetic produced float64 or int64.
 
 ## How to fix it
 

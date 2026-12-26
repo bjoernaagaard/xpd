@@ -1,0 +1,20 @@
+id: is-optbinning-binner
+language: python
+rule:
+  has:
+    field: function
+    has:
+      field: object
+      any:
+        - matches: optbinning-ctor
+        - pattern: $OBJ
+          kind: identifier
+          inside:
+            kind: module
+            stopBy: end
+            has:
+              stopBy: end
+              kind: assignment
+              all:
+                - has: { field: left, pattern: $OBJ }
+                - has: { field: right, matches: optbinning-ctor }

@@ -123,6 +123,9 @@ pub(crate) struct Entry {
     /// `find(duplicates)` lifts pairs that share one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) recursions: Vec<String>,
+    /// Hex-encoded FNV-1a hash of the symbol name and source body, matching `.code.vectors.bin`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) code_hash: Option<String>,
     pub(crate) members: Vec<Member>,
     pub(crate) rules: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,7 +146,7 @@ pub(crate) struct Entry {
 
 /// The version of an index file. Version 2 records which members of a class are properties, so
 /// a member without `property` is a method. Version 1 left that out for every member.
-const INDEX_SCHEMA: u32 = 2;
+pub(crate) const INDEX_SCHEMA: u32 = 2;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Index {
@@ -380,6 +383,7 @@ pub(crate) fn generate(source: &Path, package: &str, version: &str) -> Result<In
             calls: Vec::new(),
             return_expression: None,
             recursions: Vec::new(),
+            code_hash: None,
         });
     }
     let mut index = Index {
@@ -468,6 +472,15 @@ pub(crate) fn sidecar_code_vectors_path(index_path: &Path) -> PathBuf {
     index_path.with_extension("code.vectors.bin")
 }
 
+/// Formats the FNV-1a hash of a symbol's name and source body for sidecar `.json` entries.
+pub(crate) fn code_hash(name: &str, source: &str) -> String {
+    format!("{:016x}", text_hash(name, source))
+}
+
+fn code_hash_matches(expected: Option<&str>, stored_hash: u64) -> bool {
+    expected.is_none_or(|hex| u64::from_str_radix(hex, 16).is_ok_and(|hash| stored_hash == hash))
+}
+
 fn code_vectors_header(dims: usize) -> String {
     format!("xpd code vectors {dims} v1\n")
 }
@@ -532,11 +545,67 @@ fn read_sidecar_code_vectors(
     let label = vectors_path.display().to_string();
     let (dims, map) = parse_code_vectors_map(&bytes, &label)?;
     for (entry, slot) in entries.iter().zip(&mut aligned) {
-        if let Some((_, vector)) = map.get(entry.name.as_str()) {
+        if let Some((stored_hash, vector)) = map.get(entry.name.as_str())
+            && code_hash_matches(entry.code_hash.as_deref(), *stored_hash)
+        {
             *slot = (*vector).to_vec();
         }
     }
     Ok((dims, aligned))
+}
+
+fn cached_vector<'a>(
+    existing: &BTreeMap<&str, (u64, &'a [u8])>,
+    name: &str,
+    hash: u64,
+) -> Option<&'a [u8]> {
+    let &(stored_hash, vector) = existing.get(name)?;
+    (stored_hash == hash && vector.iter().any(|&v| v != 0)).then_some(vector)
+}
+
+fn push_vector_record(data: &mut Vec<u8>, name: &str, hash: u64, vector: &[u8]) -> Result<()> {
+    data.extend(u16::try_from(name.len())?.to_le_bytes());
+    data.extend(name.as_bytes());
+    data.extend(hash.to_le_bytes());
+    data.extend(vector);
+    Ok(())
+}
+
+/// Removes stale entries from an existing `.code.vectors.bin` table when reindexing without
+/// `--write-vectors`, preserving still-current cached vectors and deleting the file when none
+/// remain.
+pub(crate) fn prune_sidecar_code_vectors(
+    sources: &BTreeMap<String, String>,
+    output_path: &Path,
+) -> Result<()> {
+    if !output_path.is_file() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(output_path)
+        .with_context(|| format!("cannot read {}", output_path.display()))?;
+    let label = output_path.display().to_string();
+    let Ok((dims, existing)) = parse_code_vectors_map(&bytes, &label) else {
+        return Ok(());
+    };
+    let mut kept = 0_usize;
+    let mut data = code_vectors_header(dims).into_bytes();
+    for (name, source) in sources {
+        let hash = text_hash(name, source);
+        if let Some(vector) = cached_vector(&existing, name, hash) {
+            push_vector_record(&mut data, name, hash, vector)?;
+            kept += 1;
+        }
+    }
+    if kept == existing.len() {
+        return Ok(());
+    }
+    if kept == 0 {
+        std::fs::remove_file(output_path)
+            .with_context(|| format!("cannot remove stale {}", output_path.display()))
+    } else {
+        std::fs::write(output_path, data)
+            .with_context(|| format!("cannot write {}", output_path.display()))
+    }
 }
 
 /// Reads companion sidecar vectors aligned to `entries` by name and text hash, or all zeros when absent.
@@ -587,10 +656,6 @@ impl Library {
             EmbedMode::KeywordsOnly => None,
             EmbedMode::Auto => self.model.get_or_init(Model::open).as_ref(),
         }
-    }
-
-    fn effective_layers(&self) -> Vec<usize> {
-        (0..self.layers.len()).collect()
     }
 
     fn shadowed_packages(&self) -> BTreeSet<&str> {
@@ -949,6 +1014,7 @@ impl Entry {
             calls: Vec::new(),
             return_expression: None,
             recursions: Vec::new(),
+            code_hash: None,
         })
     }
 }
@@ -992,8 +1058,7 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
     let shadowed = library.shadowed_packages();
     let idx = record_index();
     let entry = |name: &str| -> Result<Option<Entry>> {
-        for index in library.effective_layers().into_iter().rev() {
-            let layer = &library.layers[index];
+        for layer in library.layers.iter().rev() {
             if let Some(found) = layer
                 .entries
                 .iter()
@@ -1057,8 +1122,7 @@ pub(crate) fn methods(
         }
     };
     let shadowed = library.shadowed_packages();
-    for index in library.effective_layers() {
-        let layer = &library.layers[index];
+    for layer in &library.layers {
         if packages.contains(&layer.package) {
             for class in layer
                 .entries
@@ -1357,17 +1421,6 @@ impl Candidate {
     }
 }
 
-pub(crate) fn find_in_category(
-    library: &Library,
-    query: &str,
-    package: Option<&str>,
-    kind: Option<Kind>,
-    limit: Option<usize>,
-    category: Option<(&Categories, Category)>,
-) -> Matches {
-    find_with_filters(library, query, package, kind, limit, category, None)
-}
-
 pub(crate) fn list_by_role(
     library: &Library,
     role: WorkflowRole,
@@ -1387,8 +1440,7 @@ pub(crate) fn list_by_role(
             }
         }
     }
-    for &layer_idx in &library.effective_layers() {
-        let layer = &library.layers[layer_idx];
+    for layer in &library.layers {
         if package.is_some_and(|pkg| layer.package != pkg) {
             continue;
         }
@@ -1484,9 +1536,7 @@ fn find_with_optional_vectors(
     precomputed: Option<&HashMap<String, Vec<f32>>>,
 ) -> Matches {
     let shadowed = library.shadowed_packages();
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -1943,20 +1993,8 @@ fn layer_meaning_ranking(
                 && role.is_none_or(|wanted| entry.workflow_role == Some(wanted))
         })
         .filter_map(|(entry_idx, (_, vector))| {
-            let (dot, norm) =
-                vector
-                    .iter()
-                    .zip(meaning)
-                    .fold((0.0, 0.0), |(dot, norm), (&v, &m)| {
-                        let v = f32::from(v.cast_signed());
-                        (dot + v * m, norm + v * v)
-                    });
-            (norm > 0.0).then(|| {
-                (
-                    Candidate::Layer(layer_idx, entry_idx),
-                    f64::from(dot / norm.sqrt()),
-                )
-            })
+            cosine_quantized(vector, meaning)
+                .map(|score| (Candidate::Layer(layer_idx, entry_idx), score))
         })
         .collect()
 }
@@ -2020,17 +2058,10 @@ pub(crate) fn records_without_vector() -> Vec<&'static str> {
 
 /// Quantizes a float embedding vector into signed 8-bit coordinates scaled to `[-127, 127]`.
 fn quantize_vector(vector: &[f32]) -> [u8; DIMENSIONS] {
-    let largest = vector.iter().fold(f32::EPSILON, |m, v| m.max(v.abs()));
+    let bytes = quantize_dynamic(vector);
     let mut out = [0_u8; DIMENSIONS];
-    for (slot, v) in out.iter_mut().zip(vector) {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::as_conversions,
-            reason = "clamped and rounded value within -127..=127"
-        )]
-        let byte = (v / largest * 127.0).round().clamp(-127.0, 127.0) as i8;
-        *slot = byte.cast_unsigned();
-    }
+    let len = bytes.len().min(DIMENSIONS);
+    out[..len].copy_from_slice(&bytes[..len]);
     out
 }
 
@@ -2054,17 +2085,19 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
     .into_iter();
     let mut data = VECTORS_HEADER.to_vec();
     for (record, vector) in all.iter().zip(stored) {
-        data.extend(u16::try_from(record.name.len())?.to_le_bytes());
-        data.extend(record.name.as_bytes());
-        data.extend(record.text.to_le_bytes());
         if vector.iter().any(|&v| v != 0) {
-            data.extend(vector);
-            continue;
+            push_vector_record(&mut data, record.name, record.text, vector)?;
+        } else {
+            let vector = embedded
+                .next()
+                .context("every missing record was embedded")?;
+            push_vector_record(
+                &mut data,
+                record.name,
+                record.text,
+                &quantize_vector(&vector),
+            )?;
         }
-        let vector = embedded
-            .next()
-            .context("every missing record was embedded")?;
-        data.extend(quantize_vector(&vector));
     }
     eprintln!(
         "xpd: embedded {} records and kept {}",
@@ -2134,9 +2167,7 @@ pub(crate) fn find_by_code(
     package: Option<&str>,
     limit: Option<usize>,
 ) -> Result<Matches> {
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -2188,8 +2219,7 @@ pub(crate) fn find_similar_symbol(
     limit: Option<usize>,
 ) -> Result<Matches> {
     let mut target: Option<(String, usize, Vec<f32>)> = None;
-    for layer_idx in library.effective_layers().into_iter().rev() {
-        let layer = &library.layers[layer_idx];
+    for layer in library.layers.iter().rev() {
         if layer.code_dims == 0 {
             continue;
         }
@@ -2210,8 +2240,7 @@ pub(crate) fn find_similar_symbol(
         )
     })?;
     let mut ranked = Vec::new();
-    for layer_idx in library.effective_layers() {
-        let layer = &library.layers[layer_idx];
+    for (layer_idx, layer) in library.layers.iter().enumerate() {
         if layer.code_dims != target_dims || package.is_some_and(|pkg| layer.package != pkg) {
             continue;
         }
@@ -2317,30 +2346,37 @@ struct CallWeights {
     calls: Vec<Vec<u32>>,
 }
 
+fn intern_term_lists<'e>(
+    lists: impl Iterator<Item = &'e [String]>,
+) -> (Vec<String>, Vec<u32>, Vec<Vec<u32>>) {
+    let mut ids: HashMap<&'e str, u32> = HashMap::new();
+    let mut names = Vec::new();
+    let mut df: Vec<u32> = Vec::new();
+    let mut interned = Vec::new();
+    for list in lists {
+        let mut own: Vec<u32> = list
+            .iter()
+            .map(|name| {
+                *ids.entry(name.as_str()).or_insert_with(|| {
+                    names.push(name.clone());
+                    df.push(0);
+                    u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
+                })
+            })
+            .collect();
+        own.sort_unstable();
+        own.dedup();
+        for &id in &own {
+            df[id as usize] += 1;
+        }
+        interned.push(own);
+    }
+    (names, df, interned)
+}
+
 impl CallWeights {
     fn new<'e>(symbol_calls: impl Iterator<Item = &'e [String]>) -> Self {
-        let mut ids: HashMap<&'e str, u32> = HashMap::new();
-        let mut names = Vec::new();
-        let mut df: Vec<u32> = Vec::new();
-        let mut calls = Vec::new();
-        for list in symbol_calls {
-            let mut own: Vec<u32> = list
-                .iter()
-                .map(|name| {
-                    *ids.entry(name.as_str()).or_insert_with(|| {
-                        names.push(name.clone());
-                        df.push(0);
-                        u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
-                    })
-                })
-                .collect();
-            own.sort_unstable();
-            own.dedup();
-            for &id in &own {
-                df[id as usize] += 1;
-            }
-            calls.push(own);
-        }
+        let (names, df, calls) = intern_term_lists(symbol_calls);
         let with_calls = calls.iter().filter(|own| !own.is_empty()).count().max(1);
         #[expect(
             clippy::cast_precision_loss,
@@ -2399,28 +2435,7 @@ struct RecursionTags {
 
 impl RecursionTags {
     fn new<'e>(symbol_tags: impl Iterator<Item = &'e [String]>) -> Self {
-        let mut ids: HashMap<&'e str, u32> = HashMap::new();
-        let mut names = Vec::new();
-        let mut df: Vec<usize> = Vec::new();
-        let mut tags = Vec::new();
-        for list in symbol_tags {
-            let mut own: Vec<u32> = list
-                .iter()
-                .map(|name| {
-                    *ids.entry(name.as_str()).or_insert_with(|| {
-                        names.push(name.clone());
-                        df.push(0);
-                        u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
-                    })
-                })
-                .collect();
-            own.sort_unstable();
-            own.dedup();
-            for &id in &own {
-                df[id as usize] += 1;
-            }
-            tags.push(own);
-        }
+        let (names, df, tags) = intern_term_lists(symbol_tags);
         #[expect(
             clippy::cast_precision_loss,
             reason = "symbol counts stay far below f32 precision"
@@ -2528,9 +2543,7 @@ pub(crate) fn find_duplicate_symbols(
         threshold.is_finite() && threshold > 0.0 && threshold <= 1.0,
         "min_similarity must be a finite number in (0.0, 1.0], got {threshold}"
     );
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -2686,6 +2699,7 @@ pub(crate) fn find_duplicate_symbols(
                 side.calls.clear();
                 side.return_expression = None;
                 side.recursions.clear();
+                side.code_hash = None;
             }
             let (left, right) = if left.name <= right.name {
                 (left, right)
@@ -2721,6 +2735,52 @@ pub(crate) fn find_duplicate_symbols(
     })
 }
 
+fn write_vector_table(
+    pairs: &[(&str, &str)],
+    existing: &BTreeMap<&str, (u64, &[u8])>,
+    header: &[u8],
+    output_path: &Path,
+    noun: &str,
+    embed: impl FnOnce(&[(&str, &str)]) -> Result<Vec<Vec<u8>>>,
+) -> Result<()> {
+    let mut aligned: Vec<Option<&[u8]>> = Vec::with_capacity(pairs.len());
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for &(name, text) in pairs {
+        let hash = text_hash(name, text);
+        if let Some(vector) = cached_vector(existing, name, hash) {
+            aligned.push(Some(vector));
+        } else {
+            aligned.push(None);
+            missing.push((name, text));
+        }
+    }
+    let mut embedded = if missing.is_empty() {
+        Vec::new()
+    } else {
+        embed(&missing)?
+    }
+    .into_iter();
+    let mut data = header.to_vec();
+    for (&(name, text), cached) in pairs.iter().zip(aligned) {
+        let hash = text_hash(name, text);
+        if let Some(vector) = cached {
+            push_vector_record(&mut data, name, hash, vector)?;
+        } else {
+            let vector = embedded
+                .next()
+                .with_context(|| format!("every missing {noun} record was embedded"))?;
+            push_vector_record(&mut data, name, hash, &vector)?;
+        }
+    }
+    eprintln!(
+        "xpd: embedded {} {noun} records and kept {}",
+        missing.len(),
+        pairs.len() - missing.len()
+    );
+    std::fs::write(output_path, data)
+        .with_context(|| format!("cannot write {}", output_path.display()))
+}
+
 /// Embeds source definitions into a sidecar `.code.vectors.bin` table using `EmbeddingGemma`'s
 /// document prompt (`title: {name} | text: {source}`).
 pub(crate) fn write_sidecar_code_vectors(
@@ -2744,49 +2804,19 @@ pub(crate) fn write_sidecar_code_vectors(
         },
         None => BTreeMap::new(),
     };
-    let mut aligned: Vec<Option<Vec<u8>>> = Vec::with_capacity(sources.len());
-    let mut missing: Vec<(&str, &str)> = Vec::new();
-    for (name, source) in sources {
-        let hash = text_hash(name, source);
-        if let Some((stored_hash, vector)) = existing.get(name.as_str())
-            && *stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
-            aligned.push(Some((*vector).to_vec()));
-        } else {
-            aligned.push(None);
-            missing.push((name.as_str(), source.as_str()));
-        }
-    }
-    let mut embedded = if missing.is_empty() {
-        Vec::new()
-    } else {
+    let pairs: Vec<(&str, &str)> = sources
+        .iter()
+        .map(|(name, source)| (name.as_str(), source.as_str()))
+        .collect();
+    let header = code_vectors_header(dims).into_bytes();
+    write_vector_table(&pairs, &existing, &header, output_path, "code", |missing| {
         let model = Model::open().context("the embedding model is needed to write code vectors")?;
-        model.code_documents(&missing, dims)?
-    }
-    .into_iter();
-    let mut data = code_vectors_header(dims).into_bytes();
-    for ((name, source), cached) in sources.iter().zip(aligned) {
-        let hash = text_hash(name, source);
-        data.extend(u16::try_from(name.len())?.to_le_bytes());
-        data.extend(name.as_bytes());
-        data.extend(hash.to_le_bytes());
-        if let Some(vector) = cached {
-            data.extend(vector);
-        } else {
-            let vector = embedded
-                .next()
-                .context("every missing code record was embedded")?;
-            data.extend(quantize_dynamic(&vector));
-        }
-    }
-    eprintln!(
-        "xpd: embedded {} code records and kept {}",
-        missing.len(),
-        sources.len() - missing.len()
-    );
-    std::fs::write(output_path, data)
-        .with_context(|| format!("cannot write {}", output_path.display()))
+        Ok(model
+            .code_documents(missing, dims)?
+            .into_iter()
+            .map(|vector| quantize_dynamic(&vector))
+            .collect())
+    })
 }
 
 /// Embeds entries from sidecar index files into a `VECTORS_HEADER` binary table at `output_path`.
@@ -2804,53 +2834,32 @@ pub(crate) fn write_sidecar_vectors(extras: &[PathBuf], output_path: &Path) -> R
         None
     };
     let label = output_path.display().to_string();
-    let existing = match existing_bytes.as_deref() {
-        Some(bytes) => parse_vectors_map(bytes, &label)?,
+    let existing: BTreeMap<&str, (u64, &[u8])> = match existing_bytes.as_deref() {
+        Some(bytes) => parse_vectors_map(bytes, &label)?
+            .into_iter()
+            .map(|(name, (hash, vec))| (name, (hash, vec.as_slice())))
+            .collect(),
         None => BTreeMap::new(),
     };
-    let mut aligned: Vec<Option<[u8; DIMENSIONS]>> = Vec::with_capacity(entries.len());
-    let mut missing: Vec<(&str, &str)> = Vec::new();
-    for entry in &entries {
-        let hash = text_hash(&entry.name, &entry.summary);
-        if let Some((stored_hash, vector)) = existing.get(entry.name.as_str())
-            && *stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
-            aligned.push(Some(**vector));
-        } else {
-            aligned.push(None);
-            missing.push((entry.name.as_str(), entry.summary.as_str()));
-        }
-    }
-    let mut embedded = if missing.is_empty() {
-        Vec::new()
-    } else {
-        let model = Model::open().context("the embedding model is needed to write vectors")?;
-        model.documents(&missing)?
-    }
-    .into_iter();
-    let mut data = VECTORS_HEADER.to_vec();
-    for (entry, cached) in entries.iter().zip(aligned) {
-        let hash = text_hash(&entry.name, &entry.summary);
-        data.extend(u16::try_from(entry.name.len())?.to_le_bytes());
-        data.extend(entry.name.as_bytes());
-        data.extend(hash.to_le_bytes());
-        if let Some(vector) = cached {
-            data.extend(vector);
-        } else {
-            let vector = embedded
-                .next()
-                .context("every missing sidecar record was embedded")?;
-            data.extend(quantize_vector(&vector));
-        }
-    }
-    eprintln!(
-        "xpd: embedded {} sidecar records and kept {}",
-        missing.len(),
-        entries.len() - missing.len()
-    );
-    std::fs::write(output_path, data)
-        .with_context(|| format!("cannot write {}", output_path.display()))
+    let pairs: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.summary.as_str()))
+        .collect();
+    write_vector_table(
+        &pairs,
+        &existing,
+        VECTORS_HEADER,
+        output_path,
+        "sidecar",
+        |missing| {
+            let model = Model::open().context("the embedding model is needed to write vectors")?;
+            Ok(model
+                .documents(missing)?
+                .into_iter()
+                .map(|vector| quantize_vector(&vector).to_vec())
+                .collect())
+        },
+    )
 }
 
 fn rank_score(
@@ -2917,4 +2926,242 @@ pub(crate) fn attach_rules(entries: &mut [Entry], packs: &[&str]) -> Result<()> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_index::{IndexOptions, Visibility};
+    use tempfile::TempDir;
+
+    fn write_synthetic_code_vectors(path: &Path, dims: usize, rows: &[(&str, u64, Vec<u8>)]) {
+        let mut data = code_vectors_header(dims).into_bytes();
+        for (name, hash, vec) in rows {
+            assert_eq!(vec.len(), dims);
+            push_vector_record(&mut data, name, *hash, vec).unwrap();
+        }
+        std::fs::write(path, data).unwrap();
+    }
+
+    fn unit_vec(dims: usize, axis: usize) -> Vec<u8> {
+        let mut out = vec![0_u8; dims];
+        out[axis] = 127_i8.cast_unsigned();
+        out
+    }
+
+    fn symbol_entry(name: &str, hash: Option<String>) -> Entry {
+        Entry {
+            kind: Kind::Symbol,
+            package: "pkg".to_owned(),
+            name: name.to_owned(),
+            aliases: Vec::new(),
+            defined_in: None,
+            callable: Some(CallableKind::Function),
+            parameters: vec!["items".to_owned()],
+            parameters_written: vec!["items".to_owned()],
+            summary: String::new(),
+            keywords: Vec::new(),
+            calls: Vec::new(),
+            return_expression: None,
+            recursions: Vec::new(),
+            code_hash: hash,
+            members: Vec::new(),
+            rules: Vec::new(),
+            recipe: None,
+            categories: BTreeSet::new(),
+            workflow_role: None,
+            installed: None,
+            installed_version: None,
+        }
+    }
+
+    #[test]
+    fn read_sidecar_code_vectors_rejects_mismatched_code_hash() {
+        let dir = TempDir::new().unwrap();
+        let json_path = dir.path().join("pkg.json");
+        let old_pivot = "def pivot(items):\n    return sorted(items, reverse=True)";
+        let new_pivot = "def pivot(items):\n    return sum(items) / len(items)";
+        let order_src = "def order(items):\n    return sorted(items, reverse=True)";
+        let avg_src = "def average(items):\n    return sum(items) / len(items)";
+
+        let doc = Index {
+            schema_version: INDEX_SCHEMA,
+            package: "pkg".to_owned(),
+            version: "local".to_owned(),
+            entries: vec![
+                symbol_entry("pkg.average", Some(code_hash("pkg.average", avg_src))),
+                symbol_entry("pkg.order", Some(code_hash("pkg.order", order_src))),
+                symbol_entry("pkg.pivot", Some(code_hash("pkg.pivot", new_pivot))),
+            ],
+            recipes: None,
+            categories: IndexCategories::default(),
+        };
+        std::fs::write(&json_path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        write_synthetic_code_vectors(
+            &sidecar_code_vectors_path(&json_path),
+            128,
+            &[
+                (
+                    "pkg.average",
+                    text_hash("pkg.average", avg_src),
+                    unit_vec(128, 1),
+                ),
+                (
+                    "pkg.order",
+                    text_hash("pkg.order", order_src),
+                    unit_vec(128, 0),
+                ),
+                (
+                    "pkg.pivot",
+                    text_hash("pkg.pivot", old_pivot),
+                    unit_vec(128, 0),
+                ),
+            ],
+        );
+
+        let library = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        assert!(
+            find_similar_symbol(&library, "pkg.pivot", None, None).is_err(),
+            "stale code vector must not load when code_hash mismatches"
+        );
+        let matches = find_similar_symbol(&library, "pkg.order", None, None).unwrap();
+        let names: Vec<&str> = matches.symbols.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["pkg.average"]);
+    }
+
+    #[test]
+    fn read_sidecar_code_vectors_preserves_legacy_v2_sidecar_without_code_hash() {
+        let dir = TempDir::new().unwrap();
+        let json_path = dir.path().join("pkg.json");
+        let doc = Index {
+            schema_version: INDEX_SCHEMA,
+            package: "pkg".to_owned(),
+            version: "local".to_owned(),
+            entries: vec![
+                symbol_entry("pkg.average", None),
+                symbol_entry("pkg.order", None),
+                symbol_entry("pkg.pivot", None),
+            ],
+            recipes: None,
+            categories: IndexCategories::default(),
+        };
+        let raw = serde_json::to_string_pretty(&doc).unwrap();
+        assert!(!raw.contains("code_hash"));
+        std::fs::write(&json_path, raw).unwrap();
+        write_synthetic_code_vectors(
+            &sidecar_code_vectors_path(&json_path),
+            128,
+            &[
+                ("pkg.average", 1, unit_vec(128, 1)),
+                ("pkg.order", 2, unit_vec(128, 0)),
+                ("pkg.pivot", 3, unit_vec(128, 1)),
+            ],
+        );
+
+        let library = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        let matches = find_similar_symbol(&library, "pkg.pivot", None, None).unwrap();
+        let names: Vec<&str> = matches.symbols.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names.first().copied(), Some("pkg.average"));
+    }
+
+    #[test]
+    fn reindex_without_write_vectors_prunes_stale_code_vectors_and_keeps_fresh() {
+        let dir = TempDir::new().unwrap();
+        let pkg_dir = dir.path().join("pkg");
+        std::fs::create_dir_all(&pkg_dir).unwrap();
+        let init_py = pkg_dir.join("__init__.py");
+        let old_pivot = "def pivot(items):\n    return sorted(items, reverse=True)";
+        let order_src = "def order(items):\n    return sorted(items, reverse=True)";
+        let avg_src = "def average(items):\n    return sum(items) / len(items)";
+        std::fs::write(
+            &init_py,
+            format!("{old_pivot}\n\n{order_src}\n\n{avg_src}\n"),
+        )
+        .unwrap();
+
+        let out_dir = dir.path().join("trial");
+        let opts = IndexOptions {
+            target: "pkg".to_owned(),
+            package: None,
+            version: None,
+            out: Some(out_dir.clone()),
+            write_vectors: false,
+            visibility: Visibility::Auto,
+        };
+        opts.run_in(dir.path()).unwrap();
+        let json_path = out_dir.join("pkg.json");
+        let code_vec_path = sidecar_code_vectors_path(&json_path);
+        write_synthetic_code_vectors(
+            &code_vec_path,
+            128,
+            &[
+                (
+                    "pkg.average",
+                    text_hash("pkg.average", avg_src),
+                    unit_vec(128, 1),
+                ),
+                (
+                    "pkg.order",
+                    text_hash("pkg.order", order_src),
+                    unit_vec(128, 0),
+                ),
+                (
+                    "pkg.pivot",
+                    text_hash("pkg.pivot", old_pivot),
+                    unit_vec(128, 0),
+                ),
+            ],
+        );
+
+        opts.run_in(dir.path()).unwrap();
+        let lib_unchanged = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        let unchanged = find_similar_symbol(&lib_unchanged, "pkg.pivot", None, None).unwrap();
+        assert_eq!(
+            unchanged.symbols.first().map(|e| e.name.as_str()),
+            Some("pkg.order")
+        );
+
+        let new_pivot = "def pivot(items):\n    return sum(items) / len(items)";
+        std::fs::write(
+            &init_py,
+            format!("{new_pivot}\n\n{order_src}\n\n{avg_src}\n"),
+        )
+        .unwrap();
+        opts.run_in(dir.path()).unwrap();
+        assert!(code_vec_path.is_file());
+        let raw_after = std::fs::read(&code_vec_path).unwrap();
+        let (_, map_after) = parse_code_vectors_map(&raw_after, "trial").unwrap();
+        assert!(!map_after.contains_key("pkg.pivot"));
+        assert!(map_after.contains_key("pkg.order"));
+        assert!(map_after.contains_key("pkg.average"));
+
+        let lib_reindexed = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        assert!(find_similar_symbol(&lib_reindexed, "pkg.pivot", None, None).is_err());
+        let order_matches = find_similar_symbol(&lib_reindexed, "pkg.order", None, None).unwrap();
+        let order_names: Vec<&str> = order_matches
+            .symbols
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(order_names, vec!["pkg.average"]);
+
+        std::fs::write(
+            &init_py,
+            "def pivot(items):\n    return 1\n\ndef order(items):\n    return 2\n\ndef average(items):\n    return 3\n",
+        )
+        .unwrap();
+        opts.run_in(dir.path()).unwrap();
+        assert!(
+            !code_vec_path.is_file(),
+            "stale .code.vectors.bin must be removed when no cached vectors remain valid"
+        );
+    }
 }

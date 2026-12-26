@@ -19,6 +19,7 @@ mod symbol_reach;
 mod validators;
 
 pub(crate) use javascript_graph::normalized_path;
+pub(crate) use redundancy::is_explicit_default_kwarg;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
@@ -65,11 +66,6 @@ pub(super) enum UntangleKind {
     UnreadInitParam,
     DottedSymbolAlias,
     ReexportCompatModule,
-}
-
-/// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
-pub(crate) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
-    redundancy::is_explicit_default_kwarg(callee_leaf, kw_name)
 }
 
 /// Recompute the definition facts that drive unreferenced diagnostics. No caller
@@ -288,27 +284,14 @@ pub(crate) fn evaluate_file_local(
         )?);
     }
 
-    if !lookalikes.is_empty() {
-        let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = lookalikes
-            .iter()
-            .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
-            .collect();
-        for clone in lookalikes::workspace_duplicate_findings(
-            &clone_inputs,
-            &untangle_settings.duplicate_names(),
-        ) {
-            findings.push(Finding {
-                kind: UntangleKind::DuplicateDefinition,
-                places: clone
-                    .places
-                    .into_iter()
-                    .map(|(path, line)| FindingPlace::line(&path, line))
-                    .collect(),
-                evidence: clone.message,
-                symbol: Some(clone.symbol),
-            });
-        }
-    }
+    let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = lookalikes
+        .iter()
+        .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
+        .collect();
+    findings.extend(duplicate_definition_findings(
+        &clone_inputs,
+        &untangle_settings.duplicate_names(),
+    ));
 
     let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = helper_forms
         .iter()
@@ -461,34 +444,11 @@ fn collect_workspace_findings(
         }
     }
 
-    let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = files
-        .iter()
-        .filter(|file| {
-            !file.lookalikes.is_empty()
-                && file
-                    .python
-                    .as_ref()
-                    .is_some_and(|py| py.zone == crate::zones::Zone::Production)
-        })
-        .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
-        .collect();
-    if !clone_inputs.is_empty() {
-        for clone in lookalikes::workspace_duplicate_findings(
-            &clone_inputs,
-            &untangle_settings.duplicate_names(),
-        ) {
-            findings.push(Finding {
-                kind: UntangleKind::DuplicateDefinition,
-                places: clone
-                    .places
-                    .into_iter()
-                    .map(|(path, line)| FindingPlace::line(&path, line))
-                    .collect(),
-                evidence: clone.message,
-                symbol: Some(clone.symbol),
-            });
-        }
-    }
+    let clone_inputs = production_lookalike_inputs(&files);
+    findings.extend(duplicate_definition_findings(
+        &clone_inputs,
+        &untangle_settings.duplicate_names(),
+    ));
 
     let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = files
         .iter()
@@ -681,8 +641,10 @@ pub(crate) fn python_map_snapshot(
     }
 }
 
-fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
-    let clone_refs: Vec<(&str, &[lookalikes::Definition])> = files
+fn production_lookalike_inputs(
+    files: &[WorkspaceFileFacts],
+) -> Vec<(&str, &[lookalikes::Definition])> {
+    files
         .iter()
         .filter(|file| {
             !file.lookalikes.is_empty()
@@ -692,7 +654,30 @@ fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
                     .is_some_and(|py| py.zone == crate::zones::Zone::Production)
         })
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
-        .collect();
+        .collect()
+}
+
+fn duplicate_definition_findings(
+    clone_inputs: &[(&str, &[lookalikes::Definition])],
+    allowed_duplicates: &[&BTreeSet<String>],
+) -> Vec<Finding> {
+    lookalikes::workspace_duplicate_findings(clone_inputs, allowed_duplicates)
+        .into_iter()
+        .map(|clone| Finding {
+            kind: UntangleKind::DuplicateDefinition,
+            places: clone
+                .places
+                .into_iter()
+                .map(|(path, line)| FindingPlace::line(&path, line))
+                .collect(),
+            evidence: clone.message,
+            symbol: Some(clone.symbol),
+        })
+        .collect()
+}
+
+fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
+    let clone_refs = production_lookalike_inputs(files);
     lookalikes::workspace_duplicate_findings(&clone_refs, &[])
         .into_iter()
         .map(|clone| clone.message)

@@ -1,5 +1,7 @@
 //! What arithmetic, `NumPy` and a few built-in functions make from numbers and arrays.
 
+use std::cell::OnceCell;
+
 use ruff_python_ast::{self as ast, Expr, Operator};
 use xpd_models::{ArrayTransfer, Dtype, DtypeRule, Flag, NdimRule};
 
@@ -40,8 +42,16 @@ fn arithmetic(left: Option<Dtype>, right: Option<Dtype>, divides: bool) -> Optio
     }
 }
 
-fn broadcast(left: ArrayFact, right: ArrayFact) -> Option<u8> {
-    match (left.ndim?, right.ndim?) {
+fn promote(dtype: Option<Dtype>) -> Option<Dtype> {
+    match dtype {
+        Some(Dtype::Float64) => Some(Dtype::Float64),
+        Some(Dtype::RealFloat | Dtype::Int | Dtype::Real) => Some(Dtype::RealFloat),
+        Some(Dtype::Bool) | None => None,
+    }
+}
+
+fn broadcast(left: Option<u8>, right: Option<u8>) -> Option<u8> {
+    match (left?, right?) {
         (own, 0) | (0, own) => Some(own),
         (first, second) if first == second => Some(first),
         _ => None,
@@ -116,7 +126,7 @@ impl Eval<'_> {
                 ArrayFact {
                     array,
                     dtype: Some(Dtype::Bool),
-                    ndim: broadcast(left, right),
+                    ndim: broadcast(left.ndim, right.ndim),
                     finite: true,
                     ..ArrayFact::default()
                 }
@@ -153,7 +163,7 @@ impl Eval<'_> {
                     array,
                     sequence: array,
                     dtype: arithmetic(left.dtype, right.dtype, operation.op == Operator::Div),
-                    ndim: broadcast(left, right),
+                    ndim: broadcast(left.ndim, right.ndim),
                     finite: left.finite
                         && right.finite
                         && matches!(operation.op, Operator::Add | Operator::Sub | Operator::Mult),
@@ -223,60 +233,115 @@ impl Eval<'_> {
         call: &ast::ExprCall,
         receiver: Option<ArrayFact>,
     ) -> ArrayFact {
-        let argument = |position| {
+        let arg = |position: usize| {
             code::positional(call, position)
-                .map_or_else(ArrayFact::default, |argument| self.array_of(argument))
+                .map_or_else(ArrayFact::default, |expr| self.array_of(expr))
         };
-        let first = receiver.unwrap_or_else(|| argument(0));
-        if model.requires_ndim.is_some() && first.ndim != model.requires_ndim {
+        let first_cell = OnceCell::new();
+        let first = || *first_cell.get_or_init(|| receiver.unwrap_or_else(|| arg(0)));
+        if model.requires_ndim.is_some() && first().ndim != model.requires_ndim {
             return ArrayFact::default();
         }
-        let named = code::keyword(call, "dtype").and_then(dtype_of);
-        let dtype = match model.dtype {
-            DtypeRule::Is(dtype) => Some(dtype),
-            DtypeRule::Argument => first.dtype,
-            DtypeRule::Promoted => match first.dtype {
-                Some(Dtype::Float64) => Some(Dtype::Float64),
-                Some(Dtype::RealFloat | Dtype::Int | Dtype::Real) => Some(Dtype::RealFloat),
-                Some(Dtype::Bool) | None => None,
-            },
-            DtypeRule::Fill => argument(1).dtype,
-            DtypeRule::BothArguments => arithmetic(first.dtype, argument(1).dtype, false),
-            DtypeRule::Cast => code::positional(call, 0).and_then(dtype_of),
-            DtypeRule::Keyword if named.is_none() => return ArrayFact::default(),
-            DtypeRule::Keyword => named,
+        let second_cell = OnceCell::new();
+        let second = || *second_cell.get_or_init(|| arg(1));
+        let splat = code::passes_splat(call);
+        let clip_cell = OnceCell::new();
+        let clip = || {
+            clip_cell
+                .get_or_init(|| {
+                    let mut args = Vec::with_capacity(4);
+                    let first_arg = if receiver.is_some() || code::positional(call, 0).is_some() {
+                        first()
+                    } else {
+                        code::keyword(call, "a")
+                            .map_or_else(ArrayFact::default, |expr| self.array_of(expr))
+                    };
+                    args.push(first_arg);
+                    if let Some(expr) = code::positional(call, 1) {
+                        if !expr.is_none_literal_expr() {
+                            args.push(second());
+                        }
+                    } else if let Some(expr) = code::keyword(call, "a_min")
+                        .or_else(|| code::keyword(call, "min"))
+                        .filter(|expr| !expr.is_none_literal_expr())
+                    {
+                        args.push(self.array_of(expr));
+                    }
+                    let max = code::positional(call, 2)
+                        .or_else(|| code::keyword(call, "a_max"))
+                        .or_else(|| code::keyword(call, "max"));
+                    if let Some(expr) = max.filter(|expr| !expr.is_none_literal_expr()) {
+                        args.push(self.array_of(expr));
+                    }
+                    if splat {
+                        args.push(ArrayFact::default());
+                    }
+                    args
+                })
+                .as_slice()
         };
-        let shape = code::positional(call, 0).and_then(shape_ndim);
+        let named = code::keyword(call, "dtype").and_then(dtype_of);
+        let dtype = if model.dtype_keyword && named.is_some() {
+            named
+        } else {
+            match model.dtype {
+                DtypeRule::Is(dtype) => Some(dtype),
+                DtypeRule::Argument => first().dtype,
+                DtypeRule::Promoted => promote(first().dtype),
+                DtypeRule::Fill => second().dtype,
+                DtypeRule::BothArguments => (!splat)
+                    .then(|| arithmetic(first().dtype, second().dtype, false))
+                    .flatten(),
+                DtypeRule::PromotedBoth => (!splat)
+                    .then(|| promote(arithmetic(first().dtype, second().dtype, false)))
+                    .flatten(),
+                DtypeRule::Clip => clip()
+                    .iter()
+                    .map(|fact| fact.dtype)
+                    .reduce(|left, right| arithmetic(left, right, false))
+                    .flatten(),
+                DtypeRule::Cast => code::positional(call, 0).and_then(dtype_of),
+                DtypeRule::Keyword if named.is_none() => return ArrayFact::default(),
+                DtypeRule::Keyword => named,
+            }
+        };
+        let shape = || code::positional(call, 0).and_then(shape_ndim);
         let ndim = match model.ndim {
             NdimRule::Is(ndim) => Some(ndim),
-            NdimRule::Argument => first.ndim,
-            NdimRule::SecondArgument => argument(1).ndim,
-            NdimRule::ArgumentOrMatrix => first.ndim.or(Some(2)),
-            NdimRule::Shape => shape,
+            NdimRule::Argument => first().ndim,
+            NdimRule::SecondArgument => second().ndim,
+            NdimRule::BothArguments => (!splat)
+                .then(|| broadcast(first().ndim, second().ndim))
+                .flatten(),
+            NdimRule::Clip => clip()
+                .iter()
+                .map(|fact| fact.ndim)
+                .reduce(broadcast)
+                .flatten(),
+            NdimRule::ArgumentOrMatrix => first().ndim.or(Some(2)),
+            NdimRule::Shape => shape(),
             NdimRule::FlatWithoutAxis => match code::keyword(call, "axis") {
                 None => Some(1),
-                Some(_) => first.ndim,
+                Some(_) => first().ndim,
             },
             NdimRule::Literal => (code::positional(call, 0))
                 .and_then(literal_ndim)
-                .or(first.ndim),
+                .or_else(|| first().ndim),
         };
-        let flag = |rule, own| match rule {
+        let flag = |rule, own: fn(ArrayFact) -> bool| match rule {
             Flag::Always => true,
             Flag::Never => false,
-            Flag::Argument => own,
-            Flag::Shape => shape.is_some(),
+            Flag::Argument => own(first()),
+            Flag::BothArguments => own(first()) || own(second()),
+            Flag::Clip => clip().iter().copied().any(own),
+            Flag::Shape => shape().is_some(),
         };
         ArrayFact {
-            array: flag(model.array, first.array),
-            sequence: flag(model.sequence, first.sequence),
-            dtype: if model.dtype_keyword {
-                named.or(dtype)
-            } else {
-                dtype
-            },
+            array: flag(model.array, |fact| fact.array),
+            sequence: flag(model.sequence, |fact| fact.sequence),
+            dtype,
             ndim,
-            finite: flag(model.finite, first.finite),
+            finite: flag(model.finite, |fact| fact.finite),
         }
     }
 

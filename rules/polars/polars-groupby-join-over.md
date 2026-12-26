@@ -11,4 +11,4 @@ Three rows with non-null keys gave equal frames.
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to rewrite matching `join` and `group_by().agg()` calls into `with_columns(...over(...))`, or edit the query by hand when join keys or options differ.

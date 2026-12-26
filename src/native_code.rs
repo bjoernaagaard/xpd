@@ -6,7 +6,6 @@ use ast_grep_language::SupportLang;
 
 use crate::syntax::Node;
 
-/// Identifies the Go and Rust source parsers.
 pub(crate) fn is_go_rust(language: SupportLang) -> bool {
     matches!(language, SupportLang::Go | SupportLang::Rust)
 }

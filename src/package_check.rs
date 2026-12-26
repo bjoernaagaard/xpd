@@ -24,6 +24,7 @@ fn report(
     installed: &Distributions,
     configured: &[&str],
     seen: Option<&Seen>,
+    project: &Path,
 ) -> Option<String> {
     if installed.version(&check.package).is_some() {
         return None;
@@ -44,7 +45,7 @@ fn report(
             check
                 .message
                 .replace("{count}", &seen.count.to_string())
-                .replace("{first}", &seen.first()),
+                .replace("{first}", &seen.first_in(project)),
         ),
     }
 }
@@ -62,21 +63,27 @@ pub(crate) struct Seen {
 }
 
 impl Seen {
-    fn first(&self) -> String {
+    fn first_in(&self, project: &Path) -> String {
         let (path, line) = &self.first;
-        format!("{}:{line}", path.display())
+        let display = shown(path, project).to_string_lossy().replace('\\', "/");
+        format!("{display}:{line}")
     }
 }
 
 impl Calls {
     pub(crate) fn find(
         path: &Path,
+        project: Option<&Path>,
         root: &Root,
         applicable: &[&Pack],
         catalog: &Catalog,
         installed: Option<&Distributions>,
     ) -> Self {
         let mut calls = Self::default();
+        let stored_path = project.map_or_else(
+            || path.strip_prefix(".").unwrap_or(path).to_path_buf(),
+            |base| shown(path, base),
+        );
         for pack in applicable {
             if let Some(installed) = installed
                 && installed.version(&pack.module).is_none()
@@ -94,7 +101,7 @@ impl Calls {
                 if let Some(&line) = lines.iter().min() {
                     let seen = Seen {
                         count: lines.len(),
-                        first: (path.to_path_buf(), line),
+                        first: (stored_path.clone(), line),
                     };
                     calls.add((pack.module.clone(), check.id.clone()), seen);
                 }
@@ -153,6 +160,7 @@ pub(crate) fn missing(
     venv: &Venv,
     installed: &Distributions,
     project: &Path,
+    venv_origin: &Path,
     calls: &Calls,
 ) -> Result<Vec<Issue>> {
     let pyproject = nearest_pyproject(project)
@@ -164,8 +172,10 @@ pub(crate) fn missing(
         .transpose()?;
     let configured = pyproject.as_ref().map(|(_, text)| configured_tools(text));
     let configured = configured.as_deref().unwrap_or_default();
-    let file = pyproject.as_ref().map_or(venv.root(), |(path, _)| path);
-    let file = shown(file, project);
+    let file = match pyproject.as_ref() {
+        Some((path, _)) => shown(path, project),
+        None => shown(venv.root(), venv_origin),
+    };
     Ok(catalog
         .packs
         .iter()
@@ -176,7 +186,13 @@ pub(crate) fn missing(
                 .map(move |check| (pack.as_ref(), check))
         })
         .filter_map(|(pack, check)| {
-            let message = report(check, installed, configured, calls.get(pack, check))?;
+            let message = report(
+                check,
+                installed,
+                configured,
+                calls.get(pack, check),
+                project,
+            )?;
             Some(Issue {
                 id: RuleId::qualified(&pack.module, &check.id),
                 category: crate::category::RuleCategory::Default(pack.default_category),
@@ -214,7 +230,22 @@ fn configured_tools(pyproject: &str) -> Vec<&str> {
         .collect()
 }
 
-/// `path` relative to `project` when it is inside it, as the other issues show their files.
+/// `path` relative to `project` when it is inside it, without a leading `./`, matching how
+/// tracked files are formatted across live and snapshot trees.
 fn shown(path: &Path, project: &Path) -> PathBuf {
-    path.strip_prefix(project).unwrap_or(path).to_path_buf()
+    let relative = if let Ok(stripped) = path.strip_prefix(project) {
+        stripped.to_path_buf()
+    } else if path.is_absolute()
+        && let (Ok(real_path), Ok(real_project)) =
+            (fs::canonicalize(path), fs::canonicalize(project))
+        && let Ok(stripped) = real_path.strip_prefix(&real_project)
+    {
+        stripped.to_path_buf()
+    } else {
+        path.to_path_buf()
+    };
+    relative
+        .strip_prefix(".")
+        .unwrap_or(&relative)
+        .to_path_buf()
 }

@@ -1,0 +1,4 @@
+id: numpy-function
+language: python
+rule:
+  regex: '^(np|numpy)\.(array|asarray|asanyarray|sum|nansum|prod|nanprod|max|min|amax|amin|nanmax|nanmin|argmax|argmin|ptp|mean|nanmean|median|nanmedian|std|nanstd|var|nanvar|average|any|all|unique|sort|cumsum|concatenate|stack|vstack|hstack|column_stack|dstack|isnan|isfinite|abs)$'

@@ -2,7 +2,7 @@ A list comprehension or a loop over a column runs Python once for every value, w
 
 ```diff lang="python"
 -names = [name.upper() for name in df["name"]]
-+names = df["name"].str.upper()
++names = df["name"].str.upper().tolist()
 ```
 
 ## What the rule reports
@@ -13,4 +13,4 @@ The rule reports `[v.upper() for v in df["s"]]`, and a `for` loop over a column 
 
 `xpd check --fix --unsafe-fixes` rewrites simple string-method comprehensions (`[v.upper() for v in df["s"]]`) to `df["s"].str.upper().tolist()`. Other comprehensions and `for` loops remain manual.
 
-The result is a Series with row labels instead of a Python list. Call `tolist` only where the next step needs a list.
+Drop `.tolist()` when the next step accepts a Series with row labels instead of a Python list.

@@ -1,0 +1,18 @@
+id: sklearn-metrics-symbol
+language: python
+rule:
+  any:
+    - kind: attribute
+      has: { field: object, regex: '^(sklearn\.)?metrics$' }
+    - kind: identifier
+      pattern: $SYM
+      inside:
+        kind: module
+        stopBy: end
+        has:
+          stopBy: end
+          kind: import_from_statement
+          has: { field: module_name, regex: '^sklearn\.metrics$' }
+          any:
+            - has: { stopBy: end, kind: identifier, pattern: $SYM }
+            - has: { kind: wildcard_import }

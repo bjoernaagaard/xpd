@@ -1,0 +1,8 @@
+id: rtol-only
+language: python
+rule:
+  all:
+    - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
+    - matches: no-assert-message
+    - matches: first-two-plain
+    - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain-argument }, { regex: '^rtol\s*=' }] } } }

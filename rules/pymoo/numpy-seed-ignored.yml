@@ -8,30 +8,6 @@ rule:
     kind: module
     stopBy: end
     has: { stopBy: end, matches: unseeded-minimize }
-utils:
-  unseeded-minimize:
-    kind: call
-    all:
-      - has: { field: function, regex: '^minimize$' }
-      - not:
-          any:
-            - has: { field: arguments, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
-            - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(random_state|random_seed)$' } } }
-            - has: { field: arguments, has: { kind: dictionary_splat } }
-            - has: { field: arguments, has: { kind: list_splat } }
-      - matches: pymoo-minimize
-      - not:
-          all:
-            - has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, kind: identifier, pattern: $SEEDED } }
-            - inside:
-                kind: module
-                stopBy: end
-                has:
-                  stopBy: end
-                  kind: assignment
-                  all:
-                    - has: { field: left, pattern: $SEEDED }
-                    - has: { field: right, has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: '^seed$' } } }
 metadata: { since: "0.6.1.6", fix: unsafe, structuralFix: pymoo-seed-minimize }
 ---
 id: numpy-seed-ignored

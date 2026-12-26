@@ -1,0 +1,13 @@
+id: sets-plotly-template
+language: python
+utils:
+  pio-mod: { matches: { pio: { ALIAS: { pattern: $PIO } } } }
+  px-mod: { matches: { px: { ALIAS: { pattern: $PX } } } }
+rule:
+  kind: assignment
+  has:
+    field: left
+    kind: attribute
+    any:
+      - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio-mod } }] } }]
+      - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: px-mod } }] } }]

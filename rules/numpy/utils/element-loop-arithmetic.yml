@@ -1,0 +1,4 @@
+id: element-loop-arithmetic
+language: python
+rule:
+  not: { any: [{ matches: element-loop-not-arithmetic }, { has: { stopBy: end, matches: element-loop-not-arithmetic } }] }

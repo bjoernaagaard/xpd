@@ -1,0 +1,6 @@
+id: numpy-comparison
+language: python
+rule:
+  kind: comparison_operator
+  not: { regex: '\b(in|is)\b' }
+  has: { matches: numpy-call }

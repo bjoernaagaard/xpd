@@ -149,10 +149,6 @@ impl<'r, 'a> Reader<'r, 'a> {
         }
     }
 
-    fn line(node: PyNode<'_>) -> usize {
-        node.line()
-    }
-
     /// The column names an index stands for, or `None` when the file computes them.
     fn names(&self, node: PyNode<'r>, depth: usize) -> Option<Vec<String>> {
         if depth > DEEPEST_NAME {
@@ -243,7 +239,7 @@ impl<'r, 'a> Reader<'r, 'a> {
     }
 
     pub(super) fn read(self) -> StepBody {
-        let line = Self::line(*self.function);
+        let line = self.function.line();
         let span = (self.function.field(SynField::Name))
             .map_or_else(|| self.function.range(), xpd_python::PyNode::range);
         let mut found = Found::default();
@@ -284,7 +280,7 @@ impl<'r, 'a> Reader<'r, 'a> {
             .field(SynField::Function)
             .and_then(|f| f.field(SynField::Attribute));
         let method = method.unwrap_or(*call);
-        let line = Self::line(method);
+        let line = method.line();
         let mut found = Found::default();
         for (name, value) in keywords(*call) {
             let expression = lambda_body(value);
@@ -531,7 +527,7 @@ impl<'r, 'a> Reader<'r, 'a> {
     fn record_write(name: String, node: PyNode<'r>, way: Way, found: &mut Found) {
         found.writes.push(Write {
             name,
-            line: Self::line(node),
+            line: node.line(),
             span: node.range(),
             way,
         });

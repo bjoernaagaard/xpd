@@ -9,8 +9,6 @@ rule:
     - kind: import_statement
       regex: '^import\s+linearmodels\.utility\b'
   not: { matches: expected-to-raise }
-utils:
-  lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 metadata:
   since: "4.18"
   fixPlan:

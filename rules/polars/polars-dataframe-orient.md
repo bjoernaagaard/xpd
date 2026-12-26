@@ -11,4 +11,4 @@ Inferred first row (1, 3). Explicit row orientation gave (1, 2).
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to add `orient="row"` to the `DataFrame` call, or set `orient="col"` by hand if the nested lists represent columns.

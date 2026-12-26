@@ -11,37 +11,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  mask:
-    any:
-      - { kind: comparison_operator, matches: two-operands }
-      - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }
-  two-operands:
-    all:
-      - not: { has: { nthChild: 3 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
-  masks-and:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^and$' } }]
-  masks-or:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^or$' } }]
-  not-mask:
-    kind: not_operator
-    has: { field: argument, matches: mask }
-  simple-chain:
-    kind: comparison_operator
-    all:
-      - has: { nthChild: 1, matches: simple }
-      - has: { nthChild: 2, matches: simple }
-      - has: { nthChild: 3, matches: simple }
-      - not: { has: { nthChild: 4 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
   compares-x:
     any:
       - { kind: comparison_operator, has: { pattern: $X } }
@@ -72,37 +41,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  mask:
-    any:
-      - { kind: comparison_operator, matches: two-operands }
-      - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }
-  two-operands:
-    all:
-      - not: { has: { nthChild: 3 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
-  masks-and:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^and$' } }]
-  masks-or:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^or$' } }]
-  not-mask:
-    kind: not_operator
-    has: { field: argument, matches: mask }
-  simple-chain:
-    kind: comparison_operator
-    all:
-      - has: { nthChild: 1, matches: simple }
-      - has: { nthChild: 2, matches: simple }
-      - has: { nthChild: 3, matches: simple }
-      - not: { has: { nthChild: 4 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
   compares-x:
     any:
       - { kind: comparison_operator, has: { pattern: $X } }
@@ -133,37 +71,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  mask:
-    any:
-      - { kind: comparison_operator, matches: two-operands }
-      - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }
-  two-operands:
-    all:
-      - not: { has: { nthChild: 3 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
-  masks-and:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^and$' } }]
-  masks-or:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^or$' } }]
-  not-mask:
-    kind: not_operator
-    has: { field: argument, matches: mask }
-  simple-chain:
-    kind: comparison_operator
-    all:
-      - has: { nthChild: 1, matches: simple }
-      - has: { nthChild: 2, matches: simple }
-      - has: { nthChild: 3, matches: simple }
-      - not: { has: { nthChild: 4 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
   compares-x:
     any:
       - { kind: comparison_operator, has: { pattern: $X } }
@@ -193,37 +100,6 @@ rule:
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  mask:
-    any:
-      - { kind: comparison_operator, matches: two-operands }
-      - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }
-  two-operands:
-    all:
-      - not: { has: { nthChild: 3 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
-  masks-and:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^and$' } }]
-  masks-or:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^or$' } }]
-  not-mask:
-    kind: not_operator
-    has: { field: argument, matches: mask }
-  simple-chain:
-    kind: comparison_operator
-    all:
-      - has: { nthChild: 1, matches: simple }
-      - has: { nthChild: 2, matches: simple }
-      - has: { nthChild: 3, matches: simple }
-      - not: { has: { nthChild: 4 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
   compares-x:
     any:
       - { kind: comparison_operator, has: { pattern: $X } }
@@ -261,42 +137,6 @@ rule:
           - has: { stopBy: end, kind: comparison_operator, has: { pattern: $X } }
 constraints:
   X: { any: [{ kind: identifier }, { kind: attribute }] }
-utils:
-  mask:
-    any:
-      - { kind: comparison_operator, matches: two-operands }
-      - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }
-  two-operands:
-    all:
-      - not: { has: { nthChild: 3 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
-  masks-and:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^and$' } }]
-  masks-or:
-    kind: boolean_operator
-    all: [{ has: { field: left, matches: mask } }, { has: { field: right, matches: mask } }, { has: { field: operator, regex: '^or$' } }]
-  not-mask:
-    kind: not_operator
-    has: { field: argument, matches: mask }
-  simple-chain:
-    kind: comparison_operator
-    all:
-      - has: { nthChild: 1, matches: simple }
-      - has: { nthChild: 2, matches: simple }
-      - has: { nthChild: 3, matches: simple }
-      - not: { has: { nthChild: 4 } }
-      - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }
-  compares-x:
-    any:
-      - { kind: comparison_operator, has: { pattern: $X } }
-      - has: { stopBy: end, kind: comparison_operator, has: { pattern: $X } }
 metadata:
   fixPlan:
     kind: replaceNode

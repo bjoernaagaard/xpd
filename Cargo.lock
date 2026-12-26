@@ -4161,7 +4161,7 @@ dependencies = [
 
 [[package]]
 name = "xpd"
-version = "12.4.0"
+version = "12.4.1"
 dependencies = [
  "annotate-snippets",
  "anstream",
@@ -4271,7 +4271,6 @@ dependencies = [
  "regex-automata",
  "ruff_diagnostics",
  "rustc-hash",
- "serde_json",
  "xpd_fix",
  "xpd_python",
  "xpd_rule_compiler",

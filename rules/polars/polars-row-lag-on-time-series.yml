@@ -11,31 +11,6 @@ rule:
         - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }
         - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^n$' } }, { has: { field: value, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }] } }
     - matches: unregularized-polars-time
-utils:
-  polars-time-evidence:
-    any:
-      - regex: '\b(datetime_range|date_range)\s*\('
-      - regex: '\bpl\.(Datetime|Date)\b'
-      - regex: '\.str\.(to_datetime|to_date|strptime)\s*\('
-      - regex: '\.sort\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-  polars-regularized:
-    regex: '\.(upsample|group_by_dynamic|join_asof)\s*\('
-  unregularized-polars-time:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: polars-time-evidence
-            - not: { matches: polars-regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: polars-time-evidence
-                - not: { matches: polars-regularized }
 metadata:
   fixPlan:
     kind: chainReceiverMethod
@@ -60,31 +35,6 @@ rule:
                 - has: { field: name, regex: '^window_size$' }
                 - has: { field: value, kind: integer }
     - matches: unregularized-polars-time
-utils:
-  polars-time-evidence:
-    any:
-      - regex: '\b(datetime_range|date_range)\s*\('
-      - regex: '\bpl\.(Datetime|Date)\b'
-      - regex: '\.str\.(to_datetime|to_date|strptime)\s*\('
-      - regex: '\.sort\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-  polars-regularized:
-    regex: '\.(upsample|group_by_dynamic|join_asof)\s*\('
-  unregularized-polars-time:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: polars-time-evidence
-            - not: { matches: polars-regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: polars-time-evidence
-                - not: { matches: polars-regularized }
 metadata:
   fixPlan:
     kind: chainReceiverMethod

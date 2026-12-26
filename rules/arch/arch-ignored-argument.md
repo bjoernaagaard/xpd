@@ -30,8 +30,8 @@ asks for.
 | `rng=` on `forecast` | `method="bootstrap"` |
 
 The rule leaves alone a value that changes nothing in a GARCH model either, such as `o=0`, `q=0`
-or `power=2.0`. It also leaves alone `lags=0`, `x=None`, and a `mean` or a `vol` that is a
-variable. A call with three or more positional arguments is left alone, because its `mean` may
+or `power=2.0`. It also leaves alone `lags=0`, `x=None`, a `mean` or a `vol` that is a
+variable, and `max_lags` calls inside `pytest.raises` or `assertRaises` blocks. A call with three or more positional arguments is left alone, because its `mean` may
 be positional.
 
 The forecast checks also work on receivers whose type the file does not establish. They skip volatility-process calls with four positional arguments.
@@ -85,6 +85,6 @@ The public code had 21 reports, and none had wrong advice.
 | 2 | `lags=1` with `mean="constant"` |
 | 1 | a `method` beside `lags=8` |
 
-Of the 10 reports on arch's own code, one is a test that passes `max_lags=2.5` to check that it
-raises, and its advice is wrong. The other nine are in tests and in the
+Of the 10 reports on arch's own code in the initial corpus, one was a `pytest.raises` test that passes `max_lags=2.5` to check that it
+raises. The `max_lags` check now skips calls inside `pytest.raises` and `assertRaises` blocks. The other nine were in tests and in the
 documentation page on volatility forecasts.

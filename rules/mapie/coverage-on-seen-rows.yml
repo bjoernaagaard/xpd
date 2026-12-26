@@ -33,21 +33,6 @@ rule:
 constraints:
   X: { kind: identifier }
   M: { kind: identifier }
-utils:
-  coverage-scored:
-    any:
-      - inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' } }
-      - all:
-          - inside: { kind: assignment, has: { field: left, has: { nthChild: 2, kind: identifier, pattern: $P } } }
-          - inside:
-              any: [{ kind: function_definition }, { kind: module }]
-              stopBy: { kind: function_definition }
-              has:
-                stopBy: end
-                kind: call
-                all:
-                  - has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' }
-                  - has: { field: arguments, has: { stopBy: end, pattern: $P } }
 metadata:
   fixPlan:
     kind: injectCallArg
@@ -90,21 +75,6 @@ rule:
 constraints:
   X: { kind: identifier }
   M: { kind: identifier }
-utils:
-  coverage-scored:
-    any:
-      - inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' } }
-      - all:
-          - inside: { kind: assignment, has: { field: left, has: { nthChild: 2, kind: identifier, pattern: $P } } }
-          - inside:
-              any: [{ kind: function_definition }, { kind: module }]
-              stopBy: { kind: function_definition }
-              has:
-                stopBy: end
-                kind: call
-                all:
-                  - has: { field: function, regex: '(^|\.)((regression|classification)_(coverage_score|ssc|ssc_score)|regression_mwi_score|hsic)$' }
-                  - has: { field: arguments, has: { stopBy: end, pattern: $P } }
 metadata:
   fixPlan:
     kind: injectCallArg

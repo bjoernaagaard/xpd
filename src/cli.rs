@@ -31,7 +31,7 @@ const EQUIV_PY: &str = include_str!("../py/equiv.py");
 const CHECK_FAILED: u8 = 2;
 
 /// Guidance shown when `xpd find` surfaces a package not installed in the active environment.
-pub(crate) const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
+const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
 
 /// Upper bound on default Rayon worker threads when neither `--jobs` nor `RAYON_NUM_THREADS` is set.
 const DEFAULT_MAX_THREADS: usize = 8;
@@ -650,7 +650,8 @@ pub fn run() -> ExitCode {
         Cmd::Lsp => lsp::run(),
         Cmd::Completions { shell } => run_completions(shell),
         Cmd::Commands => {
-            output::print_out(&format!("{}\n", crate::commands::to_json(Cli::command())))
+            println!("{}", crate::commands::to_json(Cli::command()));
+            ExitCode::SUCCESS
         }
         Cmd::Catalog(options) => command_result(catalog_cmd(options, default_format)),
     }
@@ -719,6 +720,7 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
     if try_exact && let Some(name) = query.as_deref() {
         if let Some(mut entry) = index::api(&entries, name)? {
             entry.keywords.clear();
+            entry.code_hash = None;
             if categories {
                 entry.categories =
                     entries.entry_categories(&catalog::current_categories()?, &entry);
@@ -781,8 +783,8 @@ fn command_result(result: Result<ExitCode>) -> ExitCode {
     })
 }
 
-fn annotate_installed_packages(found: &mut index::Matches) {
-    let Some(venv) = venv::Venv::find() else {
+pub(crate) fn annotate_installed_with_venv(venv: Option<venv::Venv>, found: &mut index::Matches) {
+    let Some(venv) = venv else {
         return;
     };
     let distributions = venv.distributions();
@@ -817,10 +819,11 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.calls.clear();
             entry.return_expression = None;
             entry.recursions.clear();
+            entry.code_hash = None;
             entry.summary = first_paragraph(&entry.summary);
         }
     }
-    annotate_installed_packages(&mut found);
+    annotate_installed_with_venv(venv::Venv::find(), &mut found);
     match format {
         Format::Json => println!("{}", serde_json::to_string(&found)?),
         Format::Text => {
@@ -853,11 +856,11 @@ fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
         categories,
     } = options;
     let format = format.unwrap_or(default);
-    let session = Session {
-        root: std::env::current_dir().unwrap_or_default(),
+    let session = Session::with_filters(
+        std::env::current_dir().unwrap_or_default(),
         config,
-        filters: Filters { rules, severity },
-    };
+        Filters { rules, severity },
+    );
     let catalog = session.catalog(builtin)?;
     let selected = catalog.entries_in(category, categories)?;
     match format {
@@ -1033,11 +1036,11 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     } else {
         Applicability::Safe
     };
-    let session = Session {
-        root: std::env::current_dir()?,
+    let session = Session::with_filters(
+        std::env::current_dir()?,
         config,
-        filters: Filters { rules, severity },
-    };
+        Filters { rules, severity },
+    );
     let Checked { workspace, report } = if review {
         session.review(&paths, allowed)?
     } else if fix {

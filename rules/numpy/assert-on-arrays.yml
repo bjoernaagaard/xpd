@@ -23,37 +23,6 @@ rule:
   matches: rtol-only
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  no-message: { not: { has: { nthChild: 2 } } }
-  first-two-plain:
-    has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-  rtol-only:
-    all:
-      - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain }, { regex: '^rtol\s*=' }] } } }
-  atol-only:
-    all:
-      - pattern: "assert $NP.allclose($A, $B, atol=$T)"
-      - matches: no-message
-      - matches: first-two-plain
-  both-tolerances:
-    all:
-      - any:
-          - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
-          - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, $R, $T)"
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }] } }
-  string-message:
-    all:
-      - pattern: "assert $NP.allclose($A, $B), $M"
-      - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
-      - matches: first-two-plain
 fix: $NP.testing.assert_allclose($A, $B, rtol=$R, atol=1e-08, equal_nan=False)
 metadata: { fix: unsafe }
 ---
@@ -66,37 +35,6 @@ rule:
   matches: atol-only
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  no-message: { not: { has: { nthChild: 2 } } }
-  first-two-plain:
-    has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-  rtol-only:
-    all:
-      - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain }, { regex: '^rtol\s*=' }] } } }
-  atol-only:
-    all:
-      - pattern: "assert $NP.allclose($A, $B, atol=$T)"
-      - matches: no-message
-      - matches: first-two-plain
-  both-tolerances:
-    all:
-      - any:
-          - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
-          - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, $R, $T)"
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }] } }
-  string-message:
-    all:
-      - pattern: "assert $NP.allclose($A, $B), $M"
-      - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
-      - matches: first-two-plain
 fix: $NP.testing.assert_allclose($A, $B, rtol=1e-05, atol=$T, equal_nan=False)
 metadata: { fix: unsafe }
 ---
@@ -113,37 +51,6 @@ rule:
   matches: both-tolerances
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  no-message: { not: { has: { nthChild: 2 } } }
-  first-two-plain:
-    has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-  rtol-only:
-    all:
-      - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain }, { regex: '^rtol\s*=' }] } } }
-  atol-only:
-    all:
-      - pattern: "assert $NP.allclose($A, $B, atol=$T)"
-      - matches: no-message
-      - matches: first-two-plain
-  both-tolerances:
-    all:
-      - any:
-          - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
-          - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, $R, $T)"
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }] } }
-  string-message:
-    all:
-      - pattern: "assert $NP.allclose($A, $B), $M"
-      - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
-      - matches: first-two-plain
 fix: $NP.testing.assert_allclose($A, $B, rtol=$R, atol=$T, equal_nan=False)
 metadata: { fix: unsafe }
 ---
@@ -153,40 +60,9 @@ severity: warning
 message: A failed assert on $NP.allclose reports only False. Write $NP.testing.assert_allclose($A, $B, rtol=1e-05, atol=1e-08, equal_nan=False, err_msg=$M), which keeps the tolerances and shows the differing elements.
 rule:
   pattern: "assert $NP.allclose($A, $B), $M"
-  matches: string-message
+  matches: allclose-string-message
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  no-message: { not: { has: { nthChild: 2 } } }
-  first-two-plain:
-    has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-  rtol-only:
-    all:
-      - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain }, { regex: '^rtol\s*=' }] } } }
-  atol-only:
-    all:
-      - pattern: "assert $NP.allclose($A, $B, atol=$T)"
-      - matches: no-message
-      - matches: first-two-plain
-  both-tolerances:
-    all:
-      - any:
-          - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
-          - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, $R, $T)"
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }] } }
-  string-message:
-    all:
-      - pattern: "assert $NP.allclose($A, $B), $M"
-      - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
-      - matches: first-two-plain
 fix: $NP.testing.assert_allclose($A, $B, rtol=1e-05, atol=1e-08, equal_nan=False, err_msg=$M)
 metadata: { fix: unsafe }
 ---
@@ -199,44 +75,13 @@ rule:
   has: { nthChild: 1, pattern: $NP.allclose($$$ARGS) }
   not:
     any:
-      - all: [{ pattern: "assert $NP.allclose($A, $B)" }, { matches: no-message }]
+      - all: [{ pattern: "assert $NP.allclose($A, $B)" }, { matches: no-assert-message }]
       - matches: rtol-only
       - matches: atol-only
       - matches: both-tolerances
-      - matches: string-message
+      - matches: allclose-string-message
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  no-message: { not: { has: { nthChild: 2 } } }
-  first-two-plain:
-    has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-  rtol-only:
-    all:
-      - any: [{ pattern: "assert $NP.allclose($A, $B, rtol=$R)" }, { pattern: "assert $NP.allclose($A, $B, $R)" }]
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, has: { nthChild: 3, any: [{ matches: plain }, { regex: '^rtol\s*=' }] } } }
-  atol-only:
-    all:
-      - pattern: "assert $NP.allclose($A, $B, atol=$T)"
-      - matches: no-message
-      - matches: first-two-plain
-  both-tolerances:
-    all:
-      - any:
-          - pattern: "assert $NP.allclose($A, $B, rtol=$R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, atol=$T, rtol=$R)"
-          - pattern: "assert $NP.allclose($A, $B, $R, atol=$T)"
-          - pattern: "assert $NP.allclose($A, $B, $R, $T)"
-      - matches: no-message
-      - matches: first-two-plain
-      - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 3, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }, { has: { nthChild: 4, any: [{ matches: plain }, { regex: '^(rtol|atol)\s*=' }] } }] } }
-  string-message:
-    all:
-      - pattern: "assert $NP.allclose($A, $B), $M"
-      - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
-      - matches: first-two-plain
 metadata:
   fixPlan:
     kind: replaceNode
@@ -277,24 +122,9 @@ rule:
   any:
     - pattern: "assert $NP.array_equal($A, $B), $M"
     - pattern: "assert $NP.all($A == $B), $M"
-  matches: string-message
+  matches: array-equal-string-message
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  string: { any: [{ kind: string }, { kind: concatenated_string }] }
-  string-message:
-    all:
-      - any:
-          - all:
-              - pattern: "assert $NP.array_equal($A, $B), $M"
-              - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-          - pattern: "assert $NP.all($A == $B), $M"
-      - has: { nthChild: 2, matches: string }
-  string-message-method:
-    all:
-      - pattern: "assert ($A == $B).all(), $M"
-      - has: { nthChild: 2, matches: string }
 fix: $NP.testing.assert_array_equal($A, $B, err_msg=$M)
 metadata: { fix: unsafe }
 ---
@@ -304,22 +134,7 @@ severity: warning
 message: A failed assert on (a == b).all() reports only False. Write np.testing.assert_array_equal($A, $B, err_msg=$M), which shows the differing elements.
 rule:
   pattern: "assert ($A == $B).all(), $M"
-  matches: string-message-method
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  string: { any: [{ kind: string }, { kind: concatenated_string }] }
-  string-message:
-    all:
-      - any:
-          - all:
-              - pattern: "assert $NP.array_equal($A, $B), $M"
-              - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-          - pattern: "assert $NP.all($A == $B), $M"
-      - has: { nthChild: 2, matches: string }
-  string-message-method:
-    all:
-      - pattern: "assert ($A == $B).all(), $M"
-      - has: { nthChild: 2, matches: string }
+  matches: array-equal-string-message-method
 fix: np.testing.assert_array_equal($A, $B, err_msg=$M)
 metadata: { fix: unsafe }
 ---
@@ -343,25 +158,10 @@ rule:
               - pattern: assert $NP.all($A == $B)
               - pattern: assert ($A == $B).all()
           - not: { has: { nthChild: 2 } }
-      - matches: string-message
-      - matches: string-message-method
+      - matches: array-equal-string-message
+      - matches: array-equal-string-message-method
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  plain: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  string: { any: [{ kind: string }, { kind: concatenated_string }] }
-  string-message:
-    all:
-      - any:
-          - all:
-              - pattern: "assert $NP.array_equal($A, $B), $M"
-              - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain } }, { has: { nthChild: 2, matches: plain } }] } }
-          - pattern: "assert $NP.all($A == $B), $M"
-      - has: { nthChild: 2, matches: string }
-  string-message-method:
-    all:
-      - pattern: "assert ($A == $B).all(), $M"
-      - has: { nthChild: 2, matches: string }
 metadata:
   fixPlan:
     kind: replaceNode

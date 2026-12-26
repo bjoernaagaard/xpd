@@ -3431,8 +3431,7 @@
         ],
         "callable": "class",
         "category": "features",
-        "role": "fit or apply a feature transform to model inputs",
-        "rules": []
+        "role": "fit or apply a feature transform to model inputs"
       },
       "sklego.preprocessing.PandasTypeSelector": {
         "aliases": [

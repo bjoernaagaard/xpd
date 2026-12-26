@@ -16,6 +16,15 @@ use super::surfaces::{InputStamp, RULES_URI, collect_rule_inputs};
 /// How often an open subscription checks the project's rule files for changes.
 const RULE_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
+fn rule_poll_interval() -> Duration {
+    std::env::var("XPD_TEST_RULE_POLL_MS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .map_or(RULE_POLL_INTERVAL, |ms| {
+            Duration::from_millis(ms.clamp(10, 1000))
+        })
+}
+
 /// State that one server connection shares between its subscriptions.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Subscriptions {
@@ -84,7 +93,7 @@ async fn report_changes(
     mut known: Option<Vec<InputStamp>>,
     sink: &SubscriptionSink,
 ) -> Result<(), McpError> {
-    let mut ticks = tokio::time::interval(RULE_POLL_INTERVAL);
+    let mut ticks = tokio::time::interval(rule_poll_interval());
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;

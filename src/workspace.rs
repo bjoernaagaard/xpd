@@ -14,7 +14,7 @@ use crate::pack;
 use crate::package_check::{self, Calls};
 use crate::report::Issue;
 use crate::scan::{self, Fixed, Linted, Scanned};
-use crate::service::Session;
+use crate::service::{Session, SessionVenv};
 use crate::settings::Settings;
 use crate::source::{File, language_of};
 use crate::style::Style;
@@ -27,6 +27,7 @@ pub(crate) struct Workspace {
     pub(crate) settings: Settings,
     pub(crate) catalog: Arc<Catalog>,
     environment: Inventory,
+    venv_origin: Option<PathBuf>,
 }
 
 impl Workspace {
@@ -290,6 +291,7 @@ impl Workspace {
             },
             catalog: Arc::new(Catalog::load(None, None, style)?),
             environment: None,
+            venv_origin: None,
         })
     }
 
@@ -330,7 +332,14 @@ impl Workspace {
         self.environment.as_ref().map_or_else(
             || Ok(Vec::new()),
             |(venv, installed)| {
-                package_check::missing(&self.catalog, venv, installed, &self.root, calls)
+                package_check::missing(
+                    &self.catalog,
+                    venv,
+                    installed,
+                    &self.root,
+                    self.venv_origin.as_deref().unwrap_or(&self.root),
+                    calls,
+                )
             },
         )
     }
@@ -353,6 +362,7 @@ struct CheckContext {
     root: PathBuf,
     settings: Settings,
     environment: Inventory,
+    venv_origin: Option<PathBuf>,
     config: Option<PathBuf>,
     catalog: Catalog,
     selected: Option<HashSet<&'static str>>,
@@ -383,6 +393,7 @@ impl CheckContext {
             settings: self.settings,
             catalog: Arc::new(self.catalog),
             environment: self.environment,
+            venv_origin: self.venv_origin,
         }
     }
 }
@@ -492,22 +503,15 @@ fn reconcile_python_workspace_issues(
         && paths.iter().any(|p| {
             std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
         });
-    if covers_root {
-        let parsed_ws =
-            crate::codemod::python_workspace::parse_python_workspace(root, files, sources);
-        if has_py_ws_candidates {
-            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
-                root, &parsed_ws, issues,
-            );
-        }
-        if has_generic_verb {
-            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
-                root, &parsed_ws, issues,
-            );
-        }
-        return keep_parsed.then_some(parsed_ws);
-    }
-    if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
+    let (base, mut parsed_ws) = if covers_root {
+        (
+            root,
+            crate::codemod::python_workspace::parse_python_workspace(root, files, sources),
+        )
+    } else {
+        let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) else {
+            return None;
+        };
         let ws_files: Vec<PathBuf> = all_py
             .iter()
             .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
@@ -516,27 +520,27 @@ fn reconcile_python_workspace_issues(
             .par_iter()
             .map(|p| std::fs::read_to_string(p).ok())
             .collect();
-        let mut parsed_ws = crate::codemod::python_workspace::parse_python_workspace(
-            &ws_root,
-            &ws_files,
-            &ws_sources,
+        (
+            ws_root.as_path(),
+            crate::codemod::python_workspace::parse_python_workspace(
+                &ws_root,
+                &ws_files,
+                &ws_sources,
+            ),
+        )
+    };
+    if has_py_ws_candidates {
+        crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
+            base, &parsed_ws, issues,
         );
-        if has_py_ws_candidates {
-            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
-                &ws_root, &parsed_ws, issues,
-            );
-        }
-        if has_generic_verb {
-            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
-                &ws_root, &parsed_ws, issues,
-            );
-        }
-        if ws_root != root {
-            parsed_ws.abs_by_shown.clear();
-        }
-        return keep_parsed.then_some(parsed_ws);
     }
-    None
+    if has_generic_verb {
+        crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(base, &parsed_ws, issues);
+    }
+    if base != root {
+        parsed_ws.abs_by_shown.clear();
+    }
+    keep_parsed.then_some(parsed_ws)
 }
 
 fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckContext> {
@@ -544,7 +548,11 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
 
     let root = session.root.clone();
     let settings = Settings::find(&root)?;
-    let environment = inventory(Venv::find_from(&root));
+    let (venv, venv_origin) = match &session.venv {
+        SessionVenv::Auto => (Venv::find_from(&root), None),
+        SessionVenv::Fixed { venv, origin } => (venv.clone(), Some(origin.clone())),
+    };
+    let environment = inventory(venv);
     let installed = distributions(&environment);
     let config = Catalog::config(&root, session.config.as_deref())?;
     let (catalog, selected) = Catalog::check_local(
@@ -568,6 +576,7 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
         root,
         settings,
         environment,
+        venv_origin,
         config,
         catalog,
         selected,
@@ -708,6 +717,7 @@ impl WorkspaceCache {
             settings,
             catalog,
             environment,
+            venv_origin: None,
         });
         Ok((
             LoadedWorkspace {

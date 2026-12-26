@@ -46,38 +46,6 @@ rule:
     - not: { matches: expected-to-warn }
 utils:
   expected-to-warn: { inside: { kind: with_statement, stopBy: end, has: { kind: with_clause, regex: '\b(raises|warns|assertRaises|assertRaisesRegex|assertWarns|assertWarnsRegex)\b' } } }
-  get-on-a-result:
-    kind: call
-    all:
-      - has:
-          field: function
-          kind: attribute
-          all:
-            - has: { field: attribute, regex: '^get$' }
-            - has:
-                field: object
-                kind: attribute
-                all:
-                  - has: { field: attribute, regex: '^(pop|opt|off)$' }
-                  - has: { field: object, kind: identifier, pattern: $RES }
-      - not: { has: { field: arguments, has: { all: [{ not: { kind: string } }, { not: { regex: '^[(),]$' } }] } } }
-      - inside:
-          kind: module
-          stopBy: end
-          all:
-            - has:
-                stopBy: end
-                kind: assignment
-                all:
-                  - has: { field: left, pattern: $RES }
-                  - has: { field: right, matches: pymoo-minimize }
-            - not:
-                has:
-                  stopBy: end
-                  kind: assignment
-                  all:
-                    - has: { field: left, pattern: $RES }
-                    - not: { has: { field: right, kind: call, has: { field: function, regex: '^minimize$' } } }
 fix: '"FEAS"'
 metadata: { fix: safe, since: "0.6.1.2" }
 ---
@@ -122,40 +90,8 @@ rule:
     - not: { matches: expected-to-warn }
 utils:
   expected-to-warn: { inside: { kind: with_statement, stopBy: end, has: { kind: with_clause, regex: '\b(raises|warns|assertRaises|assertRaisesRegex|assertWarns|assertWarnsRegex)\b' } } }
-  get-on-a-result:
-    kind: call
-    all:
-      - has:
-          field: function
-          kind: attribute
-          all:
-            - has: { field: attribute, regex: '^get$' }
-            - has:
-                field: object
-                kind: attribute
-                all:
-                  - has: { field: attribute, regex: '^(pop|opt|off)$' }
-                  - has: { field: object, kind: identifier, pattern: $RES }
-      - not: { has: { field: arguments, has: { all: [{ not: { kind: string } }, { not: { regex: '^[(),]$' } }] } } }
-      - inside:
-          kind: module
-          stopBy: end
-          all:
-            - has:
-                stopBy: end
-                kind: assignment
-                all:
-                  - has: { field: left, pattern: $RES }
-                  - has: { field: right, matches: pymoo-minimize }
-            - not:
-                has:
-                  stopBy: end
-                  kind: assignment
-                  all:
-                    - has: { field: left, pattern: $RES }
-                    - not: { has: { field: right, kind: call, has: { field: function, regex: '^minimize$' } } }
 metadata:
   since: "0.6.1.2"
   fixPlan:
     kind: replaceNode
-    example: '"feas"'
+    example: '"FEAS"'

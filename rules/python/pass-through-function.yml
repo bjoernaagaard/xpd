@@ -38,53 +38,6 @@ rule:
                     - kind: comment
                     - kind: expression_statement
                       has: { kind: string }
-utils:
-  only-forwarded-nonempty:
-    kind: call
-    has:
-      field: arguments
-      kind: argument_list
-      has: { matches: forwarded-arg }
-    not:
-      has:
-        field: arguments
-        kind: argument_list
-        has:
-          not:
-            any:
-              - matches: forwarded-arg
-              - kind: comment
-              - regex: '^[(),]$'
-  forwarded-arg:
-    any:
-      - matches: parameter-name
-      - kind: list_splat
-        has: { matches: parameter-name }
-      - kind: dictionary_splat
-        has: { matches: parameter-name }
-      - kind: keyword_argument
-        has: { field: value, matches: parameter-name }
-  parameter-name:
-    kind: identifier
-    pattern: $ARG
-    inside:
-      stopBy: { kind: function_definition }
-      kind: function_definition
-      has:
-        field: parameters
-        has:
-          any:
-            - { kind: identifier, pattern: $ARG }
-            - { has: { field: name, pattern: $ARG } }
-            - kind: typed_parameter
-              has:
-                any:
-                  - { kind: identifier, pattern: $ARG }
-                  - { matches: splat-parameter }
-            - matches: splat-parameter
-  splat-parameter:
-    any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
-    has: { kind: identifier, pattern: $ARG }
 metadata:
   fix: unsafe
   workspaceFix: true
@@ -250,52 +203,6 @@ utils:
               stopBy: end
               kind: identifier
               regex: ^(Pending)?DeprecationWarning$
-  only-forwarded-nonempty:
-    kind: call
-    has:
-      field: arguments
-      kind: argument_list
-      has: { matches: forwarded-arg }
-    not:
-      has:
-        field: arguments
-        kind: argument_list
-        has:
-          not:
-            any:
-              - matches: forwarded-arg
-              - kind: comment
-              - regex: '^[(),]$'
-  forwarded-arg:
-    any:
-      - matches: parameter-name
-      - kind: list_splat
-        has: { matches: parameter-name }
-      - kind: dictionary_splat
-        has: { matches: parameter-name }
-      - kind: keyword_argument
-        has: { field: value, matches: parameter-name }
-  parameter-name:
-    kind: identifier
-    pattern: $ARG
-    inside:
-      stopBy: { kind: function_definition }
-      kind: function_definition
-      has:
-        field: parameters
-        has:
-          any:
-            - { kind: identifier, pattern: $ARG }
-            - { has: { field: name, pattern: $ARG } }
-            - kind: typed_parameter
-              has:
-                any:
-                  - { kind: identifier, pattern: $ARG }
-                  - { matches: splat-parameter }
-            - matches: splat-parameter
-  splat-parameter:
-    any: [{ kind: list_splat_pattern }, { kind: dictionary_splat_pattern }]
-    has: { kind: identifier, pattern: $ARG }
 metadata:
   fix: unsafe
   workspaceFix: true

@@ -2,6 +2,7 @@
 
 use serde::Deserialize;
 
+use super::python_edit::validate_edits;
 use super::scope::{
     body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, scope_allows_rewrite,
 };
@@ -122,7 +123,6 @@ pub(crate) fn summarize_scope(matched: &Node<'_>) -> ScopeRngSummary {
 pub(crate) fn scope_rng_migrate(
     spec: &RngMigrateSpec,
     matched: &Node<'_>,
-    source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
     let (np_alias, method) = legacy_random_call(matched)?;
@@ -169,29 +169,24 @@ pub(crate) fn scope_rng_migrate(
         text: format!("{var} = {np_alias}.random.default_rng{seed_args}"),
     });
     for (call, method) in calls {
-        edits.push(translate_call(&call, &method, &var, source)?);
+        edits.push(translate_call(&call, &method, &var)?);
     }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
+    validate_edits(edits)
 }
 
-fn generator_parameter(
+/// Inserts parameter `declaration` into `scope`'s parameter list, before any `**kwargs` splat.
+pub(super) fn insert_parameter(
     scope: &Node<'_>,
     source: &str,
-    var_name: &str,
-    np: &str,
+    declaration: &str,
 ) -> Option<Replacement> {
     let params = scope.field("parameters")?;
     let close = params.range().end.checked_sub(1)?;
-    let annotation = format!("{var_name}: {np}.random.Generator | None = None");
     let (offset, text) = if let Some(kwargs) = params
         .named_children()
         .find(|p| p.kind() == "dictionary_splat_pattern" || p.text().starts_with("**"))
     {
-        (kwargs.range().start, format!("{annotation}, "))
+        (kwargs.range().start, format!("{declaration}, "))
     } else {
         let prefix = if !params.named_children().any(|c| c.kind() != "comment") {
             ""
@@ -200,7 +195,7 @@ fn generator_parameter(
         } else {
             ", "
         };
-        (close, format!("{prefix}{annotation}"))
+        (close, format!("{prefix}{declaration}"))
     };
     Some(Replacement {
         range: offset..offset,
@@ -256,7 +251,8 @@ pub(crate) fn migrate_scope_rng_with_params(
             text: format!("{var_name} = {np}.random.default_rng({seed_expr})"),
         });
     } else if mode == RngScopeMode::Param && scope.kind() == "function_definition" {
-        edits.push(generator_parameter(&scope, source, var_name, &np)?);
+        let annotation = format!("{var_name}: {np}.random.Generator | None = None");
+        edits.push(insert_parameter(&scope, source, &annotation)?);
         let insert_node = body_insertion_point(&scope)?;
         let indent = indent_of(source, &insert_node)?;
         let offset = insert_node.range().start;
@@ -287,15 +283,11 @@ pub(crate) fn migrate_scope_rng_with_params(
         });
     }
     for (call, method) in calls {
-        if let Some(rep) = translate_call(&call, &method, var_name, source) {
+        if let Some(rep) = translate_call(&call, &method, var_name) {
             edits.push(rep);
         }
     }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
+    validate_edits(edits)
 }
 
 fn legacy_random_call(call: &Node<'_>) -> Option<(String, String)> {
@@ -334,7 +326,7 @@ fn in_nested_def(node: &Node<'_>, scope: &Node<'_>) -> bool {
         })
 }
 
-fn translate_call(call: &Node<'_>, method: &str, var: &str, _source: &str) -> Option<Replacement> {
+fn translate_call(call: &Node<'_>, method: &str, var: &str) -> Option<Replacement> {
     let args = call.field("arguments")?;
     let text = match method {
         "rand" | "randn" => {

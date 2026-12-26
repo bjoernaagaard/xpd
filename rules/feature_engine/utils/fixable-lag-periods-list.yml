@@ -1,0 +1,26 @@
+id: fixable-lag-periods-list
+language: python
+rule:
+  kind: list
+  all:
+    - matches: forecasting-periods-list
+    - has: { matches: positive-int-literal }
+    - not:
+        has:
+          not:
+            any:
+              - { regex: '^(\[|,|\])$' }
+              - { matches: nonpositive-int-literal }
+              - { matches: positive-int-literal }
+    - inside:
+        kind: keyword_argument
+        field: value
+        inside:
+          kind: argument_list
+          inside:
+            kind: call
+            has:
+              field: function
+              any:
+                - { kind: identifier, regex: '^LagFeatures$' }
+                - { kind: attribute, has: { field: attribute, regex: '^LagFeatures$' } }

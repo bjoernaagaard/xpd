@@ -18,38 +18,6 @@ rule:
         - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }
         - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^periods$ } }, { has: { field: value, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }] } }
     - matches: unregularized-datetime-index
-utils:
-  datetime-index-evidence:
-    any:
-      - regex: '\bDatetimeIndex\b'
-      - regex: '\.(tz_localize|tz_convert)\s*\('
-      - all:
-          - regex: '\bparse_dates\s*='
-          - regex: '\bindex_col\s*='
-      - all:
-          - regex: '\.set_index\s*\('
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
-      - all:
-          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
-  regularized:
-    regex: '\.(asfreq|resample|reindex)\s*\('
-  unregularized-datetime-index:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: datetime-index-evidence
-            - not: { matches: regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: datetime-index-evidence
-                - not: { matches: regularized }
 metadata:
   fixPlan:
     kind: injectCallArg
@@ -76,38 +44,6 @@ rule:
                 - has: { field: name, regex: ^window$ }
                 - has: { field: value, kind: integer }
     - matches: unregularized-datetime-index
-utils:
-  datetime-index-evidence:
-    any:
-      - regex: '\bDatetimeIndex\b'
-      - regex: '\.(tz_localize|tz_convert)\s*\('
-      - all:
-          - regex: '\bparse_dates\s*='
-          - regex: '\bindex_col\s*='
-      - all:
-          - regex: '\.set_index\s*\('
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
-      - all:
-          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
-  regularized:
-    regex: '\.(asfreq|resample|reindex)\s*\('
-  unregularized-datetime-index:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: datetime-index-evidence
-            - not: { matches: regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: datetime-index-evidence
-                - not: { matches: regularized }
 metadata:
   fixPlan:
     kind: injectCallArg
@@ -130,38 +66,6 @@ rule:
         - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }
         - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^periods$ } }, { has: { field: value, any: [{ kind: integer }, { kind: unary_operator, has: { kind: integer } }] } }] } }
     - matches: unregularized-datetime-index
-utils:
-  datetime-index-evidence:
-    any:
-      - regex: '\bDatetimeIndex\b'
-      - regex: '\.(tz_localize|tz_convert)\s*\('
-      - all:
-          - regex: '\bparse_dates\s*='
-          - regex: '\bindex_col\s*='
-      - all:
-          - regex: '\.set_index\s*\('
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
-      - all:
-          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
-  regularized:
-    regex: '\.(asfreq|resample|reindex)\s*\('
-  unregularized-datetime-index:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: datetime-index-evidence
-            - not: { matches: regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: datetime-index-evidence
-                - not: { matches: regularized }
 metadata:
   fixPlan:
     kind: chainReceiverMethod
@@ -178,38 +82,6 @@ rule:
     - has: { field: function, kind: attribute, has: { field: attribute, regex: ^ewm$ } }
     - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^times$ } } } }
     - matches: unregularized-datetime-index
-utils:
-  datetime-index-evidence:
-    any:
-      - regex: '\bDatetimeIndex\b'
-      - regex: '\.(tz_localize|tz_convert)\s*\('
-      - all:
-          - regex: '\bparse_dates\s*='
-          - regex: '\bindex_col\s*='
-      - all:
-          - regex: '\.set_index\s*\('
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
-      - all:
-          - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
-          - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'
-  regularized:
-    regex: '\.(asfreq|resample|reindex)\s*\('
-  unregularized-datetime-index:
-    any:
-      - inside:
-          stopBy: end
-          kind: function_definition
-          all:
-            - matches: datetime-index-evidence
-            - not: { matches: regularized }
-      - all:
-          - not: { inside: { stopBy: end, kind: function_definition } }
-          - inside:
-              stopBy: end
-              kind: module
-              all:
-                - matches: datetime-index-evidence
-                - not: { matches: regularized }
 metadata:
   fixPlan:
     kind: replaceCallArgs

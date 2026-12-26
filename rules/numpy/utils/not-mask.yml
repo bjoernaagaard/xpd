@@ -1,0 +1,5 @@
+id: not-mask
+language: python
+rule:
+  kind: not_operator
+  has: { field: argument, matches: comparison-mask }

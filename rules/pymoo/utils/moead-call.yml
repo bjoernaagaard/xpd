@@ -1,0 +1,10 @@
+id: moead-call
+language: python
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^(MOEAD|ParallelMOEAD)$' }
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.algorithms(\.\w+)*\s+import\b[^#]*\bMOEAD\b' }

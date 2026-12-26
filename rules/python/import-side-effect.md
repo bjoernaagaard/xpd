@@ -28,15 +28,6 @@ The rule reports a call that stands alone at module level, and a read or write o
 
 The rule leaves alone the cases in the list:
 
-## How to fix it
-
-Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
-
-A module level call runs on the first import, in an order nobody chose, and again in every
-process that imports the module. A program that imports the module to use one function gets
-its logging and its library settings changed, and the environment is read before the program
-has parsed its own arguments.
-
 - A file that is run and never imported
   - A file with no function and no class. It is a script, which runs from top to bottom.
   - A file with a cell marker, which is `# %%`, `# <codecell>` or `# In[1]:`. An editor such as
@@ -51,3 +42,12 @@ has parsed its own arguments.
     or `sys.modules`, as a loader of bundled sections does. Moved into a function, it would take
     the names it defines away from the module.
 - A call inside `if`, `try`, `with` or a class body, and a call whose result is assigned.
+
+## How to fix it
+
+Run `xpd check --plan` and `xpd check --apply-plan` (or MCP `fix_plan` and `fix_apply_plan`) to apply a parameterized fix plan with your chosen values.
+
+A module level call runs on the first import, in an order nobody chose, and again in every
+process that imports the module. A program that imports the module to use one function gets
+its logging and its library settings changed, and the environment is read before the program
+has parsed its own arguments.

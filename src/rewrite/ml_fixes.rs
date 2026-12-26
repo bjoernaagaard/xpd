@@ -13,6 +13,7 @@ use super::python_edit::{
     substitute_identifier, unpack_target_names, unwrap_chained_call, upsert_kwarg, validate_edits,
     value_refs_in_scope,
 };
+use super::rng_migrate::insert_parameter;
 use super::scope::{
     body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, replace_ranges,
     scope_allows_rewrite,
@@ -29,7 +30,7 @@ pub(super) fn shap_linear_masker(matched: &Node<'_>, source: &str) -> Option<Vec
         return None;
     }
     let items = non_comment_children(&args);
-    let mut delete_indices: Vec<usize> = items
+    let delete_indices: Vec<usize> = items
         .iter()
         .enumerate()
         .filter_map(|(idx, item)| {
@@ -47,27 +48,21 @@ pub(super) fn shap_linear_masker(matched: &Node<'_>, source: &str) -> Option<Vec
     if delete_indices.is_empty() {
         return None;
     }
-    delete_indices.sort_unstable();
-    delete_indices.dedup();
     let mut edits = Vec::new();
     let pos = positional_args(&items);
     let has_list_splat = items.iter().any(|item| item.kind() == "list_splat");
-    if let Some(masker_val) = keyword_arg(&call, "masker") {
-        if !masker_val.text().contains("maskers.") {
-            edits.push(Replacement {
-                range: masker_val.range(),
-                text: format!("shap.maskers.Independent({})", masker_val.text()),
-            });
+    let masker = keyword_arg(&call, "masker").or_else(|| {
+        if has_list_splat {
+            None
+        } else {
+            pos.get(1).copied().cloned()
         }
-    } else if !has_list_splat && let Some(pos_arg) = pos.get(1).copied() {
-        if !pos_arg.text().contains("maskers.") {
-            edits.push(Replacement {
-                range: pos_arg.range(),
-                text: format!("shap.maskers.Independent({})", pos_arg.text()),
-            });
-        }
-    } else {
-        return None;
+    })?;
+    if !masker.text().contains("maskers.") {
+        edits.push(Replacement {
+            range: masker.range(),
+            text: format!("shap.maskers.Independent({})", masker.text()),
+        });
     }
     let mut run = 0;
     while run < delete_indices.len() {
@@ -581,26 +576,7 @@ fn pymoo_operator_random_state(
         .dfs()
         .any(|n| n.kind() == "identifier" && n.text() == "random_state");
     if !has_rs {
-        let param_items = non_comment_children(&params);
-        let insert_at = param_items
-            .iter()
-            .find(|p| p.kind() == "dictionary_splat_pattern")
-            .map(|p| (p.range().start, "random_state=None, "))
-            .or_else(|| {
-                let close = params.range().end.checked_sub(1)?;
-                let prefix = if param_items.is_empty() {
-                    "random_state=None"
-                } else if source[..close].trim_end().ends_with(',') {
-                    " random_state=None"
-                } else {
-                    ", random_state=None"
-                };
-                Some((close, prefix))
-            })?;
-        edits.push(Replacement {
-            range: insert_at.0..insert_at.0,
-            text: insert_at.1.to_owned(),
-        });
+        edits.push(insert_parameter(&do_fn, source, "random_state=None")?);
     }
     validate_edits(edits)
 }
@@ -1361,21 +1337,12 @@ pub(super) fn wrap_prefit_in_pipeline(
         return None;
     }
     if matched.kind() == "call"
-        && let Some((enc, raw_x, _)) = parse_fit_transform_call(matched)
+        && parse_fit_transform_call(matched).is_some()
         && let Some(parent_call) = matched.ancestors().find(|a| a.kind() == "call")
-        && let Some((est, x_arg)) = cv_call_est_and_x(&parent_call)
-        && x_arg.range() == matched.range()
+        && cv_call_est_and_x(&parent_call)
+            .is_some_and(|(_, x_arg)| x_arg.range() == matched.range())
     {
-        return Some(vec![
-            Replacement {
-                range: est.range(),
-                text: format!("make_pipeline({}, {})", enc.text(), est.text()),
-            },
-            Replacement {
-                range: x_arg.range(),
-                text: raw_x.text().into_owned(),
-            },
-        ]);
+        return wrap_prefit_in_pipeline(&parent_call, source);
     }
     let stmt = statement_around(matched.clone())?;
     let (left, right) = split_assign_stmt(&stmt)?;
@@ -1643,7 +1610,6 @@ pub(super) fn cvxpy_check_solver_status(
     }])
 }
 
-/// Collects parameter names of a `function_definition`.
 fn function_param_names(func: &Node<'_>) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let Some(params) = func.field("parameters") else {
@@ -3435,10 +3401,9 @@ pub(super) fn sklego_selector_to_column_transformer(
     } else {
         return None;
     };
-    let selector_fn = "make_column_selector";
     let mut edits = Vec::new();
     for sub in pipe_call.dfs().filter(|n| n.kind() == "call") {
-        if let Some(repl) = rewrite_sklego_selector_call(&sub, selector_fn) {
+        if let Some(repl) = rewrite_sklego_selector_call(&sub) {
             edits.push(Replacement {
                 range: sub.range(),
                 text: repl,
@@ -3449,7 +3414,7 @@ pub(super) fn sklego_selector_to_column_transformer(
 }
 
 /// Converts a single `ColumnSelector`, `ColumnDropper`, `TypeSelector`, or `PandasTypeSelector` call.
-fn rewrite_sklego_selector_call(call: &Node<'_>, selector_fn: &str) -> Option<String> {
+fn rewrite_sklego_selector_call(call: &Node<'_>) -> Option<String> {
     let cls = leaf_name(&call.field("function")?)?;
     let (pos, kwargs) = split_call_args(call)?;
     match cls.as_str() {
@@ -3488,7 +3453,7 @@ fn rewrite_sklego_selector_call(call: &Node<'_>, selector_fn: &str) -> Option<St
                 return None;
             }
             Some(format!(
-                "ColumnTransformer([(\"select\", \"passthrough\", {selector_fn}({}))], remainder=\"drop\", verbose_feature_names_out=False)",
+                "ColumnTransformer([(\"select\", \"passthrough\", make_column_selector({}))], remainder=\"drop\", verbose_feature_names_out=False)",
                 parts.join(", ")
             ))
         }

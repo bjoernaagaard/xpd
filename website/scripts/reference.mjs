@@ -52,7 +52,6 @@ export async function generateReference(xpd) {
     rmSync(join(docs, 'guides', stale), { recursive: true, force: true });
   }
   const python = serverPython();
-  const exampleIds = new Set();
   const examples = exampleRunner({ repository, xpd, python, pythonPath: join(repository, 'python') });
   const commands = JSON.parse(runInRepository(xpd, ['commands']));
   const commandFolder = join(authored, 'commands');
@@ -187,7 +186,6 @@ export async function generateReference(xpd) {
     `reference.mjs: ran ${ran.commands.length} commands and ${ran.tools.length} tool calls of the examples, and wrote ${commands.length} command pages and ${mcp.tools.length} tool pages, with ` +
       `${mcp.resources.length} resources, ${mcp.resource_templates.length} templates and ${mcp.prompts.length} prompts`,
   );
-  return exampleIds;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

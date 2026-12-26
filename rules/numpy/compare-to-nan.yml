@@ -9,10 +9,6 @@ rule:
   not: { any: [{ matches: in-pandas-file }, { matches: in-assert-call }] }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  in-pandas-file: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-  in-assert-call:
-    inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)assert\w*$' } }
 fix: $NP.isnan($X)
 metadata: { fix: unsafe }
 ---
@@ -27,10 +23,6 @@ rule:
   not: { any: [{ matches: in-pandas-file }, { matches: in-assert-call }] }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  in-pandas-file: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-  in-assert-call:
-    inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)assert\w*$' } }
 fix: ~$NP.isnan($X)
 metadata: { fix: unsafe }
 ---
@@ -43,11 +35,6 @@ rule:
     - { pattern: $X == $N, has: { nthChild: 2, matches: other-nan } }
     - { pattern: $N == $X, has: { nthChild: 1, matches: other-nan } }
   not: { any: [{ matches: in-pandas-file }, { matches: in-assert-call }] }
-utils:
-  other-nan: { regex: '^(math\.nan|float\(\s*["''](nan|NaN|NAN)["'']\s*\))$' }
-  in-pandas-file: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-  in-assert-call:
-    inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)assert\w*$' } }
 fix: np.isnan($X)
 metadata: { fix: unsafe }
 ---
@@ -60,11 +47,6 @@ rule:
     - { pattern: $X != $N, has: { nthChild: 2, matches: other-nan } }
     - { pattern: $N != $X, has: { nthChild: 1, matches: other-nan } }
   not: { any: [{ matches: in-pandas-file }, { matches: in-assert-call }] }
-utils:
-  other-nan: { regex: '^(math\.nan|float\(\s*["''](nan|NaN|NAN)["'']\s*\))$' }
-  in-pandas-file: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-  in-assert-call:
-    inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)assert\w*$' } }
 fix: ~np.isnan($X)
 metadata: { fix: unsafe }
 ---

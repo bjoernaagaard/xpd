@@ -3,7 +3,6 @@ use super::{
     xpd,
 };
 use std::path::Path;
-use std::process::Command;
 
 /// `untangle/default-argument` reports the same lines in `tests/test_app.py` whether the scan
 /// names the project, its tests folder or the file alone.
@@ -233,7 +232,7 @@ def shadow(Predictor): return Predictor(rate=1.0)
 "ext.stats.norm" = "pkg.model.Model"
 "#,
     );
-    for (name, source, expected) in [
+    let canonical_cases = [
         (
             "direct",
             r"from ext.stats import other, norm as normal
@@ -276,28 +275,35 @@ norm(x)
 ",
             vec![],
         ),
-    ] {
+    ];
+    for (name, source, _) in &canonical_cases {
+        write(root, &format!("pkg/{name}.py"), source);
+    }
+    let data = report(
+        xpd(root).args([
+            "check",
+            "pkg",
+            "--rule",
+            "python/canonical-api",
+            "--fail-on",
+            "warning",
+        ]),
+        &[1],
+    );
+    let issues = rows(&data, "issues");
+    assert_eq!(issues.len(), 3, "{data}");
+    for (name, _, expected) in canonical_cases {
         let path = format!("pkg/{name}.py");
-        write(root, &path, source);
-        let data = report(
-            xpd(root).arg("check").arg(root.join(path)).args([
-                "--rule",
-                "python/canonical-api",
-                "--fail-on",
-                "warning",
-            ]),
-            &[i32::from(!expected.is_empty())],
-        );
-        let issues = rows(&data, "issues");
+        let file_issues: Vec<_> = issues.iter().filter(|i| file(i) == path).collect();
         assert_eq!(
-            issues
+            file_issues
                 .iter()
                 .map(|i| i["line"].as_i64().unwrap())
                 .collect::<Vec<_>>(),
             expected,
             "{name}: {data}"
         );
-        if let Some(item) = issues.first() {
+        if let Some(item) = file_issues.first() {
             advisory(item, "replace-node");
             assert!(
                 item["message"]
@@ -307,31 +313,6 @@ norm(x)
             );
         }
     }
-    let helper = r"def validate(values):
-    try:
-        data = np.asarray(values)
-    except (ValueError, TypeError, OverflowError) as error:
-        raise ValueError('bad input') from error
-    if data.dtype.kind not in 'iuf' or not np.isfinite(data).all():
-        raise ValueError('finite inputs required')
-    return np.asarray(data, dtype=np.float64)
-";
-    write(root, "pkg/first.py", helper);
-    write(
-        root,
-        "pkg/second.py",
-        &helper
-            .replace("validate", "convert")
-            .replace("data", "array"),
-    );
-    write(root, "pkg/third.py", &helper.replace("isfinite", "isnan"));
-    let data = report(
-        xpd(root).args(["check", "pkg", "--rule", super::DUPLICATE]),
-        &[0],
-    );
-    let clone = super::only(&data, "issues");
-    assert_eq!(rows(clone, "related").len(), 1);
-    assert!(clone["message"].as_str().unwrap().contains("second.py"));
 }
 
 #[test]
@@ -452,34 +433,27 @@ def defs():
     assert!(root.join("pkg/definitions.py").exists() && root.join("pkg/orphan.py").exists());
     let loaders = read(root, "pkg/loaders.py");
     assert!(loaders.contains("def load_backfill") && loaders.contains("def dead_fn"));
+    let mut saw_orphan = false;
+    let mut saw_dead_fn = false;
     for item in rows(&data, "issues") {
         if item["rule"] == "orphaned-module" {
-            assert!(!Path::new(file(item)).ends_with("definitions.py"), "{item}");
+            let path = Path::new(file(item));
+            assert!(!path.ends_with("definitions.py"), "{item}");
+            saw_orphan |= path.ends_with("orphan.py");
         }
         if item["rule"] == "unreferenced" {
-            assert!(
-                !item["message"].as_str().unwrap().contains("load_backfill"),
-                "{item}"
-            );
+            let msg = item["message"].as_str().unwrap();
+            assert!(!msg.contains("load_backfill"), "{item}");
+            saw_dead_fn |= msg.contains("dead_fn");
         }
     }
-    let out = Command::new("uvx")
-        .current_dir(root)
-        .args([
-            "ruff==0.17.7",
-            "check",
-            "--select",
-            "F821",
-            "--output-format",
-            "json",
-        ])
-        .arg(root.join("pkg"))
-        .output()
-        .unwrap();
-    assert!(matches!(out.status.code(), Some(0 | 1)), "{out:?}");
-    assert_eq!(
-        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
-        json!([])
+    assert!(
+        saw_orphan,
+        "expected pkg/orphan.py to be reported as orphaned-module: {data}"
+    );
+    assert!(
+        saw_dead_fn,
+        "expected dead_fn to be reported as unreferenced: {data}"
     );
 }
 

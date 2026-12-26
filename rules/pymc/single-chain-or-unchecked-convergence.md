@@ -13,4 +13,4 @@ Calls to `pm.sample` or `pm.sample_smc` passing `chains=1`, `chains=0`, or `comp
 
 ## How to fix it
 
-Run at least 2 independent chains (4 is standard) and keep `compute_convergence_checks=True`.
+Run `xpd check --fix --unsafe-fixes` to set `chains=4` or `compute_convergence_checks=True`. Review the diff, because changing `chains` affects sampling cost and runtime behavior. Run at least 2 independent chains (4 is standard) and keep `compute_convergence_checks=True`.

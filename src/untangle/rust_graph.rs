@@ -12,7 +12,7 @@ use crate::syntax::{self, Node};
 
 use super::dependency_cycles::dependency_cycles;
 use super::module_graph;
-use super::{Finding, UntangleKind};
+use super::{Finding, UntangleKind, normalized_path};
 
 /// One surveyed Rust module node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,7 +201,7 @@ fn resolve_declared_mod_target(
     if let Some(explicit) = &declared.explicit_path {
         let base_dir = owner_file.parent().unwrap_or_else(|| Path::new("."));
         let candidate = base_dir.join(explicit);
-        return by_file.get(&normalize_source_path(&candidate)).copied();
+        return by_file.get(&normalized_path(&candidate)).copied();
     }
     let target = if declared.scope_path == "crate" {
         format!("crate::{}", declared.name)
@@ -313,19 +313,6 @@ fn rust_target_dir(directory: &Path, tree: Tree<'_>, listing: &Listing) -> PathB
         }
     }
     crate_dir.to_path_buf()
-}
-
-fn normalize_source_path(path: &Path) -> PathBuf {
-    let mut normalized = PathBuf::new();
-    for part in path.components() {
-        match part {
-            std::path::Component::ParentDir => {
-                normalized.pop();
-            }
-            part => normalized.push(part),
-        }
-    }
-    normalized
 }
 
 fn rust_module_path(shown: &str) -> (String, bool) {

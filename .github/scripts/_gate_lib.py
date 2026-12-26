@@ -31,7 +31,6 @@ def git(repo: Path, *args: str) -> None:
 
 
 def write(path: Path, text: str) -> None:
-    """Create parent directories and write UTF-8 text to `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
 

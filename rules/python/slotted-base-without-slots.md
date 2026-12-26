@@ -1,17 +1,17 @@
 A subclass without `__slots__` gives its instances a `__dict__` again, so the memory that the base class saved is lost. Add `__slots__` with the new fields, or `__slots__ = ()`.
 
 ```diff lang="python"
--class Quote:
--    __slots__ = ("symbol", "price")
-+class SizedQuote(Quote):
+ class Quote:
+     __slots__ = ("symbol", "price")
+
+     def __init__(self, symbol: str, price: float) -> None:
+         self.symbol = symbol
+         self.price = price
+
+
+ class SizedQuote(Quote):
 +    __slots__ = ("size",)
- 
--    def __init__(self, symbol: str, price: float) -> None:
--        self.symbol = symbol
--        self.price = price
--
--
--class SizedQuote(Quote):
++
      def __init__(self, symbol: str, price: float, size: int) -> None:
          super().__init__(symbol, price)
          self.size = size

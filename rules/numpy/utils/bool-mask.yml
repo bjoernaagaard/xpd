@@ -1,0 +1,14 @@
+id: bool-mask
+language: python
+rule:
+  any:
+    - kind: parenthesized_expression
+      has:
+        any:
+          - kind: comparison_operator
+          - kind: binary_operator
+            has: { field: operator, regex: '^[&|^]$' }
+          - kind: unary_operator
+            has: { field: operator, regex: ^~$ }
+    - kind: call
+      has: { field: function, regex: '^(np|numpy)\.(isnan|isfinite|isinf|isin|isclose|logical_and|logical_or|logical_not|logical_xor)$' }

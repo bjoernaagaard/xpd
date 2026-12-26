@@ -1,0 +1,84 @@
+id: scipy-imported-submodule
+language: python
+arguments: [PARENT, LEAF, FULL]
+rule:
+  all:
+  - kind: identifier
+    pattern: $S
+    any:
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          any:
+          - kind: import_statement
+            has: { stopBy: end, matches: submodule-import }
+          - kind: import_from_statement
+            has: { stopBy: end, matches: submodule-import }
+          - kind: try_statement
+            has: { stopBy: end, matches: submodule-import }
+          - kind: if_statement
+            has: { stopBy: end, matches: submodule-import }
+    - inside:
+        stopBy: end
+        kind: function_definition
+        has: { stopBy: end, matches: submodule-import }
+  - not:
+      inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: identifier
+            pattern: $S
+            any:
+            - nthChild: 1
+              inside:
+                kind: dotted_name
+                inside: { kind: import_statement, field: name }
+            - inside:
+                kind: aliased_import
+                field: alias
+                inside: { kind: import_statement }
+                not: { has: { field: name, matches: FULL } }
+            - inside:
+                kind: dotted_name
+                inside: { kind: import_from_statement, field: name }
+                not:
+                  all:
+                  - matches: LEAF
+                  - matches: from-parent
+            - inside:
+                kind: aliased_import
+                field: alias
+                inside: { kind: import_from_statement }
+                not:
+                  all:
+                  - has: { field: name, matches: LEAF }
+                  - matches: from-parent
+          - kind: import_from_statement
+            has: { kind: wildcard_import }
+            not: { has: { field: module_name, matches: PARENT } }
+utils:
+  from-parent:
+    inside:
+      kind: import_from_statement
+      has: { field: module_name, matches: PARENT }
+  submodule-import:
+    any:
+    - kind: aliased_import
+      inside: { kind: import_statement }
+      all:
+      - has: { field: name, matches: FULL }
+      - has: { field: alias, pattern: $S }
+    - kind: dotted_name
+      pattern: $S
+      all:
+      - matches: LEAF
+      - matches: from-parent
+    - kind: aliased_import
+      all:
+      - matches: from-parent
+      - has: { field: name, matches: LEAF }
+      - has: { field: alias, pattern: $S }

@@ -1,10 +1,8 @@
-Drawing frame columns with matplotlib or seaborn gives a chart that xpd's plotly rules cannot check. Set the pandas plotting backend to plotly and draw with `df.plot`, which gave the same values as a plotly figure.
+Drawing frame columns with matplotlib or seaborn gives a chart that xpd's plotly rules cannot check. Rewrite the call to `plotly.express` (or set the pandas plotting backend to plotly and draw with `df.plot`).
 
 ```diff lang="python"
 -plt.scatter(df["score"], df["cost"])
-+pd.options.plotting.backend = "plotly"
-+
-+df.plot.scatter(x="score", y="cost")
++px.scatter(df, x="score", y="cost")
 ```
 
 ## What the rule reports
@@ -20,4 +18,4 @@ The matplotlib column selectors must be string labels. Plotly chooses its own hi
 
 ## How to fix it
 
-Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
+`xpd check --fix --unsafe-fixes` rewrites the call to `px.scatter`, `px.line`, `px.bar`, `px.histogram`, or `px.box` and adds `import plotly.express as px`. Check the result, because an unsafe fix drops extra matplotlib or seaborn keyword arguments beyond `x`, `y`, `hue` (mapped to `color`), and `bins` (mapped to `nbins`). To use the pandas plot accessor instead, set `pd.options.plotting.backend = "plotly"` and call `df.plot.<kind>` by hand.

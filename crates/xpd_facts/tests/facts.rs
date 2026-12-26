@@ -1,8 +1,13 @@
 //! What a file's facts say, asked the way a lint rule asks.
 
+#[path = "facts/calls.rs"]
+mod calls;
+#[path = "facts/queries.rs"]
+mod queries;
+
 use std::ops::Range;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use ruff_db::system::{SystemPath, TestSystem};
 use xpd_facts::{
@@ -41,8 +46,9 @@ fn host(files: &[(&str, &str)]) -> FactsHost {
 }
 
 fn ask(text: &str) -> Asked {
+    static SHARED: LazyLock<FactsHost> = LazyLock::new(|| host(&[]));
     Asked {
-        facts: host(&[]).file(None, text),
+        facts: SHARED.file(None, text),
         text: text.to_owned(),
     }
 }
@@ -295,6 +301,122 @@ fn an_array_keeps_its_dtype_through_arithmetic() {
 }
 
 #[test]
+fn multi_argument_numpy_ufuncs_combine_scalar_and_array_operands() {
+    let scalar_f64 = ArrayReq {
+        dtype: Some(RequiredDtype::Float64),
+        scalar: true,
+        ..ArrayReq::default()
+    };
+    let array_f64_1d = ArrayReq {
+        array: true,
+        dtype: Some(RequiredDtype::Float64),
+        ndim: Some(1),
+        ..ArrayReq::default()
+    };
+    let asked_body = |body: &str| ask(&format!("import numpy as np\n\n{body}\nshow(z)\n"));
+    let check = |body: &str, req: &ArrayReq| {
+        let asked = asked_body(body);
+        asked.facts.array(&asked.shown_range(), req, None)
+    };
+
+    for expr in [
+        "np.power(2.0, arr)",
+        "np.maximum(2.0, arr)",
+        "np.hypot(2.0, arr)",
+        "np.logaddexp(0, arr)",
+        "np.clip(2.0, arr, 5.0)",
+        "np.clip(2.0, 0.0, arr)",
+        "np.clip(2.0, None, arr)",
+        "np.clip(2.0, a_min=arr)",
+        "np.clip(2.0, max=arr)",
+        "np.clip(a=arr, min=0, max=None)",
+    ] {
+        let asked = asked_body(&format!("arr = np.zeros(3)\nz = {expr}"));
+        let range = asked.shown_range();
+        assert!(
+            !asked.facts.array(&range, &scalar_f64, None),
+            "{expr} must not be scalar"
+        );
+        assert!(
+            asked.facts.array(&range, &array_f64_1d, None),
+            "{expr} must be 1D f64 array"
+        );
+    }
+
+    for expr in [
+        "np.power(2.0, 3.0)",
+        "np.power(2, 3.0)",
+        "np.maximum(2.0, 3)",
+        "np.hypot(3.0, 4)",
+        "np.logaddexp(0.0, 1)",
+        "np.clip(2.0, 0.0, 5.0)",
+        "np.clip(2.0, 0, None)",
+        "np.clip(a=2.0, min=0.0, max=5.0)",
+    ] {
+        let body = format!("z = {expr}");
+        assert!(check(&body, &scalar_f64), "{expr} must stay f64 scalar");
+    }
+
+    let mut nested_clip = "arr".to_owned();
+    for _ in 0..25 {
+        nested_clip = format!("np.clip({nested_clip}, 0.0, 1.0)");
+    }
+    assert!(check(
+        &format!("arr = np.zeros(3)\nz = {nested_clip}"),
+        &array_f64_1d
+    ));
+
+    assert!(!check("z = np.power(2.0, unknown)", &scalar_f64));
+    assert!(!check("z = np.power(2.0, *pair)", &scalar_f64));
+    assert!(!check("z = np.clip(2.0, 0.0, unknown)", &scalar_f64));
+    assert!(!check("z = np.clip(2.0, *bounds)", &scalar_f64));
+
+    let array_only = ArrayReq {
+        array: true,
+        ..ArrayReq::default()
+    };
+    let typed_param = ask(
+        "import numpy as np\n\n\ndef f(a: np.ndarray):\n    z = np.power(2.0, a)\n    show(z)\n",
+    );
+    assert!(
+        !typed_param
+            .facts
+            .array(&typed_param.shown_range(), &scalar_f64, None)
+    );
+    assert!(
+        typed_param
+            .facts
+            .array(&typed_param.shown_range(), &array_only, None)
+    );
+
+    let clip_none = "arr = np.zeros(3)\nz = np.clip(arr, 0, None)";
+    assert!(check(clip_none, &array_f64_1d));
+
+    let bool_1d = ArrayReq {
+        array: true,
+        dtype: Some(RequiredDtype::Bool),
+        ndim: Some(1),
+        finite: true,
+        ..ArrayReq::default()
+    };
+    for expr in ["np.isclose(1.0, arr)", "np.logical_and(True, arr)"] {
+        let body = format!("arr = np.zeros(3)\nz = {expr}");
+        assert!(check(&body, &bool_1d), "{expr} must have ndim 1");
+    }
+
+    let power_int = array(&shown("z = np.power(2, 3)\nshow(z)\n"));
+    assert_eq!(
+        (power_int.array, power_int.dtype, power_int.ndim),
+        (false, Some(Dtype::Int), Some(0))
+    );
+    let hypot_int = array(&shown("z = np.hypot(3, 4)\nshow(z)\n"));
+    assert_eq!(
+        (hypot_int.array, hypot_int.dtype, hypot_int.ndim),
+        (false, Some(Dtype::RealFloat), Some(0))
+    );
+}
+
+#[test]
 fn a_join_on_a_unique_key_keeps_its_rows() {
     let keeps = |lookup: &str| {
         let asked = ask(&format!(
@@ -539,6 +661,7 @@ fn a_base_class_in_another_file_counts_as_that_file() {
 #[test]
 fn a_base_class_that_does_not_resolve_hides_no_later_base() {
     let base = "class Base:\n    def group(self, key):\n        return self\n";
+    let host = host(&[("/base.py", base)]);
     for (bases, foreign) in [
         ("Base", true),
         ("ABC, Base", true),
@@ -548,8 +671,7 @@ fn a_base_class_that_does_not_resolve_hides_no_later_base() {
         let text = format!(
             "from abc import ABC\nfrom typing import Generic, TypeVar\n\nfrom base import Base\n\nT = TypeVar('T')\n\n\nclass MultiAbc({bases}): ...\n\n\nx = MultiAbc()\nshow(x.group(1))\n"
         );
-        let facts = host(&[("/main.py", &text), ("/base.py", base)])
-            .file(Some(Path::new("/main.py")), &text);
+        let facts = host.file(Some(Path::new("/main.py")), &text);
         let asked = Asked { facts, text };
         assert_eq!(
             asked.facts.is_foreign(&asked.shown_range()),
@@ -564,6 +686,11 @@ fn a_method_of_a_project_class_is_found_wherever_it_is_defined() {
     let base = "class Base:\n    def group(self, key):\n        return self\n\n    def frame(self):\n        import pandas as pd\n        return pd.DataFrame()\n";
     let store = "from base import Base\n\n\nclass Store(Base):\n    def sort(self, key):\n        return self\n\n    def loop(self):\n        return self.loop()\n\n\ndef make():\n    return Store()\n";
     let package = "from store import Store, make\n";
+    let host = host(&[
+        ("/base.py", base),
+        ("/store.py", store),
+        ("/package.py", package),
+    ]);
     for (setup, value, foreign) in [
         ("from store import Store\n\ns = Store()", "s.sort(1)", true),
         ("from store import Store\n\ns = Store()", "s.group(1)", true),
@@ -593,13 +720,7 @@ fn a_method_of_a_project_class_is_found_wherever_it_is_defined() {
         ),
     ] {
         let text = format!("{setup}\nshow({value})\n");
-        let facts = host(&[
-            ("/main.py", &text),
-            ("/base.py", base),
-            ("/store.py", store),
-            ("/package.py", package),
-        ])
-        .file(Some(Path::new("/main.py")), &text);
+        let facts = host.file(Some(Path::new("/main.py")), &text);
         let asked = Asked { facts, text };
         let range = asked.shown_range();
         assert_eq!(asked.facts.is_foreign(&range), foreign, "{}", asked.text);

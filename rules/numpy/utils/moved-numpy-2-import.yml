@@ -1,0 +1,10 @@
+id: moved-numpy-2-import
+language: python
+rule:
+  kind: import_from_statement
+  not: { regex: '\n' }
+  all:
+    - has: { field: module_name, regex: '^numpy$' }
+    - not: { has: { kind: wildcard_import } }
+    - not: { has: { kind: dotted_name, not: { regex: '^(numpy|RankWarning|byte_bounds)$' } } }
+    - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(RankWarning|byte_bounds)$' } } } }

@@ -1,17 +1,16 @@
-//! Proactive Python repeated-block detector wired into `xpd check`.
+//! Loop-collapse autofix for Python repeated-block findings.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use crate::syntax::Node;
+use crate::text_edit::{self, Replacement};
 
 /// Fewest repeated occurrences of a structurally identical statement group to flag.
 const MIN_REPEATED_GROUPS: usize = 3;
 /// Fewest statements per repeated group so replacing `k` groups (`k >= 3`) with `derived = {}`
 /// plus one `for` loop (`2 + s` statements) is strictly shorter than the `k * s` statements replaced.
 const MIN_GROUP_STATEMENTS: usize = 2;
-/// Maximum distinct varying parts printed in a `python/repeated-block` message.
-const MAX_PARTS_SHOWN: usize = 4;
 
 /// A leaf token captured from a statement for structural comparison.
 #[derive(Debug)]
@@ -170,6 +169,18 @@ fn format_loop_replacement(
     }
 }
 
+fn splice_non_overlapping(raw: &str, mut edits: Vec<Replacement>) -> Option<String> {
+    edits.sort_by_key(|edit| edit.range.start);
+    if edits
+        .windows(2)
+        .any(|window| window[0].range.end > window[1].range.start)
+    {
+        return None;
+    }
+    let refs: Vec<&Replacement> = edits.iter().collect();
+    Some(text_edit::splice(raw, &refs))
+}
+
 fn rewrite_string_affix_block(
     group_stmts: &[Node<'_>],
     template_start: usize,
@@ -178,7 +189,7 @@ fn rewrite_string_affix_block(
     source: &str,
 ) -> Option<String> {
     let raw = &source[template_start..template_end];
-    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let mut edits = Vec::new();
     for stmt in group_stmts {
         for child in stmt.dfs() {
             if child.kind() != "string" {
@@ -202,28 +213,17 @@ fn rewrite_string_affix_block(
                 format!("f{quote}{}{quote}", inner.replace(first_part, "{part}"))
             };
             let r = child.range();
-            edits.push((r.start - template_start..r.end - template_start, repl));
+            edits.push(Replacement {
+                range: r.start - template_start..r.end - template_start,
+                text: repl,
+            });
         }
     }
     if edits.is_empty() {
         return None;
     }
-    edits.sort_by_key(|(r, _)| r.start);
-    if edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
-        return None;
-    }
-    let mut out = String::with_capacity(raw.len() + 32);
-    let mut pos = 0;
-    for (r, repl) in edits {
-        out.push_str(&raw[pos..r.start]);
-        out.push_str(&repl);
-        pos = r.end;
-    }
-    out.push_str(&raw[pos..]);
-    if out.contains(first_part) {
-        return None;
-    }
-    Some(out)
+    let out = splice_non_overlapping(raw, edits)?;
+    (!out.contains(first_part)).then_some(out)
 }
 
 fn collapse_assign_echo_group(
@@ -324,7 +324,7 @@ fn rewrite_prefix_expr(
 ) -> Option<String> {
     let base = node.range().start;
     let raw = &source[node.range()];
-    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    let mut edits = Vec::new();
     for child in node.dfs() {
         if child.kind() == "string" {
             let txt = child.text();
@@ -342,75 +342,22 @@ fn rewrite_prefix_expr(
                 let inner = txt.strip_prefix(quote)?.strip_suffix(quote)?;
                 let replaced = inner.replace(prefix, "{part}_");
                 let r = child.range();
-                edits.push((
-                    r.start - base..r.end - base,
-                    format!("f{quote}{replaced}{quote}"),
-                ));
+                edits.push(Replacement {
+                    range: r.start - base..r.end - base,
+                    text: format!("f{quote}{replaced}{quote}"),
+                });
             }
         } else if child.kind() == "identifier" && local_names.contains(child.text().as_ref()) {
             let suffix = child.text().strip_prefix(prefix)?.to_owned();
             let r = child.range();
-            edits.push((
-                r.start - base..r.end - base,
-                format!("derived[f\"{{part}}_{suffix}\"]"),
-            ));
+            edits.push(Replacement {
+                range: r.start - base..r.end - base,
+                text: format!("derived[f\"{{part}}_{suffix}\"]"),
+            });
         }
     }
-    edits.sort_by_key(|(r, _)| r.start);
-    if edits.windows(2).any(|w| w[0].0.end > w[1].0.start) {
-        return None;
-    }
-    let mut out = String::with_capacity(raw.len() + 32);
-    let mut pos = 0;
-    for (r, repl) in edits {
-        out.push_str(&raw[pos..r.start]);
-        out.push_str(&repl);
-        pos = r.end;
-    }
-    out.push_str(&raw[pos..]);
-    if out.contains(prefix) {
-        return None;
-    }
-    Some(out)
-}
-
-/// Returns the diagnostic message if `func` repeats three or more structurally identical
-/// statement groups that differ in one name part.
-#[expect(dead_code, reason = "pending owner-confirmed deletion")]
-pub(crate) fn repeated_block_message(func: &Node<'_>) -> Option<String> {
-    let body = func.field("body")?;
-    let mut blocks = Vec::new();
-    collect_owned_blocks(&body, &mut blocks);
-    let mut best: Option<RepeatedGroup> = None;
-    for block in blocks {
-        if let Some(group) = find_repeated_group_in_block(&block) {
-            let score = group.occurrences * group.group_size;
-            let better = best
-                .as_ref()
-                .is_none_or(|prev| score > prev.occurrences * prev.group_size);
-            if better {
-                best = Some(group);
-            }
-        }
-    }
-    let group = best?;
-    let shown = group
-        .parts
-        .iter()
-        .take(MAX_PARTS_SHOWN)
-        .map(|part| format!("`{part}`"))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let extra = if group.parts.len() > MAX_PARTS_SHOWN {
-        format!(", and {} more", group.parts.len() - MAX_PARTS_SHOWN)
-    } else {
-        String::new()
-    };
-    let label = format!("{}-statement", group.group_size);
-    Some(format!(
-        "This function repeats {} structurally identical {label} blocks that differ only in {shown}{extra}. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....",
-        group.occurrences
-    ))
+    let out = splice_non_overlapping(raw, edits)?;
+    (!out.contains(prefix)).then_some(out)
 }
 
 /// Collects every statement `block` owned by a function body, excluding nested definitions.
@@ -477,7 +424,6 @@ fn identifier_may_vary(node: &Node<'_>) -> bool {
     }
 }
 
-/// Walks `node` to populate `skeleton` and `leaves`.
 fn visit_statement(node: &Node<'_>, skeleton: &mut Vec<(u16, usize)>, leaves: &mut Vec<LeafToken>) {
     let kind = node.kind();
     if kind.contains("comment") {
@@ -784,406 +730,72 @@ fn back_off_suffix_to_separator(suffix: &str) -> usize {
         .map_or(0, |(idx, _)| suffix.len() - idx)
 }
 
-/// Base class names whose subclasses declare schemas, enums, exceptions, protocols, or data types.
-const EXCLUDED_SUBCLASS_BASES: &[&str] = &[
-    "ABC",
-    "ABCMeta",
-    "BaseException",
-    "BaseModel",
-    "BaseSettings",
-    "Enum",
-    "Exception",
-    "Flag",
-    "Generic",
-    "IntEnum",
-    "IntFlag",
-    "Meta",
-    "NamedTuple",
-    "Namespace",
-    "Protocol",
-    "Signature",
-    "SimpleNamespace",
-    "StrEnum",
-    "TestCase",
-    "TypedDict",
-    "UserDict",
-    "UserList",
-    "UserString",
-    "Warning",
-    "bytes",
-    "dict",
-    "float",
-    "int",
-    "list",
-    "object",
-    "set",
-    "str",
-    "tuple",
-];
+#[cfg(test)]
+mod tests {
+    use super::repeated_block_fix;
+    use crate::syntax;
 
-/// Suffixes indicating schema, exception, protocol, or framework marker classes.
-const EXCLUDED_SUBCLASS_SUFFIXES: &[&str] = &[
-    "ABC",
-    "Enum",
-    "Error",
-    "Exception",
-    "Meta",
-    "Mixin",
-    "Model",
-    "NamedTuple",
-    "Protocol",
-    "Schema",
-    "Signature",
-    "TestCase",
-    "TypedDict",
-    "Warning",
-];
+    fn apply_first_func_fix(source: &str) -> String {
+        let root = syntax::parse(source);
+        let func = root
+            .root()
+            .dfs()
+            .find(|node| node.kind() == "function_definition")
+            .expect("function_definition");
+        let edits = repeated_block_fix(&func, source).expect("repeated_block_fix edit");
+        let refs: Vec<&_> = edits.iter().collect();
+        crate::text_edit::splice(source, &refs)
+    }
 
-fn is_excluded_class_ident(name: &str) -> bool {
-    let leaf = name.rsplit('.').next().unwrap_or(name);
-    EXCLUDED_SUBCLASS_BASES.contains(&leaf)
-        || EXCLUDED_SUBCLASS_SUFFIXES
-            .iter()
-            .any(|suffix| leaf.ends_with(suffix))
-}
+    #[test]
+    fn repeated_block_fix_collapses_string_affixes_and_assign_echoes() {
+        let affix_src = "\
+def build(df, out):
+    out['alpha_mean'] = df['alpha_val'].mean()
+    out['alpha_std'] = df['alpha_val'].std()
+    out['beta_mean'] = df['beta_val'].mean()
+    out['beta_std'] = df['beta_val'].std()
+    out['gamma_mean'] = df['gamma_val'].mean()
+    out['gamma_std'] = df['gamma_val'].std()
+";
+        let affix_fixed = apply_first_func_fix(affix_src);
+        assert!(
+            affix_fixed.contains("for part in (\"alpha\", \"beta\", \"gamma\"):"),
+            "{affix_fixed}"
+        );
+        assert!(
+            affix_fixed.contains("out[f'{part}_mean'] = df[f'{part}_val'].mean()"),
+            "{affix_fixed}"
+        );
 
-/// Extracts the sole non-keyword superclass name of a `class_definition`, if it is a normal base.
-fn single_non_excluded_base(class_node: &Node<'_>) -> Option<String> {
-    let supers = class_node.field("superclasses")?;
-    let mut base_name: Option<String> = None;
-    for child in supers.named_children() {
-        let kind = child.kind();
-        if kind.contains("comment") || kind == "keyword_argument" {
-            continue;
-        }
-        if base_name.is_some() {
-            return None;
-        }
-        let text = child.text();
-        let trimmed = text.split('[').next().unwrap_or(&text).trim();
-        if trimmed.is_empty() || is_excluded_class_ident(trimmed) {
-            return None;
-        }
-        base_name = Some(trimmed.to_owned());
+        let echo_src = "\
+def build(df):
+    alpha_mean = df['alpha_val'].mean()
+    alpha_std = df['alpha_val'].std() + alpha_mean
+    beta_mean = df['beta_val'].mean()
+    beta_std = df['beta_val'].std() + beta_mean
+    gamma_mean = df['gamma_val'].mean()
+    gamma_std = df['gamma_val'].std() + gamma_mean
+    return df.assign(
+        alpha_mean=alpha_mean,
+        alpha_std=alpha_std,
+        beta_mean=beta_mean,
+        beta_std=beta_std,
+        gamma_mean=gamma_mean,
+        gamma_std=gamma_std,
+    )
+";
+        let echo_fixed = apply_first_func_fix(echo_src);
+        assert!(echo_fixed.contains("derived = {}"), "{echo_fixed}");
+        assert!(
+            echo_fixed.contains(
+                "derived[f\"{part}_std\"] = df[f'{part}_val'].std() + derived[f\"{part}_mean\"]"
+            ),
+            "{echo_fixed}"
+        );
+        assert!(
+            echo_fixed.contains("return df.assign(**derived)"),
+            "{echo_fixed}"
+        );
     }
-    base_name
-}
-
-/// Descriptor/schema call names that define ORM, Pydantic, Marshmallow, attrs, or `DSPy` fields.
-const SCHEMA_DESCRIPTOR_CALLS: &[&str] = &[
-    "Argument",
-    "Column",
-    "Field",
-    "ForeignKey",
-    "InputField",
-    "Nested",
-    "Option",
-    "OutputField",
-    "Param",
-    "PrivateAttr",
-    "attrib",
-    "field",
-    "ib",
-    "mapped_column",
-    "relationship",
-];
-
-fn is_schema_descriptor_rhs(rhs: &Node<'_>) -> bool {
-    if rhs.kind() != "call" {
-        return false;
-    }
-    let Some(func) = rhs.field("function") else {
-        return false;
-    };
-    let text = func.text();
-    let leaf = text.rsplit('.').next().unwrap_or(&text);
-    SCHEMA_DESCRIPTOR_CALLS.contains(&leaf)
-        || text.starts_with("fields.")
-        || text.starts_with("sa.")
-        || text.starts_with("db.")
-        || text.starts_with("models.")
-}
-
-/// Whether `stmt` is an unannotated class attribute default assignment (`name = val`) that is not
-/// a schema/ORM field descriptor.
-fn is_default_attr_assignment(stmt: &Node<'_>) -> Option<bool> {
-    if stmt.kind() != "expression_statement" {
-        return None;
-    }
-    let inner = stmt.named_children().next()?;
-    if inner.kind() != "assignment" {
-        return None;
-    }
-    if inner.field("type").is_some() {
-        return None;
-    }
-    let rhs = inner.field("right")?;
-    if is_schema_descriptor_rhs(&rhs) {
-        return None;
-    }
-    let left = inner.field("left")?;
-    if left.kind() != "identifier" {
-        return None;
-    }
-    let name = left.text();
-    Some(!name.starts_with("__"))
-}
-
-/// Whether `stmt` is `def __init__(...): super(...).__init__(...)` with no other executable logic.
-fn is_super_init_only(stmt: &Node<'_>) -> bool {
-    if stmt.kind() != "function_definition" {
-        return false;
-    }
-    if stmt
-        .field("name")
-        .is_none_or(|name| name.text() != "__init__")
-    {
-        return false;
-    }
-    let Some(body) = stmt.field("body") else {
-        return false;
-    };
-    let mut executable: Vec<Node<'_>> = Vec::new();
-    let mut seen_code = false;
-    for child in body.named_children() {
-        if child.kind().contains("comment") {
-            continue;
-        }
-        if !seen_code && is_docstring_statement(&child) {
-            seen_code = true;
-            continue;
-        }
-        seen_code = true;
-        executable.push(child);
-    }
-    let [only] = executable.as_slice() else {
-        return false;
-    };
-    if only.kind() != "expression_statement" {
-        return false;
-    }
-    let Some(call) = only.named_children().next() else {
-        return false;
-    };
-    if call.kind() != "call" {
-        return false;
-    }
-    let Some(func) = call.field("function") else {
-        return false;
-    };
-    if func.kind() != "attribute" {
-        return false;
-    }
-    if func
-        .field("attribute")
-        .is_none_or(|attr| attr.text() != "__init__")
-    {
-        return false;
-    }
-    let Some(object) = func.field("object") else {
-        return false;
-    };
-    object.kind() == "call"
-        && object
-            .field("function")
-            .is_some_and(|super_fn| super_fn.text() == "super")
-}
-
-/// Returns `(line, span, message)` for every undecorated default-only subclass under `root`.
-#[expect(dead_code, reason = "pending owner-confirmed deletion")]
-pub(crate) fn default_only_subclass_findings(
-    root: &Node<'_>,
-) -> Vec<(usize, std::ops::Range<usize>, String)> {
-    let mut findings = Vec::new();
-    for node in root.dfs() {
-        if node.kind() != "class_definition" {
-            continue;
-        }
-        if node
-            .parent()
-            .is_some_and(|parent| parent.kind() == "decorated_definition")
-        {
-            continue;
-        }
-        if let Some(message) = default_only_subclass_message(&node) {
-            findings.push((node.start_pos().line() + 1, node.range(), message));
-        }
-    }
-    findings
-}
-
-/// Returns a diagnostic message when `class_node` subclasses a base only to configure defaults.
-fn default_only_subclass_message(class_node: &Node<'_>) -> Option<String> {
-    let class_name = class_node.field("name")?.text().into_owned();
-    if is_excluded_class_ident(&class_name) {
-        return None;
-    }
-    let base_name = single_non_excluded_base(class_node)?;
-    let body = class_node.field("body")?;
-    let mut has_non_dunder_default = false;
-    let mut has_super_init = false;
-    let mut seen_code = false;
-    for child in body.named_children() {
-        let kind = child.kind();
-        if kind.contains("comment") {
-            continue;
-        }
-        if !seen_code && is_docstring_statement(&child) {
-            seen_code = true;
-            continue;
-        }
-        seen_code = true;
-        if let Some(non_dunder) = is_default_attr_assignment(&child) {
-            has_non_dunder_default |= non_dunder;
-            continue;
-        }
-        if is_super_init_only(&child) {
-            has_super_init = true;
-            continue;
-        }
-        return None;
-    }
-    if !has_non_dunder_default && !has_super_init {
-        return None;
-    }
-    Some(format!(
-        "Class `{class_name}` subclasses `{base_name}` only to configure defaults. Instantiate `{base_name}` directly with those arguments instead of adding a wrapper subclass."
-    ))
-}
-
-const STATICMETHOD_EXCLUDED_BASES: &[&str] = &[
-    "ABC",
-    "ABCMeta",
-    "BaseException",
-    "BaseModel",
-    "BaseSettings",
-    "Enum",
-    "Exception",
-    "Flag",
-    "Generic",
-    "IntEnum",
-    "IntFlag",
-    "IsolatedAsyncioTestCase",
-    "NamedTuple",
-    "Protocol",
-    "RootModel",
-    "StrEnum",
-    "TestCase",
-    "TypedDict",
-    "Warning",
-];
-
-const STATICMETHOD_EXCLUDED_SUFFIXES: &[&str] = &[
-    "ABC",
-    "Enum",
-    "Error",
-    "Exception",
-    "Meta",
-    "Mixin",
-    "NamedTuple",
-    "Protocol",
-    "Schema",
-    "Signature",
-    "TestCase",
-    "TypedDict",
-    "Warning",
-];
-
-/// Returns `(line, span, message)` for every undecorated class grouping only `@staticmethod`s.
-#[expect(dead_code, reason = "pending owner-confirmed deletion")]
-pub(crate) fn staticmethod_namespace_class_findings(
-    root: &Node<'_>,
-) -> Vec<(usize, std::ops::Range<usize>, String)> {
-    let mut findings = Vec::new();
-    for node in root.dfs() {
-        if node.kind() != "class_definition" {
-            continue;
-        }
-        if node
-            .parent()
-            .is_some_and(|parent| parent.kind() == "decorated_definition")
-        {
-            continue;
-        }
-        if let Some(message) = staticmethod_namespace_class_message(&node) {
-            findings.push((node.start_pos().line() + 1, node.range(), message));
-        }
-    }
-    findings
-}
-
-fn has_excluded_staticmethod_name(name: &str) -> bool {
-    STATICMETHOD_EXCLUDED_BASES.contains(&name)
-        || STATICMETHOD_EXCLUDED_SUFFIXES
-            .iter()
-            .any(|suffix| name.ends_with(suffix))
-}
-
-fn staticmethod_namespace_class_message(class_node: &Node<'_>) -> Option<String> {
-    let class_name = class_node.field("name")?.text().into_owned();
-    if has_excluded_staticmethod_name(&class_name) {
-        return None;
-    }
-    if let Some(supers) = class_node.field("superclasses") {
-        for base in supers.named_children() {
-            let expr = if base.kind() == "subscript" {
-                base.field("value")?
-            } else {
-                base
-            };
-            let leaf = match expr.kind().as_ref() {
-                "identifier" => expr.text(),
-                "attribute" => expr.field("attribute")?.text(),
-                _ => continue,
-            };
-            if has_excluded_staticmethod_name(&leaf) {
-                return None;
-            }
-        }
-    }
-    let body = class_node.field("body")?;
-    let mut static_count = 0usize;
-    let mut seen_code = false;
-    for child in body.named_children() {
-        if child.kind().contains("comment") {
-            continue;
-        }
-        if !seen_code && is_docstring_statement(&child) {
-            seen_code = true;
-            continue;
-        }
-        seen_code = true;
-        if !is_staticmethod_def(&child) {
-            return None;
-        }
-        static_count += 1;
-    }
-    if static_count < 2 {
-        return None;
-    }
-    Some(format!(
-        "Class `{class_name}` only groups {static_count} `@staticmethod` functions with no instance or class state. Replace it with module-level functions."
-    ))
-}
-
-fn is_staticmethod_def(node: &Node<'_>) -> bool {
-    if node.kind() != "decorated_definition" {
-        return false;
-    }
-    let Some(def) = node.field("definition") else {
-        return false;
-    };
-    if def.kind() != "function_definition" {
-        return false;
-    }
-    node.children().any(|child| {
-        child.kind() == "decorator"
-            && child.named_children().next().is_some_and(|expr| {
-                (expr.kind() == "identifier" && expr.text() == "staticmethod")
-                    || (expr.kind() == "attribute"
-                        && expr
-                            .field("attribute")
-                            .is_some_and(|attr| attr.text() == "staticmethod"))
-            })
-    })
 }

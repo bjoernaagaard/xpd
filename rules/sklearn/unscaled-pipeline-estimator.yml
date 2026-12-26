@@ -14,17 +14,6 @@ rule:
           - inside:
               kind: call
               has: { field: function, pattern: $PIPE }
-utils:
-  scale-sensitive:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
-  scaler-step:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
 fix: StandardScaler(), $EST
 metadata:
   fix: unsafe
@@ -73,22 +62,6 @@ rule:
                           - inside:
                               kind: call
                               has: { field: function, pattern: $PIPE }
-utils:
-  scale-sensitive:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
-  scale-sensitive-tuple:
-    kind: tuple
-    all:
-      - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: string }
-      - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } }, matches: scale-sensitive }
-  scaler-step:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
 fix: ("scaler", StandardScaler()), $STEP
 metadata:
   fix: unsafe
@@ -126,16 +99,6 @@ rule:
                       - has: { field: name, regex: '^steps$' }
                       - has: { field: value, matches: pipeline-steps-list }
 utils:
-  scale-sensitive:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(SVR|SVC|NuSVR|NuSVC|LinearSVR|LinearSVC|KNeighborsRegressor|KNeighborsClassifier|RadiusNeighborsRegressor|RadiusNeighborsClassifier|MLPRegressor|MLPClassifier|SGDRegressor|SGDClassifier|KernelRidge)$'
-  scale-sensitive-tuple:
-    kind: tuple
-    all:
-      - has: { nthChild: { position: 1, ofRule: { not: { kind: comment } } }, kind: string }
-      - has: { nthChild: { position: 2, ofRule: { not: { kind: comment } } }, matches: scale-sensitive }
   pipeline-steps-list:
     kind: list
     all:
@@ -147,11 +110,6 @@ utils:
               nthChild: { position: 1, ofRule: { not: { kind: comment } } }
               kind: string
               regex: '^[''"]scaler[''"]$'
-  scaler-step:
-    kind: call
-    has:
-      field: function
-      regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'
 metadata:
   fixPlan:
     kind: replaceNode

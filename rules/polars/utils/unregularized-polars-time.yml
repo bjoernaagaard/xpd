@@ -1,0 +1,27 @@
+id: unregularized-polars-time
+language: python
+rule:
+  any:
+    - inside:
+        stopBy: end
+        kind: function_definition
+        all:
+          - matches: polars-time-evidence
+          - not: { matches: polars-regularized }
+    - all:
+        - not: { inside: { stopBy: end, kind: function_definition } }
+        - inside:
+            stopBy: end
+            kind: module
+            all:
+              - matches: polars-time-evidence
+              - not: { matches: polars-regularized }
+utils:
+  polars-time-evidence:
+    any:
+      - regex: '\b(datetime_range|date_range)\s*\('
+      - regex: '\bpl\.(Datetime|Date)\b'
+      - regex: '\.str\.(to_datetime|to_date|strptime)\s*\('
+      - regex: '\.sort\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+  polars-regularized:
+    regex: '\.(upsample|group_by_dynamic|join_asof)\s*\('

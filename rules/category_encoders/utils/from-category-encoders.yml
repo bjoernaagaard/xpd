@@ -1,0 +1,20 @@
+id: from-category-encoders
+language: python
+rule:
+  any:
+    - has: { field: function, kind: attribute, regex: '^category_encoders\.' }
+    - all:
+        - has: { field: function, kind: attribute, has: { field: object, pattern: $MOD } }
+        - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: aliased_import, all: [{ has: { field: name, regex: '^category_encoders(\.|$)' } }, { has: { field: alias, pattern: $MOD } }] } }
+    - all:
+        - has: { field: function, kind: identifier, pattern: $CLS }
+        - inside:
+            kind: module
+            stopBy: end
+            has:
+              stopBy: end
+              kind: import_from_statement
+              all:
+                - has: { field: module_name, regex: '^category_encoders(\.|$)' }
+                - any: [{ has: { kind: dotted_name, pattern: $CLS } }, { has: { kind: wildcard_import } }]
+        - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ not: { has: { field: module_name, regex: '^category_encoders(\.|$)' } } }, { has: { kind: dotted_name, pattern: $CLS } }] } } }

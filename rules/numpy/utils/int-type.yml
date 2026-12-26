@@ -1,0 +1,4 @@
+id: int-type
+language: python
+rule:
+  regex: '^(int|["'']int\d*["'']|(np|numpy)\.(int_|intp|int8|int16|int32|int64|uint8|uint\d+))$'

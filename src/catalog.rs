@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use crate::severity::Severity;
 use anyhow::{Context, Result, bail};
-use ast_grep_language::SupportLang;
 use serde_json::{Value, json};
 
 pub(crate) use self::local::LocalProject;
@@ -109,20 +108,6 @@ impl Filters {
     }
 }
 
-/// Which local rule languages a scan is allowed to compile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LocalRuleLanguages {
-    All,
-}
-
-impl LocalRuleLanguages {
-    /// Whether local rules may be compiled and run for this source language.
-    pub(crate) fn allows(self, _language: SupportLang) -> bool {
-        let Self::All = self;
-        true
-    }
-}
-
 impl Catalog {
     pub(crate) fn config(root: &Path, given: Option<&Path>) -> Result<Option<PathBuf>> {
         given.map_or_else(
@@ -147,12 +132,11 @@ impl Catalog {
         config: Option<&Path>,
         installed: Option<&Distributions>,
         style: Style,
-        languages: LocalRuleLanguages,
         filters: &Filters,
     ) -> Result<Self> {
         let (local, project) = match config {
             Some(config) => {
-                let (project, packs) = LocalProject::read_with_languages(config, languages)?;
+                let (project, packs) = LocalProject::read(config)?;
                 (packs, Some(project))
             }
             None => (Vec::new(), None),
@@ -263,13 +247,7 @@ impl Catalog {
         installed: Option<&Distributions>,
         style: Style,
     ) -> Result<Self> {
-        Self::load_filtered(
-            Some(config),
-            installed,
-            style,
-            LocalRuleLanguages::All,
-            &Filters::default(),
-        )
+        Self::load_filtered(Some(config), installed, style, &Filters::default())
     }
 
     /// The catalog of the rules that ship with xpd, whatever project the run is in.
@@ -621,23 +599,9 @@ impl Entry<'_> {
     }
 
     pub(crate) fn to_json(&self) -> Value {
-        json!({
-            "package": self.id.package(),
-            "rule": self.id.name(),
-            "severity": self.severity.as_str(),
-            "style": self.style.map(Mark::as_str),
-            "severities": {
-                Style::Default.as_str(): self.by_style[0].as_str(),
-                Style::Strict.as_str(): self.by_style[1].as_str(),
-            },
-            "message": self.message,
-            "fix": self.fix.map(Applicability::as_str),
-            "remediation": self.remediation(),
-            "since": self.since.map(ToString::to_string),
-            "engine": self.engine.as_str(),
-            "url": self.url,
-            "doc": self.doc,
-        })
+        let mut value = self.to_summary_json();
+        value["doc"] = json!(self.doc);
+        value
     }
 
     /// Serializes this rule entry without its Markdown body, matching `xpd://rules` resources.
@@ -660,7 +624,6 @@ impl Entry<'_> {
         })
     }
 
-    /// Returns the rule's summary message.
     pub(crate) fn message(&self) -> &str {
         self.message
     }

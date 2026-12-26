@@ -82,15 +82,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^((random|rand|random_array))$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^(random|rand|random_array)$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -205,15 +197,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^(svds)$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^svds$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -308,15 +292,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^((goodness_of_fit|sobol_indices|dunnett|bootstrap|permutation_test|PermutationMethod|BootstrapMethod))$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^(goodness_of_fit|sobol_indices|dunnett|bootstrap|permutation_test|PermutationMethod|BootstrapMethod)$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -407,15 +383,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^(BarycentricInterpolator)$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^BarycentricInterpolator$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -554,15 +522,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^(random)$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^random$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -677,15 +637,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^((kmeans|kmeans2))$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^(kmeans|kmeans2)$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -776,15 +728,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^(clarkson_woodruff_transform)$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^clarkson_woodruff_transform$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -875,15 +819,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^((basinhopping|dual_annealing|check_grad|differential_evolution))$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^(basinhopping|dual_annealing|check_grad|differential_evolution)$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -998,15 +934,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^(directed_hausdorff)$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^directed_hausdorff$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}
@@ -1125,15 +1053,7 @@ rule:
                         all:
                         - has: {field: name, pattern: $F, regex: ^((Halton|LatinHypercube|Sobol|PoissonDisk|MultivariateNormalQMC|MultinomialQMC))$}
                         - has: {field: alias, pattern: $F_AS}
-      - not:
-          any:
-          - inside:
-              kind: if_statement
-              stopBy: end
-              has: {field: condition, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-          - inside: {kind: conditional_expression, stopBy: end, regex: __version__|SCIPY_|scipy_version|sp_version|sp_base_version|SP_VERSION|SCIPY_VERSION|parse_version|NumpyVersion}
-constraints:
-  F: {regex: ^(Halton|LatinHypercube|Sobol|PoissonDisk|MultivariateNormalQMC|MultinomialQMC)$}
+      - not: {matches: scipy-version-guard}
 transform:
   RNG:
     replace: {source: $KW, replace: ^\w+, by: rng}

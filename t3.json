@@ -3,24 +3,23 @@
   "scripts": [
     {
       "name": "Format & clippy",
-      "command": "cargo fmt --all -- --check && uv run --no-project --with cmake cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+      "command": "cargo fmt --all -- --check && cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
       "icon": "lint"
     },
     {
       "name": "Test",
-      "command": "uv run --no-project --with cmake cargo test --locked --workspace",
+      "command": "cargo test --locked --workspace",
       "icon": "test"
     },
     {
-      "name": "Verify fixes & search",
-      "command": "uv run --no-project --with cmake cargo build --locked --bin xpd --example xtask && target/debug/examples/xtask verify-fixes samples --unsafe-fixes --verify-plans && target/debug/xpd find --check indexes/questions.json",
+      "name": "Gate",
+      "command": "cargo xtask gate",
       "icon": "test"
     },
     {
-      "name": "Clean target",
-      "command": "cargo clean",
-      "icon": "configure",
-      "runOnSettle": true
+      "name": "Perf budget",
+      "command": "cargo xtask perf",
+      "icon": "test"
     }
   ]
 }

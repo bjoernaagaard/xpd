@@ -1,0 +1,9 @@
+id: named-parameter
+language: python
+arguments: [NAME]
+rule:
+  any:
+    - { kind: identifier, matches: NAME }
+    - { has: { field: name, kind: identifier, matches: NAME } }
+    - kind: typed_parameter
+      has: { kind: identifier, matches: NAME }

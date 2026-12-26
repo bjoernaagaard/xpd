@@ -1,0 +1,8 @@
+id: simple-operand
+language: python
+rule:
+  any:
+    - kind: identifier
+    - kind: integer
+    - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
+    - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }

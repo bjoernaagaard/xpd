@@ -172,17 +172,6 @@ constraints:
   NP: { regex: '^(np|numpy)$' }
   F: { regex: '^(nan)?quantile$' }
   Q: { matches: percents }
-utils:
-  percents:
-    any:
-      - matches: percent
-      - { kind: list, has: { matches: percent } }
-      - { kind: tuple, has: { matches: percent } }
-  percent:
-    any:
-      - { kind: integer, regex: '^([2-9]|[1-9]\d+)$' }
-      - { kind: float, regex: '^([2-9]|[1-9]\d+)(\.\d*)?$' }
-      - { kind: float, regex: '^1\.\d*[1-9]\d*$' }
 transform:
   P: { replace: { source: $F, replace: quantile, by: percentile } }
 fix: $NP.$P($A, $Q)
@@ -208,17 +197,6 @@ constraints:
         all:
           - has: { field: name, regex: ^q$ }
           - has: { field: value, matches: percents }
-utils:
-  percents:
-    any:
-      - matches: percent
-      - { kind: list, has: { matches: percent } }
-      - { kind: tuple, has: { matches: percent } }
-  percent:
-    any:
-      - { kind: integer, regex: '^([2-9]|[1-9]\d+)$' }
-      - { kind: float, regex: '^([2-9]|[1-9]\d+)(\.\d*)?$' }
-      - { kind: float, regex: '^1\.\d*[1-9]\d*$' }
 transform:
   P: { replace: { source: $F, replace: quantile, by: percentile } }
 fix: $NP.$P($$$ARGS)

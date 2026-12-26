@@ -25,28 +25,7 @@ fix: $MODEL.predict($$$ARGS, iteration_range=(0, $MODEL.best_iteration + 1))
 metadata:
   fix: unsafe
   holds:
-    MODEL:
-      kind: call
-      has: { field: function, regex: '(^|\.)train$' }
-      all:
-        - has:
-            field: arguments
-            has:
-              kind: keyword_argument
-              all:
-                - { has: { field: name, regex: '^early_stopping_rounds$' } }
-                - { has: { field: value, kind: integer, regex: '^(?:[1-9][0-9_]*|0[xX][0-9a-fA-F_]*[1-9a-fA-F][0-9a-fA-F_]*|0[oO][0-7_]*[1-7][0-7_]*|0[bB][01_]*1[01_]*)$' } }
-        - has:
-            field: arguments
-            not:
-              has:
-                any:
-                  - { kind: dictionary_splat }
-                  - { kind: list_splat }
-                  - kind: keyword_argument
-                    all:
-                      - { has: { field: name, regex: '^callbacks$' } }
-                      - { has: { field: value, not: { matches: empty-callbacks } } }
+    MODEL: { matches: early-stopped-train-call }
 utils:
   ninth-positional:
     nthChild:
@@ -54,8 +33,6 @@ utils:
       ofRule: { matches: positional }
   positional:
     not: { any: [{ kind: keyword_argument }, { kind: comment }] }
-  empty-callbacks:
-    regex: '^(?:\(\s*)*(?:None|\[(?:\s|#[^\n]*\n)*\]|\((?:\s|#[^\n]*\n)*\))(?:\s*\))*$'
 ---
 id: native-predict-after-early-stopping
 language: python
@@ -84,28 +61,7 @@ fix: $MODEL.inplace_predict($$$ARGS, iteration_range=(0, $MODEL.best_iteration +
 metadata:
   fix: unsafe
   holds:
-    MODEL:
-      kind: call
-      has: { field: function, regex: '(^|\.)train$' }
-      all:
-        - has:
-            field: arguments
-            has:
-              kind: keyword_argument
-              all:
-                - { has: { field: name, regex: '^early_stopping_rounds$' } }
-                - { has: { field: value, kind: integer, regex: '^(?:[1-9][0-9_]*|0[xX][0-9a-fA-F_]*[1-9a-fA-F][0-9a-fA-F_]*|0[oO][0-7_]*[1-7][0-7_]*|0[bB][01_]*1[01_]*)$' } }
-        - has:
-            field: arguments
-            not:
-              has:
-                any:
-                  - { kind: dictionary_splat }
-                  - { kind: list_splat }
-                  - kind: keyword_argument
-                    all:
-                      - { has: { field: name, regex: '^callbacks$' } }
-                      - { has: { field: value, not: { matches: empty-callbacks } } }
+    MODEL: { matches: early-stopped-train-call }
 utils:
   second-positional:
     nthChild:
@@ -113,8 +69,6 @@ utils:
       ofRule: { matches: positional }
   positional:
     not: { any: [{ kind: keyword_argument }, { kind: comment }] }
-  empty-callbacks:
-    regex: '^(?:\(\s*)*(?:None|\[(?:\s|#[^\n]*\n)*\]|\((?:\s|#[^\n]*\n)*\))(?:\s*\))*$'
 ---
 id: native-predict-after-early-stopping
 language: python
@@ -150,28 +104,7 @@ metadata:
     targetKwarg: iteration_range
     defaultValue: "(0, model.best_iteration + 1)"
   holds:
-    MODEL:
-      kind: call
-      has: { field: function, regex: '(^|\.)train$' }
-      all:
-        - has:
-            field: arguments
-            has:
-              kind: keyword_argument
-              all:
-                - { has: { field: name, regex: '^early_stopping_rounds$' } }
-                - { has: { field: value, kind: integer, regex: '^(?:[1-9][0-9_]*|0[xX][0-9a-fA-F_]*[1-9a-fA-F][0-9a-fA-F_]*|0[oO][0-7_]*[1-7][0-7_]*|0[bB][01_]*1[01_]*)$' } }
-        - has:
-            field: arguments
-            not:
-              has:
-                any:
-                  - { kind: dictionary_splat }
-                  - { kind: list_splat }
-                  - kind: keyword_argument
-                    all:
-                      - { has: { field: name, regex: '^callbacks$' } }
-                      - { has: { field: value, not: { matches: empty-callbacks } } }
+    MODEL: { matches: early-stopped-train-call }
 utils:
   ninth-positional:
     nthChild:
@@ -183,5 +116,3 @@ utils:
       ofRule: { matches: positional }
   positional:
     not: { any: [{ kind: keyword_argument }, { kind: comment }] }
-  empty-callbacks:
-    regex: '^(?:\(\s*)*(?:None|\[(?:\s|#[^\n]*\n)*\]|\((?:\s|#[^\n]*\n)*\))(?:\s*\))*$'

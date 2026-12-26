@@ -1,0 +1,16 @@
+id: go-bar-figure
+language: python
+arguments: [GO]
+utils:
+  go-mod: { matches: { go: { ALIAS: { matches: GO } } } }
+rule:
+  kind: call
+  all:
+    - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: go-mod } }] }
+    - has:
+        stopBy: end
+        kind: call
+        all:
+          - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: go-mod } }] }
+          - not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(orientation|base)$' } } } }
+          - not: { has: { field: arguments, has: { kind: dictionary_splat } } }

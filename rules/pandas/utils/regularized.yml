@@ -1,0 +1,4 @@
+id: regularized
+language: python
+rule:
+  regex: '\.(asfreq|resample|reindex)\s*\('

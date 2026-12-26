@@ -27,5 +27,6 @@ is all capitals, sans serif" (page 183). plotly keeps a title as written, and
 Two more titles were 1.26 and 1.35 times as wide in capitals. The rule leaves alone short names
 in capitals such as `"RSI"`, `"GDP (USD)"` and `"AUC"`, which are abbreviations and right as
 written, and a single word such as `"NVIDIA"`. It skips HTML tags such as `<b>`, and leaves alone
-an f-string with a field. The rule has no fix, because the case of each word, such as an
-abbreviation, is the author's to choose.
+an f-string with a field. The unsafe fix converts the title literal to sentence case while
+keeping HTML tags and escape sequences intact. Review the diff for abbreviations and proper
+nouns, because the author chooses their case.

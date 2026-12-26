@@ -1,0 +1,80 @@
+id: scipy-optimize-minimize
+language: python
+arguments: [ALIAS]
+rule:
+  any:
+  - {kind: attribute, regex: ^scipy\.optimize\.minimize$}
+  - kind: attribute
+    all:
+    - has: {field: attribute, regex: ^minimize$}
+    - has:
+        field: object
+        kind: attribute
+        all:
+        - has: {field: attribute, regex: ^optimize$}
+        - has: {field: object, kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_statement
+            has:
+              kind: aliased_import
+              all:
+              - has: {field: name, regex: ^scipy$}
+              - has: {field: alias, matches: ALIAS}
+  - kind: attribute
+    all:
+    - has: {field: attribute, regex: ^minimize$}
+    - has: {field: object, kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_statement
+            has:
+              kind: aliased_import
+              all:
+              - has: {field: name, regex: ^scipy\.optimize$}
+              - has: {field: alias, matches: ALIAS}
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy$}
+            - any:
+              - has: {kind: dotted_name, matches: ALIAS, regex: ^optimize$}
+              - has:
+                  kind: aliased_import
+                  all:
+                  - has: {field: name, regex: ^optimize$}
+                  - has: {field: alias, matches: ALIAS}
+  - all:
+    - {kind: identifier, regex: ^minimize$}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy\.optimize$}
+            - has: {kind: dotted_name, regex: ^minimize$}
+  - all:
+    - {kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          any:
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy\.optimize$}
+            - has:
+                kind: aliased_import
+                all:
+                - has: {field: name, regex: ^minimize$}
+                - has: {field: alias, matches: ALIAS}

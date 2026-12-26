@@ -2254,10 +2254,6 @@ rule:
       - inside: { stopBy: end, kind: import_from_statement, regex: '^from[ \t]+pymoo\.core\.problem[ \t]+import[ \t]+((JoblibParallelization)([ \t]+as[ \t]+\w+)?[ \t]*,[ \t]*)*(JoblibParallelization)([ \t]+as[ \t]+\w+)?$' }
       - matches: compat-code
 metadata:
-  fixPlan:
-    kind: replaceNode
-    target: import
-    defaultValue: "from pymoo.parallelization.joblib import JoblibParallelization"
   since: "0.6.1.6"
   fix: unsafe
   rewrite:

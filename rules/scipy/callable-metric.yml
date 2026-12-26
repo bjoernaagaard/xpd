@@ -24,49 +24,13 @@ utils:
       has:
         field: function
         any:
-          - { pattern: $X.$CD, matches: xdist-module }
+          - { pattern: $X.$CD, matches: distance-module }
           - { kind: identifier, pattern: $CD, matches: from-xdist }
   metric-slot:
     matches: xdist-call
     any:
       - all: [{ has: { nthChild: 3, any: [{ pattern: $D.$F }, { pattern: $F }] } }, { inside: { kind: call, has: { field: function, regex: 'cdist$' } } }]
       - all: [{ has: { nthChild: 2, any: [{ pattern: $D.$F }, { pattern: $F }] } }, { inside: { kind: call, has: { field: function, regex: 'pdist$' } } }]
-  distance-module:
-    any:
-      - has: { field: object, regex: '^scipy\.spatial\.distance$' }
-      - all:
-          - has: { field: object, pattern: $S.spatial.distance }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $S } }] } } }
-      - all:
-          - has: { field: object, pattern: $P.distance }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial$' } }, { has: { field: alias, pattern: $P } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $P, regex: '^spatial$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^spatial$' } }, { has: { field: alias, pattern: $P } }] }
-      - all:
-          - has: { field: object, pattern: $D }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial\.distance$' } }, { has: { field: alias, pattern: $D } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy\.spatial$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $D, regex: '^distance$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^distance$' } }, { has: { field: alias, pattern: $D } }] }
   from-distance:
     inside:
       stopBy: end
@@ -74,42 +38,6 @@ utils:
       has:
         kind: import_from_statement
         all: [{ has: { field: module_name, regex: '^scipy\.spatial\.distance$' } }, { has: { kind: dotted_name, pattern: $F } }]
-  xdist-module:
-    any:
-      - has: { field: object, regex: '^scipy\.spatial\.distance$' }
-      - all:
-          - has: { field: object, pattern: $S.spatial.distance }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $S } }] } } }
-      - all:
-          - has: { field: object, pattern: $P.distance }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial$' } }, { has: { field: alias, pattern: $P } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $P, regex: '^spatial$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^spatial$' } }, { has: { field: alias, pattern: $P } }] }
-      - all:
-          - has: { field: object, pattern: $X }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.spatial\.distance$' } }, { has: { field: alias, pattern: $X } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy\.spatial$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $X, regex: '^distance$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^distance$' } }, { has: { field: alias, pattern: $X } }] }
   from-xdist:
     inside:
       stopBy: end

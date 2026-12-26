@@ -1,0 +1,8 @@
+id: tight-operand
+language: python
+rule:
+  any:
+    - inside: { kind: attribute, field: object }
+    - inside: { kind: subscript, field: value }
+    - inside: { kind: call, field: function }
+    - inside: { kind: binary_operator, field: left, has: { field: operator, regex: '^\*\*$' } }

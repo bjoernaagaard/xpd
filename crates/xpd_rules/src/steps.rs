@@ -94,7 +94,6 @@ impl Pipeline {
     }
 }
 
-/// One step of a pipeline.
 #[derive(Debug, Clone)]
 pub struct Step {
     /// The name of the function, or the call of a chain link, as in `.assign(gross)`.
@@ -257,7 +256,7 @@ pub fn read_parsed(root: PyNode<'_>) -> Vec<Pipeline> {
         .iter()
         .filter_map(|(name, function)| {
             let body = function.definition.field(SynField::Body)?;
-            let order = step_order(body, Some(name), &functions, MIN_STEPS);
+            let order = step_order(body, Some(name), &functions);
             Some((name.as_str(), function, order))
         })
         .collect();
@@ -265,7 +264,7 @@ pub fn read_parsed(root: PyNode<'_>) -> Vec<Pipeline> {
         .children()
         .filter(|statement| statement.kind() == SynKind::ExpressionStatement)
         .map(|statement| {
-            let order = step_order(statement, None, &functions, MIN_STEPS);
+            let order = step_order(statement, None, &functions);
             (statement, order)
         })
         .filter(|(_, order)| {
@@ -327,7 +326,6 @@ fn step_order<'r>(
     body: PyNode<'r>,
     own: Option<&str>,
     functions: &BTreeMap<String, Function<'r>>,
-    minimum_chain_steps: usize,
 ) -> Vec<StepRef<'r>> {
     let is_step = |name: &str| functions.contains_key(name) && own != Some(name);
     let mut found: Vec<(usize, String)> = Vec::new();
@@ -343,7 +341,7 @@ fn step_order<'r>(
                     is_link(**c) || piped_step(**c).is_some_and(|step| is_step(step.text()))
                 })
                 .count();
-            if steps >= minimum_chain_steps {
+            if steps >= MIN_STEPS {
                 links.extend(chain.into_iter().filter(|c| is_link(*c)).filter_map(|c| {
                     let at = c.field(SynField::Arguments)?.range().start;
                     Some((at, c))

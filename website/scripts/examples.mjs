@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve as resolvePath } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
@@ -80,7 +80,9 @@ export function exampleRunner({ repository, xpd, python, pythonPath }) {
   process.on('exit', () => rmSync(work, { recursive: true, force: true }));
   const home = join(work, 'home');
   mkdirSync(home);
-  const models = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'xpd', 'models');
+  const models = process.env.XPD_CACHE_DIR
+    ? resolvePath(process.env.XPD_CACHE_DIR, 'models')
+    : resolvePath(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'xpd', 'models');
   mkdirSync(models, { recursive: true });
   const env = {
     PATH: [dirname(xpd), dirname(python), '/usr/local/bin', '/usr/bin', '/bin'].join(':'),

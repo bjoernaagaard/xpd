@@ -1,16 +1,10 @@
-//! Output format selection, child-process exit-code translation, and text truncation helpers.
+//! Output format selection, child-process exit-code translation, and credential redaction helpers.
 
 use std::process::ExitCode;
 use std::sync::LazyLock;
 
 use clap::ValueEnum;
 use regex::Regex;
-
-/// Prints `text` as it is, for a command that cannot fail.
-pub(crate) fn print_out(text: &str) -> ExitCode {
-    print!("{text}");
-    ExitCode::SUCCESS
-}
 
 /// The shell exit code for a child command that could not be started.
 pub(crate) const SPAWN_FAILED_EXIT: u8 = 127;
@@ -30,15 +24,6 @@ pub(crate) fn child_exit_code(
             ExitCode::from(SPAWN_FAILED_EXIT)
         }
     }
-}
-
-/// `text` cut to at most `max` characters, appending `ellipsis` when truncated.
-pub(crate) fn truncate_chars(text: &str, max: usize, ellipsis: &str) -> String {
-    if text.chars().count() <= max {
-        return text.to_owned();
-    }
-    let cut: String = text.chars().take(max).collect();
-    format!("{cut}{ellipsis}")
 }
 
 /// How `check`, `find`, and ledger commands print what they found.

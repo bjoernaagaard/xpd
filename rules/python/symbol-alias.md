@@ -15,7 +15,7 @@ Aliasing a class, function, type, or public attribute under a second name leaves
 
 ## What the rule reports
 
-The rule reports six ways code creates an internal symbol alias:
+The rule reports four forms of internal symbol alias:
 
 - An untyped assignment at module or class level that binds one identifier directly to another, such as `OldClient = OrderClient` or `legacy_parse = parse_orders`.
 - A PEP 695 `type` alias or annotated `Old: TypeAlias = Target` whose right-hand side is a single identifier or dotted attribute without composing a compound type.

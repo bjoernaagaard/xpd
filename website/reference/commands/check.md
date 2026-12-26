@@ -38,6 +38,8 @@ $ uvx xpd@latest check samples/bad.py --format json | jq -c '{fixed, fixable, is
 | `--fix --unsafe-fixes` | Apply safe and unsafe fixes, then report remaining issues |
 | `--fix --review` | Prompt interactively before writing each fix |
 
+When `--apply-plan` renames an identifier in single-file mode, it edits only local declarations inside a function, lambda, or comprehension. It refuses parameters that callers can pass by keyword (allowing only positional-only and `*`/`**` parameters), files with syntax errors or dynamic scope access, and non-local or ambiguous bindings such as module-level symbols, class members, decorated definitions, imports, `global`/`nonlocal`/`delete` statements, or class bodies that may read the old name before binding it. It also refuses a rename when the new name collides in scope, conflicts with `global`/`nonlocal`, captures a nested reference, or would be captured by a nested binding.
+
 ## Project rules
 
 `xpd` loads local rules from the nearest `sgconfig.yml` or `sgconfig.yaml` (or `--config`). Use `--plan` and `--apply-plan` for typed-hole fix plans, or `--audit` / `--strict-clean` / `--since` for read-only repository audits.

@@ -1,0 +1,6 @@
+id: token-string-literal
+language: python
+rule:
+  all:
+    - { matches: plain-string-literal }
+    - { not: { has: { stopBy: end, kind: string_content, regex: '[^a-z_]' } } }

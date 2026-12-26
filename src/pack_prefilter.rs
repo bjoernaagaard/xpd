@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::pack_names::is_generic_token;
+
 /// Root-node dispatch filter extracted conservatively from one Python rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NodeDispatch {
@@ -67,6 +69,123 @@ pub(crate) fn doc_dispatch_literal(
         .join(", ")
 }
 
+#[derive(Clone, Copy)]
+struct RuleScope<'a> {
+    owner: Option<&'a str>,
+    own_utils: Option<&'a serde_json::Map<String, Value>>,
+    pack_utils: &'a BTreeMap<String, Value>,
+    constraints: Option<&'a serde_json::Map<String, Value>>,
+    formal_params: Option<&'a [Value]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ActiveUtil<'a> {
+    Local(Option<&'a str>, &'a str),
+    Global(&'a str),
+}
+
+struct ResolvedMatch<'a> {
+    key: ActiveUtil<'a>,
+    node: &'a Value,
+    scope: RuleScope<'a>,
+}
+
+impl<'a> RuleScope<'a> {
+    fn for_document(doc: &'a Value, pack_utils: &'a BTreeMap<String, Value>) -> Self {
+        Self {
+            owner: None,
+            own_utils: doc.get("utils").and_then(Value::as_object),
+            pack_utils,
+            constraints: doc.get("constraints").and_then(Value::as_object),
+            formal_params: None,
+        }
+    }
+
+    fn without_constraints(self) -> Self {
+        Self {
+            constraints: None,
+            ..self
+        }
+    }
+
+    fn is_formal_param(self, name: &str) -> bool {
+        self.formal_params
+            .is_some_and(|params| params.iter().any(|param| param.as_str() == Some(name)))
+    }
+
+    fn resolve_match(self, name: &'a str) -> Option<ResolvedMatch<'a>> {
+        if self.is_formal_param(name) {
+            return None;
+        }
+        if let Some(local) = self.own_utils.and_then(|map| map.get(name)) {
+            return Some(ResolvedMatch {
+                key: ActiveUtil::Local(self.owner, name),
+                node: local,
+                scope: self,
+            });
+        }
+        let global = self.pack_utils.get(name)?;
+        let obj = global.as_object()?;
+        let (node, own_utils, constraints) = if let Some(rule) = obj.get("rule") {
+            if obj
+                .get("arguments")
+                .and_then(Value::as_array)
+                .is_some_and(|args| !args.is_empty())
+            {
+                return None;
+            }
+            (
+                rule,
+                obj.get("utils").and_then(Value::as_object),
+                obj.get("constraints").and_then(Value::as_object),
+            )
+        } else {
+            (global, None, None)
+        };
+        Some(ResolvedMatch {
+            key: ActiveUtil::Global(name),
+            node,
+            scope: Self {
+                owner: Some(name),
+                own_utils,
+                pack_utils: self.pack_utils,
+                constraints,
+                formal_params: None,
+            },
+        })
+    }
+
+    fn resolve_call(self, name: &'a str, args: &'a Value) -> Option<ResolvedMatch<'a>> {
+        let global = self.pack_utils.get(name)?;
+        let obj = global.as_object()?;
+        let rule = obj.get("rule")?;
+        let params = obj.get("arguments").and_then(Value::as_array)?.as_slice();
+        let given = args.as_object()?;
+        if params.is_empty()
+            || given.len() != params.len()
+            || !given.keys().all(|key| {
+                params
+                    .iter()
+                    .any(|param| param.as_str() == Some(key.as_str()))
+            })
+            || !given.values().all(Value::is_object)
+        {
+            return None;
+        }
+        Some(ResolvedMatch {
+            key: ActiveUtil::Global(name),
+            node: rule,
+            scope: Self {
+                owner: Some(name),
+                own_utils: obj.get("utils").and_then(Value::as_object),
+                pack_utils: self.pack_utils,
+                constraints: obj.get("constraints").and_then(Value::as_object),
+                formal_params: Some(params),
+            },
+        })
+    }
+}
+
 /// Extracts a conservative Python root-node dispatch set for one document.
 pub(crate) fn extract_doc_dispatch(
     doc: &Value,
@@ -78,10 +197,9 @@ pub(crate) fn extract_doc_dispatch(
     let Some(rule) = doc.get("rule") else {
         return NodeDispatch::Any;
     };
-    let own_utils = doc.get("utils").and_then(Value::as_object);
-    let constraints = doc.get("constraints").and_then(Value::as_object);
+    let scope = RuleScope::for_document(doc, pack_utils);
     let mut seen = BTreeSet::new();
-    extract_rule_dispatch(rule, own_utils, pack_utils, constraints, None, &mut seen)
+    extract_rule_dispatch(rule, scope, None, &mut seen)
 }
 
 fn intersect_name_lists(mut xs: Vec<String>, mut ys: Vec<String>) -> Vec<String> {
@@ -215,6 +333,13 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
         let leaf = unescaped.rsplit('.').next()?;
         is_plain_ident(leaf).then(|| leaf.to_owned())
     };
+    expand_regex_alternatives(body, last_ident)
+}
+
+fn expand_regex_alternatives(
+    body: &str,
+    parse: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<String>> {
     if let (Some(open), Some(close)) = (body.find('('), body.rfind(')'))
         && open < close
     {
@@ -232,8 +357,7 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
         let mut out = BTreeSet::new();
         for alt in inner_stripped.split('|') {
             let combined = format!("{prefix}{alt}{suffix}");
-            let leaf = last_ident(&combined)?;
-            out.insert(leaf);
+            out.insert(parse(&combined)?);
             if out.len() > 64 {
                 return None;
             }
@@ -245,13 +369,33 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
     }
     let mut out = BTreeSet::new();
     for alt in body.split('|') {
-        let leaf = last_ident(alt)?;
-        out.insert(leaf);
+        out.insert(parse(alt)?);
         if out.len() > 64 {
             return None;
         }
     }
     (!out.is_empty()).then(|| out.into_iter().collect())
+}
+
+fn skip_quoted(bytes: &[u8], mut i: usize) -> usize {
+    let quote = bytes[i];
+    let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
+    i += if triple { 3 } else { 1 };
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i = (i + 2).min(bytes.len());
+        } else if triple {
+            if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
+                return i + 3;
+            }
+            i += 1;
+        } else if bytes[i] == quote {
+            return i + 1;
+        } else {
+            i += 1;
+        }
+    }
+    i
 }
 
 fn find_matching_open_paren(pat: &str) -> Option<usize> {
@@ -264,27 +408,7 @@ fn find_matching_open_paren(pat: &str) -> Option<usize> {
     let mut top_open: Option<usize> = None;
     while i < bytes.len() {
         match bytes[i] {
-            b'\'' | b'"' => {
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
+            b'\'' | b'"' => i = skip_quoted(bytes, i),
             b'(' | b'[' | b'{' => {
                 if stack.is_empty() {
                     top_open = Some(i);
@@ -325,25 +449,7 @@ fn callee_expr_is_clean_chain(expr: &str) -> bool {
                 if depth == 0 {
                     return false;
                 }
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
+                i = skip_quoted(bytes, i);
             }
             b'(' | b'[' | b'{' => {
                 depth += 1;
@@ -436,41 +542,7 @@ fn regex_exact_dotted_alternatives(rx: &str) -> Option<Vec<String>> {
         }
         Some(unescaped)
     };
-    if let (Some(open), Some(close)) = (body.find('('), body.rfind(')'))
-        && open < close
-    {
-        let prefix = &body[..open];
-        let inner = &body[open + 1..close];
-        let suffix = &body[close + 1..];
-        if inner.contains('(')
-            || inner.contains(')')
-            || prefix.contains('|')
-            || suffix.contains('|')
-        {
-            return None;
-        }
-        let inner_stripped = inner.strip_prefix("?:").unwrap_or(inner);
-        let mut out = BTreeSet::new();
-        for alt in inner_stripped.split('|') {
-            let combined = format!("{prefix}{alt}{suffix}");
-            out.insert(parse_dotted(&combined)?);
-            if out.len() > 64 {
-                return None;
-            }
-        }
-        return (!out.is_empty()).then(|| out.into_iter().collect());
-    }
-    if body.contains('(') || body.contains(')') {
-        return None;
-    }
-    let mut out = BTreeSet::new();
-    for alt in body.split('|') {
-        out.insert(parse_dotted(alt)?);
-        if out.len() > 64 {
-            return None;
-        }
-    }
-    (!out.is_empty()).then(|| out.into_iter().collect())
+    expand_regex_alternatives(body, parse_dotted)
 }
 
 fn regex_kwarg_prefix_name(rx: &str) -> Option<Vec<String>> {
@@ -891,35 +963,22 @@ fn extract_direct_dispatch(
 
 fn extract_rule_dispatch<'a>(
     node: &'a Value,
-    own_utils: Option<&'a serde_json::Map<String, Value>>,
-    pack_utils: &'a BTreeMap<String, Value>,
-    constraints: Option<&'a serde_json::Map<String, Value>>,
+    scope: RuleScope<'a>,
     inherited_kind: Option<&'a str>,
-    seen: &mut BTreeSet<&'a str>,
+    seen: &mut BTreeSet<ActiveUtil<'a>>,
 ) -> NodeDispatch {
     let Some(obj) = node.as_object() else {
         return NodeDispatch::Any;
     };
     let effective_kind = obj.get("kind").and_then(Value::as_str).or(inherited_kind);
-    let mut acc = extract_direct_dispatch(obj, constraints, effective_kind);
+    let mut acc = extract_direct_dispatch(obj, scope.constraints, effective_kind);
     if let Some(name) = obj.get("matches").and_then(Value::as_str)
-        && seen.insert(name)
+        && let Some(resolved) = scope.resolve_match(name)
+        && seen.insert(resolved.key)
     {
-        let util = own_utils
-            .and_then(|map| map.get(name))
-            .or_else(|| pack_utils.get(name));
-        if let Some(util) = util {
-            let sub = extract_rule_dispatch(
-                util,
-                own_utils,
-                pack_utils,
-                constraints,
-                effective_kind,
-                seen,
-            );
-            acc = intersect_dispatch(acc, sub);
-        }
-        seen.remove(name);
+        let sub = extract_rule_dispatch(resolved.node, resolved.scope, effective_kind, seen);
+        acc = intersect_dispatch(acc, sub);
+        seen.remove(&resolved.key);
     }
     if let Some(items) = obj.get("all").and_then(Value::as_array) {
         let mut all_kind = effective_kind;
@@ -934,21 +993,14 @@ fn extract_rule_dispatch<'a>(
             }
         }
         for sub in items {
-            let d = extract_rule_dispatch(sub, own_utils, pack_utils, constraints, all_kind, seen);
+            let d = extract_rule_dispatch(sub, scope, all_kind, seen);
             acc = intersect_dispatch(acc, d);
         }
     }
     if let Some(items) = obj.get("any").and_then(Value::as_array)
         && !items.is_empty()
     {
-        let any_dispatch = extract_any_dispatch(
-            items,
-            own_utils,
-            pack_utils,
-            constraints,
-            effective_kind,
-            seen,
-        );
+        let any_dispatch = extract_any_dispatch(items, scope, effective_kind, seen);
         acc = intersect_dispatch(acc, any_dispatch);
     }
     acc
@@ -956,34 +1008,26 @@ fn extract_rule_dispatch<'a>(
 
 fn extract_any_dispatch<'a>(
     items: &'a [Value],
-    own_utils: Option<&'a serde_json::Map<String, Value>>,
-    pack_utils: &'a BTreeMap<String, Value>,
-    constraints: Option<&'a serde_json::Map<String, Value>>,
+    scope: RuleScope<'a>,
     effective_kind: Option<&'a str>,
-    seen: &mut BTreeSet<&'a str>,
+    seen: &mut BTreeSet<ActiveUtil<'a>>,
 ) -> NodeDispatch {
     let mut union = BTreeSet::new();
     let mut tag: Option<u8> = None;
     let mut module_name: Option<String> = None;
     for sub in items {
-        let (branch_tag, names, branch_mod) = match extract_rule_dispatch(
-            sub,
-            own_utils,
-            pack_utils,
-            constraints,
-            effective_kind,
-            seen,
-        ) {
-            NodeDispatch::Call(names) => (1u8, names, None),
-            NodeDispatch::Attr(names) => (2u8, names, None),
-            NodeDispatch::Kwarg(names) => (3u8, names, None),
-            NodeDispatch::DottedName(names) => (4u8, names, None),
-            NodeDispatch::Ident(names) => (5u8, names, None),
-            NodeDispatch::AttrOrFromImport { names, module } => (6u8, names, Some(module)),
-            NodeDispatch::AttrParentAttr(names) => (7u8, names, None),
-            NodeDispatch::CallOrAliasedFrom { names, module } => (8u8, names, Some(module)),
-            NodeDispatch::AttrObjectModule(_) | NodeDispatch::Any => return NodeDispatch::Any,
-        };
+        let (branch_tag, names, branch_mod) =
+            match extract_rule_dispatch(sub, scope, effective_kind, seen) {
+                NodeDispatch::Call(names) => (1u8, names, None),
+                NodeDispatch::Attr(names) => (2u8, names, None),
+                NodeDispatch::Kwarg(names) => (3u8, names, None),
+                NodeDispatch::DottedName(names) => (4u8, names, None),
+                NodeDispatch::Ident(names) => (5u8, names, None),
+                NodeDispatch::AttrOrFromImport { names, module } => (6u8, names, Some(module)),
+                NodeDispatch::AttrParentAttr(names) => (7u8, names, None),
+                NodeDispatch::CallOrAliasedFrom { names, module } => (8u8, names, Some(module)),
+                NodeDispatch::AttrObjectModule(_) | NodeDispatch::Any => return NodeDispatch::Any,
+            };
         if let Some(prev) = tag {
             if prev != branch_tag || module_name != branch_mod {
                 return NodeDispatch::Any;
@@ -1051,10 +1095,9 @@ pub(crate) fn extract_doc_groups(
     let Some(rule) = doc.get("rule") else {
         return Vec::new();
     };
-    let own_utils = doc.get("utils").and_then(Value::as_object);
-    let constraints = doc.get("constraints").and_then(Value::as_object);
+    let scope = RuleScope::for_document(doc, pack_utils);
     let mut seen = BTreeSet::new();
-    let mut groups = extract_rule_groups(rule, own_utils, pack_utils, constraints, &mut seen);
+    let mut groups = extract_rule_groups(rule, scope, &mut seen);
     normalize_groups(&mut groups);
     groups
 }
@@ -1079,16 +1122,10 @@ fn normalize_groups(groups: &mut Vec<Vec<String>>) {
     groups.truncate(4);
 }
 
-fn is_generic_token(token: &str) -> bool {
-    crate::pack_names::is_generic_token(token)
-}
-
 fn extract_rule_groups<'a>(
     node: &'a Value,
-    own_utils: Option<&'a serde_json::Map<String, Value>>,
-    pack_utils: &'a BTreeMap<String, Value>,
-    constraints: Option<&'a serde_json::Map<String, Value>>,
-    seen: &mut BTreeSet<&'a str>,
+    scope: RuleScope<'a>,
+    seen: &mut BTreeSet<ActiveUtil<'a>>,
 ) -> Vec<Vec<String>> {
     let Some(obj) = node.as_object() else {
         return Vec::new();
@@ -1098,11 +1135,13 @@ fn extract_rule_groups<'a>(
         for ident in pattern_required_idents(pat) {
             groups.push(vec![ident]);
         }
-        if let Some(constraints) = constraints {
+        if let Some(constraints) = scope.constraints {
             for mv in single_metavars(pat) {
                 if let Some(constraint) = constraints.get(mv) {
                     groups.extend(extract_rule_groups(
-                        constraint, own_utils, pack_utils, None, seen,
+                        constraint,
+                        scope.without_constraints(),
+                        seen,
                     ));
                 }
             }
@@ -1113,41 +1152,33 @@ fn extract_rule_groups<'a>(
     }
     for key in ["has", "inside", "precedes", "follows"] {
         if let Some(sub) = obj.get(key) {
-            groups.extend(extract_rule_groups(
-                sub,
-                own_utils,
-                pack_utils,
-                constraints,
-                seen,
-            ));
+            groups.extend(extract_rule_groups(sub, scope, seen));
         }
     }
-    if let Some(name) = obj.get("matches").and_then(Value::as_str)
-        && seen.insert(name)
-    {
-        let util = own_utils
-            .and_then(|map| map.get(name))
-            .or_else(|| pack_utils.get(name));
-        if let Some(util) = util {
-            groups.extend(extract_rule_groups(
-                util,
-                own_utils,
-                pack_utils,
-                constraints,
-                seen,
-            ));
+    match obj.get("matches") {
+        Some(Value::String(name)) => {
+            if let Some(resolved) = scope.resolve_match(name)
+                && seen.insert(resolved.key)
+            {
+                groups.extend(extract_rule_groups(resolved.node, resolved.scope, seen));
+                seen.remove(&resolved.key);
+            }
         }
-        seen.remove(name);
+        Some(Value::Object(calls)) => {
+            for (name, args) in calls {
+                if let Some(resolved) = scope.resolve_call(name, args)
+                    && seen.insert(resolved.key)
+                {
+                    groups.extend(extract_rule_groups(resolved.node, resolved.scope, seen));
+                    seen.remove(&resolved.key);
+                }
+            }
+        }
+        _ => {}
     }
     if let Some(items) = obj.get("all").and_then(Value::as_array) {
         for sub in items {
-            groups.extend(extract_rule_groups(
-                sub,
-                own_utils,
-                pack_utils,
-                constraints,
-                seen,
-            ));
+            groups.extend(extract_rule_groups(sub, scope, seen));
         }
     }
     if let Some(items) = obj.get("any").and_then(Value::as_array)
@@ -1156,7 +1187,7 @@ fn extract_rule_groups<'a>(
         let mut branch_groups: Vec<Vec<Vec<String>>> = Vec::with_capacity(items.len());
         let mut all_guarded = true;
         for sub in items {
-            let mut sub_groups = extract_rule_groups(sub, own_utils, pack_utils, constraints, seen);
+            let mut sub_groups = extract_rule_groups(sub, scope, seen);
             normalize_groups(&mut sub_groups);
             if sub_groups.is_empty() {
                 all_guarded = false;
@@ -1226,27 +1257,7 @@ fn pattern_required_idents(pattern: &str) -> Vec<String> {
                     i += 1;
                 }
             }
-            b'\'' | b'"' => {
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
+            b'\'' | b'"' => i = skip_quoted(bytes, i),
             b'$' => {
                 while i < bytes.len() && bytes[i] == b'$' {
                     i += 1;
@@ -1432,3 +1443,7 @@ fn longest_ident_segment(escaped: &str) -> Option<String> {
         .max_by_key(|seg| seg.len())
         .map(str::to_owned)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/pack_prefilter.rs"]
+mod tests;

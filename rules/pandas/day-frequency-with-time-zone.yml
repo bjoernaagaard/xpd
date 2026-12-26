@@ -6,20 +6,6 @@ rule:
   kind: string
   regex: '^["'']1?D["'']$'
   all: [{ matches: shift-frequency }, { matches: names-a-time-zone }]
-utils:
-  shift-frequency:
-    any:
-      - nthChild: 2
-        inside:
-          kind: argument_list
-          inside: { kind: call, has: { field: function, regex: '\.shift$', not: { regex: '(?i)period' } } }
-      - inside:
-          kind: keyword_argument
-          has: { field: name, regex: ^freq$ }
-          inside:
-            kind: argument_list
-            inside: { kind: call, has: { field: function, regex: '\.(shift|pct_change)$', not: { regex: '(?i)period' } } }
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 fix: '"24h"'
 metadata: { fix: unsafe }
 ---
@@ -31,20 +17,6 @@ rule:
   kind: string
   regex: '^["''](\d\d+|[02-9])D["'']$'
   all: [{ matches: shift-frequency }, { matches: names-a-time-zone }]
-utils:
-  shift-frequency:
-    any:
-      - nthChild: 2
-        inside:
-          kind: argument_list
-          inside: { kind: call, has: { field: function, regex: '\.shift$', not: { regex: '(?i)period' } } }
-      - inside:
-          kind: keyword_argument
-          has: { field: name, regex: ^freq$ }
-          inside:
-            kind: argument_list
-            inside: { kind: call, has: { field: function, regex: '\.(shift|pct_change)$', not: { regex: '(?i)period' } } }
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -61,8 +33,6 @@ constraints:
   DAY: { kind: call, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' }
 transform:
   N: { replace: { source: $DAY, replace: '^.*\(\s*(.+?)\s*\)$', by: '$1' } }
-utils:
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 fix: $X + pd.Timedelta(days=$N)
 metadata: { fix: unsafe }
 ---
@@ -77,8 +47,6 @@ constraints:
   DAY: { kind: call, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' }
 transform:
   N: { replace: { source: $DAY, replace: '^.*\(\s*(.+?)\s*\)$', by: '$1' } }
-utils:
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 fix: $X - pd.Timedelta(days=$N)
 metadata: { fix: unsafe }
 ---
@@ -93,8 +61,6 @@ rule:
   matches: names-a-time-zone
 constraints:
   DAY: { kind: call, has: { field: function, regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day$' }, not: { regex: '^(pd|pandas)\.(tseries\.)?offsets\.Day\(\s*[^=*,()\s]+\s*\)$' } }
-utils:
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -117,8 +83,6 @@ rule:
           - has: { nthChild: 1, kind: string, regex: '^["'']\d*D["'']$' }
           - has: { kind: keyword_argument, regex: '^(freq|rule)\s*=\s*["'']\d*D["'']$' }
     matches: names-a-time-zone
-utils:
-  names-a-time-zone: { inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' } }
 metadata:
   fixPlan:
     kind: replaceNode

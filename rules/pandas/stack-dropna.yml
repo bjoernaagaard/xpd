@@ -6,10 +6,10 @@ rule:
   pattern: $X.stack($$$ARGS)
   has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^dropna$ } } }
 metadata:
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [dropna]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: 'df.stack().dropna(how="all")'
 ---
 id: stack-dropna
 language: python

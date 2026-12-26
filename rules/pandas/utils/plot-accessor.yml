@@ -1,0 +1,5 @@
+id: plot-accessor
+language: python
+rule:
+  kind: attribute
+  has: { field: attribute, regex: ^plot$ }

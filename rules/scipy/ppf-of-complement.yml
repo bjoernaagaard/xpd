@@ -16,36 +16,6 @@ transform:
   REST: { replace: { source: $$$ARGS, replace: '^1(\.0?)?\s*-\s*', by: '' } }
 fix: $R.isf($REST)
 metadata: { fix: unsafe }
-utils:
-  scipy-dist:
-    any:
-      - { kind: attribute, has: { field: object, matches: stats-module } }
-      - matches: stats-name
-  stats-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.stats$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.stats }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^stats$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-  stats-name:
-    all:
-      - { kind: identifier, pattern: $NAME_ }
-      - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
 ---
 id: ppf-of-complement
 language: python
@@ -65,36 +35,6 @@ transform:
   REST: { replace: { source: $$$ARGS, replace: '^1(\.0?)?\s*-\s*', by: '' } }
 fix: $R.ppf($REST)
 metadata: { fix: unsafe }
-utils:
-  scipy-dist:
-    any:
-      - { kind: attribute, has: { field: object, matches: stats-module } }
-      - matches: stats-name
-  stats-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.stats$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.stats }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^stats$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^stats$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-  stats-name:
-    all:
-      - { kind: identifier, pattern: $NAME_ }
-      - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.stats$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
 ---
 id: ppf-of-complement
 language: python
@@ -107,27 +47,6 @@ constraints:
 fix: (-$F($P))
 metadata: { fix: unsafe }
 utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
   special-name:
     all:
       - { kind: identifier, pattern: $NAME_ }

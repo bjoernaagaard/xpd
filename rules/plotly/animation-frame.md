@@ -36,9 +36,11 @@ compares the frames from memory.
 `full_figure_for_development` keeps no frames, so the frames were counted in the figure and in
 the page that `to_html` wrote, which passed the three frames to `Plotly.addFrames`.
 
-The rule is info and has no fix, because panels need room and an animation can be the better
-choice when there are many frames. 11 of the 28 functions have no `facet_col`, and
+The unsafe fix applies to the 17 `px` functions that accept `facet_col` when the call does not
+already pass `facet_col`. Calls that already set `facet_col`, the 11 `px` functions without
+`facet_col`, and `go.Figure` or `fig.frames` animations use a fix plan instead, because small
+multiples need room and an animation can fit better when frames are many. Calling
 `px.scatter_3d(facet_col=...)` raised TypeError, "got an unexpected keyword argument
-'facet_col'". For the 11, which are `bar_polar`, `choropleth_map`, `density_map`, `line_3d`,
-`line_map`, `line_polar`, `line_ternary`, `scatter_3d`, `scatter_map`, `scatter_polar` and
-`scatter_ternary`, the message says to draw one panel for each frame with `make_subplots`.
+'facet_col'". For `bar_polar`, `choropleth_map`, `density_map`, `line_3d`, `line_map`,
+`line_polar`, `line_ternary`, `scatter_3d`, `scatter_map`, `scatter_polar` and
+`scatter_ternary`, the message asks to draw one panel for each frame with `make_subplots`.

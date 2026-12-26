@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::{Catalog, Filters};
 use crate::fix_plan::plan::{self, AnswerBundle, PlanBundle, PlanItem};
 use crate::fix_plan::plan_apply::{self, ApplyPlanReport};
 use crate::fix_safety::Applicability;
@@ -19,7 +19,18 @@ use crate::scan::{self, Found};
 use crate::settings::Settings;
 use crate::source::File;
 use crate::style::Style;
+use crate::venv::Venv;
 use crate::workspace::{LoadedWorkspace, Workspace};
+
+/// How a [`Session`] locates its Python virtual environment.
+#[derive(Debug, Clone)]
+pub(crate) enum SessionVenv {
+    /// Discover the nearest `.venv` in or above `Session::root`, or `$VIRTUAL_ENV`.
+    Auto,
+    /// Reuse a pre-resolved environment (possibly `None`) anchored at `origin`, so temporary
+    /// baseline checkouts evaluate against the same environment as the live repository.
+    Fixed { venv: Option<Venv>, origin: PathBuf },
+}
 
 /// One run of xpd at `root`. Relative paths of an operation start at `root`.
 #[derive(Debug)]
@@ -28,6 +39,7 @@ pub(crate) struct Session {
     /// The project file, or `None` for the one nearest to `root`.
     pub(crate) config: Option<PathBuf>,
     pub(crate) filters: Filters,
+    pub(crate) venv: SessionVenv,
 }
 
 /// The issues of a run, and the workspace that found them.
@@ -43,16 +55,32 @@ impl Session {
         Self::with_rules(root, None, Vec::new())
     }
 
-    /// A run with the rules and packages that `rules` names, or with every rule when it is empty.
-    pub(crate) fn with_rules(root: PathBuf, config: Option<PathBuf>, rules: Vec<String>) -> Self {
+    /// A run with explicit rule and severity filters and automatic venv discovery.
+    pub(crate) fn with_filters(root: PathBuf, config: Option<PathBuf>, filters: Filters) -> Self {
         Self {
             root,
             config,
-            filters: Filters {
+            filters,
+            venv: SessionVenv::Auto,
+        }
+    }
+
+    /// A run with the rules and packages that `rules` names, or with every rule when it is empty.
+    pub(crate) fn with_rules(root: PathBuf, config: Option<PathBuf>, rules: Vec<String>) -> Self {
+        Self::with_filters(
+            root,
+            config,
+            Filters {
                 rules,
                 severity: None,
             },
-        }
+        )
+    }
+
+    /// Pins this run to an already-resolved environment anchored at `origin`.
+    pub(crate) fn with_venv(mut self, venv: Option<Venv>, origin: PathBuf) -> Self {
+        self.venv = SessionVenv::Fixed { venv, origin };
+        self
     }
 
     /// Reports the issues in `paths` and writes nothing but the cache.
@@ -102,7 +130,6 @@ impl Session {
             Catalog::config(&self.root, self.config.as_deref())?.as_deref(),
             None,
             settings.style,
-            LocalRuleLanguages::All,
             &self.filters,
         )
     }
@@ -154,12 +181,13 @@ impl DocumentCheck {
         if !self.analysis.found.iter().any(has_plan) {
             return Vec::new();
         }
-        plan::extract_file_plans(
+        plan::extract_file_plans_with_calls(
             &self.workspace.root,
             file,
             text,
             &self.workspace.scan_cache(),
             &self.workspace.settings,
         )
+        .0
     }
 }

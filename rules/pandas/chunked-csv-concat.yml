@@ -21,12 +21,6 @@ rule:
     - not: { has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { regex: '^ignore_index\s*=\s*True$' } } } }
     - not: { has: { field: arguments, has: { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
     - has: { field: arguments, has: { stopBy: end, matches: chunk-reader, pattern: '$PD.read_csv($$$ARGS)' } }
-utils:
-  chunk-reader:
-    kind: call
-    all:
-      - has: { field: function, regex: '^(pd|pandas)\.read_csv$' }
-      - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^chunksize$ } } }
 rewriters:
   - id: drop-chunks
     rule: { kind: keyword_argument, has: { field: name, regex: ^(chunksize|iterator)$ } }
@@ -72,12 +66,6 @@ rule:
     - any:
         - has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { regex: '^ignore_index\s*=\s*True$' } } }
         - has: { field: arguments, has: { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
-utils:
-  chunk-reader:
-    kind: call
-    all:
-      - has: { field: function, regex: '^(pd|pandas)\.read_csv$' }
-      - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^chunksize$ } } }
 metadata:
   fixPlan:
     kind: replaceNode

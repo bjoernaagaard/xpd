@@ -1,0 +1,4 @@
+id: in-assert-call
+language: python
+rule:
+  inside: { stopBy: end, kind: call, has: { field: function, regex: '(^|\.)assert\w*$' } }

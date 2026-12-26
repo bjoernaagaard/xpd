@@ -16,7 +16,5 @@ The rule reports `TransformedTargetRegressor` with `func` and no `inverse_func`,
 
 The unsafe fix writes `inverse_func=np.expm1` beside `func=np.log1p`, because the old form raises at fit. The other forms have no fix.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 Each of the three mixes raises ValueError at fit. Recall was 31 of 36, and the rule found none of 5
 plants that import the class under another name, as in `TransformedTargetRegressor as TTR`.

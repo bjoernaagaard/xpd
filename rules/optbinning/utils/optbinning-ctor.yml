@@ -1,0 +1,7 @@
+id: optbinning-ctor
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    regex: '(^|\.)(OptimalBinning|ContinuousOptimalBinning|MulticlassOptimalBinning|OptimalPWBinning|ContinuousOptimalPWBinning|BinningProcess|MDLP|SBOptimalBinning|OptimalBinning2D|ContinuousOptimalBinning2D)$'

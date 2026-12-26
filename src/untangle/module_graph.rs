@@ -1,22 +1,23 @@
 //! Directed Python module import graph, Tarjan cycle detection, and orphan/facade/single-use checks.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::imports::ImportScope;
 use crate::repo_tree::FindingPlace;
 
+use super::dependency_cycles::dependency_cycles;
 use super::python_facts::{SurveyedModule, is_init_py};
 use super::symbol_reach::ProjectSymbolIndex;
 use super::{Finding, UntangleKind};
 use crate::zones::{EntryPoints, Zone};
 
 /// Minimum lines before a module with zero importers is flagged as orphaned.
-const ORPHANED_MIN_LOC: usize = 10;
+pub(super) const ORPHANED_MIN_LOC: usize = 10;
 /// Minimum lines for a single-use helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MIN_LOC: usize = 20;
+pub(super) const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MAX_LOC: usize = 300;
+pub(super) const SINGLE_USE_MAX_LOC: usize = 300;
 
 /// One resolved import edge between two surveyed modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,12 +96,10 @@ impl<'m> ModuleImportGraph<'m> {
         &self.imports[module]
     }
 
-    /// Indices of surveyed modules imported by `module`.
     pub(super) fn imported_indices(&self, module: usize) -> Vec<usize> {
         self.imports[module].keys().copied().collect()
     }
 
-    /// Indices of surveyed modules that import `module`.
     pub(super) fn importer_indices(&self, module: usize) -> &[usize] {
         &self.importers[module]
     }
@@ -129,33 +128,19 @@ impl<'m> ModuleImportGraph<'m> {
 
     /// Strongly connected eager import cycles as sorted module index groups.
     pub(super) fn cycle_groups(&self) -> Vec<Vec<usize>> {
-        let mut state = Tarjan {
-            imports: &self.eager_imports,
-            order: vec![None; self.modules.len()],
-            low: vec![0; self.modules.len()],
-            stack: Vec::new(),
-            on_stack: vec![false; self.modules.len()],
-            next: 0,
-            parts: Vec::new(),
-        };
-        for module in 0..self.modules.len() {
-            if state.order[module].is_none() {
-                state.visit(module);
-            }
-        }
-        state
-            .parts
+        let edges: BTreeSet<(usize, usize)> = self
+            .eager_imports
+            .iter()
+            .enumerate()
+            .flat_map(|(from, targets)| targets.keys().map(move |&to| (from, to)))
+            .collect();
+        dependency_cycles(self.modules.len(), &edges)
             .into_iter()
             .filter(|part| {
-                part.len() > 1
-                    && !part.iter().all(|&module| {
-                        let zone = self.modules[module].facts.zone;
-                        zone == Zone::Test || zone.is_generated_or_vendor()
-                    })
-            })
-            .map(|mut part| {
-                part.sort_unstable();
-                part
+                !part.iter().all(|&module| {
+                    let zone = self.modules[module].facts.zone;
+                    zone == Zone::Test || zone.is_generated_or_vendor()
+                })
             })
             .collect()
     }
@@ -306,52 +291,6 @@ impl<'m> ModuleImportGraph<'m> {
     }
 }
 
-/// Tarjan's search for the strongly connected parts of the import graph.
-struct Tarjan<'g> {
-    imports: &'g [BTreeMap<usize, usize>],
-    order: Vec<Option<usize>>,
-    low: Vec<usize>,
-    stack: Vec<usize>,
-    on_stack: Vec<bool>,
-    next: usize,
-    parts: Vec<Vec<usize>>,
-}
-
-impl Tarjan<'_> {
-    fn visit(&mut self, module: usize) {
-        let order = self.next;
-        self.next += 1;
-        self.order[module] = Some(order);
-        self.low[module] = order;
-        self.stack.push(module);
-        self.on_stack[module] = true;
-        let imports = self.imports;
-        for &imported in imports[module].keys() {
-            match self.order[imported] {
-                None => {
-                    self.visit(imported);
-                    self.low[module] = self.low[module].min(self.low[imported]);
-                }
-                Some(seen) if self.on_stack[imported] => {
-                    self.low[module] = self.low[module].min(seen);
-                }
-                Some(_) => {}
-            }
-        }
-        if self.low[module] == order {
-            let mut part = Vec::new();
-            while let Some(member) = self.stack.pop() {
-                self.on_stack[member] = false;
-                part.push(member);
-                if member == module {
-                    break;
-                }
-            }
-            self.parts.push(part);
-        }
-    }
-}
-
 /// Builds an `ImportCycle` finding from sorted places and language label.
 pub(super) fn import_cycle_finding(language_label: &str, places: Vec<FindingPlace>) -> Finding {
     let names: Vec<&str> = places.iter().map(|place| place.path.as_str()).collect();
@@ -385,5 +324,78 @@ pub(super) fn single_use_module_finding(shown: &str, sole_shown: &str, lines: us
             "Only {sole_shown} imports {shown} ({lines} lines), so it may belong in its sole caller."
         ),
         symbol: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::ModuleImportGraph;
+    use crate::syntax;
+    use crate::untangle::python_facts::{SurveyedModule, extract_module_facts};
+
+    fn surveyed(entries: &[(&str, &str)]) -> Vec<SurveyedModule> {
+        let paths: Vec<PathBuf> = entries
+            .iter()
+            .map(|(name, _)| PathBuf::from(format!("/proj/{name}")))
+            .collect();
+        entries
+            .iter()
+            .zip(&paths)
+            .map(|((name, text), file)| {
+                let root = syntax::parse(text);
+                let facts = extract_module_facts(file, Path::new(name), &root, text, |candidate| {
+                    paths.iter().any(|p| p == candidate)
+                });
+                SurveyedModule {
+                    shown: (*name).to_owned(),
+                    file: file.clone(),
+                    tracked: Some((*name).to_owned()),
+                    facts,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cycle_groups_preserve_tarjan_order_and_respect_type_checking_polarity() {
+        let ordered = surveyed(&[
+            ("a.py", "import b\n"),
+            ("b.py", "import a\n"),
+            ("c.py", "import d\n"),
+            ("d.py", "import c\n"),
+        ]);
+        let graph = ModuleImportGraph::new(&ordered);
+        assert_eq!(graph.cycle_groups(), vec![vec![0, 1], vec![2, 3]]);
+
+        let guarded_positive = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        assert!(
+            ModuleImportGraph::new(&guarded_positive)
+                .cycles()
+                .is_empty()
+        );
+
+        let guarded_negative = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        let findings = ModuleImportGraph::new(&guarded_negative).cycles();
+        assert_eq!(findings.len(), 1);
+        let places: Vec<(&str, Option<usize>)> = findings[0]
+            .places
+            .iter()
+            .map(|place| (place.path.as_str(), place.line))
+            .collect();
+        assert_eq!(places, vec![("a.py", Some(3)), ("b.py", Some(1))]);
     }
 }

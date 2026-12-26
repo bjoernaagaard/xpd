@@ -14,34 +14,9 @@ rule:
         all:
           - not: { regex: '(^|[^-a-zA-Z])template|plot_bgcolor|streamlit' }
           - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }, { has: { field: attribute, regex: '^[a-z]', not: { regex: '^(pie|treemap|sunburst|icicle|funnel_area|parallel_coordinates|parallel_categories|get_trendline_results|set_mapbox_access_token)$' } } }] } }
-utils:
-  pio:
-    any:
-      - { kind: attribute, regex: '^plotly\.io$' }
-      - kind: identifier
-        pattern: $PIO
-        inside:
-          stopBy: end
-          kind: module
-          has:
-            stopBy: end
-            kind: aliased_import
-            all:
-              - has: { field: alias, pattern: $PIO }
-              - any:
-                  - has: { field: name, regex: '^plotly\.io$' }
-                  - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
-  sets-template:
-    kind: assignment
-    has:
-      field: left
-      kind: attribute
-      any:
-        - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
-        - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
 metadata:
   style: house
-  unlessImported: { matches: sets-template }
+  unlessImported: { matches: sets-plotly-template }
   fixPlan:
     kind: insertStatementBefore
     template: "pio.templates.default = 'plotly_white'"
@@ -70,29 +45,13 @@ rule:
                 - not: { has: { stopBy: end, kind: attribute, all: [{ has: { field: attribute, regex: '^[A-Z]', not: { regex: '^(Pie|Treemap|Sunburst|Icicle|Funnelarea|Parcoords|Parcats|Sankey|Table|Indicator|Figure|FigureWidget|Layout|Frame)$' } } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }
                 - not: { has: { stopBy: end, kind: attribute, has: { field: attribute, regex: '^add_', not: { regex: '^add_(annotation|shape|layout_image|trace|traces|vline|hline|vrect|hrect)$' } } } }
 utils:
-  pio:
-    any:
-      - { kind: attribute, regex: '^plotly\.io$' }
-      - kind: identifier
-        pattern: $PIO
-        inside:
-          stopBy: end
-          kind: module
-          has:
-            stopBy: end
-            kind: aliased_import
-            all:
-              - has: { field: alias, pattern: $PIO }
-              - any:
-                  - has: { field: name, regex: '^plotly\.io$' }
-                  - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
   sets-template:
     kind: assignment
     has:
       field: left
       kind: attribute
       any:
-        - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
+        - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: { pio: { ALIAS: { pattern: $PIO } } } } }] } }]
 metadata:
   style: house
   unlessImported: { matches: sets-template }
@@ -123,34 +82,9 @@ rule:
           - not: { regex: '(^|[^-a-zA-Z])template|plot_bgcolor|streamlit' }
           - not: { has: { stopBy: end, any: [{ kind: import_statement }, { kind: import_from_statement }], regex: 'plotly' } }
           - has: { stopBy: end, kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(line|bar|barh|area|scatter|box|hist)$' } }, { has: { field: object, kind: attribute, has: { field: attribute, regex: '^plot$' } } }] } }
-utils:
-  pio:
-    any:
-      - { kind: attribute, regex: '^plotly\.io$' }
-      - kind: identifier
-        pattern: $PIO
-        inside:
-          stopBy: end
-          kind: module
-          has:
-            stopBy: end
-            kind: aliased_import
-            all:
-              - has: { field: alias, pattern: $PIO }
-              - any:
-                  - has: { field: name, regex: '^plotly\.io$' }
-                  - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
-  sets-template:
-    kind: assignment
-    has:
-      field: left
-      kind: attribute
-      any:
-        - all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }]
-        - all: [{ has: { field: attribute, regex: '^template$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] } }]
 metadata:
   style: house
-  unlessImported: { matches: sets-template }
+  unlessImported: { matches: sets-plotly-template }
   fixPlan:
     kind: insertStatementBefore
     template: "pio.templates.default = 'plotly_white'"
@@ -180,24 +114,8 @@ rule:
     - inside:
         kind: assignment
         field: right
-        has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: pio } }] } }] }
+        has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^default$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^templates$' } }, { has: { field: object, matches: { pio: { ALIAS: { pattern: $PIO } } } } }] } }] }
 utils:
-  pio:
-    any:
-      - { kind: attribute, regex: '^plotly\.io$' }
-      - kind: identifier
-        pattern: $PIO
-        inside:
-          stopBy: end
-          kind: module
-          has:
-            stopBy: end
-            kind: aliased_import
-            all:
-              - has: { field: alias, pattern: $PIO }
-              - any:
-                  - has: { field: name, regex: '^plotly\.io$' }
-                  - all: [{ has: { field: name, regex: '^io$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^plotly$' } } }]
   figure-type:
     kind: type
     has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }

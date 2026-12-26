@@ -376,6 +376,7 @@ pub(crate) enum PackageCheckScope<'c> {
 pub(crate) struct ScanCache<'c> {
     catalog: &'c Catalog,
     package_checks: PackageCheckScope<'c>,
+    project: Option<PathBuf>,
     unused: Option<(&'c Pack, &'c Rule)>,
     restricted: Vec<(&'c Pack, &'c Rule)>,
     /// The bundled packs that a file can activate.
@@ -412,6 +413,7 @@ impl<'c> ScanCache<'c> {
         Self {
             catalog,
             package_checks,
+            project: None,
             unused: catalog
                 .packs
                 .iter()
@@ -434,6 +436,7 @@ impl<'c> ScanCache<'c> {
 
     pub(crate) fn in_project(self, root: &Path) -> Self {
         Self {
+            project: Some(root.to_path_buf()),
             facts: FactsHost::new(root),
             ..self
         }
@@ -1023,22 +1026,7 @@ impl Found {
     }
 
     pub(crate) fn issue(&self) -> Issue {
-        let fix = self.fix.as_ref().map(FileFix::level).or(self.issue.fix);
-        let primary_span = self
-            .issue
-            .primary_span
-            .clone()
-            .or_else(|| (!self.range.is_empty()).then(|| self.range.clone()));
-        Issue {
-            primary_span,
-            fix,
-            fix_plan: if fix.is_some() {
-                None
-            } else {
-                self.issue.fix_plan
-            },
-            ..self.issue.clone()
-        }
+        Self::from_cached(self.issue.clone(), self.range.clone(), self.fix.clone()).into_issue()
     }
 
     pub(crate) fn into_issue(self) -> Issue {
@@ -1232,11 +1220,7 @@ impl ScanCache<'_> {
         let mut count = 0;
         let mut linted = Linted::default();
         let settled = converge(source, |source| {
-            if !self.catalog.packs.iter().any(|pack| {
-                pack.may_apply(source, language)
-                    || (language == SupportLang::Python
-                        && self.catalog.is_explicit_workflow_pack(pack))
-            }) {
+            if !self.may_apply(source, language) {
                 return Ok(None);
             }
             let root = parse_as(source, language);
@@ -1318,6 +1302,13 @@ impl ScanCache<'_> {
         self.report_with_python_hint(file, src, detected, settings, PythonHint::Unknown)
     }
 
+    fn may_apply(&self, src: &str, language: SupportLang) -> bool {
+        self.catalog.packs.iter().any(|pack| {
+            pack.may_apply(src, language)
+                || (language == SupportLang::Python && self.catalog.is_explicit_workflow_pack(pack))
+        })
+    }
+
     fn detect(&self, src: &str, language: SupportLang) -> Option<Detected> {
         Detected::of(src, language, Some(&self.modules))
     }
@@ -1341,10 +1332,7 @@ impl ScanCache<'_> {
         python_hint: PythonHint,
     ) -> Linted {
         let language = language_of(file.path);
-        if !self.catalog.packs.iter().any(|pack| {
-            pack.may_apply(src, language)
-                || (language == SupportLang::Python && self.catalog.is_explicit_workflow_pack(pack))
-        }) {
+        if !self.may_apply(src, language) {
             return Linted::default();
         }
         on_worker(|| {
@@ -1375,10 +1363,7 @@ impl ScanCache<'_> {
         mode: ReportMode,
     ) -> Linted {
         let language = language_of(file.path);
-        if !self.catalog.packs.iter().any(|pack| {
-            pack.may_apply(src, language)
-                || (language == SupportLang::Python && self.catalog.is_explicit_workflow_pack(pack))
-        }) {
+        if !self.may_apply(src, language) {
             return Linted::default();
         }
         on_worker(|| {
@@ -1828,7 +1813,41 @@ struct AnalyzerLocation<'a> {
     primary_span: Option<std::ops::Range<usize>>,
 }
 
-impl RustAnalyzerSink<'_> {
+impl<'a> RustAnalyzerSink<'a> {
+    fn new<'s: 'a>(
+        file: File<'a>,
+        parsed: &Parsed<'s>,
+        catalog: &'a Catalog,
+        found: &'a mut Vec<Found>,
+    ) -> Self {
+        let suppressions = parsed
+            .src
+            .contains("ast-grep-ignore")
+            .then(|| FileSuppressions::from_root(parsed.root, parsed.language));
+        Self {
+            file,
+            src: parsed.src,
+            catalog,
+            suppressions,
+            consumed_lines: HashSet::new(),
+            found,
+        }
+    }
+
+    fn finish(self) {
+        let consumed = self.consumed_lines;
+        if !consumed.is_empty() {
+            self.found.retain(|item| {
+                let issue = item.raw_issue();
+                !(issue.id.package() == "xpd"
+                    && issue.id.name() == "unused-suppression"
+                    && issue
+                        .position
+                        .is_some_and(|pos| consumed.contains(&pos.line)))
+            });
+        }
+    }
+
     fn push_with_fix(
         &mut self,
         pack: &Pack,
@@ -2022,9 +2041,6 @@ fn append_rust_analyzer_findings(
     }
     let language = parsed.language;
     let existing_by_line = existing_rules_by_line(found);
-    let suppressions = src
-        .contains("ast-grep-ignore")
-        .then(|| FileSuppressions::parse(src, language));
     let optimize_pass = if matches!(edits, Edits::Apply(_))
         && found
             .iter()
@@ -2034,14 +2050,7 @@ fn append_rust_analyzer_findings(
     } else {
         OptimizePass::Run
     };
-    let mut sink = RustAnalyzerSink {
-        file,
-        src,
-        catalog,
-        suppressions,
-        consumed_lines: HashSet::new(),
-        found,
-    };
+    let mut sink = RustAnalyzerSink::new(file, parsed, catalog, found);
 
     if optimize_pass == OptimizePass::Run {
         push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
@@ -2077,17 +2086,7 @@ fn append_rust_analyzer_findings(
             }
         }
     }
-    let consumed = sink.consumed_lines;
-    if !consumed.is_empty() {
-        found.retain(|item| {
-            let issue = item.raw_issue();
-            !(issue.id.package() == "xpd"
-                && issue.id.name() == "unused-suppression"
-                && issue
-                    .position
-                    .is_some_and(|pos| consumed.contains(&pos.line)))
-        });
-    }
+    sink.finish();
     optimize_pass == OptimizePass::Defer
 }
 
@@ -2105,29 +2104,9 @@ fn append_deferred_optimize(
         return;
     }
     let existing_by_line = existing_rules_by_line(found);
-    let suppressions = src
-        .contains("ast-grep-ignore")
-        .then(|| FileSuppressions::parse(src, parsed.language));
-    let mut sink = RustAnalyzerSink {
-        file,
-        src,
-        catalog,
-        suppressions,
-        consumed_lines: HashSet::new(),
-        found,
-    };
+    let mut sink = RustAnalyzerSink::new(file, parsed, catalog, found);
     push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
-    let consumed = sink.consumed_lines;
-    if !consumed.is_empty() {
-        found.retain(|item| {
-            let issue = item.raw_issue();
-            !(issue.id.package() == "xpd"
-                && issue.id.name() == "unused-suppression"
-                && issue
-                    .position
-                    .is_some_and(|pos| consumed.contains(&pos.line)))
-        });
-    }
+    sink.finish();
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -2276,12 +2255,22 @@ fn find_package_calls(
     mode: ReportMode,
 ) -> Calls {
     match (edits, mode, cache.package_checks) {
-        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => {
-            Calls::find(path, root, applicable, cache.catalog, None)
-        }
-        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => {
-            Calls::find(path, root, applicable, cache.catalog, Some(installed))
-        }
+        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => Calls::find(
+            path,
+            cache.project.as_deref(),
+            root,
+            applicable,
+            cache.catalog,
+            None,
+        ),
+        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => Calls::find(
+            path,
+            cache.project.as_deref(),
+            root,
+            applicable,
+            cache.catalog,
+            Some(installed),
+        ),
         _ => Calls::default(),
     }
 }

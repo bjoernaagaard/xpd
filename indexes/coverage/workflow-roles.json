@@ -1560,10 +1560,6 @@
           "role": "evaluation",
           "callable": "class"
         },
-        "optuna_integration.DaskStorage": {
-          "role": "evaluation",
-          "callable": "class"
-        },
         "optuna_integration.FastAIV2PruningCallback": {
           "role": "evaluation",
           "callable": "class"
@@ -1621,10 +1617,6 @@
           "callable": "class"
         },
         "optuna_integration.TensorFlowPruningHook": {
-          "role": "evaluation",
-          "callable": "class"
-        },
-        "optuna_integration.TorchDistributedTrial": {
           "role": "evaluation",
           "callable": "class"
         },
@@ -1832,10 +1824,6 @@
           "callable": "class"
         },
         "shap.TreeExplainer": {
-          "role": "explanation",
-          "callable": "class"
-        },
-        "shap.UnsupportedModule": {
           "role": "explanation",
           "callable": "class"
         },

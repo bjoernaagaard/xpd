@@ -1,0 +1,4 @@
+id: missing-text
+language: python
+rule:
+  regex: '^["''](nan|NaN|None|<NA>|NaT)["'']$'

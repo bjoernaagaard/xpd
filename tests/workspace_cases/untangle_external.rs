@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use super::{commit, report, write, xpd};
+use super::{report, write, xpd};
 
 #[test]
 fn subpath_respects_callers_outside_the_scan_with_and_without_cache() {
@@ -36,21 +36,6 @@ fn subpath_respects_callers_outside_the_scan_with_and_without_cache() {
     ] {
         write(root, name, body);
     }
-    for p in 0..40 {
-        for n in 0..5 {
-            write(
-                root,
-                &format!("filler/p{p}/f{n}.go"),
-                &format!("package p{p}\n\nfunc Filler{p}x{n}() int {{ return {n} }}\n"),
-            );
-            write(
-                root,
-                &format!("web/p{p}/f{n}.js"),
-                &format!("export function filler{p}x{n}() {{ return {n}; }}\n"),
-            );
-        }
-    }
-    commit(root);
     let cache = tempfile::tempdir().unwrap();
     let findings = |cached: bool| {
         let mut cmd = xpd(root);

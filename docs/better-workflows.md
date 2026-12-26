@@ -215,7 +215,7 @@
 | `fippy` | `Explainer`, `FeatureGroup` |
 | `fippy.backend.estimators` | `GaussianConditionalEstimator` |
 | `fippy.samplers` | `GaussianSampler`, `PermutationSampler` |
-| `shap` | `ActionOptimizer`, `AdditiveExplainer`, `CoalitionExplainer`, `DeepExplainer`, `ExactExplainer`, `Explainer`, `GradientExplainer`, `KernelExplainer`, `LinearExplainer`, `PartitionExplainer`, `PermutationExplainer`, `SamplingExplainer`, `TreeExplainer`, `UnsupportedModule` |
+| `shap` | `ActionOptimizer`, `AdditiveExplainer`, `CoalitionExplainer`, `DeepExplainer`, `ExactExplainer`, `Explainer`, `GradientExplainer`, `KernelExplainer`, `LinearExplainer`, `PartitionExplainer`, `PermutationExplainer`, `SamplingExplainer`, `TreeExplainer` |
 | `shap.actions` | `Action` |
 | `shap.explainers.pytree` | `Tree`, `TreeExplainer` |
 | `shap.maskers` | `Composite`, `Fixed`, `FixedComposite`, `Image`, `Impute`, `Independent`, `Masker`, `OutputComposite`, `Partition`, `Text` |
@@ -261,7 +261,7 @@
 
 | Library or module | Evaluation, reporting, and callbacks |
 | --- | --- |
-| `optuna_integration` | `CatBoostPruningCallback`, `CometCallback`, `DaskStorage`, `FastAIV2PruningCallback`, `KerasPruningCallback`, `LightGBMPruningCallback`, `MLflowCallback`, `PyTorchIgnitePruningHandler`, `PyTorchLightningPruningCallback`, `ShapleyImportanceEvaluator`, `SkorchPruningCallback`, `TFKerasPruningCallback`, `TensorBoardCallback`, `TensorFlowPruningHook`, `TorchDistributedTrial`, `TrackioCallback`, `WeightsAndBiasesCallback`, `XGBoostPruningCallback` |
+| `optuna_integration` | `CatBoostPruningCallback`, `CometCallback`, `FastAIV2PruningCallback`, `KerasPruningCallback`, `LightGBMPruningCallback`, `MLflowCallback`, `PyTorchIgnitePruningHandler`, `PyTorchLightningPruningCallback`, `ShapleyImportanceEvaluator`, `SkorchPruningCallback`, `TFKerasPruningCallback`, `TensorBoardCallback`, `TensorFlowPruningHook`, `TrackioCallback`, `WeightsAndBiasesCallback`, `XGBoostPruningCallback` |
 | `sklearn.calibration` | `CalibrationDisplay` |
 | `sklearn.callback` | `CallbackContext`, `ProgressBar`, `ScoringMonitor`, `ScoringMonitorLog` |
 | `sklearn.inspection` | `DecisionBoundaryDisplay`, `PartialDependenceDisplay` |
@@ -298,6 +298,7 @@ Domain-specific modeling, solver, and support classes separated from the 15 core
 | `optuna.terminator` | `BestValueStagnationEvaluator`, `CrossValidationErrorEvaluator`, `EMMREvaluator`, `MedianErrorEvaluator`, `RegretBoundEvaluator`, `StaticErrorEvaluator`, `Terminator`, `TerminatorCallback` |
 | `optuna.terminator.improvement.emmr` | `LazyRandomState` |
 | `optuna.trial` | `FixedTrial` |
+| `optuna_integration` | `DaskStorage`, `TorchDistributedTrial` |
 
 ## Model building blocks (kernels, GLM distributions, and links)
 
@@ -986,6 +987,7 @@ Synthetic test problems, fitted result wrappers, base classes, mixins, enums, ex
 | `pymoo.parallelization` | `DaskParallelization`, `JoblibParallelization`, `RayParallelization`, `StarmapParallelization` |
 | `pymoo.vendor.vendor_cmaes` | `MyCMAEvolutionStrategy` |
 | `pymoo.vendor.vendor_scipy` | `BFGS`, `CG`, `COBYLA`, `Dogleg`, `LBFGSB`, `NelderMead`, `NewtonCG`, `Optimizer`, `Powell`, `SLSQP`, `TNC`, `TrustConstr`, `TrustExact`, `TrustKrylov`, `TrustNCG` |
+| `shap` | `UnsupportedModule` |
 | `shap.benchmark` | `ExplanationError` |
 | `shap.explainers.pytree` | `ExplainerError` |
 | `shap.utils` | `MaskedModel`, `OpChain` |

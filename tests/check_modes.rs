@@ -7,14 +7,36 @@ use tempfile::TempDir;
 
 #[path = "check_modes/duplicates.rs"]
 mod duplicates;
+#[path = "check_modes/fix_names.rs"]
+mod fix_names;
+#[path = "check_modes/forecast_rule_regressions.rs"]
+mod forecast_rule_regressions;
 #[path = "check_modes/hardening.rs"]
 mod hardening;
 #[path = "check_modes/namedtuple.rs"]
 mod namedtuple;
+#[path = "check_modes/numpy_rules.rs"]
+mod numpy_rules;
+#[path = "check_modes/pandas_rules.rs"]
+mod pandas_rules;
+#[path = "check_modes/plotly_rules.rs"]
+mod plotly_rules;
+#[path = "check_modes/python_rules.rs"]
+mod python_rules;
 #[path = "check_modes/reference_surnames.rs"]
 mod reference_surnames;
+#[path = "check_modes/scipy_rules.rs"]
+mod scipy_rules;
 #[path = "check_modes/shallow_forwarders.rs"]
 mod shallow_forwarders;
+#[path = "check_modes/skill_gaps_and_shims.rs"]
+mod skill_gaps_and_shims;
+#[path = "check_modes/sklearn_rules.rs"]
+mod sklearn_rules;
+#[path = "check_modes/specialist_packs.rs"]
+mod specialist_packs;
+#[path = "check_modes/surface_parity.rs"]
+mod surface_parity;
 #[path = "check_modes/wayfinder.rs"]
 mod wayfinder;
 #[path = "check_modes/workspace.rs"]
@@ -158,96 +180,18 @@ fn a_class_of_the_project_gets_no_library_findings() {
             ("frame.py", &frame),
         ],
     );
-    let pandas = |file: &str| {
-        let report = check(dir.path(), &[file]);
-        (rows(&report, "issues").iter())
-            .filter(|issue| issue["package"] == "pandas")
+    let report = check(dir.path(), &["local.py", "imported.py", "frame.py"]);
+    let pandas = |target: &str| {
+        rows(&report, "issues")
+            .iter()
+            .filter(|issue| file(issue) == target && issue["package"] == "pandas")
             .map(|issue| format!("{}:{}", issue["line"], issue["rule"]))
             .collect::<Vec<_>>()
     };
     assert_eq!(pandas("local.py"), Vec::<String>::new());
     assert_eq!(pandas("imported.py"), Vec::<String>::new());
-    assert!(pandas("frame.py").len() >= 6, "{:?}", pandas("frame.py"));
-}
-
-#[test]
-fn cli_modes() {
-    let out = xpd(Path::new(ROOT))
-        .args(["check", "--help"])
-        .output()
-        .unwrap();
-    let help = String::from_utf8(out.stdout).unwrap();
-    for flag in [
-        "--fix",
-        "--unsafe-fixes",
-        "--plan",
-        "--apply-plan",
-        "--strict-clean",
-        "--audit",
-    ] {
-        assert!(help.contains(flag), "{flag}");
-    }
-}
-
-#[test]
-fn ansi_reset() {
-    let out = xpd(Path::new(ROOT))
-        .args([
-            "check",
-            "samples/good.py",
-            "--format",
-            "text",
-            "--color",
-            "always",
-        ])
-        .output()
-        .unwrap();
-    let err = String::from_utf8(out.stderr).unwrap();
-    assert!(
-        err.contains("\x1b[") && err.contains("xpd:\x1b[0m "),
-        "{err}"
-    );
-}
-
-#[test]
-fn launch_guidance() {
-    for old in [
-        "present",
-        "charts",
-        "tables",
-        "views",
-        "data-prep",
-        "time-series",
-        "feature-engineering",
-        "modeling",
-        "math-opt",
-        "dspy",
-        "quest",
-    ] {
-        let launch = match old {
-            "present" | "charts" | "tables" | "views" => "uvx xpv@latest look".to_owned(),
-            "quest" => "uvx xpo@latest quest".to_owned(),
-            _ => format!("uvx xpo@latest workflow start {old}"),
-        };
-        let out = xpd(Path::new(ROOT)).arg(old).output().unwrap();
-        let err = String::from_utf8(out.stderr).unwrap();
-        assert!(
-            !out.status.success() && err.contains(&launch) && !err.contains("uv tool install"),
-            "{old}: {err}"
-        );
-    }
-    for cmd in ["find", "check", "equiv"] {
-        let out = xpd(Path::new(ROOT)).args([cmd, "--help"]).output().unwrap();
-        let help = String::from_utf8(out.stdout).unwrap();
-        let examples = help.split_once("Examples:").unwrap().1.trim();
-        assert!(
-            !examples.is_empty()
-                && examples
-                    .lines()
-                    .all(|l| l.trim().starts_with(&format!("uvx xpd@latest {cmd} "))),
-            "{examples}"
-        );
-    }
+    let frame_issues = pandas("frame.py");
+    assert!(frame_issues.len() >= 6, "{frame_issues:?}");
 }
 
 #[test]
@@ -318,55 +262,148 @@ def f(x, y):
 }
 
 #[test]
-fn plan_mode() {
-    let dir = project(
-        r#"[project]
-name = "plandemo"
-version = "0.1.0"
-"#,
-        &[(
-            "merge.py",
-            r"import pandas as pd
-
-def join_frames(a: pd.DataFrame, b: pd.DataFrame) -> pd.DataFrame:
-    return pd.merge(a, b, on='k')
-",
-        )],
-    );
+fn audit_since_package_check_clean_tree() {
+    let dir = TempDir::new().unwrap();
     let root = dir.path();
-    let path = root.join("merge.py");
-    let target = path.to_str().unwrap();
-    let data = report(xpd(root).args(["check", target, "--plan"]), &[0]);
-    let first = &rows(&data, "plans")[0];
-    let out = apply(root, target, &[], &[answer(first, &first["candidates"][0])]);
-    assert!(out.status.success(), "{out:?}");
-    let applied: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert!(applied["applied"].as_u64().unwrap() >= 1 && read(root, target).contains("validate="));
-}
+    write(root, ".gitignore", ".venv/\n");
+    write(
+        root,
+        "pyproject.toml",
+        "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"pandas\"]\n",
+    );
+    write(
+        root,
+        "tests/metrics.py",
+        "import pandas as pd\n\n\ndef spread(frame: pd.DataFrame) -> float:\n    return float(frame[\"x\"].std())\n",
+    );
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    git(&["init", "--quiet"]);
+    git(&["add", "."]);
+    git(&[
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "user.name=Test",
+        "commit",
+        "--quiet",
+        "-m",
+        "init",
+    ]);
 
-#[test]
-fn zero_dead_zone() {
-    let root = Path::new(ROOT);
-    let data = check(root, &["samples", "--unsafe-fixes"]);
-    let mut count = 0;
-    for item in rows(&data, "issues") {
-        assert!(
-            !item["fix"].is_null() || !item["fix_plan"].is_null(),
-            "{item}"
+    let venv = root.join(".venv");
+    write(
+        root,
+        ".venv/lib/python3.13/site-packages/pandas-2.2.0.dist-info/METADATA",
+        "Metadata-Version: 2.1\nName: pandas\nVersion: 2.2.0\n",
+    );
+    let other_venv = TempDir::new().unwrap();
+    for dist in ["pandas-2.2.0", "bottleneck-1.4.2"] {
+        write(
+            other_venv.path(),
+            &format!("lib/python3.13/site-packages/{dist}.dist-info/METADATA"),
+            "Metadata-Version: 2.1\n",
         );
-        if item["package"] == "optimize"
-            && item["fix"].is_null()
-            && item["fix_plan"].as_str().is_some_and(|s| !s.is_empty())
-        {
-            count += 1;
+    }
+
+    let direct = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "tests",
+            "--rule",
+            "pandas/missing-bottleneck",
+        ]),
+        &[0],
+    );
+    let issue = only(&direct, "issues");
+    let message = issue["message"].as_str().unwrap();
+    assert!(
+        message.contains("first at tests/metrics.py:5"),
+        "expected relative {{first}} path, got: {message}"
+    );
+    assert!(
+        !message.contains(&root.display().to_string()),
+        "leaked absolute path in message: {message}"
+    );
+
+    let cache_dir = TempDir::new().unwrap();
+    for (target, virtual_env, no_cache) in [
+        ("tests", None, true),
+        ("tests", Some(other_venv.path().as_os_str()), true),
+        (".", Some(venv.as_os_str()), false),
+        (".", Some(venv.as_os_str()), false),
+    ] {
+        let mut cmd = Command::new(XPD);
+        cmd.current_dir(root)
+            .env("XDG_CACHE_HOME", cache_dir.path())
+            .args(["check", target, "--since", "HEAD", "--fail-on-regression"]);
+        if no_cache {
+            cmd.env("XPD_NO_CACHE", "1");
+        } else {
+            cmd.env_remove("XPD_NO_CACHE");
         }
-    }
-    if count > 0 {
+        match virtual_env {
+            Some(env_path) => {
+                cmd.env("VIRTUAL_ENV", env_path);
+            }
+            None => {
+                cmd.env_remove("VIRTUAL_ENV");
+            }
+        }
+        let audit = report(&mut cmd, &[0]);
+        assert_eq!(
+            audit["regression"], false,
+            "{target} {virtual_env:?}: {audit}"
+        );
+        assert_eq!(
+            audit["check"]["new"], 0,
+            "{target} {virtual_env:?}: {audit}"
+        );
+        assert_eq!(
+            audit["check"]["resolved"], 0,
+            "{target} {virtual_env:?}: {audit}"
+        );
         assert!(
-            plans(root, "samples", "optimize")["total_plans"]
-                .as_u64()
-                .unwrap()
-                >= count
+            audit["check"]["total"].as_u64().unwrap() >= 1
+                && audit["check"]["total"] == audit["check"]["was"],
+            "expected package check in both trees: {audit}"
         );
     }
+
+    fs::remove_file(root.join("pyproject.toml")).unwrap();
+    git(&["add", "-A"]);
+    git(&[
+        "-c",
+        "user.email=test@example.com",
+        "-c",
+        "user.name=Test",
+        "commit",
+        "--quiet",
+        "-m",
+        "drop pyproject",
+    ]);
+    let no_pyproject = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "tests",
+            "--since",
+            "HEAD",
+            "--fail-on-regression",
+        ]),
+        &[0],
+    );
+    assert_eq!(no_pyproject["regression"], false, "{no_pyproject}");
+    assert_eq!(no_pyproject["check"]["new"], 0, "{no_pyproject}");
+    assert_eq!(no_pyproject["check"]["resolved"], 0, "{no_pyproject}");
+    assert!(
+        no_pyproject["check"]["total"].as_u64().unwrap() >= 1
+            && no_pyproject["check"]["total"] == no_pyproject["check"]["was"],
+        "{no_pyproject}"
+    );
 }

@@ -7,7 +7,7 @@
 
 ## What the rule reports
 
-Calls to `tslearn.metrics` warping functions (`dtw`, `dtw_path`, `cdist_dtw`, `soft_dtw`, `soft_dtw_normalized`, `cdist_soft_dtw`, `lcss`, `ctw`, `frechet`, `compute_mask`, and their path variants) that pass both `sakoe_chiba_radius` and `itakura_max_slope` while omitting `global_constraint` or setting it to `None` / `0`.
+Calls to `tslearn.metrics` warping functions (`dtw`, `dtw_path`, `cdist_dtw`, `soft_dtw`, `soft_dtw_normalized`, `soft_dtw_alignment`, `cdist_soft_dtw`, `cdist_soft_dtw_normalized`, `lcss`, `ctw`, `cdist_ctw`, `frechet`, `cdist_frechet`, `compute_mask`, and their path variants) that pass both `sakoe_chiba_radius` and `itakura_max_slope` while omitting `global_constraint` or setting it to `None` / `0`.
 
 ## How to fix it
 

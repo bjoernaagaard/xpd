@@ -38,8 +38,8 @@ rule:
         has:
           field: parameters
           all:
-            - has: { matches: param-p1 }
-            - has: { matches: param-p2 }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P1 } } } }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P2 } } } }
     - not:
         any:
           - pattern: $SAME = $SAME or $SAME
@@ -48,19 +48,6 @@ rule:
 constraints:
   P1: { kind: identifier }
   P2: { kind: identifier }
-utils:
-  param-p1:
-    any:
-      - { kind: identifier, pattern: $P1 }
-      - { has: { field: name, kind: identifier, pattern: $P1 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P1 }
-  param-p2:
-    any:
-      - { kind: identifier, pattern: $P2 }
-      - { has: { field: name, kind: identifier, pattern: $P2 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P2 }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -107,8 +94,8 @@ rule:
         has:
           field: parameters
           all:
-            - has: { matches: param-p1 }
-            - has: { matches: param-p2 }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P1 } } } }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P2 } } } }
     - not:
         any:
           - pattern: $SAME = $SAME or $SAME
@@ -117,19 +104,6 @@ rule:
 constraints:
   P1: { kind: identifier }
   P2: { kind: identifier }
-utils:
-  param-p1:
-    any:
-      - { kind: identifier, pattern: $P1 }
-      - { has: { field: name, kind: identifier, pattern: $P1 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P1 }
-  param-p2:
-    any:
-      - { kind: identifier, pattern: $P2 }
-      - { has: { field: name, kind: identifier, pattern: $P2 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P2 }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -169,19 +143,13 @@ rule:
         has:
           field: parameters
           all:
-            - has: { matches: param-p1 }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P1 } } } }
             - has: { matches: kw-splat }
 constraints:
   P1: { kind: identifier }
   KW: { kind: identifier }
   KEY: { kind: string }
 utils:
-  param-p1:
-    any:
-      - { kind: identifier, pattern: $P1 }
-      - { has: { field: name, kind: identifier, pattern: $P1 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P1 }
   kw-splat:
     any:
       - kind: dictionary_splat_pattern
@@ -230,19 +198,13 @@ rule:
         has:
           field: parameters
           all:
-            - has: { matches: param-p1 }
+            - has: { matches: { named-parameter: { NAME: { pattern: $P1 } } } }
             - has: { matches: kw-splat }
 constraints:
   P1: { kind: identifier }
   KW: { kind: identifier }
   KEY: { kind: string }
 utils:
-  param-p1:
-    any:
-      - { kind: identifier, pattern: $P1 }
-      - { has: { field: name, kind: identifier, pattern: $P1 } }
-      - kind: typed_parameter
-        has: { kind: identifier, pattern: $P1 }
   kw-splat:
     any:
       - kind: dictionary_splat_pattern

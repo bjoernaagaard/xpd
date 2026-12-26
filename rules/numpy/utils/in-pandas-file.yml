@@ -1,0 +1,4 @@
+id: in-pandas-file
+language: python
+rule:
+  inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } }

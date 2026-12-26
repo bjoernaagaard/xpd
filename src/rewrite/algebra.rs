@@ -50,9 +50,7 @@ pub(crate) fn build_rewrite(
         RewriteSpec::HoistBinding(hoist_spec) => {
             apply_hoist_binding(hoist_spec, matched, source, index)
         }
-        RewriteSpec::ScopeRngMigrate(rng_spec) => {
-            scope_rng_migrate(rng_spec, matched, source, index)
-        }
+        RewriteSpec::ScopeRngMigrate(rng_spec) => scope_rng_migrate(rng_spec, matched, index),
         RewriteSpec::ArgWrap(wrap_spec) => apply_arg_wrap(wrap_spec, matched),
     }
 }

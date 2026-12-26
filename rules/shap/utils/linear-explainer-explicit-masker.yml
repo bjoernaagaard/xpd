@@ -1,0 +1,19 @@
+id: linear-explainer-explicit-masker
+language: python
+rule:
+  has:
+    field: arguments
+    any:
+      - has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^masker$' }
+            - has: { field: value, regex: 'maskers\.' }
+      - all:
+          - not: { has: { kind: list_splat } }
+          - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
+          - has:
+              nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+              all:
+                - not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }] }
+                - regex: 'maskers\.'

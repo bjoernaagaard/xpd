@@ -3,7 +3,7 @@ language: python
 severity: warning
 message: A comparison per value runs in Python. Write $NEW on the whole column.
 rule:
-  not: { matches: operand }
+  not: { matches: comparison-operand }
   any:
     - pattern: "$S.apply(lambda $X: $BODY)"
     - pattern: "$S.map(lambda $X: $BODY)"
@@ -17,17 +17,6 @@ utils:
       - has: { field: operators, regex: '^(<|<=|>|>=|==|!=)$' }
       - not: { has: { nthChild: 3 } }
       - not: { has: { nthChild: 2, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
-  operand:
-    inside:
-      any:
-        - kind: binary_operator
-        - kind: unary_operator
-        - kind: boolean_operator
-        - kind: not_operator
-        - kind: comparison_operator
-        - kind: attribute
-        - kind: subscript
-        - kind: await
 rewriters:
   - id: parameter
     rule: { kind: identifier, pattern: $X }
@@ -42,7 +31,7 @@ language: python
 severity: warning
 message: A comparison per value runs in Python. Write ($NEW) on the whole column.
 rule:
-  matches: operand
+  matches: comparison-operand
   any:
     - pattern: "$S.apply(lambda $X: $BODY)"
     - pattern: "$S.map(lambda $X: $BODY)"
@@ -56,17 +45,6 @@ utils:
       - has: { field: operators, regex: '^(<|<=|>|>=|==|!=)$' }
       - not: { has: { nthChild: 3 } }
       - not: { has: { nthChild: 2, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] } }
-  operand:
-    inside:
-      any:
-        - kind: binary_operator
-        - kind: unary_operator
-        - kind: boolean_operator
-        - kind: not_operator
-        - kind: comparison_operator
-        - kind: attribute
-        - kind: subscript
-        - kind: await
 rewriters:
   - id: parameter
     rule: { kind: identifier, pattern: $X }

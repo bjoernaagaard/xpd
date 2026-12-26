@@ -134,10 +134,6 @@ impl TableFact {
     }
 }
 
-fn bare(library: Library, shape: Shape) -> TableFact {
-    TableFact::new(library, shape)
-}
-
 impl Eval<'_> {
     pub(crate) fn constructed(fact: DomainFact, call: &ast::ExprCall) -> DomainFact {
         let DomainFact::Table(table) = &fact else {
@@ -263,12 +259,12 @@ impl Eval<'_> {
             },
             Returns::Concat | Returns::Levels => return DomainFact::Unknown,
         };
-        bare(member.library, shape).into()
+        TableFact::new(member.library, shape).into()
     }
 
     /// `pandas.concat`: a frame when it joins columns or when a part is one.
     pub(crate) fn concat(&self, call: &ast::ExprCall) -> DomainFact {
-        let made = |shape| bare(Library::Pandas, shape).into();
+        let made = |shape| TableFact::new(Library::Pandas, shape).into();
         let by_column = code::keyword(call, "axis").is_some_and(|axis| {
             code::integer(axis) == Some(1)
                 || code::string(axis).is_some_and(|name| name == "columns")
@@ -305,7 +301,7 @@ impl Eval<'_> {
         for on in shapes(shape) {
             let returns = xpd_models::attribute(library, *on, name).map(|member| member.returns);
             joined = joined.join(match returns {
-                Some(Returns::Shape(shape)) => bare(library, shape).into(),
+                Some(Returns::Shape(shape)) => TableFact::new(library, shape).into(),
                 _ => DomainFact::Unknown,
             });
         }
@@ -325,7 +321,7 @@ impl Eval<'_> {
                 let fact = self.fact(&attribute.value);
                 let table = fact.table()?;
                 return Some(if table.is_pandas(Shape::Index) {
-                    bare(Library::Pandas, Shape::Index).into()
+                    TableFact::new(Library::Pandas, Shape::Index).into()
                 } else {
                     DomainFact::Unknown
                 });
@@ -341,7 +337,9 @@ impl Eval<'_> {
         let mut made = match fact.library.zip(fact.shape) {
             Some((Library::Pandas, shape)) => self
                 .pandas_selection(shape, indexes, by_position)
-                .map_or_else(TableFact::unproven, |shape| bare(Library::Pandas, shape)),
+                .map_or_else(TableFact::unproven, |shape| {
+                    TableFact::new(Library::Pandas, shape)
+                }),
             _ => TableFact::unproven(),
         };
         if made.shape == Some(Shape::Frame) {

@@ -1,0 +1,13 @@
+id: few-numbers
+language: python
+utils:
+  number:
+    any:
+      - any: [{ kind: integer }, { kind: float }]
+      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
+rule:
+  any: [{ kind: list }, { kind: tuple }]
+  all:
+    - has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, matches: number }
+    - not: { has: { nthChild: { position: 21, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
+    - not: { has: { nthChild: { position: 1, ofRule: { not: { any: [{ matches: number }, { kind: comment }, { kind: line_continuation }] } } } } }

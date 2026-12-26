@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use crate::version::Version;
 
 /// A Python virtual environment folder.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Venv {
     root: PathBuf,
 }
@@ -103,7 +103,6 @@ pub(crate) struct Distributions {
     found: Vec<Distribution>,
 }
 
-/// One installed distribution.
 #[derive(Debug)]
 struct Distribution {
     /// Normalized, such as `pandas_stubs`.

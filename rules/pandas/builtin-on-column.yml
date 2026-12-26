@@ -86,7 +86,6 @@ rule:
   not: { inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: ^len$ } } } }
 constraints:
   C: { kind: string }
-  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
 fix: set($DF[$C].unique())
 metadata: { fix: unsafe, frame: { DF: frame } }
 ---
@@ -151,7 +150,6 @@ message: list walks the column one value at a time. Write $DF[$C].tolist().
 rule: { pattern: "list($DF[$C])" }
 constraints:
   C: { kind: string }
-  DF: { regex: '(?i)(^|_)(df|frame)(_|\d|$)' }
 fix: $DF[$C].tolist()
 metadata: { fix: unsafe, frame: { DF: frame } }
 ---

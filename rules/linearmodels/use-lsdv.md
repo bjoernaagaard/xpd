@@ -15,7 +15,7 @@ estimates.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The unsafe fix writes `use_lsdv=True` is left out, and the estimates are equal but not bit equal.
+The unsafe fix drops `use_lsdv=True`, and the estimates are equal but not bit equal.
 
 On one thread, as the median of 5 fits with entity effects, 3 regressors and 10 periods, the two
 forms took the following times:

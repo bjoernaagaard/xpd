@@ -1,0 +1,12 @@
+id: arch-seeded-distribution
+language: python
+rule:
+  inside:
+    kind: module
+    stopBy: end
+    has:
+      stopBy: end
+      kind: call
+      all:
+        - has: { field: function, regex: '(^|\.)(Normal|StudentsT|SkewStudent|GeneralizedError)$' }
+        - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^seed$' } } }

@@ -26,4 +26,4 @@ reads.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The severity is error for `elementwise_evaluation` and `parallelization`, warning for `type_var`. unsafe for `type_var`: `vtype=` with the same value, which operators and helpers that read `vtype` can act on. None for `elementwise_evaluation` and `parallelization`, and none for `type_var` in a call that passes `vtype` too.
+The severity is error for `elementwise_evaluation` and `parallelization`, warning for `type_var`. The unsafe fix deletes `elementwise_evaluation=True` (still update the base class to `ElementwiseProblem`), rewrites `type_var=` to `vtype=` when `vtype` is absent, and deletes `type_var=` when `vtype` is already passed. For `parallelization=`, run `xpd check --plan` and `xpd check --apply-plan` to replace it with `elementwise_runner=`.

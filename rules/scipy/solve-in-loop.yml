@@ -126,13 +126,6 @@ utils:
                       - any:
                           - has: { kind: dotted_name, pattern: $L, regex: '^linalg$' }
                           - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^linalg$' } }, { has: { field: alias, pattern: $L } }] }
-  from-dense-linalg:
-    inside:
-      stopBy: end
-      kind: module
-      has:
-        kind: import_from_statement
-        all: [{ has: { field: module_name, regex: '^scipy\.linalg$' } }, { has: { kind: dotted_name, pattern: $F } }]
 metadata:
   fix: unsafe
   structuralFix: scipy-solve-in-loop

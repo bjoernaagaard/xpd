@@ -2,9 +2,7 @@
 """SciPy names that are gone or that warn.
 
 A line that xpd reports ends with a comment that names the rule. Each case returns what the
-code computes, so a copy fixed with `xpd check --fix` can be compared with this file. The
-private-module blocks at the end are written by
-research/scipy-rules/removed/gen_sample.py from the module table.
+code computes, so a copy fixed with `xpd check --fix` can be compared with this file.
 """
 
 import numpy as np

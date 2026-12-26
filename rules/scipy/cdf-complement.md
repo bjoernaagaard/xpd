@@ -9,8 +9,9 @@
 
 The rule reports `1 - dist.cdf(...)` and `1 - dist.sf(...)` for a `scipy.stats` distribution
 from a measured list. For `stats.norm`, `1 - cdf` lost 3 or more digits above 4.25 and gave 0
-above 8.3. `lognorm`, `f`, `poisson`, `binom`, `nbinom` and `geom` are not on the list, because
-their `sf` lost digits too.
+above 8.3. For `1 - cdf`, `lognorm`, `f`, `poisson`, `binom`, `nbinom` and `geom` are not on the
+list, because their `sf` lost digits too. For `1 - sf`, `lognorm`, `f` and `poisson` are included,
+while `beta`, `pareto`, `binom`, `nbinom` and `geom` are omitted.
 
 ## How to fix it
 

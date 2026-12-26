@@ -31,7 +31,7 @@ utils:
               - not: { has: { stopBy: end, matches: not-element } }
         - has:
             field: right
-            matches: arithmetic
+            matches: element-loop-arithmetic
             not: { has: { stopBy: end, pattern: $OUT } }
   numpy-proof:
     any:
@@ -41,29 +41,6 @@ utils:
   numpy-array:
     kind: expression_statement
     has: { pattern: $OUT = $NP.$MAKE($$$) }
-  not-element:
-    any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  arithmetic:
-    not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-        has: { stopBy: end, kind: subscript }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
 metadata:
   fix: unsafe
   structuralFix: numpy-element-loop
@@ -88,8 +65,6 @@ constraints:
   I: { kind: identifier }
   OUT: { any: [{ kind: identifier }, { kind: attribute }] }
 utils:
-  only-statement:
-    all: [{ nthChild: 1 }, { nthChild: { position: 1, reverse: true } }]
   element-write:
     kind: expression_statement
     has:
@@ -104,7 +79,7 @@ utils:
               - not: { has: { stopBy: end, matches: not-element } }
         - has:
             field: right
-            matches: arithmetic
+            matches: element-loop-arithmetic
             not: { has: { stopBy: end, pattern: $OUT } }
   numpy-proof:
     any:
@@ -114,29 +89,6 @@ utils:
   numpy-array:
     kind: expression_statement
     has: { pattern: $OUT = $NP.$MAKE($$$) }
-  not-element:
-    any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  arithmetic:
-    not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-        has: { stopBy: end, kind: subscript }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
 metadata:
   fix: unsafe
   structuralFix: numpy-element-loop
@@ -152,60 +104,10 @@ rule:
     - not: { has: { field: right, has: { stopBy: end, regex: external_loop, kind: string } } }
     - has:
         field: body
-        not: { has: { stopBy: end, any: [{ kind: lambda }, { kind: list_comprehension }, { kind: generator_expression }, { kind: call, not: { has: { field: function, matches: elementwise-function } } }] } }
+        not: { has: { stopBy: end, any: [{ kind: lambda }, { kind: list_comprehension }, { kind: generator_expression }, { kind: call, not: { has: { field: function, matches: element-loop-elementwise-function } } }] } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   F: { regex: '^(nditer|ndenumerate)$' }
-utils:
-  only-statement:
-    all: [{ nthChild: 1 }, { nthChild: { position: 1, reverse: true } }]
-  element-write:
-    kind: expression_statement
-    has:
-      kind: assignment
-      all:
-        - has:
-            field: left
-            kind: subscript
-            all:
-              - has: { field: value, pattern: $OUT }
-              - has: { pattern: $I }
-              - not: { has: { stopBy: end, matches: not-element } }
-        - has:
-            field: right
-            matches: arithmetic
-            not: { has: { stopBy: end, pattern: $OUT } }
-  numpy-proof:
-    any:
-      - follows: { stopBy: end, matches: numpy-array }
-      - inside: { stopBy: end, any: [{ kind: for_statement }, { kind: while_statement }], follows: { stopBy: end, matches: numpy-array } }
-      - has: { field: body, has: { stopBy: end, kind: call, regex: '^(np|numpy)\.' } }
-  numpy-array:
-    kind: expression_statement
-    has: { pattern: $OUT = $NP.$MAKE($$$) }
-  not-element:
-    any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]
-  arithmetic:
-    not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-        has: { stopBy: end, kind: subscript }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|where|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
 metadata:
   fix: unsafe
   structuralFix: numpy-element-loop

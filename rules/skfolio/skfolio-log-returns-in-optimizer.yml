@@ -14,7 +14,6 @@ rule:
           - inside:
               all:
                 - {kind: call}
-                - {pattern: $DATA}
                 - {has: {field: function, regex: '(^|\.)(?:prices_to_returns)$'}}
                 - any:
                     - all:

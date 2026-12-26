@@ -1,0 +1,8 @@
+id: movable
+language: python
+rule:
+  any:
+    - regex: ^[(),]$
+    - kind: comment
+    - kind: keyword_argument
+      has: { field: name, regex: ^(method|limit|axis|inplace)$ }

@@ -47,7 +47,8 @@ script: |
       offset += len(line) + 1
       continue
     }
-    if text.has_suffix(text.split(trimmed, ".")[0], "?") {
+    first := text.split(text.split(trimmed, ". ")[0], "! ")[0]
+    if text.has_suffix(first, "?") || text.contains(first, "? ") {
       matches = append(matches, {begin: offset, end: offset + len(line)})
     }
     break

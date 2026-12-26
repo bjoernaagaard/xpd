@@ -12,7 +12,8 @@ use serde::Serialize;
 
 use crate::category::IndexCategories;
 use crate::index::{
-    CODE_DIMENSIONS, CallableKind, Entry, Index, Kind, Member, sidecar_code_vectors_path,
+    CODE_DIMENSIONS, CallableKind, Entry, INDEX_SCHEMA, Index, Kind, Member, code_hash,
+    prune_sidecar_code_vectors, sidecar_code_vectors_path, sidecar_vectors_path,
     write_sidecar_code_vectors, write_sidecar_vectors,
 };
 use crate::output::Format;
@@ -24,9 +25,6 @@ use crate::syntax::{self, Node};
 use crate::toml;
 use crate::untangle::inline_expressions;
 use crate::venv::Venv;
-
-/// Schema version matching `src/index.rs::INDEX_SCHEMA`.
-const SCHEMA_VERSION: u32 = 2;
 
 /// Controls whether single-underscore private definitions are retained during indexing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -65,7 +63,6 @@ impl Visibility {
     }
 }
 
-/// Options controlling `xpd index`.
 #[derive(Debug)]
 pub(crate) struct IndexOptions {
     pub(crate) target: String,
@@ -123,7 +120,7 @@ impl IndexOptions {
         let out_file = out_dir.join(format!("{}.json", resolved.package));
 
         let doc = Index {
-            schema_version: SCHEMA_VERSION,
+            schema_version: INDEX_SCHEMA,
             package: resolved.package.clone(),
             version: resolved.version.clone(),
             entries: indexed.entries,
@@ -134,21 +131,22 @@ impl IndexOptions {
         fs::write(&out_file, format!("{payload}\n"))
             .with_context(|| format!("cannot write {}", out_file.display()))?;
 
+        let code_vec_path = sidecar_code_vectors_path(&out_file);
         let (vectors, code_vectors) = if self.write_vectors {
-            let vec_path = out_file.with_extension("vectors.bin");
+            let vec_path = sidecar_vectors_path(&out_file);
             write_sidecar_vectors(std::slice::from_ref(&out_file), &vec_path)?;
-            let code_vec_path = sidecar_code_vectors_path(&out_file);
             write_sidecar_code_vectors(&indexed.code_sources, &code_vec_path, CODE_DIMENSIONS)?;
             (
                 Some(vec_path.display().to_string()),
                 Some(code_vec_path.display().to_string()),
             )
         } else {
+            prune_sidecar_code_vectors(&indexed.code_sources, &code_vec_path)?;
             (None, None)
         };
 
         Ok(IndexSummary {
-            schema_version: SCHEMA_VERSION,
+            schema_version: INDEX_SCHEMA,
             package: resolved.package,
             version: resolved.version,
             entries: doc.entries.len(),
@@ -493,25 +491,29 @@ fn extract_module_entries(
         };
         match definition.kind().as_ref() {
             "function_definition" => {
-                if let Some(entry) =
+                if let Some(mut entry) =
                     extract_function_entry(&definition, src, package, module_name, scope)
                 {
                     let name = entry.name.clone();
+                    let source = &src[definition.range()];
+                    entry.code_hash = Some(code_hash(&name, source));
                     entries.entry(name.clone()).or_insert(entry);
                     code_sources
                         .entry(name)
-                        .or_insert_with(|| src[definition.range()].to_owned());
+                        .or_insert_with(|| source.to_owned());
                 }
             }
             "class_definition" => {
-                if let Some(entry) =
+                if let Some(mut entry) =
                     extract_class_entry(&definition, src, package, module_name, scope)
                 {
                     let name = entry.name.clone();
+                    let source = &src[definition.range()];
+                    entry.code_hash = Some(code_hash(&name, source));
                     entries.entry(name.clone()).or_insert(entry);
                     code_sources
                         .entry(name)
-                        .or_insert_with(|| src[definition.range()].to_owned());
+                        .or_insert_with(|| source.to_owned());
                 }
             }
             _ => {}
@@ -556,6 +558,7 @@ fn extract_function_entry(
         return_expression: inline_expressions::return_expression(node)
             .and_then(|(_, tree)| canonical_return_expression(&tree)),
         recursions: recursion_tags(node),
+        code_hash: None,
     })
 }
 
@@ -654,6 +657,7 @@ fn extract_class_entry(
         calls: Vec::new(),
         return_expression: None,
         recursions: recursions.into_iter().collect(),
+        code_hash: None,
     })
 }
 

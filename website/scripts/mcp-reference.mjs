@@ -78,8 +78,6 @@ function toolPage(tool, prose) {
     .filter(([key]) => key in annotations && !(annotations.readOnlyHint && key === 'destructiveHint'))
     .map(([key, yes, no]) => (annotations[key] ? yes : no));
   if (behavior.length) body.push('', ...behavior.map((line) => `- ${line}`));
-  const tags = tool._meta?.fastmcp?.tags ?? [];
-  if (tags.length) body.push('', `Tags: ${tags.map(code).join(', ')}.`);
   const args = Object.entries(schema.properties ?? {});
   if (args.length) {
     body.push('', '## Arguments', '', '| Argument | Type | Required | Default | Description |', '| --- | --- | --- | --- | --- |');
@@ -154,10 +152,9 @@ export async function generateMcpReference(mcp, { repository, mcpFolder, mcpOut,
   }
 
   {
-    const groupOf = (uri) => (uri.startsWith('ui://') ? 'ui://' : uri);
     const groups = new Map();
     for (const resource of mcp.resources) {
-      const key = groupOf(resource.uri);
+      const key = resource.uri;
       groups.set(key, [...(groups.get(key) ?? []), resource]);
     }
     const resourceItems = [...groups].map(([key, resources]) => ({ key, heading: text(key), resources, template: false }));
