@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { packageVersion } from './check-version.mjs';
 
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +28,16 @@ const SAMPLE_LIBRARIES = ['pandas==3.1.2', 'pyarrow==26.0.1', 'scikit-learn==1.9
 );
 
 function serverPython() {
+  const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const stamp = join(venv, '.xpd-deps.json');
+  const expected = JSON.stringify({ python: PYTHON_VERSION, packages: SAMPLE_LIBRARIES });
+  if (!process.env.XPD_NEWEST_LIBRARIES && existsSync(python) && existsSync(stamp) && readFileSync(stamp, 'utf8') === expected) {
+    return python;
+  }
   runInRepository('uv', ['venv', '--quiet', '--allow-existing', '--python', PYTHON_VERSION, venv]);
   runInRepository('uv', ['pip', 'install', '--quiet', '--upgrade', '--python', venv, ...SAMPLE_LIBRARIES]);
-  return join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  writeFileSync(stamp, expected);
+  return python;
 }
 
 function mcpListing(xpd, python) {
