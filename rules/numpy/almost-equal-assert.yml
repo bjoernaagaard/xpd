@@ -189,4 +189,4 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    example: "np.testing.assert_allclose(actual, desired, rtol=1e-7)"
+    example: "np.testing.assert_allclose(actual, desired, rtol=1e-6)"

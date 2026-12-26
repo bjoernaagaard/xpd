@@ -255,7 +255,7 @@ transform:
 metadata:
   fixPlan:
     kind: replaceNode
-    example: "assert_raises"
+    example: "warnings.catch_warnings"
 ---
 id: deprecated-in-numpy-2
 language: python
@@ -507,7 +507,6 @@ metadata:
   fixPlan:
     kind: injectCallArg
     targetKwarg: axes
-    defaultValue: "(-2, -1)"
 ---
 id: deprecated-in-numpy-2
 language: python

@@ -1115,13 +1115,48 @@ metadata: { fix: unsafe }
 id: removed-in-numpy-2
 language: python
 severity: error
-message: The binary mode of fromstring was removed in NumPy 2.3. Write $NP.frombuffer($$$A), and add .copy() when the code writes to the array.
+message: The binary mode of fromstring was removed in NumPy 2.3. Write $NP.frombuffer($KEPT), and add .copy() when the code writes to the array.
 rule:
   all:
     - pattern: $NP.fromstring($$$A)
-      not: { has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^sep$ } } } }
+      not:
+        any:
+          - has:
+              field: arguments
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: ^sep$ }
+                  - has:
+                      field: value
+                      not: { all: [{ kind: string }, { regex: '^[fFrRuU]{0,2}(""|\x27\x27|""""""|\x27\x27\x27\x27\x27\x27)$' }] }
+          - has:
+              field: arguments
+              has:
+                nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }, { kind: keyword_argument }, { kind: dictionary_splat }] } } }
+                not: { all: [{ kind: string }, { regex: '^[fFrRuU]{0,2}(""|\x27\x27|""""""|\x27\x27\x27\x27\x27\x27)$' }] }
+          - has: { field: arguments, has: { any: [{ kind: list_splat }, { kind: dictionary_splat }] } }
     - not: { matches: compat-code }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-fix: $NP.frombuffer($$$A)
+rewriters:
+  - id: drop-sep
+    rule:
+      any:
+        - kind: comment
+        - kind: line_continuation
+        - kind: keyword_argument
+          has: { field: name, regex: ^sep$ }
+        - all:
+            - nthChild: { position: 4, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }, { kind: keyword_argument }, { kind: dictionary_splat }] } } }
+            - kind: string
+            - regex: '^[fFrRuU]{0,2}(""|\x27\x27|""""""|\x27\x27\x27\x27\x27\x27)$'
+    fix: ""
+  - id: keep
+    rule: { pattern: $K }
+    fix: "$K, "
+transform:
+  LISTED: { rewrite: { source: $$$A, rewriters: [drop-sep, keep], joinBy: "" } }
+  KEPT: { replace: { source: $LISTED, replace: ", $", by: "" } }
+fix: $NP.frombuffer($KEPT)
 metadata: { fix: unsafe }
