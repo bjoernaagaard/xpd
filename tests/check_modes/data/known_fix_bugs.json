@@ -174,7 +174,7 @@
     "name": "pandas/aggregate-then-merge-back#1",
     "rule": "pandas/aggregate-then-merge-back",
     "cause": "merge cardinality",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame, how):\n    return df.merge(df.groupby(\"k\")[\"x\"].mean().rename(\"m\").reset_index(), on=\"k\", how=how)\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame, how):\n    return df.assign(m=df.groupby(\"k\")[\"x\"].transform(\"mean\"))\n",
     "correct": null
@@ -183,7 +183,7 @@
     "name": "pandas/column-loop#1",
     "rule": "pandas/column-loop",
     "cause": "column selection semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [df[c].mean() for c in (\"a\", \"b\")]\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df[(\"a\", \"b\")].mean().tolist()\n",
     "correct": null
@@ -192,7 +192,7 @@
     "name": "pandas/column-loop-to-long#1",
     "rule": "pandas/column-loop-to-long",
     "cause": "discarded loop operations",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame, cols):\n    parts = []\n    for c in cols:\n        t = df[[\"id\", c]].rename(columns={c: \"value\"}).assign(var=c)\n        t[\"value\"] = t[\"value\"] * 100\n        parts.append(t)\n    return pd.concat(parts, ignore_index=True)\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame, cols):\n    return df.melt(id_vars=[\"id\"], value_vars=cols, var_name=\"var\", value_name=\"value\")\n",
     "correct": null
@@ -201,7 +201,7 @@
     "name": "pandas/concat-in-loop#1",
     "rule": "pandas/concat-in-loop",
     "cause": "sequence unpacking",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(items):\n    out = pd.DataFrame()\n    for xs in items:\n        out = pd.concat([out, *xs])\n    return out\n",
     "buggy": "import pandas as pd\ndef f(items):\n    out = pd.DataFrame()\n    frames = [out]\n    for xs in items:\n        frames.append(*xs)\n    out = pd.concat(frames)\n    return out\n",
     "correct": null
@@ -210,7 +210,7 @@
     "name": "pandas/csv-round-trip#1",
     "rule": "pandas/csv-round-trip",
     "cause": "buffer format compatibility",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\nimport io\ndef f(df: pd.DataFrame):\n    buf = io.StringIO()\n    df.to_csv(buf, index=False)\n    buf.seek(0)\n    return pd.read_csv(buf)\n",
     "buggy": "import pandas as pd\nimport io\ndef f(df: pd.DataFrame):\n    buf = io.StringIO()\n    df.to_parquet(buf, index=False)\n    buf.seek(0)\n    return pd.read_parquet(buf)\n",
     "correct": null
@@ -219,7 +219,7 @@
     "name": "pandas/csv-round-trip#2",
     "rule": "pandas/csv-round-trip",
     "cause": "incomplete reader migration",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef w(df: pd.DataFrame):\n    df.to_csv(\"a.csv\", index=False)\n    return pd.read_csv(\"a.csv\")\ndef g():\n    return pd.read_csv(\"a.csv\", dtype=str)\n",
     "buggy": "import pandas as pd\ndef w(df: pd.DataFrame):\n    df.to_parquet(\"a.parquet\", index=False)\n    return pd.read_parquet(\"a.parquet\")\ndef g():\n    return pd.read_csv(\"a.csv\", dtype=str)\n",
     "correct": null
@@ -228,7 +228,7 @@
     "name": "pandas/filter-before-frame#1",
     "rule": "pandas/filter-before-frame",
     "cause": "membership semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame([r for r in rows if \"x\" in r[\"tags\"]])\n",
     "buggy": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame(rows).loc[lambda d: \"x\".isin(d[\"tags\"])].reset_index(drop=True)\n",
     "correct": null
@@ -237,7 +237,7 @@
     "name": "pandas/filter-before-frame#2",
     "rule": "pandas/filter-before-frame",
     "cause": "positional versus label indexing",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame([r for r in rows if r[0] > 1], columns=[\"a\", \"b\"])\n",
     "buggy": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame(rows, columns=[\"a\", \"b\"]).loc[lambda d: d[0] > 1].reset_index(drop=True)\n",
     "correct": null
@@ -246,7 +246,7 @@
     "name": "pandas/filter-ladder#1",
     "rule": "pandas/filter-ladder",
     "cause": "comment handling",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = df[df[\"a\"] > 1]\n    # vendor bug 1234: b is negative for refunds\n    df = df[df[\"b\"] > 2]\n    df = df[df[\"c\"] > 3]\n    return df\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = (\n        df\n        .loc[lambda d: d[\"a\"] > 1]\n        .loc[lambda d: d[\"b\"] > 2]\n        .loc[lambda d: d[\"c\"] > 3]\n    )\n    return df\n",
     "correct": null
@@ -255,7 +255,7 @@
     "name": "pandas/frame-column-write#1",
     "rule": "pandas/frame-column-write",
     "cause": "intervening column dependency",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df[\"a\"] = df[\"raw\"] * 2\n    df[\"b\"] = df.a + 1\n    df[\"c\"] = df[[\"a\", \"b\"]].sum(axis=1)\n    return df\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.assign(\n        a=df[\"raw\"] * 2,\n        b=df.a + 1,\n        c=df[[\"a\", \"b\"]].sum(axis=1),\n    )\n",
     "correct": null
@@ -264,7 +264,7 @@
     "name": "pandas/frame-growth-in-loop#1",
     "rule": "pandas/frame-growth-in-loop",
     "cause": "sequence unpacking",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(items):\n    df = pd.DataFrame(columns=[\"a\", \"b\"])\n    for a, b in items:\n        df.loc[len(df)] = a, b\n    return df\n",
     "buggy": "import pandas as pd\ndef f(items):\n    rows = []\n    for a, b in items:\n        rows.append(a, b)\n    df = pd.DataFrame(rows, columns=[\"a\", \"b\"])\n    return df\n",
     "correct": null
@@ -273,7 +273,7 @@
     "name": "pandas/frame-rebuilt-from-columns#1",
     "rule": "pandas/frame-rebuilt-from-columns",
     "cause": "unproven frame type",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(raw):\n    return pd.DataFrame({\"a\": raw[\"a\"], \"b\": raw[\"b\"], \"c\": raw[\"c\"]})\n",
     "buggy": "import pandas as pd\ndef f(raw):\n    return raw[[\"a\", \"b\", \"c\"]]\n",
     "correct": null
@@ -282,7 +282,7 @@
     "name": "pandas/groupby-loop-collects#1",
     "rule": "pandas/groupby-loop-collects",
     "cause": "groupby result schema",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    rows = []\n    for k, g in df.groupby(\"k\"):\n        rows.append({\"m\": g[\"x\"].mean()})\n    return pd.DataFrame(rows)\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.groupby(\"k\", as_index=False).agg(m=(\"x\", \"mean\"))\n",
     "correct": null
@@ -291,7 +291,7 @@
     "name": "pandas/numpy-round-trip#1",
     "rule": "pandas/numpy-round-trip",
     "cause": "positional versus label indexing",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    a = df[\"a\"].to_numpy()\n    b = df[\"b\"].to_numpy()\n    c = df[\"c\"].to_numpy()\n    total = a + b * c\n    df[\"t\"] = total\n    return total[0], total[-1]\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    a = df[\"a\"]\n    b = df[\"b\"]\n    c = df[\"c\"]\n    total = a + b * c\n    df[\"t\"] = total\n    return total[0], total[-1]\n",
     "correct": null
@@ -300,7 +300,7 @@
     "name": "pandas/read-csv-converters#1",
     "rule": "pandas/read-csv-converters",
     "cause": "CSV type inference",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(path):\n    return pd.read_csv(path, converters={\"code\": str.strip})\n",
     "buggy": "import pandas as pd\ndef f(path):\n    return pd.read_csv(path).assign(code=lambda d: d[\"code\"].str.strip())\n",
     "correct": null
@@ -309,7 +309,7 @@
     "name": "pandas/reassign-ladder#1",
     "rule": "pandas/reassign-ladder",
     "cause": "intervening column dependency",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = df.rename(columns={\"A\": \"a\"})\n    df = df.assign(x=df[\"a\"] * 2)\n    df = df.sort_values(\"a\")\n    return df\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = (\n        df\n        .rename(columns={\"A\": \"a\"})\n        .assign(x=df[\"a\"] * 2)\n        .sort_values(\"a\")\n    )\n    return df\n",
     "correct": null
@@ -318,7 +318,7 @@
     "name": "pandas/repeat-rows-by-index#1",
     "rule": "pandas/repeat-rows-by-index",
     "cause": "repeat cardinality",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.loc[df.index.repeat(df[\"count\"])]\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.merge(pd.DataFrame({\"position\": range(df[\"count\"])}), how=\"cross\")\n",
     "correct": null
@@ -327,7 +327,7 @@
     "name": "pandas/repeated-reset-index#1",
     "rule": "pandas/repeated-reset-index",
     "cause": "groupby result schema",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    gb = df[\"x\"].groupby(df[\"k\"])\n    a = gb.mean().reset_index()\n    b = gb.sum().reset_index()\n    return a, b.reset_index()\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    gb = df[\"x\"].groupby(df[\"k\"], as_index=False)\n    a = gb.mean()\n    b = gb.sum()\n    return a, b.reset_index()\n",
     "correct": null
@@ -336,7 +336,7 @@
     "name": "pandas/row-loop#1",
     "rule": "pandas/row-loop",
     "cause": "expression precedence",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [-r[\"a\"] for _, r in df.iterrows()]\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return -df[\"a\"].tolist()\n",
     "correct": null
@@ -345,7 +345,7 @@
     "name": "pandas/row-loop#2",
     "rule": "pandas/row-loop",
     "cause": "sum semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return sum((r[\"a\"] * 2 for _, r in df.iterrows()), 10)\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] * 2).sum()\n",
     "correct": null
@@ -354,7 +354,7 @@
     "name": "pandas/row-loop#3",
     "rule": "pandas/row-loop",
     "cause": "sum semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return sum(r[\"a\"] * 2 for _, r in df.iterrows())\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] * 2).sum()\n",
     "correct": null
@@ -363,7 +363,7 @@
     "name": "pandas/row-loop#4",
     "rule": "pandas/row-loop",
     "cause": "row dtype promotion",
-    "fixed": false,
+    "fixed": true,
     "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [r[\"a\"] ** 2 for _, r in df.iterrows()]\n",
     "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] ** 2).tolist()\n",
     "correct": null

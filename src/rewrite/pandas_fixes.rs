@@ -269,10 +269,9 @@ pub(super) fn pandas_aggregate_merge_back(
     if method == "merge" {
         let df_text = receiver.text();
         let right = pos.first()?;
-        let on_node = find_kw(&kw, "on").or_else(|| pos.get(1))?;
-        if let Some(how) = find_kw(&kw, "how")
-            && let Some(h) = python_string_literal(how)
-            && !matches!(h.as_str(), "left" | "inner")
+        let on_node = find_kw(&kw, "on").or_else(|| pos.get(2))?;
+        if let Some(how) = find_kw(&kw, "how").or_else(|| pos.get(1))
+            && !matches!(python_string_literal(how)?.as_str(), "left" | "inner")
         {
             return None;
         }
@@ -473,6 +472,19 @@ fn extract_fstring_suffix(node: &Node<'_>, var: &str) -> Option<String> {
 }
 
 fn column_loop_reduction(loop_node: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
+    let clause = if loop_node.kind() == "for_statement" {
+        loop_node.clone()
+    } else {
+        loop_node
+            .named_children()
+            .find(|n| n.kind() == "for_in_clause")?
+    };
+    if matches!(
+        clause.field("right")?.kind().as_ref(),
+        "tuple" | "string" | "set"
+    ) {
+        return None;
+    }
     let (col_var, iter_text) = match loop_node.kind().as_ref() {
         "for_statement" => (
             loop_node
@@ -799,6 +811,17 @@ fn column_loop_to_long_for(loop_node: &Node<'_>, source: &str) -> Option<Vec<Rep
     let concat_call = next_stmt
         .dfs()
         .find(|n| is_pd_concat_of(n, Some(&parts_var), None))?;
+    let body = loop_node.field("body")?;
+    let statements = non_comment_children(&body);
+    if statements.len() > 2
+        || statements
+            .iter()
+            .any(|stmt| stmt.kind() != "expression_statement")
+        || statements.len() == 2
+            && statements[0].named_children().next()?.field("left")?.kind() != "identifier"
+    {
+        return None;
+    }
     let melt = extract_melt_spec(&loop_node.field("body")?, &col_var, &value_vars)?;
     Some(vec![
         Replacement {
@@ -861,7 +884,7 @@ pub(super) fn pandas_concat_in_loop(
         .first()
         .filter(|n| matches!(n.kind().as_ref(), "list" | "tuple"))?;
     let items: Vec<Node<'_>> = seq.named_children().collect();
-    if items.len() != 2 || items[0].text() != out_text {
+    if items.len() != 2 || items[0].text() != out_text || items[1].kind() == "list_splat" {
         return None;
     }
     let piece = items[1].text();
@@ -916,7 +939,20 @@ pub(super) fn pandas_csv_round_trip(
         return None;
     }
     let path_text = path_node.text().into_owned();
-    let mut scope = enclosing_def_or_class(write_call).unwrap_or_else(|| write_call.root().root());
+    let scope = if path_node.kind() == "string" {
+        write_call.root().root()
+    } else {
+        let stmt = statement_around(write_call.clone())?;
+        let (_, binding) = find_binding_in_scope(&stmt, &path_text)?;
+        if !binding
+            .field("right")?
+            .dfs()
+            .any(|n| replace_literal_ext(&n, &[".csv"], ".parquet").is_some())
+        {
+            return None;
+        }
+        enclosing_def_or_class(write_call).unwrap_or_else(|| write_call.root().root())
+    };
     scope_allows_rewrite(&scope)?;
     let mut edits = vec![Replacement {
         range: write_attr.range(),
@@ -944,13 +980,7 @@ pub(super) fn pandas_csv_round_trip(
         }
         Some(found)
     };
-    let mut found_read = collect_reads(&scope, &mut edits)?;
-    if !found_read && path_node.kind() == "string" {
-        scope = write_call.root().root();
-        scope_allows_rewrite(&scope)?;
-        found_read = collect_reads(&scope, &mut edits)?;
-    }
-    if !found_read {
+    if !collect_reads(&scope, &mut edits)? {
         return None;
     }
     rename_scope_path_ext(&scope, path_node, &[".csv"], ".parquet", &mut edits);
@@ -1049,6 +1079,21 @@ pub(super) fn pandas_filter_before_frame(
         return None;
     };
     let cond = if_clause.named_children().next()?;
+    if (find_kw(&kw, "columns").is_some()
+        && cond.dfs().any(|n| {
+            n.kind() == "subscript" && n.field("subscript").is_some_and(|s| s.kind() == "integer")
+        }))
+        || cond.dfs().any(|n| {
+            n.kind() == "comparison_operator"
+                && n.children()
+                    .any(|c| matches!(c.kind().as_ref(), "in" | "not in"))
+                && n.named_children()
+                    .last()
+                    .is_some_and(|right| count_identifier_uses(&right, &row_var) > 0)
+        })
+    {
+        return None;
+    }
     let cond_d = translate_row_filter_cond(&cond, &row_var, "d", source)?;
     let fn_text = df_call.field("function")?.text();
     let kw_suffix = format_pos_and_kwargs(&[], &kw);
@@ -1184,6 +1229,14 @@ fn rewrite_df_ladder(
     let mut last_end = first.range().end;
     for next in first.next_all() {
         if next.kind() == "comment" {
+            let gap = &source[last_end..next.range().start];
+            if gap.contains('\n') {
+                return None;
+            }
+            steps
+                .last_mut()?
+                .push_str(&source[last_end..next.range().end]);
+            last_end = next.range().end;
             continue;
         }
         let Some(step) = render_step(&next, &df_name) else {
@@ -1244,6 +1297,7 @@ fn extract_col_write_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<(String,
 pub(super) fn pandas_frame_column_write(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
+    index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
     let first: &Node<'_> = matched;
     if first.kind() != "expression_statement" {
@@ -1261,8 +1315,17 @@ pub(super) fn pandas_frame_column_write(
         .into_owned();
     let indent = indent_of(source, first)?;
     let mut steps = vec![extract_col_write_step(first, &df_name)?];
+    let mut comments = BTreeMap::new();
     let mut last_node = first.clone();
     for next in first.next_all() {
+        if next.kind() == "comment" {
+            if source[last_node.range().end..next.range().start].contains('\n') {
+                return None;
+            }
+            comments.insert(steps.len() - 1, next.text().into_owned());
+            last_node = next;
+            continue;
+        }
         let Some(step) = extract_col_write_step(&next, &df_name) else {
             break;
         };
@@ -1275,6 +1338,21 @@ pub(super) fn pandas_frame_column_write(
         if !seen.insert(col.clone()) {
             return None;
         }
+        if seen.len() > 1
+            && rhs.dfs().any(|n| {
+                (n.kind() == "subscript"
+                    && n.field("value").is_some_and(|v| v.text() == df_name)
+                    && n.field("subscript")
+                        .and_then(|s| python_string_literal(&s))
+                        .is_none())
+                    || (n.kind() == "attribute"
+                        && n.field("object").is_some_and(|v| v.text() == df_name)
+                        && n.field("attribute")
+                            .is_some_and(|attr| seen.contains(attr.text().as_ref())))
+            })
+        {
+            return None;
+        }
         let reads_earlier = rhs.dfs().any(|n| {
             n.kind() == "subscript"
                 && n.field("value").is_some_and(|v| v.text() == df_name)
@@ -1283,9 +1361,15 @@ pub(super) fn pandas_frame_column_write(
                     .is_some_and(|k| seen.contains(&k) && k != *col)
         });
         let val_expr = if reads_earlier {
-            let param = pick_lambda_param(rhs);
-            let rewritten = substitute_identifier(rhs, source, &df_name, &param);
-            format!("lambda {param}: {rewritten}")
+            let pandas = super::python_edit::module_import_alias(index, "pandas")?;
+            let mut columns = Vec::new();
+            for usage in rhs.dfs().filter(|n| is_identifier_use(n, &df_name)) {
+                let sub = usage.parent().filter(|n| n.kind() == "subscript")?;
+                let key = sub.field("subscript")?;
+                python_string_literal(&key)?;
+                columns.push((sub.range(), format!("{pandas}.col({})", key.text())));
+            }
+            replace_ranges(source, rhs.range(), &columns)
         } else {
             rhs.text().into_owned()
         };
@@ -1310,12 +1394,16 @@ pub(super) fn pandas_frame_column_write(
     } else {
         format!("{df_name} = {df_name}.assign(")
     };
-    let text = if entries.len() == 1 {
+    let text = if entries.len() == 1 && comments.is_empty() {
         format!("{prefix}{})", entries[0])
     } else {
         let body = entries
             .iter()
-            .map(|e| format!("{indent}    {e},"))
+            .enumerate()
+            .map(|(i, e)| match comments.get(&i) {
+                Some(comment) => format!("{indent}    {e},  {comment}"),
+                None => format!("{indent}    {e},"),
+            })
             .collect::<Vec<_>>()
             .join("\n");
         format!("{prefix}\n{body}\n{indent})")
@@ -1341,7 +1429,10 @@ pub(super) fn pandas_frame_growth_in_loop(
         return None;
     }
     let df_name = loc_attr.field("object")?.text().into_owned();
-    let row_expr = assign.field("right")?.text();
+    let row_expr = assign
+        .field("right")
+        .filter(|row| row.kind() != "expression_list")?
+        .text();
     let stmt = assign
         .parent()
         .filter(|p| p.kind() == "expression_statement")?;
@@ -1445,6 +1536,35 @@ pub(super) fn pandas_frame_rebuilt_from_columns(
         }
     }
     let raw = raw_name?;
+    let stmt = statement_around(call.clone())?;
+    let frame = if let Some((_, binding)) = find_binding_in_scope(&stmt, &raw) {
+        let rhs = binding.field("right")?;
+        rhs.kind() == "call"
+            && matches!(
+                rhs.field("function")?.text().as_ref(),
+                "pd.DataFrame" | "pandas.DataFrame" | "pd.read_csv" | "pd.read_parquet"
+            )
+    } else {
+        let function = call
+            .ancestors()
+            .find(|n| n.kind() == "function_definition")?;
+        function.field("parameters")?.named_children().any(|param| {
+            param.kind() == "typed_parameter"
+                && param
+                    .named_children()
+                    .next()
+                    .is_some_and(|n| n.text() == raw)
+                && param.field("type").is_some_and(|ty| {
+                    matches!(
+                        ty.text().as_ref(),
+                        "pd.DataFrame" | "pandas.DataFrame" | "DataFrame"
+                    )
+                })
+        })
+    };
+    if !frame {
+        return None;
+    }
     if src_cols.len() < 3 {
         return None;
     }
@@ -1604,6 +1724,9 @@ fn build_named_agg_expr(
     part_var: &str,
     pairs: &[(String, Node<'_>)],
 ) -> Option<String> {
+    if pairs.first()?.1.text() != key_var {
+        return None;
+    }
     let mut first_agg_col: Option<String> = None;
     let mut parsed: Vec<(String, Option<String>, String)> = Vec::new();
     let mut key_rename: Option<String> = None;
@@ -1734,6 +1857,9 @@ fn extract_reassign_method_step(stmt: &Node<'_>, df_name: &str, source: &str) ->
     let rhs = assign.field("right").filter(|r| r.kind() == "call")?;
     let func = rhs.field("function").filter(|f| f.kind() == "attribute")?;
     if func.field("object")?.text() != df_name {
+        return None;
+    }
+    if count_identifier_uses(&rhs.field("arguments")?, df_name) > 0 {
         return None;
     }
     let attr = func.field("attribute")?;
@@ -2204,6 +2330,7 @@ pub(super) fn pandas_numpy_round_trip(
     }
     scope_allows_rewrite(func)?;
     let body = func.field("body")?;
+    let mut arrays = BTreeSet::new();
     let mut strip_edits = Vec::new();
     let mut common_df: Option<String> = None;
     for stmt in body.named_children() {
@@ -2255,6 +2382,7 @@ pub(super) fn pandas_numpy_round_trip(
         if !var_only_used_in_arith(&body, &var, lhs.range()) {
             continue;
         }
+        arrays.insert(var.into_owned());
         strip_edits.push(Replacement {
             range: obj.range().end..rhs.range().end,
             text: String::new(),
@@ -2262,6 +2390,20 @@ pub(super) fn pandas_numpy_round_trip(
     }
     if strip_edits.len() < 3 {
         return None;
+    }
+    for node in body.dfs() {
+        if node.kind() == "assignment"
+            && let Some(left) = node.field("left").filter(|l| l.kind() == "identifier")
+            && node
+                .field("right")?
+                .dfs()
+                .any(|n| n.kind() == "identifier" && arrays.contains(n.text().as_ref()))
+        {
+            arrays.insert(left.text().into_owned());
+        }
+        if node.kind() == "subscript" && arrays.contains(node.field("value")?.text().as_ref()) {
+            return None;
+        }
     }
     Some(strip_edits)
 }
@@ -2587,6 +2729,10 @@ pub(super) fn pandas_read_csv_converters(
         if is_scalar_dtype_expr(&val_text) {
             dtype_entries.push(format!("{}: {val_text}", key_node.text()));
         } else {
+            let dtype = keyword_arg(call, "dtype")?;
+            if !matches!(dtype.text().as_ref(), "str" | "object") {
+                return None;
+            }
             let method = extract_str_converter(&val)?;
             if !is_valid_py_ident(&col_name) {
                 return None;
@@ -2772,7 +2918,10 @@ fn extract_standalone_repeat_loc(sub: &Node<'_>) -> Option<(String, String)> {
         return None;
     }
     let (rep_pos, rep_kw) = call_args(&repeat_call)?;
-    if !rep_kw.is_empty() || rep_pos.len() != 1 {
+    if !rep_kw.is_empty()
+        || rep_pos.len() != 1
+        || !matches!(rep_pos[0].kind().as_ref(), "integer" | "identifier")
+    {
         return None;
     }
     Some((frame_name, rep_pos[0].text().into_owned()))
@@ -2859,6 +3008,9 @@ pub(super) fn pandas_row_loop(
         (container, left, parent.field("right")?)
     };
     let (df_text, kind) = classify_row_iter(&left, &right)?;
+    if matches!(kind, RowIterKind::Iterrows { .. }) || container.kind() == "generator_expression" {
+        return None;
+    }
     let forbidden: Vec<String> = match &kind {
         RowIterKind::Iterrows { idx_var, row_var } => vec![idx_var.clone(), row_var.clone()],
         RowIterKind::Itertuples { row_var } | RowIterKind::Records { row_var } => {
@@ -3107,7 +3259,12 @@ fn collect_groupby_reset_edits(body: &Node<'_>, source: &str, edits: &mut Vec<Re
         let Some(func) = rhs.field("function") else {
             continue;
         };
-        if leaf_name(&func).as_deref() == Some("groupby") && !rhs.text().contains("as_index") {
+        if leaf_name(&func).as_deref() == Some("groupby")
+            && func
+                .field("object")
+                .is_some_and(|obj| obj.kind() == "identifier")
+            && !rhs.text().contains("as_index")
+        {
             gb_vars.push((lhs.text().into_owned(), lhs.range(), rhs));
         }
     }
@@ -3320,7 +3477,7 @@ mod tests {
             .expect("read_csv call");
         assert!(pandas_read_csv_converters(&NodeMatch::from(call), commented).is_none());
 
-        let clean = "pd.read_csv(path, converters={\"name\": str.strip})\n";
+        let clean = "pd.read_csv(path, dtype=str, converters={\"name\": str.strip})\n";
         let root = parse(clean);
         let call = root
             .root()
@@ -3331,7 +3488,7 @@ mod tests {
         let out = apply_edits(clean, &edits);
         assert_eq!(
             out,
-            "pd.read_csv(path).assign(name=lambda d: d[\"name\"].str.strip())\n"
+            "pd.read_csv(path, dtype=str).assign(name=lambda d: d[\"name\"].str.strip())\n"
         );
     }
 }
