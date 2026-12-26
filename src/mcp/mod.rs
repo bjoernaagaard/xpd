@@ -434,6 +434,26 @@ async fn run_http_server(
     eprintln!("xpd mcp Streamable HTTP listening on http://{local}/mcp");
 
     let ct = CancellationToken::new();
+    let signal_ct = ct.clone();
+    let ctrl_c_task = tokio::spawn(async move {
+        if tokio::signal::ctrl_c().await.is_ok() {
+            signal_ct.cancel();
+        }
+    });
+    let result = serve_http_listener(&listener, policy, tasks, catalogs, options, &ct).await;
+    ctrl_c_task.abort();
+    result
+}
+
+async fn serve_http_listener(
+    listener: &TcpListener,
+    policy: Arc<ProjectPolicy>,
+    tasks: Arc<TaskManager>,
+    catalogs: Arc<CatalogCache>,
+    options: &McpOptions,
+    ct: &CancellationToken,
+) -> Result<()> {
+    let local: SocketAddr = listener.local_addr()?;
     let mut config =
         StreamableHttpServerConfig::default().with_cancellation_token(ct.child_token());
     if options.security.enforce_origin {
@@ -452,15 +472,13 @@ async fn run_http_server(
             Some(Arc::from(extra_hosts.as_slice()))
         }
     };
-    let factory_policy = Arc::clone(&policy);
     let factory_tasks = Arc::clone(&tasks);
-    let factory_catalogs = Arc::clone(&catalogs);
     let service = Arc::new(StreamableHttpService::new(
         move || {
             Ok(XpdMcpServer::new(
-                Arc::clone(&factory_policy),
+                Arc::clone(&policy),
                 Arc::clone(&factory_tasks),
-                Arc::clone(&factory_catalogs),
+                Arc::clone(&catalogs),
             ))
         },
         Arc::new(LocalSessionManager::default()),
@@ -470,8 +488,7 @@ async fn run_http_server(
 
     loop {
         tokio::select! {
-            _ = tokio::signal::ctrl_c() => {
-                ct.cancel();
+            () = ct.cancelled() => {
                 tasks.shutdown();
                 return Ok(());
             }

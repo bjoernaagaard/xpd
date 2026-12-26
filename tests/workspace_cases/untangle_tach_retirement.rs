@@ -5,8 +5,7 @@ use std::fs;
 use serde_json::Value;
 use tempfile::TempDir;
 
-mod untangle_common;
-use untangle_common::{rule_hits, run_check, write_files};
+use super::untangle_common::{rule_hits, run_check, write_files};
 
 const PACKAGE_CYCLE_FILES: &[(&str, &str)] = &[
     (
@@ -128,76 +127,6 @@ const FACADE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-const UNUSED_DEPENDENCY_PYPROJECT: &str = "[project]
-name = \"demo\"
-version = \"0.1.0\"
-dependencies = [
-  \"numpy>=2\",
-  \"httpx>=0.29\",
-  \"scikit-learn>=1.5\",
-  \"pytest-thing>=1\",
-  \"ghost>=1\",
-  \"plugin-pkg>=1\",
-  \"plotly>=6\",
-  \"pandas>=2\",
-]
-
-[project.optional-dependencies]
-fast = [\"polars>=1\"]
-slow = [\"orjson>=3\"]
-";
-
-const UNUSED_DEPENDENCY_FILES: &[(&str, &str)] = &[
-    ("pkg/__init__.py", ""),
-    (
-        "pkg/core.py",
-        "import numpy as np\nimport pandas as pd\nimport polars as pl\nfrom sklearn.linear_model import Ridge\n\nMODELS = (np, pd, pl, Ridge)\n",
-    ),
-    ("pkg/plugins.py", "PLUGIN = \"plugin_pkg.loader\"\n"),
-    (
-        "tests/test_core.py",
-        "import pytest_thing\n\n\ndef test_core() -> None:\n    assert pytest_thing\n",
-    ),
-];
-
-/// Installed distributions as `(dist-info folder, file name, contents)`. `ghost` is absent.
-const UNUSED_DEPENDENCY_VENV: &[(&str, &str, &str)] = &[
-    ("numpy-2.5.5.dist-info", "top_level.txt", "numpy\n"),
-    ("httpx-0.29.0.dist-info", "RECORD", "httpx/__init__.py,,\n"),
-    (
-        "scikit_learn-1.10.0.dist-info",
-        "RECORD",
-        "sklearn/__init__.py,,\nscikit_learn.libs/libgomp.so,,\n",
-    ),
-    (
-        "pytest_thing-1.0.0.dist-info",
-        "top_level.txt",
-        "pytest_thing\n",
-    ),
-    (
-        "plugin_pkg-1.0.0.dist-info",
-        "top_level.txt",
-        "plugin_pkg\n",
-    ),
-    (
-        "plotly-7.1.0.dist-info",
-        "top_level.txt",
-        "plotly\n_plotly_utils\n",
-    ),
-    ("pandas-3.1.2.dist-info", "RECORD", "pandas/__init__.py,,\n"),
-    (
-        "matplotlib-3.11.0.dist-info",
-        "top_level.txt",
-        "matplotlib\n",
-    ),
-    ("polars-2.2.0.dist-info", "top_level.txt", "polars\n"),
-    (
-        "orjson-3.11.0.dist-info",
-        "RECORD",
-        "orjson/__init__.py,,\nTHIRD_PARTY_NOTICES.html,,\n",
-    ),
-];
-
 fn workspace(pyproject: &str, files: &[(&str, &str)]) -> TempDir {
     let dir = TempDir::new().expect("create temp workspace");
     fs::write(dir.path().join("pyproject.toml"), pyproject).expect("write pyproject.toml");
@@ -272,52 +201,5 @@ fn bypassed_package_facade_boundary_table() {
         Some("from pkg.curves.steps import Hidden"),
         "bypassed-package-facade boundary table mismatch: a symbol the facade does not export \
          must stay untouched, got {fixed:?}"
-    );
-}
-
-#[test]
-fn unused_dependency_boundary_table() {
-    let dir = workspace(UNUSED_DEPENDENCY_PYPROJECT, UNUSED_DEPENDENCY_FILES);
-    let site = dir.path().join(".venv/lib/python3.13/site-packages");
-    for &(dist_info, name, contents) in UNUSED_DEPENDENCY_VENV {
-        let folder = site.join(dist_info);
-        fs::create_dir_all(&folder).expect("create dist-info folder");
-        fs::write(folder.join(name), contents).expect("write dist-info file");
-    }
-    let expected = vec![
-        ("pyproject.toml".to_owned(), 6),
-        ("pyproject.toml".to_owned(), 8),
-        ("pyproject.toml".to_owned(), 17),
-    ];
-
-    let issues = run_check(dir.path(), &["."], None);
-    let hits = rule_hits(&issues, "unused-dependency");
-    assert_eq!(
-        hits, expected,
-        "unused-dependency boundary table mismatch: expected httpx (unused), pytest-thing \
-         (tests only) and the orjson extra only, got {hits:?}"
-    );
-    let plans = plan_kinds(&issues, "unused-dependency");
-    assert!(
-        plans.iter().all(|plan| plan == "remove-project-dependency"),
-        "unused-dependency boundary table mismatch: every finding needs a \
-         remove-project-dependency plan, got {plans:?}"
-    );
-
-    let narrowed = run_check(dir.path(), &["pkg/plugins.py"], None);
-    let narrowed_hits = rule_hits(&narrowed, "unused-dependency");
-    assert_eq!(
-        narrowed_hits, expected,
-        "unused-dependency boundary table mismatch: the used set must cover the whole project \
-         when checking one file, got {narrowed_hits:?}"
-    );
-
-    fs::remove_dir_all(dir.path().join(".venv")).expect("remove venv");
-    let silent = run_check(dir.path(), &["."], None);
-    let silent_hits = rule_hits(&silent, "unused-dependency");
-    assert!(
-        silent_hits.is_empty(),
-        "unused-dependency boundary table mismatch: without a venv the rule must stay silent, \
-         got {silent_hits:?}"
     );
 }

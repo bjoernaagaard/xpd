@@ -1,5 +1,10 @@
 //! What the analyzers report in small Python files, and the closest code that they leave alone.
 
+#[path = "python_analyzers/short_clones.rs"]
+mod short_clones;
+#[path = "python_analyzers/unit_matchers.rs"]
+mod unit_matchers;
+
 use std::path::Path;
 
 use xpd_facts::FactsHost;

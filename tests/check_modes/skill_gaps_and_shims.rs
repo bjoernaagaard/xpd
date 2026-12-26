@@ -1,10 +1,6 @@
 //! Frozen boundary-table acceptance tests for skill-gap and shim rules (Slices 1–3).
 
-use std::fs;
-use std::process::Command;
-
-use serde_json::Value;
-use tempfile::TempDir;
+use super::{TempDir, Value, rows, write, xpd};
 
 const SLICE1_FILES: &[(&str, &str)] = &[
     (
@@ -239,25 +235,13 @@ const SLICE3_FILES: &[(&str, &str)] = &[
 
 fn check_workspace(files: &[(&str, &str)], rules: &[&str]) -> Vec<Value> {
     let dir = TempDir::new().expect("create temp workspace");
-    fs::write(
-        dir.path().join("pyproject.toml"),
-        "[tool.xpd]\nstyle = \"strict\"\n",
-    )
-    .expect("write pyproject.toml");
+    let root = dir.path();
+    write(root, "pyproject.toml", "[tool.xpd]\nstyle = \"strict\"\n");
     for &(rel, content) in files {
-        let path = dir.path().join(rel);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).expect("create parent directories");
-        }
-        fs::write(&path, content).expect("write fixture file");
+        write(root, rel, content);
     }
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_xpd"));
-    cmd.current_dir(dir.path())
-        .env("XPD_NO_CACHE", "1")
-        .arg("check")
-        .arg(".")
-        .arg("--format")
-        .arg("json");
+    let mut cmd = xpd(root);
+    cmd.args(["check", ".", "--format", "json"]);
     for rule in rules {
         cmd.arg("--rule").arg(rule);
     }
@@ -268,10 +252,7 @@ fn check_workspace(files: &[(&str, &str)], rules: &[&str]) -> Vec<Value> {
         String::from_utf8_lossy(&output.stderr)
     );
     let parsed: Value = serde_json::from_slice(&output.stdout).expect("parse xpd JSON report");
-    parsed["issues"]
-        .as_array()
-        .expect("issues array in JSON report")
-        .clone()
+    rows(&parsed, "issues").to_vec()
 }
 
 fn rule_hits(issues: &[Value], pkg: &str, rule: &str) -> Vec<(String, u64)> {

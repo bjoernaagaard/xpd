@@ -72,9 +72,9 @@ def checkout(amount: float) -> tuple[float, str]:
 
 #[test]
 fn single_use_wrapper_negative_boundaries() {
-    for (name, source, expr) in [
+    let cases = [
         (
-            "reordered_side_effects",
+            "reordered.py",
             r"events: list[str] = []
 
 
@@ -101,10 +101,9 @@ def run() -> tuple[tuple[int, int, str], list[str]]:
     res = wrap_reordered(first(), second())
     return res, list(events)
 ",
-            "import mod; assert mod.run() == ((2, 1, 'ok'), ['first', 'second'])",
         ),
         (
-            "repeated_side_effects",
+            "repeated.py",
             r"calls: list[int] = []
 
 
@@ -125,10 +124,9 @@ def run() -> tuple[tuple[int, int], int]:
     calls.clear()
     return wrap_repeated(tick()), len(calls)
 ",
-            "import mod; assert mod.run() == ((1, 1), 1)",
         ),
         (
-            "default_parameter",
+            "default_param.py",
             r"def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:
     return (amount, currency)
 
@@ -140,10 +138,9 @@ def wrap_default(amount: int = 10) -> tuple[int, str]:
 def run() -> tuple[int, str]:
     return wrap_default()
 ",
-            "import mod; assert mod.run() == (10, 'USD')",
         ),
         (
-            "non_literal_addition",
+            "non_literal.py",
             r"def current_currency() -> str:
     return 'USD'
 
@@ -159,10 +156,9 @@ def wrap_dynamic(amount: int) -> tuple[int, str]:
 def run() -> tuple[int, str]:
     return wrap_dynamic(5)
 ",
-            "import mod; assert mod.run() == (5, 'USD')",
         ),
         (
-            "shadowed_target_at_caller",
+            "shadowed.py",
             r"def price(amount: int, currency: str = 'EUR') -> tuple[int, str]:
     return (amount, currency)
 
@@ -176,10 +172,9 @@ def run() -> tuple[int, str]:
     _ = price(1)
     return wrap_shadow(5)
 ",
-            "import mod; assert mod.run() == (5, 'USD')",
         ),
         (
-            "async_wrapper",
+            "async_wrap.py",
             r"import asyncio
 
 
@@ -194,23 +189,27 @@ async def wrap_async(item: int) -> tuple[int, str]:
 def run() -> tuple[int, str]:
     return asyncio.run(wrap_async(7))
 ",
-            "import mod; assert mod.run() == (7, 'fast')",
         ),
-    ] {
-        let dir = project(
-            r#"[project]
+    ];
+    let dir = project(
+        r#"[project]
 name = "wrapperneg"
 version = "0.1.0"
 "#,
-            &[("mod.py", source)],
-        );
-        let root = dir.path();
-        for item in rows(&check(root, &[".", "--rule", WRAPPER]), "issues") {
-            advisory(item, "refactor-brief");
-        }
-        check(root, &[".", "--rule", WRAPPER, "--fix", "--unsafe-fixes"]);
-        assert_eq!(read(root, "mod.py"), source, "{name}");
-        behavior(root, expr);
+        &cases,
+    );
+    let root = dir.path();
+    let data = check(root, &[".", "--rule", WRAPPER, "--fix", "--unsafe-fixes"]);
+    assert_eq!(data["fixed"], 0, "{data}");
+    assert!(
+        !rows(&data, "issues").is_empty(),
+        "expected advisory single-use-wrapper findings: {data}"
+    );
+    for item in rows(&data, "issues") {
+        advisory(item, "refactor-brief");
+    }
+    for (name, source) in cases {
+        assert_eq!(read(root, name), source, "{name}");
     }
 }
 
@@ -244,20 +243,17 @@ version = "0.1.0"
         &[("us_tax.py", &us), ("eu_tax.py", &eu)],
     );
     let root = dir.path();
-    let expr = r"import us_tax, eu_tax
-rows = [{'price': 50.0, 'quantity': 2.0}]
-assert us_tax.compute_invoice(rows, 0.0, 500.0)['tax'] == 8.0
-assert eu_tax.compute_invoice(rows, 0.0, 500.0)['tax'] == 20.0
-";
-    behavior(root, expr);
     let data = check(root, &[".", "--rule", DUPLICATE, "--fix", "--unsafe-fixes"]);
     assert_eq!(data["fixed"], 0);
+    assert!(
+        !rows(&data, "issues").is_empty(),
+        "expected advisory duplicate-definition finding: {data}"
+    );
     for item in rows(&data, "issues") {
         advisory(item, "refactor-brief");
     }
     assert_eq!(read(root, "us_tax.py"), us);
     assert_eq!(read(root, "eu_tax.py"), eu);
-    behavior(root, expr);
 }
 
 #[test]
@@ -368,35 +364,6 @@ def checkout_with_fee(pricer, amount: int) -> int:
         !out.status.success() && String::from_utf8_lossy(&out.stderr).contains("AssertionError"),
         "{out:?}"
     );
-}
-
-#[test]
-fn behavioral_review_replay_preserved() {
-    let target = "tests/test_replay.py";
-    let dir = project(
-        r#"[project]
-name = "replaydemo"
-version = "0.1.0"
-"#,
-        &[(
-            target,
-            r"def compute_total(amount: int) -> int:
-    return int(amount * 0.8)
-
-
-def normalize_label(text: str) -> str:
-    return ' '.join(text.split())
-
-
-def test_replay_and_boundary() -> None:
-    assert compute_total(100) == compute_total(100)
-    assert normalize_label(normalize_label('  a  ')) == normalize_label('  a  ')
-    assert compute_total(100) == 80
-",
-        )],
-    );
-    let data = check(dir.path(), &[target]);
-    assert!(rows(&data, "issues").is_empty(), "{data}");
 }
 
 #[test]

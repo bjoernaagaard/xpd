@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use super::symbol_rules;
 use crate::index::CallableKind;
 
@@ -63,10 +65,15 @@ const ROWS: &[Row] = &[
 
 #[test]
 fn symbol_rule_links_boundary_table() {
+    let mut cache = BTreeMap::new();
     for &(path, callable, rule, linked) in ROWS {
         let module = path.split('.').next().unwrap_or(path);
-        let rules = symbol_rules(module)
-            .unwrap_or_else(|error| panic!("{module} pack loads: {error:#}"))
+        let rules = cache
+            .entry(module)
+            .or_insert_with(|| {
+                symbol_rules(module)
+                    .unwrap_or_else(|error| panic!("{module} pack loads: {error:#}"))
+            })
             .rules_for(path, Some(callable));
         let id = format!("{module}/{rule}");
         assert_eq!(

@@ -718,3 +718,63 @@ pub(crate) async fn complete(
         .map_err(|err| McpError::internal_error(err, None))?;
     Ok(CompleteResult::new(info))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::collect_rule_inputs;
+
+    #[test]
+    fn collect_rule_inputs_changes_on_rule_edit_add_and_remove() {
+        let dir = tempfile::TempDir::new().expect("temp dir");
+        let root = dir.path();
+        assert!(collect_rule_inputs(root).is_empty());
+
+        fs::write(root.join("sgconfig.yml"), "ruleDirs:\n  - rules\n").expect("write sgconfig");
+        let rules_dir = root.join("rules");
+        fs::create_dir_all(&rules_dir).expect("create rules dir");
+        let first = rules_dir.join("first.yml");
+        fs::write(
+            &first,
+            "id: first\nlanguage: python\nrule:\n  pattern: foo()\n",
+        )
+        .expect("write first rule");
+
+        let initial = collect_rule_inputs(root);
+        assert_eq!(
+            initial.len(),
+            2,
+            "expected sgconfig.yml and rules/first.yml"
+        );
+
+        fs::write(
+            &first,
+            "id: first\nlanguage: python\nrule:\n  pattern: bar_with_different_length()\n",
+        )
+        .expect("modify first rule");
+        let edited = collect_rule_inputs(root);
+        assert_ne!(
+            edited, initial,
+            "modifying a rule file must invalidate input stamps"
+        );
+        assert_eq!(edited.len(), 2);
+
+        let second = rules_dir.join("second.yml");
+        fs::write(
+            &second,
+            "id: second\nlanguage: python\nrule:\n  pattern: baz()\n",
+        )
+        .expect("write second rule");
+        let added = collect_rule_inputs(root);
+        assert_eq!(added.len(), 3, "adding a rule file must appear in stamps");
+        assert_ne!(added, edited);
+
+        fs::remove_file(&second).expect("remove second rule");
+        let removed = collect_rule_inputs(root);
+        assert_eq!(
+            removed, edited,
+            "removing the added rule file must restore the previous stamps"
+        );
+    }
+}

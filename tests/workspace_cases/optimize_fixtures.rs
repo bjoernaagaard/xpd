@@ -1,9 +1,10 @@
+use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
 
-use super::{commit, python, report, write, xpd};
+use super::{python, report, write, xpd};
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -364,11 +365,6 @@ const NOT_INVARIANT: &[&str] = &[
     "factory_loop.py",
 ];
 
-fn issues(root: &Path, rule: &str) -> Vec<Value> {
-    let mut result = report(xpd(root).args(["check", ".", "--rule", rule]));
-    serde_json::from_value(result["issues"].take()).unwrap()
-}
-
 fn file(issue: &Value) -> &str {
     issue["file"].as_str().unwrap().trim_start_matches("./")
 }
@@ -380,12 +376,26 @@ fn repeated_calls_require_purity_and_matching_control_flow() {
     for &(name, source) in FILES {
         write(root, name, source);
     }
-    commit(root);
-    let optimize = issues(root, "optimize");
+    let all_issues: Vec<Value> = serde_json::from_value(
+        report(xpd(root).args([
+            "check",
+            ".",
+            "--rule",
+            "optimize",
+            "--rule",
+            "python/import-side-effect",
+            "--rule",
+            "harden",
+            "--rule",
+            "untangle",
+        ]))["issues"]
+            .take(),
+    )
+    .unwrap();
     let finding = |rule: &str, name: &str| {
-        optimize
+        all_issues
             .iter()
-            .find(|i| i["rule"] == rule && file(i) == name)
+            .find(|i| i["package"] == "optimize" && i["rule"] == rule && file(i) == name)
     };
     for (rule, exceptions) in [
         ("repeated-call", NOT_REPEATED),
@@ -398,50 +408,81 @@ fn repeated_calls_require_purity_and_matching_control_flow() {
     for rule in ["repeated-call", "repeated-mask"] {
         assert!(finding(rule, "repeat.py").is_some(), "missing {rule}");
     }
-    for (rule, name, expression) in [
+    let fixed = tempfile::tempdir().unwrap();
+    let project = fixed.path();
+    let cases = [
         ("repeated-call", "pure_helper.py", "spread(3.0, 4.0)"),
         (
             "loop-invariant-call",
             "pure_helper_loop.py",
             "scale([1.0, 2.0], 3.0)",
         ),
-    ] {
+    ];
+    let mut befores = Vec::new();
+    for &(rule, name, _) in &cases {
         assert_eq!(finding(rule, name).unwrap()["fix"], "unsafe", "{name}");
-        let fixed = tempfile::tempdir().unwrap();
-        let project = fixed.path();
         let before = fs::read_to_string(root.join(name)).unwrap();
         write(project, name, &before);
-        report(xpd(project).args(["check", name, "--rule", rule, "--fix", "--unsafe-fixes"]));
+        befores.push(before);
+    }
+    report(xpd(project).args([
+        "check",
+        "pure_helper.py",
+        "pure_helper_loop.py",
+        "--rule",
+        "repeated-call",
+        "--rule",
+        "loop-invariant-call",
+        "--fix",
+        "--unsafe-fixes",
+    ]));
+    let remaining = report(xpd(project).args([
+        "check",
+        "pure_helper.py",
+        "pure_helper_loop.py",
+        "--rule",
+        "repeated-call",
+        "--rule",
+        "loop-invariant-call",
+    ]));
+    let remaining_issues = remaining["issues"].as_array().unwrap();
+    let mut script = String::new();
+    for (&(rule, name, expression), before) in cases.iter().zip(&befores) {
         let after = fs::read_to_string(project.join(name)).unwrap();
-        assert_ne!(before, after, "{name}");
+        assert_ne!(*before, after, "{name}");
         assert!(
-            !issues(project, rule).iter().any(|i| i["rule"] == rule),
+            !remaining_issues
+                .iter()
+                .any(|i| i["rule"] == rule && file(i) == name),
             "{name}: {rule} still fires"
         );
-        let evaluate = |src: &str| {
-            python(
-                project,
-                &["-c", &format!("{src}\nprint(repr({expression}))")],
-            )
-        };
-        assert_eq!(evaluate(&before), evaluate(&after), "{name}: {expression}");
+        let b = serde_json::to_string(before).unwrap();
+        let a = serde_json::to_string(&after).unwrap();
+        let e = serde_json::to_string(expression).unwrap();
+        writeln!(
+            script,
+            "ns_b, ns_a = {{}}, {{}}; exec({b}, ns_b); exec({a}, ns_a); assert repr(eval({e}, ns_b)) == repr(eval({e}, ns_a)), {name:?}"
+        )
+        .unwrap();
     }
-    let effects = issues(root, "python/import-side-effect");
+    python(project, &["-c", &script]);
     for (name, expected) in [("loader.py", false), ("announce.py", true)] {
         assert_eq!(
-            effects.iter().any(|issue| file(issue) == name),
+            all_issues.iter().any(|issue| {
+                issue["package"] == "python"
+                    && issue["rule"] == "import-side-effect"
+                    && file(issue) == name
+            }),
             expected,
             "{name}"
         );
     }
-    for findings in [optimize, issues(root, "harden"), issues(root, "untangle")] {
-        for issue in findings {
-            assert!(
-                !Path::new(file(&issue))
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi")),
-                "stub diagnostic: {issue}"
-            );
-        }
+    for issue in &all_issues {
+        assert!(
+            !Path::new(file(issue))
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi")),
+            "stub diagnostic: {issue}"
+        );
     }
 }

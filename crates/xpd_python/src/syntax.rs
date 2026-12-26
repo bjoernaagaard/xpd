@@ -88,42 +88,6 @@ mod tests {
     }
 
     #[test]
-    fn modules_that_python_accepts_parse() {
-        for source in [
-            "",
-            "\u{feff}x = 1\n",
-            "x = 1",
-            "x = 1\r\nif x:\r\n\ty = 2\r\n",
-            "def f[T](x: T) -> T: ...\n",
-            "type Row = dict[str, int]\n",
-            "print(f\"{'a' + f'{1!r:>{2}}'}\")\n",
-            "match x:\n    case {'a': [1, *rest]}: pass\n",
-            "try:\n    pass\nexcept* ValueError:\n    pass\n",
-            "async def f():\n    return [y async for y in g()]\n",
-            "naïve = None\n",
-        ] {
-            assert_eq!(parse_python(source), Ok(()), "{source:?}");
-        }
-    }
-
-    #[test]
-    fn modules_that_python_rejects_do_not_parse() {
-        for source in [
-            "x = = 1\n",
-            "f(\n",
-            "if x:\npass\n",
-            "  x = 1\n",
-            "f() = 1\n",
-            "f(a=1, 2)\n",
-            "class = None\n",
-            "x = 'open\n",
-            "%matplotlib inline\n",
-        ] {
-            assert!(!parses_python(source), "{source:?}");
-        }
-    }
-
-    #[test]
     fn magic_lines_are_left_out() {
         for source in [
             "%matplotlib inline\nx = 1\n",

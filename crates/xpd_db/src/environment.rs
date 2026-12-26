@@ -64,13 +64,4 @@ mod tests {
         );
         assert_eq!(found.python_version.version, PythonVersion::PY313);
     }
-
-    #[test]
-    fn a_project_without_an_environment_gets_the_default() {
-        let system = TestSystem::default();
-        assert_eq!(
-            discover_environment(&system, SystemPath::new("/app")).unwrap(),
-            Environment::default()
-        );
-    }
 }

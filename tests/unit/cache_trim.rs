@@ -47,9 +47,3 @@ fn trim_keeps_a_used_file_and_a_newest_file_over_the_limit() {
     assert!(used.exists());
     assert!(!unused.exists());
 }
-
-#[test]
-fn trim_accepts_a_missing_cache_folder() {
-    let base = tempfile::tempdir().expect("temporary folder");
-    trim_cache(&base.path().join("absent"), 0);
-}

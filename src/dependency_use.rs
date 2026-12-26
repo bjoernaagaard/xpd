@@ -338,3 +338,7 @@ dev = [
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/unused_dependency.rs"]
+mod unused_dependency_tests;

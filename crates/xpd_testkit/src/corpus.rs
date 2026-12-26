@@ -1,7 +1,7 @@
 //! The Python files that the oracles read.
 
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::{env, fs};
 
 /// The root of this repository.
 pub fn repository() -> PathBuf {
@@ -15,12 +15,6 @@ pub fn repository() -> PathBuf {
 /// Every Python file under `samples/`, with its text.
 pub fn samples() -> Vec<(PathBuf, String)> {
     python_files(&repository().join("samples"))
-}
-
-/// The Python files under the folder that `XPD_ORACLE_CORPUS` names.
-pub fn external() -> Option<Vec<(PathBuf, String)>> {
-    let root = env::var_os("XPD_ORACLE_CORPUS")?;
-    Some(python_files(Path::new(&root)))
 }
 
 /// Every Python file under `root` in path order, with its text. Files that are not UTF-8 and
