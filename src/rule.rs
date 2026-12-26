@@ -86,7 +86,7 @@ impl FixPolicy {
 }
 
 macro_rules! metadata {
-    ($($(#[$attr:meta])* $field:ident: $ty:ty $(=> $pack_key:literal)?,)*) => {
+    ($($(#[$attr:meta])* $field:ident: $ty:ty $(=> $pack_key:literal)? ; $hint:literal,)*) => {
         #[derive(Default, Deserialize)]
         #[serde(rename_all = "camelCase", deny_unknown_fields)]
         struct Metadata {
@@ -94,55 +94,56 @@ macro_rules! metadata {
         }
 
         const PACK_SETTINGS: &[&str] = &[$($($pack_key,)?) *];
+        const METADATA_HINTS: &[&str] = &[$($hint,)*];
     };
 }
 
 metadata! {
-    fix: Option<Applicability>,
-    structural_fix: Option<crate::rewrite::StructuralFix> => "structuralFix",
-    rewrite: Option<crate::rewrite::algebra::RewriteSpec> => "rewrite",
-    fix_plan: Option<crate::fix_spec::FixPlanSpec> => "fixPlan",
+    fix: Option<Applicability>; "fix: safe or unsafe",
+    structural_fix: Option<crate::rewrite::StructuralFix> => "structuralFix"; "structuralFix: { ... }",
+    rewrite: Option<crate::rewrite::algebra::RewriteSpec> => "rewrite"; "rewrite: { ... }",
+    fix_plan: Option<crate::fix_spec::FixPlanSpec> => "fixPlan"; "fixPlan: { ... }",
     #[serde(default)]
-    fix_imports: Vec<String> => "fixImports",
+    fix_imports: Vec<String> => "fixImports"; "fixImports: [\"...\"]",
     /// Several documents can report under the same name while keeping distinct IDs in ast-grep.
-    public_id: Option<String>,
-    since: Option<Version> => "since",
-    until: Option<Version> => "until",
+    public_id: Option<String>; "publicId: <name>",
+    since: Option<Version> => "since"; "since: \"<version>\"",
+    until: Option<Version> => "until"; "until: \"<version>\"",
     /// The captured variable must hold a value of the rule's shape.
     #[serde(default)]
-    holds: BTreeMap<String, SerializableRule> => "holds",
+    holds: BTreeMap<String, SerializableRule> => "holds"; "holds: { <VARIABLE>: <rule> }",
     /// Drops a match when the same proof as `holds` succeeds.
     #[serde(default)]
-    unless_holds: BTreeMap<String, SerializableRule> => "unlessHolds",
+    unless_holds: BTreeMap<String, SerializableRule> => "unlessHolds"; "unlessHolds: { <VARIABLE>: <rule> }",
     /// Drops matches when an imported module contains the given shape.
-    unless_imported: Option<SerializableRule> => "unlessImported",
-    style: Option<Mark>,
+    unless_imported: Option<SerializableRule> => "unlessImported"; "unlessImported: <rule>",
+    style: Option<Mark>; "style: house",
     /// The captured variable must hold a pandas frame at the start of the statement.
     #[serde(default)]
-    frame: BTreeMap<String, Role> => "frame",
+    frame: BTreeMap<String, Role> => "frame"; "frame: { <VARIABLE>: any, parameter, frame, pandas, vector or owned }",
     /// Drops a match when every variable in `unlessFrame` satisfies its frame proof.
     #[serde(default)]
-    unless_frame: BTreeMap<String, Role> => "unlessFrame",
+    unless_frame: BTreeMap<String, Role> => "unlessFrame"; "unlessFrame: { <VARIABLE>: <role> }",
     /// The captured variable must satisfy `NumPy` array facts proven from the file.
     #[serde(default)]
-    array: BTreeMap<String, ArrayReq> => "array",
+    array: BTreeMap<String, ArrayReq> => "array"; "array: { <VARIABLE>: { ... } }",
     /// Drops a match when every variable in `unlessArray` satisfies its static array proof.
     #[serde(default)]
-    unless_array: BTreeMap<String, ArrayReq> => "unlessArray",
+    unless_array: BTreeMap<String, ArrayReq> => "unlessArray"; "unlessArray: { <VARIABLE>: { ... } }",
     /// Rule relies on IEEE-754 float reassociation or finiteness under `[tool.xpd] safe-numeric`.
     #[serde(default)]
-    safe_numeric: bool => "safeNumeric",
+    safe_numeric: bool => "safeNumeric"; "safeNumeric: true",
     /// The minimum number of top-level frame statements for the rule to match a script.
-    frame_script: Option<usize> => "frameScript",
+    frame_script: Option<usize> => "frameScript"; "frameScript: <count>",
     /// Drops a matched join call when both of its keys are proven unique.
     #[serde(default)]
-    unless_keys_proven: bool => "unlessKeysProven",
+    unless_keys_proven: bool => "unlessKeysProven"; "unlessKeysProven: true",
     /// Rule matching and diagnostic emission are owned by a Rust analyzer instead of ast-grep.
     #[serde(default)]
-    rust_analyzer: bool => "rustAnalyzer",
+    rust_analyzer: bool => "rustAnalyzer"; "rustAnalyzer: true",
     /// Rule fix is executed by the workspace codemod driver (`xpd check --fix` / `--unsafe-fixes`).
     #[serde(default)]
-    workspace_fix: bool => "workspaceFix",
+    workspace_fix: bool => "workspaceFix"; "workspaceFix: true",
 }
 
 pub(crate) fn pack_setting(
@@ -171,9 +172,12 @@ impl Metadata {
             }
             fields.retain(|key, _| matches!(key.as_str(), "fix" | "publicId"));
         }
-        serde_json::from_value(value).context(
-            "metadata may hold fix: safe or unsafe, publicId: <name>, since: \"<version>\", until: \"<version>\", holds: { <VARIABLE>: <rule> }, unlessHolds: { <VARIABLE>: <rule> }, unlessImported: <rule>, style: house, frame: { <VARIABLE>: any, parameter, frame, pandas, vector or owned }, unlessFrame: { <VARIABLE>: <role> }, array: { <VARIABLE>: { ... } }, safeNumeric: true and frameScript: <count>",
-        )
+        serde_json::from_value(value).with_context(|| {
+            let (last, rest) = METADATA_HINTS
+                .split_last()
+                .expect("metadata defines at least one field");
+            format!("metadata may hold {} and {last}", rest.join(", "))
+        })
     }
 }
 
@@ -367,7 +371,7 @@ fn validate_rule_metadata(
                 && metadata.unless_array.is_empty()
                 && metadata.frame_script.is_none()
                 && !metadata.unless_keys_proven),
-        "metadata.holds, unlessHolds, unlessImported, frame, unlessFrame, array, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
+        "metadata.holds, unlessHolds, unlessImported, frame, unlessFrame, array, unlessArray, frameScript and unlessKeysProven read Python code, and the rule's language is {}",
         config.language
     );
     Ok((fix, python_checks))
@@ -847,5 +851,44 @@ impl fmt::Debug for Rule {
             .field("since", &self.since)
             .field("until", &self.until)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ast_grep_config::{GlobalRules, from_yaml_string};
+
+    use super::*;
+
+    #[test]
+    fn metadata_error_lists_every_accepted_key() {
+        let yaml = r#"
+id: sample-rule
+language: Python
+severity: warning
+message: sample
+metadata:
+  safeNumeric: "not-a-bool"
+rule:
+  pattern: foo()
+"#;
+        let globals = GlobalRules::default();
+        let mut configs =
+            from_yaml_string::<SupportLang>(yaml, &globals).expect("rule YAML should parse");
+        let config = configs.pop().expect("one rule document");
+        let err = Metadata::read(&config, Origin::LocalPack)
+            .err()
+            .expect("type error in metadata must fail");
+        let message = err.to_string();
+        for key in PACK_SETTINGS
+            .iter()
+            .copied()
+            .chain(["fix", "publicId", "style"])
+        {
+            assert!(
+                message.contains(key),
+                "metadata error message omitted `{key}`: {message}"
+            );
+        }
     }
 }

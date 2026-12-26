@@ -1814,7 +1814,7 @@ impl<'a> RustAnalyzerSink<'a> {
         let suppressions = parsed
             .src
             .contains("ast-grep-ignore")
-            .then(|| FileSuppressions::parse(parsed.src, parsed.language));
+            .then(|| FileSuppressions::from_root(parsed.root, parsed.language));
         Self {
             file,
             src: parsed.src,
