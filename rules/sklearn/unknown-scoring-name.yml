@@ -33,11 +33,6 @@ transform:
       by: '${1}neg_'
 fix: $FIXED
 metadata: { fix: unsafe }
-utils:
-  takes-scoring:
-    has:
-      field: function
-      regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV|cross_val_score|cross_validate|learning_curve|validation_curve|permutation_importance|RFECV|SequentialFeatureSelector|check_scoring|LogisticRegressionCV|TunedThresholdClassifierCV|BayesSearchCV)$'
 ---
 id: unknown-scoring-name
 language: python
@@ -79,11 +74,6 @@ transform:
       by: '$1'
 fix: $FIXED
 metadata: { fix: unsafe }
-utils:
-  takes-scoring:
-    has:
-      field: function
-      regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV|cross_val_score|cross_validate|learning_curve|validation_curve|permutation_importance|RFECV|SequentialFeatureSelector|check_scoring|LogisticRegressionCV|TunedThresholdClassifierCV|BayesSearchCV)$'
 ---
 id: unknown-scoring-name
 language: python
@@ -112,11 +102,6 @@ rule:
         inside: { kind: call, has: { field: function, regex: '(^|\.)get_scorer$' } }
 constraints:
   S: { not: { regex: '^["''](accuracy|accuracy_score|adjusted_mutual_info_score|adjusted_rand_score|average_precision|average_precision_score|balanced_accuracy|balanced_accuracy_score|brier_score|brier_score_loss|completeness_score|d2_absolute_error_score|d2_brier_score|d2_log_loss_score|explained_variance|explained_variance_score|f1|f1_macro|f1_micro|f1_samples|f1_score|f1_weighted|fowlkes_mallows_score|homogeneity_score|jaccard|jaccard_macro|jaccard_micro|jaccard_samples|jaccard_score|jaccard_weighted|log_loss|matthews_corrcoef|max_error|mean_absolute_error|mean_absolute_percentage_error|mean_gamma_deviance|mean_poisson_deviance|mean_squared_error|mean_squared_log_error|median_absolute_error|mutual_info_score|neg_brier_score|neg_log_loss|neg_max_error|neg_mean_absolute_error|neg_mean_absolute_percentage_error|neg_mean_gamma_deviance|neg_mean_poisson_deviance|neg_mean_squared_error|neg_mean_squared_log_error|neg_median_absolute_error|neg_negative_likelihood_ratio|neg_root_mean_squared_error|neg_root_mean_squared_log_error|negative_likelihood_ratio|normalized_mutual_info_score|positive_likelihood_ratio|precision|precision_macro|precision_micro|precision_samples|precision_score|precision_weighted|r2|r2_score|rand_score|recall|recall_macro|recall_micro|recall_samples|recall_score|recall_weighted|roc_auc|roc_auc_ovo|roc_auc_ovo_weighted|roc_auc_ovr|roc_auc_ovr_weighted|roc_auc_score|root_mean_squared_error|root_mean_squared_log_error|top_k_accuracy|top_k_accuracy_score|v_measure_score)["'']$' } }
-utils:
-  takes-scoring:
-    has:
-      field: function
-      regex: '(^|\.)(GridSearchCV|RandomizedSearchCV|HalvingGridSearchCV|HalvingRandomSearchCV|cross_val_score|cross_validate|learning_curve|validation_curve|permutation_importance|RFECV|SequentialFeatureSelector|check_scoring|LogisticRegressionCV|TunedThresholdClassifierCV|BayesSearchCV)$'
 metadata:
   fixPlan:
     kind: replaceNode

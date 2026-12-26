@@ -1,0 +1,11 @@
+id: from-sklearn-pipeline
+language: python
+rule:
+  any:
+    - has: { field: function, regex: '^sklearn\.(pipeline|compose)\.\w+$' }
+    - all:
+        - has: { field: function, kind: attribute, has: { field: object, regex: '^(pipeline|compose)$' } }
+        - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn$' } }, { has: { kind: dotted_name, regex: '^(pipeline|compose)$' } }] } }
+    - all:
+        - has: { field: function, kind: identifier, pattern: $SYM }
+        - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: import_from_statement, all: [{ has: { field: module_name, regex: '^sklearn\.(pipeline|compose)$' } }, { has: { kind: dotted_name, pattern: $SYM } }] } }

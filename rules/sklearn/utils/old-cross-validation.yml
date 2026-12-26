@@ -1,0 +1,10 @@
+id: old-cross-validation
+language: python
+rule:
+  inside:
+    kind: module
+    stopBy: end
+    has:
+      stopBy: end
+      any: [{ kind: import_from_statement }, { kind: import_statement }]
+      regex: '^(from\s+sklearn\.cross_validation\s+import|from\s+sklearn\s+import\b[^#]*\bcross_validation\b|import\s+sklearn\.cross_validation\b)'

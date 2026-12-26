@@ -7,12 +7,6 @@ rule:
   all:
     - has: { field: function, has: { field: attribute, regex: '^set_(fit|partial_fit|score|predict|predict_proba|predict_log_proba|decision_function|transform|fit_transform|inverse_transform|split)_request$' } }
     - not: { matches: routed-file }
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 metadata:
   fixPlan:
     kind: insertStatementBefore
@@ -29,12 +23,6 @@ rule:
     - has: { field: function, regex: '(^|\.)Pipeline$' }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^transform_input$ }, not: { has: { field: value, regex: ^None$ } } } }
     - not: { matches: routed-file }
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 metadata:
   fixPlan:
     kind: insertStatementBefore
@@ -52,12 +40,6 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: ^groups$ } }, { has: { field: value, pattern: $G } }], not: { has: { field: value, regex: ^None$ } } } }
     - not: { has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^params$ } }] } } }
     - matches: routed-file
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 rewriters:
   - id: route
     rule: { kind: keyword_argument, all: [{ has: { field: name, regex: ^groups$ } }, { has: { field: value, pattern: $V } }] }
@@ -86,12 +68,6 @@ rule:
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^groups$ }, not: { has: { field: value, regex: ^None$ } } } }
     - has: { field: arguments, has: { any: [{ kind: dictionary_splat }, { kind: keyword_argument, has: { field: name, regex: ^params$ } }] } }
     - matches: routed-file
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 metadata:
   fixPlan:
     kind: replaceCallArgs
@@ -112,12 +88,6 @@ rule:
     - matches: routed-file
 constraints:
   K: { regex: '^[A-Za-z]\w*__\w+$' }
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -139,12 +109,6 @@ rule:
           stopBy: { any: [{ kind: function_definition }, { kind: module }] }
           any: [{ kind: function_definition }, { kind: module }]
           has: { stopBy: end, kind: identifier, regex: '^set_\w+_request$' }
-utils:
-  routed-file:
-    inside:
-      kind: module
-      stopBy: end
-      has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }
 metadata:
   fixPlan:
     kind: replaceNode

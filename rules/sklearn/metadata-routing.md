@@ -19,8 +19,6 @@ The rule reports forms that raise because metadata routing is off, such as `set_
 
 The unsafe fix writes `params={"groups": groups}` for `groups=` when routing is on, because the old form raises. The other forms have no fix.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 The rule counts a file as routed when any call in it passes `enable_metadata_routing` with a value
 other than `False`. A function or a script that never calls a `set_*_request` method has asked
 for nothing.
