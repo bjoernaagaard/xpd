@@ -22,7 +22,9 @@ use super::plan_ops::{
     apply_rename_symbol, apply_replace_call_args, apply_rewrite_call_target,
     apply_route_sample_weight, apply_scale_comparison,
 };
-use crate::codemod::files::{ByteEdit, FileEdit, apply_byte_edits, validate_python_syntax};
+use crate::codemod::files::{
+    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, validate_python_syntax,
+};
 use crate::rewrite::call_edit::{
     insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
@@ -31,6 +33,7 @@ use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::text_edit::Replacement;
 use crate::workspace::Workspace;
+use xpd_fix::{Consent, FixError, SafeDeletion};
 
 /// Result summary emitted by `xpd check --apply-plan`.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -198,17 +201,45 @@ fn plan_python_answer(
         merge_rename_edits(ws_edits, &mut batch.originals, &mut batch.single_file_edits)?;
         return Ok(());
     }
-    let replacements = execute_single_file_plan(&spec, &tree, source, &node, answer)
+    let edits = execute_single_file_plan(&spec, &tree, source, &node, answer)
+        .and_then(|edits| checked_answer(edits, &disk, &tree, item, answer))
         .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
     let entry = batch.single_file_edits.entry(disk).or_default();
-    for rep in replacements {
-        entry.push(ByteEdit {
-            start: rep.range.start,
-            end: rep.range.end,
-            replacement: rep.text,
-        });
-    }
+    entry.extend(edits);
     Ok(())
+}
+
+/// The edits that `answer` makes, which delete code only when it confirms that. An import that
+/// the file has already needs no confirmation.
+fn checked_answer(
+    replacements: Vec<Replacement>,
+    path: &Path,
+    tree: &Root,
+    item: &PlanItem,
+    answer: &PlanAnswer,
+) -> Result<Vec<ByteEdit>> {
+    let edits: Vec<ByteEdit> = (replacements.into_iter())
+        .map(|replacement| ByteEdit {
+            start: replacement.range.start,
+            end: replacement.range.end,
+            replacement: replacement.text,
+        })
+        .collect();
+    let confirm = item.confirm(answer);
+    let consent = if let Some(confirm) = &confirm {
+        Consent::Confirmed(confirm)
+    } else if answer
+        .text("replacement")
+        .is_ok_and(|text| import_already_present(tree, text))
+    {
+        Consent::Safe(SafeDeletion::RepeatedImport)
+    } else {
+        Consent::None
+    };
+    match checked_mutations(&[FileMutation::Edit(path, tree.source(), &edits)], consent) {
+        Ok(_) | Err(FixError::Empty) => Ok(edits),
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn workspace_definition<'a>(node: &Node<'a>) -> Option<Node<'a>> {
@@ -283,13 +314,16 @@ pub(crate) fn apply_deletion_answer(
     pending_deletes: &mut BTreeSet<PathBuf>,
     single_file_edits: &mut BTreeMap<PathBuf, Vec<ByteEdit>>,
 ) -> Result<()> {
-    ensure!(
-        answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
-        "plan `{}` requires explicit `confirm_delete: true` for {}",
-        item.plan_id,
-        item.file.display()
-    );
+    let confirm = item.confirm(answer).with_context(|| {
+        format!(
+            "plan `{}` requires explicit `confirm_delete: true` for {}",
+            item.plan_id,
+            item.file.display()
+        )
+    })?;
+    let consent = Consent::Confirmed(&confirm);
     if item.kind == "delete-orphaned-module" {
+        checked_mutations(&[FileMutation::Delete(&disk)], consent)?;
         pending_deletes.insert(disk);
         return Ok(());
     }
@@ -302,6 +336,7 @@ pub(crate) fn apply_deletion_answer(
                 item.line
             )
         })?;
+    checked_mutations(&[FileMutation::Edit(&disk, source, &edits)], consent)?;
     single_file_edits.entry(disk).or_default().extend(edits);
     Ok(())
 }
@@ -407,10 +442,10 @@ pub(crate) fn apply_plan_in_memory(
     spec: &FixPlanSpec,
     file: File<'_>,
     source: &str,
-    range: &std::ops::Range<usize>,
+    item: &PlanItem,
     answer: &PlanAnswer,
 ) -> Result<String> {
-    apply_plan_tracking_target(spec, file, source, range, answer).map(|(after, _)| after)
+    apply_plan_tracking_target(spec, file, source, item, answer).map(|(after, _)| after)
 }
 
 /// Applies one single-file plan in memory and tracks the target byte range across edits.
@@ -418,31 +453,25 @@ pub(crate) fn apply_plan_tracking_target(
     spec: &FixPlanSpec,
     file: File<'_>,
     source: &str,
-    range: &std::ops::Range<usize>,
+    item: &PlanItem,
     answer: &PlanAnswer,
 ) -> Result<(String, std::ops::Range<usize>)> {
+    let range = &item.range;
     let tree = syntax::parse(source);
     let node = node_at_range(&tree, range)
         .with_context(|| format!("missing AST node at {:?} in {}", range, file.path.display()))?;
     let replacements = execute_single_file_plan(spec, &tree, source, &node, answer)?;
+    let edits = checked_answer(replacements, file.path, &tree, item, answer)?;
     let mut target = range.clone();
-    let edits: Vec<ByteEdit> = replacements
-        .into_iter()
-        .map(|r| {
-            let delta = r.text.len().cast_signed() - r.range.len().cast_signed();
-            if r.range.end <= range.start {
-                target.start = target.start.saturating_add_signed(delta);
-            }
-            if r.range.end <= range.end {
-                target.end = target.end.saturating_add_signed(delta);
-            }
-            ByteEdit {
-                start: r.range.start,
-                end: r.range.end,
-                replacement: r.text,
-            }
-        })
-        .collect();
+    for edit in &edits {
+        let delta = edit.replacement.len().cast_signed() - (edit.end - edit.start).cast_signed();
+        if edit.end <= range.start {
+            target.start = target.start.saturating_add_signed(delta);
+        }
+        if edit.end <= range.end {
+            target.end = target.end.saturating_add_signed(delta);
+        }
+    }
     ensure_nonoverlapping(file.path, &edits)?;
     let after = apply_byte_edits(source, edits);
     validate_python_syntax(file.path, &after)?;
@@ -1043,16 +1072,7 @@ pub(crate) fn find_import_offset(tree: &Root, source: &str) -> usize {
 }
 
 pub(crate) fn required_str<'a>(answer: &'a PlanAnswer, key: &str) -> Result<&'a str> {
-    answer
-        .params
-        .get(key)
-        .and_then(Value::as_str)
-        .with_context(|| {
-            format!(
-                "missing string parameter `{key}` for plan `{}`",
-                answer.plan_id
-            )
-        })
+    Ok(answer.text(key)?)
 }
 
 fn parse_fields(answer: &PlanAnswer) -> Result<Vec<(String, String)>> {

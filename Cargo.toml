@@ -16,22 +16,27 @@ ast-grep-core = "0.51.4"
 ast-grep-language = "0.51.4"
 bit-set = "0.11.1"
 clap = "4.6.10"
+faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
 memchr = "2.8.4"
 rayon = "1.12.0"
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
 ruff_db = { version = "=0.0.25", features = ["os"] }
+ruff_diagnostics = { version = "=0.0.25", features = ["serde"] }
 ruff_notebook = "=0.0.25"
 ruff_python_ast = "=0.0.25"
+ruff_python_codegen = "=0.0.25"
 ruff_python_stdlib = "=0.0.25"
 ruff_python_parser = "=0.0.25"
 ruff_source_file = "=0.0.25"
 ruff_text_size = "=0.0.25"
 rustc-hash = "2.1.4"
 salsa = { version = "0.29.0", default-features = false, features = ["inventory", "macros"] }
+schemars = "1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde-saphyr = "3.0.0"
 serde_json = "1.0.157"
+sha2 = "0.11.3"
 tempfile = { version = "3.27.0", default-features = false }
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 ty_module_resolver = "=0.0.25"
@@ -41,6 +46,7 @@ ty_site_packages = "=0.0.25"
 ty_vendored = "=0.0.25"
 xpd_db = { path = "crates/xpd_db" }
 xpd_facts = { path = "crates/xpd_facts" }
+xpd_fix = { path = "crates/xpd_fix" }
 xpd_lint = { path = "crates/xpd_lint" }
 xpd_models = { path = "crates/xpd_models" }
 xpd_python = { path = "crates/xpd_python", default-features = false }
@@ -128,7 +134,7 @@ percent-encoding = "2"
 rayon.workspace = true
 regex = "1.13.2"
 rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
-schemars = "1"
+schemars.workspace = true
 serde.workspace = true
 serde-saphyr.workspace = true
 serde_json.workspace = true
@@ -139,10 +145,11 @@ tokio-util = { version = "0.7", features = ["io"] }
 toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
 tower-service = "0.3"
 unicode-normalization = "0.1.26"
-sha2 = "0.11.3"
-faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
+sha2.workspace = true
+faster-hex.workspace = true
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
 xpd_facts.workspace = true
+xpd_fix.workspace = true
 xpd_lint.workspace = true
 xpd_models.workspace = true
 xpd_python = { workspace = true, features = ["semantics"] }
@@ -197,6 +204,9 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.xpd_facts]
+opt-level = 3
+
+[profile.release.package.xpd_fix]
 opt-level = 3
 
 [profile.release.package.xpd_lint]

@@ -249,7 +249,7 @@ fn verify_single_plan(
         spec,
         ctx.file,
         ctx.original,
-        &item.range,
+        item,
         &answer,
     ) {
         Ok((after, target)) => {

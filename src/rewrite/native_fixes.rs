@@ -11,7 +11,8 @@ use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
 use crate::fix_safety::Applicability;
 use crate::syntax::{Node, Root, python_string_literal, same_node};
-use crate::text_edit::{Fix, Replacement};
+use crate::text_edit::Replacement;
+use xpd_fix::Draft;
 
 /// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape
 /// matches. Only a Python file has `effects` and gets a fix.
@@ -23,7 +24,7 @@ pub(crate) fn optimize_fix(
     lines: &[usize],
     spans: &[Range<usize>],
     used_names: &mut BTreeSet<String>,
-) -> Option<Fix> {
+) -> Option<Draft> {
     let effects = effects?;
     let primary_line = *lines.first()?;
     let replacements = match rule {
@@ -40,7 +41,8 @@ pub(crate) fn optimize_fix(
         }
         _ => return None,
     };
-    build_fix(Applicability::Unsafe, replacements)
+    let edits = replacements.into_iter().map(Into::into);
+    Some(Draft::new(Applicability::Unsafe, edits))
 }
 
 /// Collects every identifier name appearing anywhere in `root`.
@@ -59,7 +61,7 @@ pub(crate) fn harden_fix(
     root: &Root,
     src: &str,
     line: usize,
-) -> Option<Fix> {
+) -> Option<Draft> {
     let replacements = match rule {
         "disabled-test" => fix_disabled_test(language, src, line)?,
         "flaky-test-heuristic" if language == SupportLang::Python => {
@@ -67,21 +69,8 @@ pub(crate) fn harden_fix(
         }
         _ => return None,
     };
-    build_fix(Applicability::Unsafe, replacements)
-}
-
-fn build_fix(level: Applicability, mut replacements: Vec<Replacement>) -> Option<Fix> {
-    if replacements.is_empty() {
-        return None;
-    }
-    replacements.sort_by_key(|r| (r.range.start, r.range.end));
-    if replacements
-        .windows(2)
-        .any(|w| w[0].range.end > w[1].range.start)
-    {
-        return None;
-    }
-    Some(Fix::simple(level, replacements))
+    let edits = replacements.into_iter().map(Into::into);
+    Some(Draft::new(Applicability::Unsafe, edits))
 }
 
 fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {

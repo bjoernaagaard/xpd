@@ -6,10 +6,14 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::codemod::files::{FileEdit, apply_byte_edits, collect_python_files, write_python_files};
+use crate::codemod::files::{
+    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, collect_python_files,
+    write_python_files,
+};
 use crate::codemod::python_workspace::{Sources, WorkspaceIndex, plan_with_index, project_root};
-use crate::codemod::untangle_fixes::{UntangleMutation, plan_untangle_mutations};
+use crate::codemod::untangle_fixes::{PlannedUntangle, UntangleMutation, plan_untangle_mutations};
 use crate::fix_safety::Applicability;
+use crate::scan::consent::workspace_consent;
 use crate::source::File;
 use crate::syntax;
 use crate::workspace::Workspace;
@@ -263,6 +267,11 @@ fn run_python_workspace_passes(
                                 )
                         })?;
                         plan_with_index(sources, Some(&index), disk, tree, f.id().name(), &matched)
+                            .filter(|edits| {
+                                let mutations =
+                                    edits.iter().map(|(path, edits)| (path, Some(edits)));
+                                may_rewrite(sources, &f.id().to_string(), mutations)
+                            })
                             .map(|e| (f.id().to_string(), e))
                     })
                 else {
@@ -319,6 +328,34 @@ fn run_workspace_passes(
     Ok(deleted)
 }
 
+/// Whether the fix of `rule` may make `mutations`, where no edits stand for a deleted file.
+fn may_rewrite<'a>(
+    sources: &Sources,
+    rule: &str,
+    mutations: impl Iterator<Item = (&'a PathBuf, Option<&'a Vec<ByteEdit>>)>,
+) -> bool {
+    let mutations = mutations.map(|(path, edits)| match edits {
+        Some(edits) => {
+            let source = sources.get(path)?.source();
+            Some(FileMutation::Edit(path, source, edits))
+        }
+        None => Some(FileMutation::Delete(path)),
+    });
+    let Some(mutations) = mutations.collect::<Option<Vec<_>>>() else {
+        return false;
+    };
+    checked_mutations(&mutations, workspace_consent(rule)).is_ok()
+}
+
+fn is_allowed(sources: &Sources, planned: &PlannedUntangle) -> bool {
+    let mutations = planned.mutations.iter().map(|mutation| match mutation {
+        UntangleMutation::Edit { path, edits }
+        | UntangleMutation::ValidatedEdit { path, edits, .. } => (path, Some(edits)),
+        UntangleMutation::DeleteFile { path } => (path, None),
+    });
+    may_rewrite(sources, &planned.rule, mutations)
+}
+
 fn apply_untangle_workspace(
     workspace: &Workspace,
     root: &Path,
@@ -362,6 +399,9 @@ fn apply_untangle_workspace(
         }
         let mut progressed = false;
         for item in planned {
+            if !is_allowed(sources, &item) {
+                continue;
+            }
             let mut staged_edits: Vec<(PathBuf, syntax::Root)> = Vec::new();
             let mut staged_deletes: Vec<PathBuf> = Vec::new();
             let mut all_valid = true;
@@ -381,7 +421,7 @@ fn apply_untangle_workspace(
                         }
                         staged_edits.push((path, syntax::parse(&next)));
                     }
-                    UntangleMutation::ValidatedEdit { path, parsed } => {
+                    UntangleMutation::ValidatedEdit { path, parsed, .. } => {
                         if !sources.contains_key(&path) {
                             all_valid = false;
                             break;

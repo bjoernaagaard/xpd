@@ -2623,6 +2623,7 @@ dependencies = [
  "get-size2",
  "is-macro",
  "ruff_text_size",
+ "serde",
 ]
 
 [[package]]
@@ -4201,6 +4202,7 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "xpd_facts",
+ "xpd_fix",
  "xpd_lint",
  "xpd_models",
  "xpd_python",
@@ -4239,6 +4241,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_fix"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "faster-hex",
+ "ruff_diagnostics",
+ "ruff_notebook",
+ "ruff_python_stdlib",
+ "ruff_text_size",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "xpd_python",
+ "xpd_wire",
+]
+
+[[package]]
 name = "xpd_lint"
 version = "0.0.0"
 dependencies = [
@@ -4268,6 +4289,7 @@ dependencies = [
  "memchr",
  "ruff_db",
  "ruff_python_ast",
+ "ruff_python_codegen",
  "ruff_python_parser",
  "ruff_source_file",
  "ruff_text_size",

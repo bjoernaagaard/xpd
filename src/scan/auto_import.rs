@@ -8,13 +8,16 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 
 use super::Parsed;
+use super::consent::consent_of;
 use crate::fix_safety::Applicability;
 use crate::names::FileIndex;
 use crate::pack::Pack;
 use crate::python_ast::module_import_insertion_offset;
+use crate::rewrite::algebra::RewriteSpec;
 use crate::rule::Rule;
 use crate::syntax::Node;
-use crate::text_edit::{Fix, Replacement};
+use crate::text_edit::Replacement;
+use xpd_fix::{Consent, Draft, FileFix, Imports, SafeDeletion};
 
 /// How a file binds a name that it imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,10 +158,14 @@ impl FixContext<'_, '_> {
         pack: &Pack,
         unbound: &[Unbound<'_>],
         level: Applicability,
-    ) -> Option<Fix> {
+    ) -> Option<FileFix> {
+        let mut consent = consent_of(pack, &rule.id);
         let mut replacements = if let Some(spec) = rule.structural_fix {
             crate::rewrite::build_fix(spec, matched, self.parsed.src, self.parsed.index())?
         } else if let Some(spec) = &rule.rewrite {
+            if matches!(spec, RewriteSpec::ImportMove(_)) {
+                consent = Consent::Safe(SafeDeletion::RepeatedImport);
+            }
             crate::rewrite::algebra::build_rewrite(
                 spec,
                 matched,
@@ -179,6 +186,7 @@ impl FixContext<'_, '_> {
                 range = expand_standalone_line_deletion(self.parsed.src, range);
             }
             if let Some(dedup) = dedup_import_item_fix(matched, &text, self.parsed.src) {
+                consent = Consent::Safe(SafeDeletion::RepeatedImport);
                 dedup
             } else {
                 vec![Replacement { range, text }]
@@ -186,12 +194,6 @@ impl FixContext<'_, '_> {
         };
         replacements.sort_by_key(|r| (r.range.start, r.range.end));
         let before = replacements.first()?.range.start;
-        if replacements
-            .windows(2)
-            .any(|w| w[0].range.end > w[1].range.start)
-        {
-            return None;
-        }
         let written = |name: &Unbound<'_>| {
             replacements
                 .iter()
@@ -210,8 +212,7 @@ impl FixContext<'_, '_> {
         {
             return None;
         }
-        let mut imports = BTreeMap::new();
-        let mut import_offset = 0;
+        let mut imports = Imports::default();
         for requested in &rule.fix_imports {
             let (binding, module) = if let Some(module) = pack.members.get(requested) {
                 (Binding::Member, module)
@@ -228,22 +229,19 @@ impl FixContext<'_, '_> {
             }
             let root = matched.root();
             if requires_import(self.parsed.index(), &name, before)? {
-                import_offset = (*self
+                imports.offset = (*self
                     .import_offset
                     .get_or_init(|| module_import_insertion_offset(root, self.parsed.src)))?;
-                if import_offset > before {
+                if imports.offset > before {
                     return None;
                 }
-                imports.insert(requested.clone(), name.import_statement());
+                let statement = name.import_statement();
+                imports.statements.insert(requested.clone(), statement);
             }
         }
-        Some(Fix {
-            level,
-            replacements,
-            import_offset,
-            imports,
-            validated_layer: None,
-        })
+        let edits = replacements.into_iter().map(Into::into);
+        let draft = Draft::new(level, edits).with_imports(imports);
+        self.parsed.checked_fix(draft, consent)
     }
 }
 
