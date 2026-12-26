@@ -173,7 +173,7 @@ mod commit {
     use ignore::Match;
     use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
-    use crate::repo_tree::ContentSource;
+    use crate::repo_tree::{ContentSource, code};
 
     /// The name of the files whose patterns leave files out of the walk.
     const IGNORE: &str = ".ignore";
@@ -348,11 +348,6 @@ mod commit {
     /// Whether an entry is a file that a checkout writes as a regular file.
     fn regular(kind: EntryKind) -> bool {
         matches!(kind, EntryKind::Blob | EntryKind::BlobExecutable)
-    }
-
-    /// Delegates to [`crate::repo_tree::code`] so commit-snapshot and working-tree surveys share one rule.
-    fn code(path: &Path) -> Option<SupportLang> {
-        crate::repo_tree::code(path)
     }
 
     /// The patterns of each `.ignore` file of the commit, by the folder that holds it, which is

@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+use crate::pack_names::is_generic_token;
+
 /// Root-node dispatch filter extracted conservatively from one Python rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NodeDispatch {
@@ -215,6 +217,13 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
         let leaf = unescaped.rsplit('.').next()?;
         is_plain_ident(leaf).then(|| leaf.to_owned())
     };
+    expand_regex_alternatives(body, last_ident)
+}
+
+fn expand_regex_alternatives(
+    body: &str,
+    parse: impl Fn(&str) -> Option<String>,
+) -> Option<Vec<String>> {
     if let (Some(open), Some(close)) = (body.find('('), body.rfind(')'))
         && open < close
     {
@@ -232,8 +241,7 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
         let mut out = BTreeSet::new();
         for alt in inner_stripped.split('|') {
             let combined = format!("{prefix}{alt}{suffix}");
-            let leaf = last_ident(&combined)?;
-            out.insert(leaf);
+            out.insert(parse(&combined)?);
             if out.len() > 64 {
                 return None;
             }
@@ -245,13 +253,33 @@ fn regex_end_ident_alternatives(rx: &str) -> Option<Vec<String>> {
     }
     let mut out = BTreeSet::new();
     for alt in body.split('|') {
-        let leaf = last_ident(alt)?;
-        out.insert(leaf);
+        out.insert(parse(alt)?);
         if out.len() > 64 {
             return None;
         }
     }
     (!out.is_empty()).then(|| out.into_iter().collect())
+}
+
+fn skip_quoted(bytes: &[u8], mut i: usize) -> usize {
+    let quote = bytes[i];
+    let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
+    i += if triple { 3 } else { 1 };
+    while i < bytes.len() {
+        if bytes[i] == b'\\' {
+            i = (i + 2).min(bytes.len());
+        } else if triple {
+            if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
+                return i + 3;
+            }
+            i += 1;
+        } else if bytes[i] == quote {
+            return i + 1;
+        } else {
+            i += 1;
+        }
+    }
+    i
 }
 
 fn find_matching_open_paren(pat: &str) -> Option<usize> {
@@ -264,27 +292,7 @@ fn find_matching_open_paren(pat: &str) -> Option<usize> {
     let mut top_open: Option<usize> = None;
     while i < bytes.len() {
         match bytes[i] {
-            b'\'' | b'"' => {
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
+            b'\'' | b'"' => i = skip_quoted(bytes, i),
             b'(' | b'[' | b'{' => {
                 if stack.is_empty() {
                     top_open = Some(i);
@@ -325,25 +333,7 @@ fn callee_expr_is_clean_chain(expr: &str) -> bool {
                 if depth == 0 {
                     return false;
                 }
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
+                i = skip_quoted(bytes, i);
             }
             b'(' | b'[' | b'{' => {
                 depth += 1;
@@ -436,41 +426,7 @@ fn regex_exact_dotted_alternatives(rx: &str) -> Option<Vec<String>> {
         }
         Some(unescaped)
     };
-    if let (Some(open), Some(close)) = (body.find('('), body.rfind(')'))
-        && open < close
-    {
-        let prefix = &body[..open];
-        let inner = &body[open + 1..close];
-        let suffix = &body[close + 1..];
-        if inner.contains('(')
-            || inner.contains(')')
-            || prefix.contains('|')
-            || suffix.contains('|')
-        {
-            return None;
-        }
-        let inner_stripped = inner.strip_prefix("?:").unwrap_or(inner);
-        let mut out = BTreeSet::new();
-        for alt in inner_stripped.split('|') {
-            let combined = format!("{prefix}{alt}{suffix}");
-            out.insert(parse_dotted(&combined)?);
-            if out.len() > 64 {
-                return None;
-            }
-        }
-        return (!out.is_empty()).then(|| out.into_iter().collect());
-    }
-    if body.contains('(') || body.contains(')') {
-        return None;
-    }
-    let mut out = BTreeSet::new();
-    for alt in body.split('|') {
-        out.insert(parse_dotted(alt)?);
-        if out.len() > 64 {
-            return None;
-        }
-    }
-    (!out.is_empty()).then(|| out.into_iter().collect())
+    expand_regex_alternatives(body, parse_dotted)
 }
 
 fn regex_kwarg_prefix_name(rx: &str) -> Option<Vec<String>> {
@@ -1079,10 +1035,6 @@ fn normalize_groups(groups: &mut Vec<Vec<String>>) {
     groups.truncate(4);
 }
 
-fn is_generic_token(token: &str) -> bool {
-    crate::pack_names::is_generic_token(token)
-}
-
 fn extract_rule_groups<'a>(
     node: &'a Value,
     own_utils: Option<&'a serde_json::Map<String, Value>>,
@@ -1226,27 +1178,7 @@ fn pattern_required_idents(pattern: &str) -> Vec<String> {
                     i += 1;
                 }
             }
-            b'\'' | b'"' => {
-                let quote = bytes[i];
-                let triple = bytes.get(i..i + 3) == Some(&[quote, quote, quote]);
-                i += if triple { 3 } else { 1 };
-                while i < bytes.len() {
-                    if bytes[i] == b'\\' {
-                        i = (i + 2).min(bytes.len());
-                    } else if triple {
-                        if bytes.get(i..i + 3) == Some(&[quote, quote, quote]) {
-                            i += 3;
-                            break;
-                        }
-                        i += 1;
-                    } else if bytes[i] == quote {
-                        i += 1;
-                        break;
-                    } else {
-                        i += 1;
-                    }
-                }
-            }
+            b'\'' | b'"' => i = skip_quoted(bytes, i),
             b'$' => {
                 while i < bytes.len() && bytes[i] == b'$' {
                     i += 1;

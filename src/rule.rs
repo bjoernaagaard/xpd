@@ -302,35 +302,19 @@ fn glob_set(globs: &impl serde::Serialize) -> Result<GlobSet> {
     Ok(builder.build()?)
 }
 
-/// The variables of `metadata.frame` with their roles. Each must be a variable of the rule.
-fn frame_roles(
-    roles: BTreeMap<String, Role>,
+/// The variables of a metadata map with their requirements. Each must be a variable of the rule.
+fn defined_var_entries<T>(
+    entries: BTreeMap<String, T>,
     config: &RuleConfig<SupportLang>,
     key: &str,
-) -> Result<Vec<(String, Role)>> {
-    for variable in roles.keys() {
+) -> Result<Vec<(String, T)>> {
+    for variable in entries.keys() {
         ensure!(
             config.matcher.defined_vars().contains(variable.as_str()),
             "metadata.{key} names ${variable}, which the rule does not match"
         );
     }
-    Ok(roles.into_iter().collect())
-}
-
-/// The variables of `metadata.array` with their static requirements. Each must be a variable of
-/// the rule.
-fn array_reqs(
-    reqs: BTreeMap<String, ArrayReq>,
-    config: &RuleConfig<SupportLang>,
-    key: &str,
-) -> Result<Vec<(String, ArrayReq)>> {
-    for variable in reqs.keys() {
-        ensure!(
-            config.matcher.defined_vars().contains(variable.as_str()),
-            "metadata.{key} names ${variable}, which the rule does not match"
-        );
-    }
-    Ok(reqs.into_iter().collect())
+    Ok(entries.into_iter().collect())
 }
 
 /// Validates fix and Python-check metadata invariants for one parsed rule document.
@@ -406,10 +390,10 @@ impl Rule {
     ) -> Result<Self> {
         let metadata = Metadata::read(&config, origin)?;
         let (fix, python_checks) = validate_rule_metadata(&metadata, &config, origin)?;
-        let frames = frame_roles(metadata.frame, &config, "frame")?;
-        let unless_frames = frame_roles(metadata.unless_frame, &config, "unlessFrame")?;
-        let arrays = array_reqs(metadata.array, &config, "array")?;
-        let unless_arrays = array_reqs(metadata.unless_array, &config, "unlessArray")?;
+        let frames = defined_var_entries(metadata.frame, &config, "frame")?;
+        let unless_frames = defined_var_entries(metadata.unless_frame, &config, "unlessFrame")?;
+        let arrays = defined_var_entries(metadata.array, &config, "array")?;
+        let unless_arrays = defined_var_entries(metadata.unless_array, &config, "unlessArray")?;
         let files = config.files.as_ref().map(glob_set).transpose()?;
         let ignores = config.ignores.as_ref().map(glob_set).transpose()?;
         let env = config.matcher.get_env(config.language);

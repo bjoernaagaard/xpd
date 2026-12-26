@@ -66,17 +66,14 @@ impl<'s> EditBatch<'s> {
         fits_after(self.0.iter().copied(), fix)
     }
 
-    /// Appends `fix` to this batch.
     pub(crate) fn push(&mut self, fix: &'s Fix) {
         self.0.push(fix);
     }
 
-    /// Whether this batch holds no fixes.
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
-    /// Number of fixes in this batch.
     pub(crate) fn len(&self) -> usize {
         self.0.len()
     }
@@ -96,7 +93,6 @@ impl<'s> EditBatch<'s> {
                 .all(|fix| fix.validated_layer == Some((layer_id, layer_len)))
     }
 
-    /// Applies every fix in this batch to `source`.
     pub(crate) fn apply(&self, source: &str) -> String {
         apply_fixes(source, &self.0)
     }
