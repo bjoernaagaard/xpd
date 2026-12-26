@@ -14,6 +14,7 @@ metadata:
   rewrite:
     op: callEdit
     setKwarg: { method: '"ltt"' }
+    addKwargs: [{ name: confidence_level, value: "0.9" }]
 ---
 id: risk-control-method
 language: python
@@ -31,6 +32,7 @@ metadata:
   rewrite:
     op: callEdit
     setKwarg: { method: '"rcps"' }
+    addKwargs: [{ name: confidence_level, value: "0.9" }]
 ---
 id: risk-control-method
 language: python
