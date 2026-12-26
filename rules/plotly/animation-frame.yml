@@ -49,12 +49,8 @@ rule:
 metadata:
   style: house
   fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [animation_frame]
-    slots:
-      - name: color
-        kwarg: color
-        default: "frame_col"
+    kind: refactorBrief
+    contract: Replace animation_frame with one panel per frame using plotly.subplots.make_subplots without overwriting any existing color encoding.
 ---
 id: animation-frame
 language: python
@@ -99,12 +95,8 @@ utils:
         - { kind: list, not: { has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
         - { kind: attribute, has: { field: attribute, regex: '^frames$' } }
 metadata:
-  fixPlan:
-    kind: replaceNode
-    target: statement
   style: house
   holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [frames]
+  fixPlan:
+    kind: refactorBrief
+    contract: Replace figure frames with make_subplots panels showing each frame side by side.

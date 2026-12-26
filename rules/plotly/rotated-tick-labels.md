@@ -21,6 +21,8 @@ words run in several different directions" (page 183). plotly keeps a `tickangle
 rotated. With the categories on y, as in `px.bar(orientation="h")`, every tick label was
 drawn level.
 
-The rule has no fix, because `tickangle=0` can make long labels run into each other, and the
-level layout swaps x and y. An angle given by a name is left alone, and so is the `tickangle`
-of a colorbar.
+The unsafe fix deletes `tickangle`, `xaxis_tickangle` and `yaxis_tickangle` keyword arguments,
+while numbered axis keywords (`xaxis2_tickangle`) and dictionary entries use a fix plan that
+defaults to `0`. Removing rotation is unsafe because long labels can collide unless the chart
+switches to a horizontal layout (`orientation="h"`). An angle given by a name is left alone, and
+so is the `tickangle` of a colorbar.
