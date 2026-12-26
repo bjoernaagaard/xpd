@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::algebra::replacements;
+use super::array_fixes::{ImportPlan, ensure_from_import};
 use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
 use super::python_edit::{
     block_stmts, call_arg_nodes, callee_leaf, delete_delimited_span, delete_statement_or_pass,
@@ -2485,21 +2486,24 @@ pub(super) fn sklearn_merge_cross_val_score(
         }
     }
     for next in first_stmt.next_all() {
-        let mut matched_here = false;
+        if next.kind() == "comment" {
+            continue;
+        }
+        if !matches!(
+            next.kind().as_ref(),
+            "expression_statement" | "return_statement"
+        ) || next.dfs().any(|n| {
+            n.kind() == "identifier" && is_bound(&n) && used_vars.contains(n.text().as_ref())
+        }) {
+            break;
+        }
         for call in next.dfs().filter(|n| n.kind() == "call") {
             if let Some((other_key, metric, _)) = parse_scored_cv_call(&call)
                 && other_key == key
                 && seen_metrics.insert(metric.clone())
             {
                 calls.push((call, metric));
-                matched_here = true;
             }
-        }
-        let rebinds_used = next.dfs().any(|n| {
-            n.kind() == "identifier" && is_bound(&n) && used_vars.contains(n.text().as_ref())
-        });
-        if rebinds_used && !matched_here {
-            break;
         }
     }
     if calls.len() < 2 {
@@ -2519,6 +2523,19 @@ pub(super) fn sklearn_merge_cross_val_score(
             other_args.join(", ")
         ),
     }];
+    if cv_fn == "cross_validate" {
+        match ensure_from_import(
+            &matched.root().root(),
+            source,
+            "sklearn.model_selection",
+            &cv_fn,
+            index,
+        ) {
+            ImportPlan::Conflict => return None,
+            ImportPlan::Present => {}
+            ImportPlan::Insert(edit) => edits.push(edit),
+        }
+    }
     for (call, metric) in calls {
         edits.push(Replacement {
             range: call.range(),
@@ -2621,6 +2638,14 @@ pub(super) fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option
     }
     let fit_call = stmts[0].named_children().next()?;
     let (est_node, x_tr, y_tr) = parse_fit_call(&fit_call)?;
+    // Cross-validation fits clones and leaves the original estimator unfitted.
+    if est_node.kind() != "identifier"
+        || matched
+            .next_all()
+            .any(|stmt| !value_refs_in_scope(&stmt, &est_node.text()).is_empty())
+    {
+        return None;
+    }
     let ctx = CvLoopCtx {
         est: est_node.text().into_owned(),
         x_name: indexed_base_expr(&x_tr, &tr)?.text().into_owned(),
@@ -2659,6 +2684,20 @@ pub(super) fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option
                 text: format!("{acc} = {rhs}"),
             },
         ]);
+    }
+    // cross_val_predict needs each row in exactly one test fold.
+    let splitter = iter_expr.field("function")?.field("object")?;
+    let ctor = trace_estimator_ctor(&splitter, matched, 0)?;
+    if !matches!(
+        leaf_name(&ctor.field("function")?)?.as_str(),
+        "KFold"
+            | "StratifiedKFold"
+            | "GroupKFold"
+            | "StratifiedGroupKFold"
+            | "LeaveOneOut"
+            | "LeaveOneGroupOut"
+    ) {
+        return None;
     }
     rewrite_manual_oof_loop(matched, &stmts[1], &ctx, source)
 }
@@ -2795,7 +2834,23 @@ fn rewrite_permutation_importance_loop(
     appended: &Node<'_>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
-    let (est, y_expr, scoring) = parse_importance_score(appended, &ctx.x_copy)?;
+    let columns = for_stmt.field("right")?.text();
+    if columns != format!("{}.columns", ctx.x_orig)
+        && columns != format!("range({}.shape[1])", ctx.x_orig)
+    {
+        return None;
+    }
+    // importances_mean reports the drop from the baseline, not the shuffled score.
+    if appended.kind() != "binary_operator" || appended.field("operator")?.text() != "-" {
+        return None;
+    }
+    let baseline = parse_importance_score(&appended.field("left")?, &ctx.x_orig)?;
+    let (est, y_expr, scoring) = parse_importance_score(&appended.field("right")?, &ctx.x_copy)?;
+    if baseline != (est.clone(), y_expr.clone(), scoring)
+        || scoring.is_some_and(|metric| metric.starts_with("neg_"))
+    {
+        return None;
+    }
     let scoring_arg = scoring.map_or_else(String::new, |s| format!(", scoring=\"{s}\""));
     Some(vec![
         Replacement {
@@ -3046,6 +3101,15 @@ pub(super) fn sklearn_refit_warm_start(
         return None;
     };
     let for_stmt = matched.ancestors().find(|n| n.kind() == "for_statement")?;
+    // A saved estimator must stay distinct from the one fitted next.
+    if value_refs_in_scope(&for_stmt.field("body")?, &var)
+        .iter()
+        .any(|usage| {
+            usage.range() != lhs.range() && usage.parent().is_none_or(|p| p.kind() != "attribute")
+        })
+    {
+        return None;
+    }
     let loop_var = for_stmt.field("left")?.text().into_owned();
     let n_est_val = keyword_arg(&ctor, "n_estimators")?;
     if n_est_val.text() != loop_var {
@@ -3220,6 +3284,13 @@ pub(super) fn sklearn_scaled_target_wrap(
     let (raw_y, ttr_extra) = parse_target_transform_rhs(&rhs)?;
     let (fit_call, y_arg) = find_following_fit_with_y(&assign_stmt, &var)?;
     let reg = fit_call.field("function")?.field("object")?;
+    if reg.kind() == "identifier"
+        && value_refs_in_scope(&scope, &reg.text())
+            .iter()
+            .any(|usage| usage.range().start >= fit_call.range().end)
+    {
+        return None;
+    }
     Some(vec![
         Replacement {
             range: full_stmt_removal_range(source, &assign_stmt)?,

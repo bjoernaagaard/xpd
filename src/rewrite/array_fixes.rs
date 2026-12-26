@@ -83,13 +83,13 @@ fn has_import_from(root: &Node<'_>, module: &str, symbol: &str) -> bool {
     })
 }
 
-enum ImportPlan {
+pub(super) enum ImportPlan {
     Conflict,
     Present,
     Insert(Replacement),
 }
 
-fn ensure_from_import(
+pub(super) fn ensure_from_import(
     root: &Node<'_>,
     source: &str,
     module: &str,

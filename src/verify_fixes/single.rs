@@ -123,10 +123,6 @@ const KNOWN_WRONG: &[(Pair, &str)] = &[
         ("pandas/frame-column-write", "pandas/frame-column-write"),
         "the fix takes only the first column of the run when the next ones read it",
     ),
-    (
-        ("sklearn/metadata-routing", "sklearn/metadata-routing"),
-        "the new params need set_fit_request, which the fix does not add",
-    ),
 ];
 
 /// Lints one file with the rules of a [`ScanCache`].

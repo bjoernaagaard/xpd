@@ -103,6 +103,31 @@ rule:
   all:
     - has: { field: function, regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^params$ }, not: { has: { field: value, regex: '^(None|\{\})$' } } } }
+    # A group splitter requests groups itself. Estimators need no fit request for it.
+    - not:
+        all:
+          - has:
+              field: arguments
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^params$' }
+                  - has:
+                      field: value
+                      kind: dictionary
+                      has:
+                        kind: pair
+                        all:
+                          - nthChild: 1
+                          - nthChild: { position: 1, reverse: true }
+                          - has: { field: key, regex: '^["'']groups["'']$' }
+          - has:
+              field: arguments
+              has:
+                kind: keyword_argument
+                all:
+                  - has: { field: name, regex: '^cv$' }
+                  - has: { field: value, kind: call, has: { field: function, regex: '(^|\.)(GroupKFold|StratifiedGroupKFold|GroupShuffleSplit|LeaveOneGroupOut|LeavePGroupsOut)$' } }
     - matches: routed-file
     - not:
         inside:

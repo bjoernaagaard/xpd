@@ -507,7 +507,7 @@
     "name": "sklearn/cross-val-score-per-metric#1",
     "rule": "sklearn/cross-val-score-per-metric",
     "cause": "missing generated import",
-    "fixed": false,
+    "fixed": true,
     "input": "from sklearn.model_selection import cross_val_score\ndef f(est, X, y):\n    a = cross_val_score(est, X, y, scoring=\"r2\")\n    b = cross_val_score(est, X, y, scoring=\"neg_mean_squared_error\")\n    return a, b\n",
     "buggy": "from sklearn.model_selection import cross_val_score\ndef f(est, X, y):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = cv_result[\"test_neg_mean_squared_error\"]\n    return a, b\n",
     "correct": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = cv_result[\"test_neg_mean_squared_error\"]\n    return a, b\n"
@@ -516,7 +516,7 @@
     "name": "sklearn/cross-val-score-per-metric#2",
     "rule": "sklearn/cross-val-score-per-metric",
     "cause": "hoisting across rebinding",
-    "fixed": false,
+    "fixed": true,
     "input": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y, others):\n    a = cross_val_score(est, X, y, scoring=\"r2\")\n    b = []\n    for X in others:\n        b.append(cross_val_score(est, X, y, scoring=\"neg_mean_squared_error\"))\n    return a, b\n",
     "buggy": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y, others):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = []\n    for X in others:\n        b.append(cv_result[\"test_neg_mean_squared_error\"])\n    return a, b\n",
     "correct": null
@@ -525,7 +525,7 @@
     "name": "sklearn/manual-cv-loop#1",
     "rule": "sklearn/manual-cv-loop",
     "cause": "CV splitter compatibility",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.linear_model import Ridge\ndef f(X, y):\n    model = Ridge()\n    cv = TimeSeriesSplit(5)\n    oof = np.full(len(y), np.nan)\n    for tr, te in cv.split(X):\n        model.fit(X[tr], y[tr])\n        oof[te] = model.predict(X[te])\n    return oof\n",
     "buggy": "import numpy as np\nfrom sklearn.model_selection import TimeSeriesSplit, cross_val_predict\nfrom sklearn.linear_model import Ridge\ndef f(X, y):\n    model = Ridge()\n    cv = TimeSeriesSplit(5)\n    oof = cross_val_predict(model, X, y, cv=cv)\n    return oof\n",
     "correct": null
@@ -534,7 +534,7 @@
     "name": "sklearn/manual-cv-loop#2",
     "rule": "sklearn/manual-cv-loop",
     "cause": "estimator identity",
-    "fixed": false,
+    "fixed": true,
     "input": "from sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold\ndef f(X, y):\n    model = Ridge()\n    scores = []\n    for tr, te in KFold(4).split(X):\n        model.fit(X[tr], y[tr])\n        scores.append(model.score(X[te], y[te]))\n    return scores, model.coef_\n",
     "buggy": "from sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\ndef f(X, y):\n    model = Ridge()\n    scores = cross_val_score(model, X, y, cv=KFold(4)).tolist()\n    return scores, model.coef_\n",
     "correct": null
@@ -543,7 +543,7 @@
     "name": "sklearn/manual-importance-loop#1",
     "rule": "sklearn/manual-importance-loop",
     "cause": "importance metric substitution",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nimport sklearn\ndef f(model, X, y):\n    scores = []\n    for col in X.columns[:2]:\n        Xp = X.copy()\n        Xp[col] = np.random.permutation(Xp[col])\n        scores.append(model.score(Xp, y))\n    return scores\n",
     "buggy": "import numpy as np\nimport sklearn\nfrom sklearn.inspection import permutation_importance\ndef f(model, X, y):\n    scores = permutation_importance(model, X, y, n_repeats=1, random_state=0).importances_mean.tolist()\n    return scores\n",
     "correct": null
@@ -552,7 +552,7 @@
     "name": "sklearn/refit-per-n-estimators#1",
     "rule": "sklearn/refit-per-n-estimators",
     "cause": "estimator identity",
-    "fixed": false,
+    "fixed": true,
     "input": "from sklearn.ensemble import RandomForestClassifier\ndef f(X, y):\n    models = []\n    for n in [50, 100, 200]:\n        m = RandomForestClassifier(n_estimators=n, random_state=0)\n        m.fit(X, y)\n        models.append(m)\n    return [len(m.estimators_) for m in models]\n",
     "buggy": "from sklearn.ensemble import RandomForestClassifier\ndef f(X, y):\n    models = []\n    m = RandomForestClassifier(warm_start=True, random_state=0)\n    for n in [50, 100, 200]:\n        m.set_params(n_estimators=n)\n        m.fit(X, y)\n        models.append(m)\n    return [len(m.estimators_) for m in models]\n",
     "correct": null
@@ -561,7 +561,7 @@
     "name": "sklearn/scaled-target-without-inverse#1",
     "rule": "sklearn/scaled-target-without-inverse",
     "cause": "estimator identity",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nfrom sklearn.linear_model import Ridge\ndef fit(X, y):\n    model = Ridge()\n    y_log = np.log1p(y)\n    model.fit(X, y_log)\n    return model\n",
     "buggy": "import numpy as np\nfrom sklearn.linear_model import Ridge\nfrom sklearn.compose import TransformedTargetRegressor\ndef fit(X, y):\n    model = Ridge()\n    TransformedTargetRegressor(regressor=model, func=np.log1p, inverse_func=np.expm1).fit(X, y)\n    return model\n",
     "correct": null
