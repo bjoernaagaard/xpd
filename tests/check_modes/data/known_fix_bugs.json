@@ -39,7 +39,7 @@
     "name": "lightgbm/lightgbm-manual-cv-loop#1",
     "rule": "lightgbm/lightgbm-manual-cv-loop",
     "cause": "incomplete LightGBM argument transfer",
-    "fixed": false,
+    "fixed": true,
     "input": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y, w):\n    kf = KFold(5)\n    models = []\n    for tr, te in kf.split(X):\n        dtr = lgb.Dataset(X[tr], label=y[tr], weight=w[tr])\n        models.append(lgb.train(params, dtr))\n    return models\n",
     "buggy": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y, w):\n    kf = KFold(5)\n    models = lgb.cv(params, lgb.Dataset(X, label=y), folds=list(kf.split(X)), return_cvbooster=True)[\"cvbooster\"].boosters\n    return models\n",
     "correct": null
@@ -48,7 +48,7 @@
     "name": "lightgbm/lightgbm-manual-cv-loop#2",
     "rule": "lightgbm/lightgbm-manual-cv-loop",
     "cause": "incomplete LightGBM argument transfer",
-    "fixed": false,
+    "fixed": true,
     "input": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y):\n    kf = KFold(5)\n    models = []\n    for tr, te in kf.split(X):\n        dtr = lgb.Dataset(X[tr], label=y[tr])\n        models.append(lgb.train(params, dtr, 500))\n    return models\n",
     "buggy": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y):\n    kf = KFold(5)\n    models = lgb.cv(params, lgb.Dataset(X, label=y), folds=list(kf.split(X)), return_cvbooster=True)[\"cvbooster\"].boosters\n    return models\n",
     "correct": null

@@ -1770,13 +1770,13 @@ pub(super) fn lightgbm_manual_cv_loop(
             let (pos, kwargs) = split_call_args(&right)?;
             let x_node = pos.first()?;
             if let Some(x_base) = indexed_base_expr(x_node, &tr) {
-                let y_base = kwargs
-                    .iter()
-                    .find(|(k, _)| k == "label")
-                    .map(|(_, v)| v)
-                    .or_else(|| pos.get(1))
-                    .and_then(|y| indexed_base_expr(y, &tr))
-                    .map(|n| n.text().into_owned());
+                if pos.len() > 2 || kwargs.iter().any(|(key, _)| key != "label") {
+                    return None;
+                }
+                let y_base = match find_kw(&kwargs, "label").or_else(|| pos.get(1)) {
+                    Some(y) => Some(indexed_base_expr(y, &tr)?.text().into_owned()),
+                    None => None,
+                };
                 dtr_info = Some(LgbTrainSet {
                     dtr_var: left.text().into_owned(),
                     ds_fn: right.field("function")?.text().into_owned(),
@@ -1826,6 +1826,9 @@ fn build_lgb_cv_replacement(
         return None;
     }
     let (pos, kwargs) = split_call_args(train_call)?;
+    if pos.len() > 2 {
+        return None;
+    }
     let params_text = pos
         .first()
         .or_else(|| kwargs.iter().find(|(k, _)| k == "params").map(|(_, v)| v))?
