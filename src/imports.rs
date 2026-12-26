@@ -670,9 +670,7 @@ mod tests {
                 shown_from: None,
             },
             Some(&root),
-            "HEAD",
-        )
-        .expect("build disk listing");
+        );
 
         assert!(!listing.exists(&root.join("pkg/epsilon/E.py")));
         assert!(listing.exists(&root.join("pkg/epsilon/e.py")));

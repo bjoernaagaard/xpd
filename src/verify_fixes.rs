@@ -796,7 +796,7 @@ fn verify_workspace_plans_in_memory(
             work.push((item, candidate));
         }
     }
-    let session = crate::workspace_rules::InMemoryWorkspaceSession::new(canon_dir)?;
+    let session = crate::workspace_rules::InMemoryWorkspaceSession::new(canon_dir);
     let outcomes: Vec<WorkspacePlanOutcome> = work
         .par_iter()
         .map(|&(item, candidate)| {

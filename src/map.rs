@@ -159,7 +159,7 @@ impl Session {
             top: top.as_deref(),
             shown_from: Some(root),
         };
-        let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
+        let listing = Listing::of(&resolved_paths, tree, top.as_deref());
 
         let mut py_files = source::files_under(root, &options.paths, source::is_python)?;
         py_files.sort();

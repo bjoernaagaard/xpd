@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::native_code;
-use crate::repo_tree::{FindingPlace, Tree, gix_source::Listing};
+use crate::repo_tree::{FindingPlace, Tree};
 use crate::syntax::Root;
 
 use super::go_symbols::{self, GoFileFacts, GoPackageMeta};
@@ -83,9 +83,8 @@ struct ResolvedGoEdges {
 pub(super) fn package_graph(
     files: &[GoFile],
     tree: Tree<'_>,
-    listing: &Listing,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
-    let (packages, by_directory) = build_packages(files, tree, listing);
+    let (packages, by_directory) = build_packages(files, tree);
     let mut packages_per_module: HashMap<&Path, usize> = HashMap::new();
     for package in &packages {
         if package.entry.is_some() {
@@ -159,14 +158,13 @@ pub(super) fn package_graph(
 fn build_packages<'f>(
     files: &'f [GoFile],
     tree: Tree<'_>,
-    listing: &Listing,
 ) -> (Vec<GoPackage>, HashMap<&'f PathBuf, Option<usize>>) {
     let mut module_cache = HashMap::new();
     let mut by_directory = HashMap::new();
     let mut packages = Vec::<GoPackage>::new();
     for (file_id, file) in files.iter().enumerate() {
         let package_id = by_directory.entry(&file.directory).or_insert_with(|| {
-            let (root, module) = go_module(&file.directory, tree, listing, &mut module_cache)?;
+            let (root, module) = go_module(&file.directory, tree, &mut module_cache)?;
             let relative = file.directory.strip_prefix(root).ok()?;
             let mut import_path = module.to_owned();
             let mut is_internal = false;
@@ -412,7 +410,6 @@ fn go_cycle_findings(
 fn go_module<'a>(
     directory: &'a Path,
     tree: Tree<'_>,
-    listing: &Listing,
     cache: &'a mut HashMap<PathBuf, Option<String>>,
 ) -> Option<(&'a Path, &'a str)> {
     let root = directory
@@ -422,8 +419,8 @@ fn go_module<'a>(
             cache
                 .entry(dir.to_path_buf())
                 .or_insert_with(|| {
-                    listing
-                        .text_at_absolute_path(&dir.join("go.mod"))
+                    std::fs::read_to_string(dir.join("go.mod"))
+                        .ok()
                         .map(|text| {
                             text.lines()
                                 .find_map(|line| {

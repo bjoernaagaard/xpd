@@ -1,13 +1,10 @@
-//! Repository filesystem walking, git-root discovery, finding locations, and git object reading.
+//! Repository filesystem walking, git-root discovery, and finding locations.
 
 pub(crate) mod gix_source;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
-use ast_grep_core::Language;
-use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
 
 /// One place of a finding. Lines count from 1.
@@ -40,19 +37,6 @@ impl FindingPlace {
             ..Self::file(path)
         }
     }
-}
-
-/// A read-only view of a repository: the files in a commit or in the working tree.
-/// The git backend implements this over the object database directly without checking
-/// files out to disk, and without assuming anything about the object format of the repository.
-pub(crate) trait ContentSource: std::fmt::Debug + Send + Sync {
-    /// The code files under `paths` at `commit`, or in the working tree when it is `None`,
-    /// each as its path, the id of its blob and its language.
-    fn list_code_files(
-        &self,
-        paths: &[PathBuf],
-        commit: Option<&str>,
-    ) -> Result<Vec<(String, String, SupportLang)>>;
 }
 
 /// The top folder of the git repository that holds `path`. `None` outside a repository.
@@ -102,26 +86,4 @@ impl Tree<'_> {
         let path = below.unwrap_or(path);
         path.strip_prefix(".").unwrap_or(path).display().to_string()
     }
-}
-
-/// A language whose files hold code. A data, markup, or Python type-stub (`.pyi`) file repeats
-/// its structure by nature and carries no runtime code, so its copies and changes say nothing
-/// about the design.
-pub(crate) fn code(path: &Path) -> Option<SupportLang> {
-    if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi"))
-    {
-        return None;
-    }
-    SupportLang::from_path(path).filter(|language| {
-        !matches!(
-            language,
-            SupportLang::Json
-                | SupportLang::Yaml
-                | SupportLang::Html
-                | SupportLang::Css
-                | SupportLang::Markdown
-        )
-    })
 }

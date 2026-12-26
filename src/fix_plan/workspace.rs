@@ -329,9 +329,7 @@ fn apply_untangle_workspace(
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
     let mut deleted: BTreeSet<PathBuf> = BTreeSet::new();
-    let Ok(session) = crate::workspace_rules::InMemoryWorkspaceSession::new(root) else {
-        return deleted;
-    };
+    let session = crate::workspace_rules::InMemoryWorkspaceSession::new(root);
     for _ in 0..32 {
         let ws_files: Vec<PathBuf> = sources
             .keys()

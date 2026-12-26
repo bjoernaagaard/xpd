@@ -516,15 +516,15 @@ fn collect_workspace_findings(
         ));
     }
     if !javascript.is_empty() {
-        let (_, js_findings) = javascript_graph::module_graph(&javascript, tree, listing);
+        let (_, js_findings) = javascript_graph::module_graph(&javascript, tree);
         findings.extend(js_findings);
     }
     if !go.is_empty() {
-        let (_, go_findings) = go_graph::package_graph(&go, tree, listing);
+        let (_, go_findings) = go_graph::package_graph(&go, tree);
         findings.extend(go_findings);
     }
     if !rust_modules.is_empty() {
-        let rust_graph = rust_graph::build_rust_graph_from_modules(rust_modules, listing);
+        let rust_graph = rust_graph::build_rust_graph_from_modules(rust_modules);
         findings.extend(rust_graph::rust_findings(&rust_graph));
     }
     Ok(findings)

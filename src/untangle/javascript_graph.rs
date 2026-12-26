@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::javascript::{self, JsBindings};
-use crate::repo_tree::{FindingPlace, Tree, gix_source::Listing};
+use crate::repo_tree::{FindingPlace, Tree};
 use crate::syntax::{Node, Root};
 
 use super::javascript_symbols::{
@@ -79,7 +79,6 @@ struct ResolvedJsGraph {
 pub(super) fn module_graph(
     modules: &[Module],
     tree: Tree<'_>,
-    listing: &Listing,
 ) -> (Vec<ModuleImportEdge>, Vec<Finding>) {
     if modules.is_empty() {
         return (Vec::new(), Vec::new());
@@ -90,7 +89,7 @@ pub(super) fn module_graph(
         .map(|(id, module)| (module.path.as_path(), id))
         .collect();
     let mut tsconfig_cache = HashMap::new();
-    let graph = resolve_js_graph(modules, &index, tree, listing, &mut tsconfig_cache);
+    let graph = resolve_js_graph(modules, &index, tree, &mut tsconfig_cache);
 
     let mut findings = cycle_findings(modules, &graph.edges);
     findings.extend(orphaned_findings(
@@ -120,7 +119,6 @@ fn resolve_js_graph(
     modules: &[Module],
     index: &HashMap<&Path, usize>,
     tree: Tree<'_>,
-    listing: &Listing,
     tsconfig_cache: &mut HashMap<PathBuf, Option<TsConfig>>,
 ) -> ResolvedJsGraph {
     let mut pkg_cache = HashMap::new();
@@ -134,7 +132,7 @@ fn resolve_js_graph(
         let Some(dir) = module.path.parent() else {
             continue;
         };
-        let tsconfig = find_tsconfig(dir, tree, listing, tsconfig_cache);
+        let tsconfig = find_tsconfig(dir, tree, tsconfig_cache);
         let mut seen_targets = HashSet::new();
         for (source, eager) in &module.imports {
             if let Some(to) = resolve_specifier(dir, source, tsconfig.as_ref(), index)
@@ -170,7 +168,7 @@ fn resolve_js_graph(
     let mut entrypoints = HashSet::new();
     for (idx, module) in modules.iter().enumerate() {
         let is_pkg_entry = module.path.parent().is_some_and(|dir| {
-            find_package_entrypoints(dir, tree, listing, &mut pkg_cache)
+            find_package_entrypoints(dir, tree, &mut pkg_cache)
                 .is_some_and(|entries| entries.matches(&module.path))
         });
         if is_pkg_entry || module.facts.has_shebang || is_conventional_entrypoint(&module.path) {
@@ -372,7 +370,6 @@ struct TsConfig {
 fn find_tsconfig(
     directory: &Path,
     tree: Tree<'_>,
-    listing: &Listing,
     cache: &mut HashMap<PathBuf, Option<TsConfig>>,
 ) -> Option<TsConfig> {
     for dir in directory
@@ -388,7 +385,7 @@ fn find_tsconfig(
         let parsed = ["tsconfig.json", "jsconfig.json"]
             .iter()
             .find_map(|filename| {
-                let text = listing.text_at_absolute_path(&dir.join(filename))?;
+                let text = std::fs::read_to_string(dir.join(filename)).ok()?;
                 parse_tsconfig(dir, &text)
             });
         cache.insert(dir.to_path_buf(), parsed.clone());
@@ -536,7 +533,6 @@ impl PackageEntrypoints {
 fn find_package_entrypoints(
     directory: &Path,
     tree: Tree<'_>,
-    listing: &Listing,
     cache: &mut HashMap<PathBuf, Option<PackageEntrypoints>>,
 ) -> Option<PackageEntrypoints> {
     for dir in directory
@@ -549,8 +545,8 @@ fn find_package_entrypoints(
             }
             continue;
         }
-        let parsed = listing
-            .text_at_absolute_path(&dir.join("package.json"))
+        let parsed = std::fs::read_to_string(dir.join("package.json"))
+            .ok()
             .and_then(|text| parse_package_entrypoints(dir, &text));
         cache.insert(dir.to_path_buf(), parsed.clone());
         if parsed.is_some() {
