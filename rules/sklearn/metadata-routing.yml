@@ -103,7 +103,6 @@ rule:
   all:
     - has: { field: function, regex: '(^|\.)(cross_val_score|cross_validate|cross_val_predict|learning_curve|validation_curve|permutation_test_score)$' }
     - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^params$ }, not: { has: { field: value, regex: '^(None|\{\})$' } } } }
-    # A group splitter requests groups itself. Estimators need no fit request for it.
     - not:
         all:
           - has:
