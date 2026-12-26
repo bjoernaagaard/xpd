@@ -22,7 +22,7 @@ from model_diagnostics.xai import (
 )
 
 
-def valid_diagnostics(X_val, y_val, y_pred_val, w_val, model):
+def valid_diagnostics(X_val, y_val, y_pred_val, w_val, model, dynamic_level):
     rng = np.random.default_rng(0)
     decompose(
         y_val,
@@ -49,6 +49,9 @@ def valid_diagnostics(X_val, y_val, y_pred_val, w_val, model):
     PinballLoss(level=.5)
     PinballLoss(level=5e-1)
     PinballLoss(level=0.0_5)
+    PinballLoss(level=0.05e1)
+    PinballLoss(level=+0.5)
+    PinballLoss(level=-dynamic_level)
     plot_murphy_diagram(y_val, y_pred_val, weights=w_val, functional="mean")
     compute_bias(y_val, y_pred_val, feature=X_val["x0"], weights=w_val, functional="mean")
     plot_bias(
