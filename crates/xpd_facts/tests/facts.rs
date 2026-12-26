@@ -361,6 +361,34 @@ fn a_change_through_any_name_of_a_table_counts() {
 }
 
 #[test]
+fn a_walrus_gives_one_table_two_names() {
+    let keeps = |body: &str, read: &str| {
+        let call = format!("a.merge({read}, on='k', how='left')");
+        let asked = ask(&format!(
+            "import pandas as pd\n\n\ndef f(a: pd.DataFrame, b: pd.DataFrame, c: pd.DataFrame, d):\n    {body}\n    return {call}\n"
+        ));
+        asked.facts.join_keeps_rows(&asked.last(&call))
+    };
+    let unique = "b.drop_duplicates('k')";
+    for (body, read, kept) in [
+        ("x = (y := {})", "x", true),
+        ("x = (y := {})", "y", true),
+        ("x = (y := {})\n    y['k'] = 1", "x", false),
+        ("x = (y := {})\n    x['k'] = 1", "y", false),
+        ("x: object = (y := {})\n    x['k'] = 1", "y", false),
+        ("x = (y := (z := {}))\n    z['k'] = 1", "x", false),
+        ("x = (y := (z := {}))\n    x['k'] = 1", "z", false),
+        ("x = (y := (z := {}))\n    y['k'] = 1", "z", false),
+        ("d.x = (y := {})\n    d.change()", "y", false),
+        ("x = (y := {})\n    y = c\n    y['k'] = 1", "x", true),
+        ("x = (y := {})\n    x = c\n    x['k'] = 1", "y", true),
+    ] {
+        let body = body.replace("{}", unique);
+        assert_eq!(keeps(&body, read), kept, "{read}\n{body}");
+    }
+}
+
+#[test]
 fn an_array_that_changes_shape_under_another_name_keeps_no_guard() {
     let flat = |between: &str, read: &str| {
         let asked = ask(&format!(
@@ -506,6 +534,29 @@ fn a_base_class_in_another_file_counts_as_that_file() {
     let start = main.find("x.merge").unwrap();
     assert!(facts.is_foreign(&(start..start + 1)));
     assert!(facts.depends_on_other_files());
+}
+
+#[test]
+fn a_base_class_that_does_not_resolve_hides_no_later_base() {
+    let base = "class Base:\n    def group(self, key):\n        return self\n";
+    for (bases, foreign) in [
+        ("Base", true),
+        ("ABC, Base", true),
+        ("Generic[T], Base", true),
+        ("ABC", false),
+    ] {
+        let text = format!(
+            "from abc import ABC\nfrom typing import Generic, TypeVar\n\nfrom base import Base\n\nT = TypeVar('T')\n\n\nclass MultiAbc({bases}): ...\n\n\nx = MultiAbc()\nshow(x.group(1))\n"
+        );
+        let facts = host(&[("/main.py", &text), ("/base.py", base)])
+            .file(Some(Path::new("/main.py")), &text);
+        let asked = Asked { facts, text };
+        assert_eq!(
+            asked.facts.is_foreign(&asked.shown_range()),
+            foreign,
+            "{bases}"
+        );
+    }
 }
 
 #[test]

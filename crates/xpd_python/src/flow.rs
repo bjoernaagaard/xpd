@@ -126,6 +126,12 @@ impl<'db> Semantics<'db> {
         semantic_index(db, self.model.program_file()).try_definition(db, class)
     }
 
+    /// The definition that the walrus `named` makes.
+    pub fn named_definition(&self, named: &ast::ExprNamed) -> Option<Definition<'db>> {
+        let db = self.model.db();
+        semantic_index(db, self.model.program_file()).try_definition(db, named)
+    }
+
     /// The definition that the import of `alias` makes. `None` for `*`.
     pub fn alias_definition(&self, alias: &ast::Alias) -> Option<Definition<'db>> {
         let db = self.model.db();

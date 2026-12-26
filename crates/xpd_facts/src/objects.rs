@@ -26,11 +26,32 @@ enum Binding<'db> {
     Copy(TextRange),
 }
 
+/// A name that holds the object that an expression gives.
+#[derive(Clone, Copy)]
+enum Holder<'a> {
+    Read(&'a ast::ExprName),
+    /// The target of `(name := value)`.
+    Target(&'a ast::ExprNamed),
+}
+
+impl Ranged for Holder<'_> {
+    fn range(&self) -> TextRange {
+        match self {
+            Self::Read(name) => name.range(),
+            Self::Target(named) => named.target.range(),
+        }
+    }
+}
+
 /// The names whose object the value of `expr` can be.
-fn passed_on(expr: &Expr) -> Vec<&ast::ExprName> {
+fn passed_on(expr: &Expr) -> Vec<Holder<'_>> {
     match expr {
-        Expr::Name(name) => vec![name],
-        Expr::Named(named) => passed_on(&named.value),
+        Expr::Name(name) => vec![Holder::Read(name)],
+        Expr::Named(named) => {
+            let mut found = passed_on(&named.value);
+            found.push(Holder::Target(named));
+            found
+        }
         Expr::If(choice) => [&choice.body, &choice.orelse]
             .into_iter()
             .flat_map(|value| passed_on(value))
@@ -42,7 +63,7 @@ fn passed_on(expr: &Expr) -> Vec<&ast::ExprName> {
 
 impl<'db> Eval<'db> {
     /// The names that `definition` takes its object from.
-    fn copied_from(&self, definition: Definition<'db>) -> Vec<&ast::ExprName> {
+    fn copied_from(&self, definition: Definition<'db>) -> Vec<Holder<'_>> {
         match self.source(definition) {
             Source::Assigned { value, .. } => passed_on(value),
             Source::Element {
@@ -62,10 +83,19 @@ impl<'db> Eval<'db> {
         }
     }
 
+    /// Whether `found` is the target of the walrus that makes `binding`.
+    fn is_made_by(&self, found: &Use, binding: Binding<'db>) -> bool {
+        matches!(binding, Binding::Definition(own)
+            if own.focus_range(self.db, &self.parsed).range() == found.range)
+    }
+
     fn names_object(&self, found: &Use, binding: Binding<'db>) -> bool {
         let Some(Expr::Name(name)) = self.expression_at(found.range) else {
             return true;
         };
+        if name.ctx.is_store() && matches!(found.effect, Effect::Aliased(_) | Effect::Shared) {
+            return self.is_made_by(found, binding);
+        }
         (self.sem.before(name).definitions.into_iter())
             .any(|definition| self.is_bound_by(definition, binding))
     }
@@ -82,10 +112,23 @@ impl<'db> Eval<'db> {
                 continue;
             }
             found.push(entry);
-            for name in self.copied_from(definition) {
-                let reaching = self.sem.before(name);
-                if !reaching.outside_function {
-                    open.extend((reaching.definitions.iter()).map(|own| (name.id.clone(), *own)));
+            for holder in self.copied_from(definition) {
+                match holder {
+                    Holder::Read(name) => {
+                        let reaching = self.sem.before(name);
+                        if !reaching.outside_function {
+                            open.extend(
+                                (reaching.definitions.iter()).map(|own| (name.id.clone(), *own)),
+                            );
+                        }
+                    }
+                    Holder::Target(named) => open.extend(
+                        named
+                            .target
+                            .as_name_expr()
+                            .map(|name| name.id.clone())
+                            .zip(self.sem.named_definition(named)),
+                    ),
                 }
             }
         }
@@ -119,6 +162,8 @@ impl<'db> Eval<'db> {
                             names.push(entry);
                         }
                     }
+                } else if found.effect == Effect::Shared && self.is_made_by(found, binding) {
+                    uses.push(found);
                 }
             }
             let is_change = |found: &&Use| !matches!(found.effect, Effect::Read | Effect::Bind);
