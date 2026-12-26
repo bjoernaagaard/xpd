@@ -560,6 +560,20 @@ struct Report {
 }
 
 impl Report {
+    fn push_failure(&mut self, failure: Failure) {
+        match failure.kind {
+            Kind::PassLimit => self.pass_limit_failures += 1,
+            Kind::Parse => self.parse_failures += 1,
+            Kind::Idempotence => self.idempotence_failures += 1,
+            Kind::PlanApply => self.plan_failures += 1,
+            Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
+            Kind::UnfixedRule => self.unfixed_rule_failures += 1,
+            Kind::DeadZone => self.dead_zone_failures += 1,
+            Kind::DualMode => self.dual_mode_failures += 1,
+        }
+        self.failures.push(failure);
+    }
+
     fn add(&mut self, file: FileResult) {
         self.files_scanned += 1;
         self.files_modified += usize::from(file.modified);
@@ -570,17 +584,7 @@ impl Report {
             self.total_fixes += count;
         }
         for failure in file.failures {
-            match failure.kind {
-                Kind::PassLimit => self.pass_limit_failures += 1,
-                Kind::Parse => self.parse_failures += 1,
-                Kind::Idempotence => self.idempotence_failures += 1,
-                Kind::PlanApply => self.plan_failures += 1,
-                Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
-                Kind::UnfixedRule => self.unfixed_rule_failures += 1,
-                Kind::DeadZone => self.dead_zone_failures += 1,
-                Kind::DualMode => self.dual_mode_failures += 1,
-            }
-            self.failures.push(failure);
+            self.push_failure(failure);
         }
     }
 
@@ -801,17 +805,7 @@ fn verify_workspace_plans_in_memory(
         report.workspace_plans_verified += outcome.workspace_plans_verified;
         report.plans_verified += outcome.plans_verified;
         for failure in outcome.failures {
-            match failure.kind {
-                Kind::PassLimit => report.pass_limit_failures += 1,
-                Kind::Parse => report.parse_failures += 1,
-                Kind::Idempotence => report.idempotence_failures += 1,
-                Kind::PlanApply => report.plan_failures += 1,
-                Kind::PlanNotCleared => report.plan_not_cleared_failures += 1,
-                Kind::UnfixedRule => report.unfixed_rule_failures += 1,
-                Kind::DeadZone => report.dead_zone_failures += 1,
-                Kind::DualMode => report.dual_mode_failures += 1,
-            }
-            report.failures.push(failure);
+            report.push_failure(failure);
         }
     }
     Ok(())

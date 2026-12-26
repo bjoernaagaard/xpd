@@ -141,15 +141,9 @@ fn validate_edit_batch(
     validate_edit_batch(src, before_repeats, &items[mid..], out);
 }
 
-fn validate_file_edit_group(
-    src: &str,
-    before_repeats: Option<usize>,
+fn partition_non_overlapping(
     candidates: Vec<(usize, Vec<ByteEdit>)>,
-    results: &mut [(usize, bool)],
-) {
-    if candidates.is_empty() {
-        return;
-    }
+) -> Vec<Vec<(usize, Vec<ByteEdit>)>> {
     let mut layers: Vec<Vec<(usize, Vec<ByteEdit>)>> = Vec::new();
     for item in candidates {
         if let Some(layer) = layers.iter_mut().find(|layer| {
@@ -162,7 +156,19 @@ fn validate_file_edit_group(
             layers.push(vec![item]);
         }
     }
-    for layer in layers {
+    layers
+}
+
+fn validate_file_edit_group(
+    src: &str,
+    before_repeats: Option<usize>,
+    candidates: Vec<(usize, Vec<ByteEdit>)>,
+    results: &mut [(usize, bool)],
+) {
+    if candidates.is_empty() {
+        return;
+    }
+    for layer in partition_non_overlapping(candidates) {
         validate_edit_batch(src, before_repeats, &layer, results);
     }
 }
@@ -258,19 +264,7 @@ fn validate_default_edit_group(
     }
     if unique_bytes * 2 < src.len() {
         for (stmt_range, stmt_candidates) in by_stmt {
-            let mut layers: Vec<Vec<(usize, Vec<ByteEdit>)>> = Vec::new();
-            for item in stmt_candidates {
-                if let Some(layer) = layers.iter_mut().find(|layer| {
-                    !layer
-                        .iter()
-                        .any(|existing| edits_overlap(&existing.1, &item.1))
-                }) {
-                    layer.push(item);
-                } else {
-                    layers.push(vec![item]);
-                }
-            }
-            for layer in layers {
+            for layer in partition_non_overlapping(stmt_candidates) {
                 validate_edit_batch_slice(src, &stmt_range, &layer, results);
             }
         }
@@ -626,41 +620,8 @@ fn can_plan_single_use_module_indexed(
     let Some(import_stmt) = import_stmt else {
         return false;
     };
-    if caller_tree
-        .root()
-        .dfs()
-        .any(|n| n.kind() == "wildcard_import")
-        || helper_tree
-            .root()
-            .dfs()
-            .any(|n| n.kind() == "wildcard_import")
-    {
-        return false;
-    }
-    let helper_defs = top_level_defined_names(helper_tree);
-    let caller_defs = top_level_defined_names(caller_tree);
-    if helper_defs.is_empty() || !helper_defs.is_disjoint(&caller_defs) {
-        return false;
-    }
-    let mut end = import_stmt.range().end;
-    if caller_tree.source().as_bytes().get(end) == Some(&b'\n') {
-        end += 1;
-    }
-    let inline_text = format!("\n{}\n", helper_tree.source().trim());
-    let caller_end = caller_tree.source().len();
-    let edits = vec![
-        ByteEdit {
-            start: import_stmt.range().start,
-            end,
-            replacement: String::new(),
-        },
-        ByteEdit {
-            start: caller_end,
-            end: caller_end,
-            replacement: inline_text,
-        },
-    ];
-    edits_accepted(caller_tree.source(), edits)
+    inline_single_use_module_edits(caller_tree, helper_tree, &import_stmt)
+        .is_some_and(|edits| edits_accepted(caller_tree.source(), edits))
 }
 
 /// Whether the workspace fix of `untangle/<rule_name>` rewrites only Python. The rule can also
@@ -1767,38 +1728,48 @@ fn import_targets_module(
     module_text: &str,
     helper_dotted: &str,
 ) -> bool {
-    if module_text == helper_dotted {
-        return true;
+    resolve_import_from_dotted(root, caller_path, module_text).as_deref() == Some(helper_dotted)
+}
+
+fn inline_single_use_module_edits(
+    caller_tree: &Root,
+    helper_tree: &Root,
+    import_stmt: &Node<'_>,
+) -> Option<Vec<ByteEdit>> {
+    if caller_tree
+        .root()
+        .dfs()
+        .any(|n| n.kind() == "wildcard_import")
+        || helper_tree
+            .root()
+            .dfs()
+            .any(|n| n.kind() == "wildcard_import")
+    {
+        return None;
     }
-    let dots = module_text.bytes().take_while(|b| *b == b'.').count();
-    if dots == 0 {
-        return false;
+    let helper_defs = top_level_defined_names(helper_tree);
+    let caller_defs = top_level_defined_names(caller_tree);
+    if helper_defs.is_empty() || !helper_defs.is_disjoint(&caller_defs) {
+        return None;
     }
-    let rest = &module_text[dots..];
-    let mut dir = caller_path.parent();
-    for _ in 1..dots {
-        dir = dir.and_then(Path::parent);
+    let mut end = import_stmt.range().end;
+    if caller_tree.source().as_bytes().get(end) == Some(&b'\n') {
+        end += 1;
     }
-    let Some(base_dir) = dir else {
-        return false;
-    };
-    let candidate = if rest.is_empty() {
-        base_dir.to_path_buf()
-    } else {
-        let mut p = base_dir.to_path_buf();
-        for seg in rest.split('.') {
-            p.push(seg);
-        }
-        p
-    };
-    let Ok(rel) = candidate.strip_prefix(root) else {
-        return false;
-    };
-    let parts: Vec<&str> = rel
-        .components()
-        .filter_map(|c| c.as_os_str().to_str())
-        .collect();
-    !parts.is_empty() && parts.join(".") == helper_dotted
+    let inline_text = format!("\n{}\n", helper_tree.source().trim());
+    let caller_end = caller_tree.source().len();
+    Some(vec![
+        ByteEdit {
+            start: import_stmt.range().start,
+            end,
+            replacement: String::new(),
+        },
+        ByteEdit {
+            start: caller_end,
+            end: caller_end,
+            replacement: inline_text,
+        },
+    ])
 }
 
 fn fix_single_use_module(
@@ -1828,43 +1799,11 @@ fn fix_single_use_module(
         return None;
     }
     let (caller_path, caller_tree, import_stmt) = importers.pop()?;
-    if caller_tree
-        .root()
-        .dfs()
-        .any(|n| n.kind() == "wildcard_import")
-        || helper_tree
-            .root()
-            .dfs()
-            .any(|n| n.kind() == "wildcard_import")
-    {
-        return None;
-    }
-    let helper_defs = top_level_defined_names(helper_tree);
-    let caller_defs = top_level_defined_names(caller_tree);
-    if helper_defs.is_empty() || !helper_defs.is_disjoint(&caller_defs) {
-        return None;
-    }
-    let mut end = import_stmt.range().end;
-    if caller_tree.source().as_bytes().get(end) == Some(&b'\n') {
-        end += 1;
-    }
-    let inline_text = format!("\n{}\n", helper_tree.source().trim());
-    let caller_end = caller_tree.source().len();
+    let edits = inline_single_use_module_edits(caller_tree, helper_tree, &import_stmt)?;
     Some(vec![
         UntangleMutation::Edit {
             path: caller_path.to_path_buf(),
-            edits: vec![
-                ByteEdit {
-                    start: import_stmt.range().start,
-                    end,
-                    replacement: String::new(),
-                },
-                ByteEdit {
-                    start: caller_end,
-                    end: caller_end,
-                    replacement: inline_text,
-                },
-            ],
+            edits,
         },
         UntangleMutation::DeleteFile {
             path: helper_path.to_path_buf(),

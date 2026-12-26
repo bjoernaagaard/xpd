@@ -247,12 +247,7 @@ pub(crate) fn insert_stmt_before_details(
         .map(ToOwned::to_owned)
         .or_else(|| ranked.first().cloned())
         .unwrap_or_else(|| "y_train".to_owned());
-    let holes = vec![HoleSpec {
-        name: "expr".to_owned(),
-        kind: "python-expr".to_owned(),
-        choices: Vec::new(),
-        default: Some(json!(default)),
-    }];
+    let holes = vec![expr_hole("expr", &default)];
     let candidates = vec![json!({ "expr": default })];
     let ev = json!({ "template": template, "ranked_variables": ranked });
     (holes, ev, candidates)
@@ -302,12 +297,7 @@ pub(crate) fn inject_binding_arg_details(
         .map(ToOwned::to_owned)
         .or_else(|| ranked.first().cloned())
         .unwrap_or_else(|| "1".to_owned());
-    let holes = vec![HoleSpec {
-        name: "expr".to_owned(),
-        kind: "python-expr".to_owned(),
-        choices: Vec::new(),
-        default: Some(json!(default)),
-    }];
+    let holes = vec![expr_hole("expr", &default)];
     let candidates = vec![json!({ "expr": default })];
     let ev = json!({
         "target_kwarg": target_kwarg,
@@ -1059,13 +1049,10 @@ pub(crate) fn apply_extract_lookup(
         .context("missing `entries` array")?;
     ensure!(!arr.is_empty(), "`entries` must not be empty");
     let top = top_level_statement(node).context("not inside a module statement")?;
-    let fstr = if node.kind() == "string" {
-        node.clone()
-    } else {
-        node.dfs()
-            .find(|n| n.kind() == "string")
-            .context("cannot find interpolated string")?
-    };
+    let fstr = node
+        .dfs()
+        .find(|n| n.kind() == "string")
+        .context("cannot find interpolated string")?;
     let vars: Vec<String> = fstr
         .dfs()
         .filter(|n| n.kind() == "interpolation")
@@ -1242,36 +1229,13 @@ pub(crate) fn rewrite_call_target_details(
                 .first()
                 .cloned()
                 .unwrap_or_else(|| "explanation".to_owned());
-            (
-                vec![HoleSpec {
-                    name: "expr".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!(def)),
-                }],
-                json!({ "expr": def }),
-            )
+            (vec![expr_hole("expr", &def)], json!({ "expr": def }))
         }
         RewriteTargetMode::Iv2sls => (
             vec![
-                HoleSpec {
-                    name: "exog".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("exog")),
-                },
-                HoleSpec {
-                    name: "endog".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("endog")),
-                },
-                HoleSpec {
-                    name: "instruments".to_owned(),
-                    kind: "python-expr".to_owned(),
-                    choices: Vec::new(),
-                    default: Some(json!("instruments")),
-                },
+                expr_hole("exog", "exog"),
+                expr_hole("endog", "endog"),
+                expr_hole("instruments", "instruments"),
             ],
             json!({ "exog": "exog", "endog": "endog", "instruments": "instruments" }),
         ),

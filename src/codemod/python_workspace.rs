@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 
-use super::files::ByteEdit;
+use super::files::{ByteEdit, is_valid_python_identifier};
 use crate::fix_safety::Applicability;
 use crate::imports;
 use crate::names::{is_bound, is_parameter_name};
@@ -59,24 +59,9 @@ pub(crate) fn top(node: &Node<'_>) -> bool {
     node.parent().is_some_and(|p| p.kind() == "module")
 }
 
-const PYTHON_HARD_KEYWORDS: &[&str] = &[
-    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
-    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
-    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
-    "with", "yield",
-];
-
 fn is_valid_python_assign_ident(name: &str) -> bool {
-    if name.is_empty() {
-        return false;
-    }
     if name.is_ascii() {
-        let bytes = name.as_bytes();
-        let first_ok = bytes[0].is_ascii_alphabetic() || bytes[0] == b'_';
-        let rest_ok = bytes[1..]
-            .iter()
-            .all(|&b| b.is_ascii_alphanumeric() || b == b'_');
-        return first_ok && rest_ok && !PYTHON_HARD_KEYWORDS.contains(&name);
+        return is_valid_python_identifier(name);
     }
     xpd_python::parses_python(&format!("{name} = None\n"))
 }
@@ -343,69 +328,12 @@ impl WorkspaceIndex {
             has_all_files: HashSet::new(),
         };
         for (file, entry) in entries {
-            for target in &entry.targets {
-                idx.importers_of
-                    .entry(target.clone())
-                    .or_default()
-                    .insert(file.clone());
-            }
-            for attr in &entry.attrs {
-                idx.attr_files
-                    .entry(attr.clone())
-                    .or_default()
-                    .insert(file.clone());
-            }
-            for s in &entry.str_refs {
-                idx.string_refs
-                    .entry(s.clone())
-                    .or_default()
-                    .insert(file.clone());
-            }
-            if entry.is_dynamic {
-                idx.dynamic_files.insert(file.clone());
-            }
-            if entry.has_wildcard {
-                idx.wildcard_files.insert(file.clone());
-            }
-            if entry.has_all {
-                idx.has_all_files.insert(file.clone());
-            }
-            idx.file_imports.insert(file.clone(), entry.targets);
-            idx.file_attrs.insert(file.clone(), entry.attrs);
-            idx.file_string_refs.insert(file.clone(), entry.str_refs);
+            idx.insert_entry(file, entry);
         }
         idx
     }
 
-    pub(crate) fn reindex_file(&mut self, file: &Path, sources: &Sources) {
-        if let Some(prev_targets) = self.file_imports.remove(file) {
-            for target in prev_targets {
-                if let Some(set) = self.importers_of.get_mut(&target) {
-                    set.remove(file);
-                }
-            }
-        }
-        if let Some(prev_attrs) = self.file_attrs.remove(file) {
-            for attr in prev_attrs {
-                if let Some(set) = self.attr_files.get_mut(&attr) {
-                    set.remove(file);
-                }
-            }
-        }
-        if let Some(prev_strs) = self.file_string_refs.remove(file) {
-            for s in prev_strs {
-                if let Some(set) = self.string_refs.get_mut(&s) {
-                    set.remove(file);
-                }
-            }
-        }
-        self.dynamic_files.remove(file);
-        self.wildcard_files.remove(file);
-        self.has_all_files.remove(file);
-        let Some(tree) = sources.get(file) else {
-            return;
-        };
-        let entry = extract_file_index_entries(file, tree, sources);
+    fn insert_entry(&mut self, file: &Path, entry: FileIndexEntry) {
         for target in &entry.targets {
             self.importers_of
                 .entry(target.clone())
@@ -437,6 +365,38 @@ impl WorkspaceIndex {
         self.file_attrs.insert(file.to_path_buf(), entry.attrs);
         self.file_string_refs
             .insert(file.to_path_buf(), entry.str_refs);
+    }
+
+    pub(crate) fn reindex_file(&mut self, file: &Path, sources: &Sources) {
+        if let Some(prev_targets) = self.file_imports.remove(file) {
+            for target in prev_targets {
+                if let Some(set) = self.importers_of.get_mut(&target) {
+                    set.remove(file);
+                }
+            }
+        }
+        if let Some(prev_attrs) = self.file_attrs.remove(file) {
+            for attr in prev_attrs {
+                if let Some(set) = self.attr_files.get_mut(&attr) {
+                    set.remove(file);
+                }
+            }
+        }
+        if let Some(prev_strs) = self.file_string_refs.remove(file) {
+            for s in prev_strs {
+                if let Some(set) = self.string_refs.get_mut(&s) {
+                    set.remove(file);
+                }
+            }
+        }
+        self.dynamic_files.remove(file);
+        self.wildcard_files.remove(file);
+        self.has_all_files.remove(file);
+        let Some(tree) = sources.get(file) else {
+            return;
+        };
+        let entry = extract_file_index_entries(file, tree, sources);
+        self.insert_entry(file, entry);
     }
 
     fn is_dynamic(&self, file: &Path) -> bool {
@@ -624,17 +584,19 @@ impl<'a> FilePlanCache<'a> {
 
     fn implicit_exports_line(&self, tree: &Root) -> Option<&str> {
         self.implicit_exports_line
-            .get_or_init(|| {
-                let exports = implicit_exports(tree)?;
-                let names = exports
-                    .iter()
-                    .map(|s| format!("\"{s}\""))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                Some(format!("\n__all__ = [{names}]\n"))
-            })
+            .get_or_init(|| format_implicit_exports_line(tree))
             .as_deref()
     }
+}
+
+fn format_implicit_exports_line(tree: &Root) -> Option<String> {
+    let exports = implicit_exports(tree)?;
+    let names = exports
+        .iter()
+        .map(|s| format!("\"{s}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some(format!("\n__all__ = [{names}]\n"))
 }
 
 /// Parses all Python files in `files`/`sources` once in parallel for shared Stage B passes.
@@ -942,13 +904,7 @@ fn rename_definition_local_with_cache<'a>(
             let line = if let Some(c) = cache {
                 c.implicit_exports_line(tree)?.to_owned()
             } else {
-                let exports = implicit_exports(tree)?;
-                let names = exports
-                    .iter()
-                    .map(|s| format!("\"{s}\""))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("\n__all__ = [{names}]\n")
+                format_implicit_exports_line(tree)?
             };
             let end = tree.source().len();
             edits.push(ByteEdit {

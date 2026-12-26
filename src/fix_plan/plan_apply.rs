@@ -359,9 +359,6 @@ fn write_single_file_updates(
             updated_sources.insert(disk, after);
         }
     }
-    for (disk, after) in &updated_sources {
-        validate_python_syntax(disk, after)?;
-    }
     for (disk, after) in manifest_updates {
         let before = originals
             .get(&disk)

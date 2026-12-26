@@ -211,12 +211,7 @@ fn rewrite_imports_for_move(
                 let Some(module_node) = node.field("module_name") else {
                     continue;
                 };
-                let resolved = resolve_from_target(
-                    file,
-                    file_mod.as_deref(),
-                    &module_node,
-                    from_abs.parent().unwrap_or(Path::new("")),
-                );
+                let resolved = resolve_from_target(file, file_mod.as_deref(), &module_node);
                 if resolved.as_deref() == Some(old_mod) {
                     let range = module_node.range();
                     edits.push(ByteEdit {
@@ -364,7 +359,6 @@ pub(crate) fn resolve_from_target(
     file: &Path,
     file_mod: Option<&str>,
     module_node: &Node<'_>,
-    _fallback_dir: &Path,
 ) -> Option<String> {
     if let Some(statement) = module_node.parent()
         && let Some(target) = imports::resolve_from_module(file, &statement, &Path::is_file)

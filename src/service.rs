@@ -182,12 +182,13 @@ impl DocumentCheck {
         if !self.analysis.found.iter().any(has_plan) {
             return Vec::new();
         }
-        plan::extract_file_plans(
+        plan::extract_file_plans_with_calls(
             &self.workspace.root,
             file,
             text,
             &self.workspace.scan_cache(),
             &self.workspace.settings,
         )
+        .0
     }
 }

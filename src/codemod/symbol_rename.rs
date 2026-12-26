@@ -1048,37 +1048,26 @@ fn module_head_only_imported(tree: &Root, head: &str) -> bool {
 }
 
 fn module_binding_escapes(tree: &Root, bound: &str) -> bool {
-    if bound.contains('.') {
-        for node in tree.root().dfs() {
-            if node.kind() != "attribute" || node.text() != bound || imported_name(&node) {
-                continue;
-            }
-            let is_attr_object = node.parent().is_some_and(|p| {
-                p.kind() == "attribute"
-                    && p.field("object")
-                        .is_some_and(|obj| obj.range() == node.range())
-            });
-            if !is_attr_object {
-                return true;
-            }
-        }
+    let target_kind = if bound.contains('.') {
+        "attribute"
     } else {
-        for node in tree.root().dfs() {
-            if node.kind() != "identifier"
-                || node.text() != bound
-                || label(&node)
-                || imported_name(&node)
-            {
-                continue;
-            }
-            let is_attr_object = node.parent().is_some_and(|p| {
-                p.kind() == "attribute"
-                    && p.field("object")
-                        .is_some_and(|obj| obj.range() == node.range())
-            });
-            if !is_attr_object {
-                return true;
-            }
+        "identifier"
+    };
+    for node in tree.root().dfs() {
+        if node.kind() != target_kind
+            || node.text() != bound
+            || label(&node)
+            || imported_name(&node)
+        {
+            continue;
+        }
+        let is_attr_object = node.parent().is_some_and(|p| {
+            p.kind() == "attribute"
+                && p.field("object")
+                    .is_some_and(|obj| obj.range() == node.range())
+        });
+        if !is_attr_object {
+            return true;
         }
     }
     false
