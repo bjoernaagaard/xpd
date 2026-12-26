@@ -1763,17 +1763,21 @@ rule:
               - inside:
                   stopBy: end
                   any:
-                  - {kind: function_definition}
-                  - {kind: module}
-                  has:
-                    stopBy: end
-                    kind: assignment
-                    all:
-                    - has: {field: left, pattern: $T}
-                    - has:
-                        field: right
-                        kind: call
-                        has: *id001
+                  - kind: function_definition
+                    has:
+                      stopBy: end
+                      kind: assignment
+                      all: &id002
+                      - has: {field: left, pattern: $T}
+                      - has:
+                          field: right
+                          kind: call
+                          has: *id001
+                  - kind: module
+                    has:
+                      stopBy: {kind: function_definition}
+                      kind: assignment
+                      all: *id002
       - not:
           has:
             field: arguments
@@ -1906,17 +1910,21 @@ rule:
               - inside:
                   stopBy: end
                   any:
-                  - {kind: function_definition}
-                  - {kind: module}
-                  has:
-                    stopBy: end
-                    kind: assignment
-                    all:
-                    - has: {field: left, pattern: $T}
-                    - has:
-                        field: right
-                        kind: call
-                        has: *id001
+                  - kind: function_definition
+                    has:
+                      stopBy: end
+                      kind: assignment
+                      all: &id002
+                      - has: {field: left, pattern: $T}
+                      - has:
+                          field: right
+                          kind: call
+                          has: *id001
+                  - kind: module
+                    has:
+                      stopBy: {kind: function_definition}
+                      kind: assignment
+                      all: *id002
       - not:
           has:
             field: arguments
@@ -2049,17 +2057,21 @@ rule:
               - inside:
                   stopBy: end
                   any:
-                  - {kind: function_definition}
-                  - {kind: module}
-                  has:
-                    stopBy: end
-                    kind: assignment
-                    all:
-                    - has: {field: left, pattern: $T}
-                    - has:
-                        field: right
-                        kind: call
-                        has: *id001
+                  - kind: function_definition
+                    has:
+                      stopBy: end
+                      kind: assignment
+                      all: &id002
+                      - has: {field: left, pattern: $T}
+                      - has:
+                          field: right
+                          kind: call
+                          has: *id001
+                  - kind: module
+                    has:
+                      stopBy: {kind: function_definition}
+                      kind: assignment
+                      all: *id002
       - not:
           all:
           - has:
