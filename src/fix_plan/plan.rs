@@ -446,16 +446,7 @@ fn workspace_brief_plan(
     let range = node.range();
     let (contract, verify) = workspace_brief(workspace, &issue);
     let (holes, mut evidence, candidates) = refactor_brief_details(&node, &contract, Some(&verify));
-    evidence["places"] = json!(
-        issue
-            .related
-            .iter()
-            .map(|place| match place.position {
-                Some(pos) => format!("{}:{}", place.file.display(), pos.line),
-                None => place.file.display().to_string(),
-            })
-            .collect::<Vec<_>>()
-    );
+    evidence["places"] = json!(format_related_places(&issue.related));
     Some(PlanItem {
         plan_id: plan_id_for(&rule, &issue.file, &range),
         kind: crate::fix_spec::FixPlanKind::RefactorBrief.as_str(),
@@ -475,14 +466,7 @@ fn workspace_brief_plan(
 /// The refactor contract and verify command for a workspace finding: the rule's own
 /// `refactorBrief`, or one written from its message.
 fn workspace_brief(workspace: &Workspace, issue: &crate::report::Issue) -> (String, String) {
-    let declared = workspace
-        .catalog
-        .packs
-        .iter()
-        .filter(|pack| pack.module == issue.id.package())
-        .flat_map(|pack| workspace.catalog.active_rules(pack))
-        .find(|rule| rule.id == issue.id)
-        .and_then(|rule| rule.fix_plan.clone());
+    let declared = declared_fix_plan_spec(workspace, &issue.id);
     let spec = match declared {
         Some(spec @ FixPlanSpec::RefactorBrief { .. }) => spec,
         _ => crate::fix_spec::rule_refactor_brief(&issue.id, &issue.message),
@@ -625,17 +609,6 @@ fn collect_unused_dependency_plans(workspace: &Workspace) -> Result<Vec<PlanItem
         .collect())
 }
 
-/// Extracts all [`PlanItem`] entries for one scanned source file.
-pub(crate) fn extract_file_plans(
-    workspace_root: &Path,
-    file: File<'_>,
-    source: &str,
-    cache: &crate::scan::ScanCache<'_>,
-    settings: &crate::settings::Settings,
-) -> Vec<PlanItem> {
-    extract_file_plans_with_calls(workspace_root, file, source, cache, settings).0
-}
-
 /// Extracts all [`PlanItem`] entries from an already-parsed and linted file without re-scanning.
 pub(crate) fn extract_file_plans_from_linted(
     workspace_root: &Path,
@@ -694,7 +667,7 @@ pub(crate) fn extract_file_plans_from_linted(
     out
 }
 
-fn extract_file_plans_with_calls(
+pub(crate) fn extract_file_plans_with_calls(
     workspace_root: &Path,
     file: File<'_>,
     source: &str,
@@ -1188,20 +1161,8 @@ fn suggest_module_path(current: &Path, defs: &[String]) -> String {
             let snake = to_snake_case(first);
             let cleaned = snake.trim_start_matches('_');
             if cleaned.is_empty()
-                || matches!(
-                    cleaned,
-                    "base"
-                        | "util"
-                        | "utils"
-                        | "helper"
-                        | "helpers"
-                        | "common"
-                        | "misc"
-                        | "config"
-                        | "types"
-                        | "constants"
-                        | "handlers"
-                )
+                || cleaned == "base"
+                || crate::discover::conventions::VAGUE_MODULE_STEMS.contains(&cleaned)
             {
                 "domain_ops".to_owned()
             } else {
