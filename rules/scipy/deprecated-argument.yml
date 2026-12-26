@@ -185,8 +185,108 @@ metadata:
 id: deprecated-argument
 language: python
 severity: warning
-message: lombscargle warns DeprecationWarning when precenter or normalize is passed by position, and SciPy 1.19
-  makes them keyword only. Pass normalize= by keyword.
+message: lombscargle deprecated precenter and warns DeprecationWarning when precenter or normalize is passed by
+  position, and SciPy 1.19 makes normalize keyword only. Drop the fourth positional argument (passing y - y.mean()
+  as y where it was True) and pass normalize= by keyword.
+rule:
+  kind: call
+  all:
+  - has:
+      field: function
+      any:
+      - {regex: ^scipy\.signal\.(lombscargle)$, pattern: scipy.signal.$F}
+      - all:
+        - {regex: \.signal\.(lombscargle)$, pattern: $R.signal.$F}
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              stopBy: end
+              any:
+              - kind: import_statement
+                has:
+                  kind: aliased_import
+                  all:
+                  - has: {field: name, regex: ^scipy$}
+                  - has: {field: alias, pattern: $R}
+      - all:
+        - {regex: \.(lombscargle)$, pattern: $R.$F}
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              stopBy: end
+              any:
+              - kind: import_statement
+                has:
+                  kind: aliased_import
+                  all:
+                  - has: {field: name, regex: ^scipy\.signal$}
+                  - has: {field: alias, pattern: $R}
+              - kind: import_from_statement
+                all:
+                - has: {field: module_name, regex: ^scipy$}
+                - any:
+                  - has: {kind: dotted_name, pattern: $R, regex: ^signal$}
+                  - has:
+                      kind: aliased_import
+                      all:
+                      - has: {field: name, regex: ^signal$}
+                      - has: {field: alias, pattern: $R}
+      - all:
+        - {kind: identifier, regex: ^(lombscargle)$, pattern: $F}
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              stopBy: end
+              any:
+              - kind: import_from_statement
+                all:
+                - has: {field: module_name, regex: ^scipy\.signal$}
+                - has: {kind: dotted_name, pattern: $F}
+      - all:
+        - {kind: identifier, pattern: $F_AS}
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              any:
+              - kind: import_from_statement
+                all:
+                - has: {field: module_name, regex: ^scipy\.signal$}
+                - has:
+                    kind: aliased_import
+                    all:
+                    - has: {field: name, pattern: $F, regex: ^(lombscargle)$}
+                    - has: {field: alias, pattern: $F_AS}
+  - all:
+    - has:
+        field: arguments
+        has:
+          nthChild: 5
+          not:
+            any:
+            - {kind: keyword_argument}
+            - {kind: list_splat}
+            - {kind: dictionary_splat}
+    - not:
+        has:
+          field: arguments
+          has: {kind: list_splat}
+constraints:
+  F: {regex: ^lombscargle$}
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "signal.lombscargle(t, y, freqs, normalize=True)"
+---
+id: deprecated-argument
+language: python
+severity: warning
+message: The fourth positional argument of lombscargle is precenter, which SciPy 1.17 deprecated and which warns
+  DeprecationWarning. Delete it, and pass y - y.mean() as y where it was True.
 rule:
   kind: call
   all:
@@ -272,6 +372,16 @@ rule:
     - not:
         has:
           field: arguments
+          has:
+            nthChild: 5
+            not:
+              any:
+              - {kind: keyword_argument}
+              - {kind: list_splat}
+              - {kind: dictionary_splat}
+    - not:
+        has:
+          field: arguments
           has: {kind: list_splat}
 constraints:
   F: {regex: ^lombscargle$}
@@ -279,7 +389,7 @@ metadata:
   fixPlan:
     kind: replaceNode
     target: call
-    example: "signal.lombscargle(t, y, freqs, precenter=False, normalize=True)"
+    example: "signal.lombscargle(t, y - y.mean(), freqs)"
 ---
 id: deprecated-argument
 language: python

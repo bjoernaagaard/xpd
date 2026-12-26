@@ -28,6 +28,6 @@ For `mmread`, the warning applies when the file holds a sparse matrix. A dense f
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes `callback_type='legacy'` for gmres with a callback, and `spmatrix=True` for hb_read and mmread. Each is what SciPy 1.18.1 does after it warns. Unsafe: `mode='grid-constant'` for zoom with `grid_mode=True` and no `mode=`, because the grid mode pads in another way and the values near the edges change. The other forms have no fix, because the result of anderson and anderson_ksamp changes type, and an explicit zoom `mode=` is outside the match.
+The safe fix writes `callback_type='legacy'` for gmres with a callback, and `spmatrix=True` for hb_read and mmread. Each is what SciPy 1.18.1 does after it warns. Unsafe: `mode='grid-constant'` for zoom with `grid_mode=True` and no `mode=`, because the grid mode pads in another way and the values near the edges change. The other forms have no automatic fix, because the result of anderson and anderson_ksamp changes type, and an explicit zoom `mode='constant'` or `mode='wrap'` offers a fix plan to pick `mode='grid-constant'` or `mode='grid-wrap'`.
 
 With `method=`, `anderson` returns a result with a p-value. With `variant=`, `anderson_ksamp` returns an object that no longer unpacks as the old tuple.
