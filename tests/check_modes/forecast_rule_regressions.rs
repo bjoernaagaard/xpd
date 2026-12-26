@@ -390,3 +390,34 @@ fn refactored_arch_result_and_coreforecast_holds_preserve_scope() {
     assert_eq!(issues[0]["rule"], "indptr-missing-zero");
     assert_eq!(issues[0]["line"].as_u64(), Some(5));
 }
+
+#[test]
+fn rolling_fix_excludes_the_current_value_but_zero_and_negative_shifts_do_not() {
+    let source = r#"a = s.rolling(4).mean()
+b = s.rolling("3D").mean()
+c = s.shift(0).rolling(4).mean()
+d = s.shift(-1).rolling(4).mean()
+e = s.shift(2).rolling(4).mean()
+"#;
+    let dir = super::project("", &[("features.py", source)]);
+    let result = super::check(
+        dir.path(),
+        &[
+            "features.py",
+            "--rule",
+            "feature-engineering/rolling-includes-current",
+            "--fix",
+            "--unsafe-fixes",
+        ],
+    );
+    assert_eq!(result["fixed"], 2);
+    let lines: Vec<_> = rows(&result, "issues")
+        .iter()
+        .map(|issue| &issue["line"])
+        .collect();
+    assert_eq!(lines, [&json!(3), &json!(4)]);
+    let written = read(dir.path(), "features.py");
+    assert!(written.starts_with(
+        "a = s.shift(1).rolling(4).mean()\nb = s.rolling(\"3D\", closed=\"left\").mean()"
+    ));
+}
