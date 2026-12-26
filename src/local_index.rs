@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -21,6 +21,7 @@ use crate::python_ast::resolved_call;
 use crate::python_outline::{ParameterText, function_parameters};
 use crate::recursion_shape::recursion_tags;
 use crate::return_identity::canonical_return_expression;
+use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
 use crate::toml;
 use crate::untangle::inline_expressions;
@@ -71,6 +72,8 @@ pub(crate) struct IndexOptions {
     pub(crate) out: Option<PathBuf>,
     pub(crate) write_vectors: bool,
     pub(crate) visibility: Visibility,
+    /// The folder that every written file must be inside. `None` lets `out` name any folder.
+    pub(crate) confine_to: Option<PathBuf>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -102,6 +105,7 @@ impl IndexOptions {
             self.package.as_deref(),
             self.version.as_deref(),
         )?;
+        check_package_name(&resolved.package)?;
         let scope = self.visibility.resolve(resolved.origin);
         let indexed = index_source_tree(&resolved.source_path, &resolved.package, scope)?;
 
@@ -115,9 +119,16 @@ impl IndexOptions {
                 }
             },
         );
+        let out_file = out_dir.join(format!("{}.json", resolved.package));
+        let code_vec_path = sidecar_code_vectors_path(&out_file);
+        let vec_path = sidecar_vectors_path(&out_file);
+        if let Some(folder) = &self.confine_to {
+            for path in [&out_file, &vec_path, &code_vec_path] {
+                resolve_inside(folder, path)?;
+            }
+        }
         fs::create_dir_all(&out_dir)
             .with_context(|| format!("cannot create {}", out_dir.display()))?;
-        let out_file = out_dir.join(format!("{}.json", resolved.package));
 
         let doc = Index {
             schema_version: INDEX_SCHEMA,
@@ -131,9 +142,7 @@ impl IndexOptions {
         fs::write(&out_file, format!("{payload}\n"))
             .with_context(|| format!("cannot write {}", out_file.display()))?;
 
-        let code_vec_path = sidecar_code_vectors_path(&out_file);
         let (vectors, code_vectors) = if self.write_vectors {
-            let vec_path = sidecar_vectors_path(&out_file);
             write_sidecar_vectors(std::slice::from_ref(&out_file), &vec_path)?;
             write_sidecar_code_vectors(&indexed.code_sources, &code_vec_path, CODE_DIMENSIONS)?;
             (
@@ -177,6 +186,16 @@ impl IndexOptions {
         }
         Ok(ExitCode::SUCCESS)
     }
+}
+
+/// Checks that `package`, which names the index file, is not a path to some other folder.
+fn check_package_name(package: &str) -> Result<()> {
+    let is_file_name = Path::new(package).file_name() == Some(package.as_ref());
+    ensure!(
+        is_file_name && !package.contains(['/', '\\', ':']),
+        "package name `{package}` must not be a path"
+    );
+    Ok(())
 }
 
 fn resolve_target(

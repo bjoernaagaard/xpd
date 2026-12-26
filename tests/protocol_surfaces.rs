@@ -1078,6 +1078,10 @@ fn check_valid_calls(client: &mut McpClient, root: &Path) {
         ("audit", json!({"paths": ["../escape.py"]})),
         ("map", json!({"paths": ["../escape.py"]})),
         ("index", json!({"target": "../escape.py"})),
+        (
+            "index",
+            json!({"target": "local_mod.py", "package": "../../../escape"}),
+        ),
         ("equiv", json!({"scripts": ["../escape.py", "eq_b.py"]})),
     ] {
         let resp = tool_call(client, tool_name, &arguments);

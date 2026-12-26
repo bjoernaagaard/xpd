@@ -978,6 +978,7 @@ fn run_index_cmd(args: IndexCmdArgs, default_format: Format) -> Result<ExitCode>
         out: args.out,
         write_vectors: args.write_vectors,
         visibility,
+        confine_to: None,
     }
     .run(args.format.unwrap_or(default_format))
 }

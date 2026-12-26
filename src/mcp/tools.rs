@@ -1041,6 +1041,7 @@ async fn run_index(
         out: sanitized_out,
         write_vectors: input.write_vectors,
         visibility,
+        confine_to: Some(root_path.clone()),
     };
     run_blocking_or_task(
         if input.background {

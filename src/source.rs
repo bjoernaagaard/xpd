@@ -53,6 +53,37 @@ pub(crate) fn is_test(path: &Path) -> bool {
         || path.components().any(|part| part.as_os_str() == "tests")
 }
 
+/// Resolves `path` against the folder `root`, following symlinks. The last parts of `path` may
+/// not exist yet.
+///
+/// # Errors
+///
+/// Returns an error if the result is outside `root`, or if a symlink on the way leads nowhere.
+pub(crate) fn resolve_inside(root: &Path, path: &Path) -> Result<PathBuf> {
+    let root = fs::canonicalize(root).with_context(|| cannot_read(root))?;
+    let target = root.join(path);
+    let mut existing = target.as_path();
+    let mut missing = Vec::new();
+    while fs::symlink_metadata(existing).is_err() {
+        let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
+            bail!("cannot resolve path '{}'", path.display());
+        };
+        missing.push(name);
+        existing = parent;
+    }
+    let mut resolved = fs::canonicalize(existing)
+        .with_context(|| format!("cannot resolve path '{}'", path.display()))?;
+    resolved.extend(missing.into_iter().rev());
+    if !resolved.starts_with(&root) {
+        bail!(
+            "{} is outside the project root {}. Pass a path inside it.",
+            path.display(),
+            root.display()
+        );
+    }
+    Ok(resolved)
+}
+
 pub(crate) fn cannot_read(path: &Path) -> String {
     format!("cannot read {}", path.display())
 }

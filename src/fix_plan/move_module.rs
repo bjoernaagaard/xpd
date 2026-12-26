@@ -11,6 +11,7 @@ use crate::codemod::files::{
     write_python_files,
 };
 use crate::imports;
+use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
 
 /// Planned text update for one Python file during a module move.
@@ -39,11 +40,7 @@ pub(crate) fn plan_move_module(project_root: &Path, from: &Path, to: &Path) -> R
         "source {} must be a .py module",
         from.display()
     );
-    let to_abs = if to.is_absolute() {
-        to.to_path_buf()
-    } else {
-        std::path::absolute(to)?
-    };
+    let to_abs = resolve_inside(&root, &std::path::absolute(to)?)?;
     ensure!(
         to_abs.extension().and_then(|ext| ext.to_str()) == Some("py"),
         "destination {} must be a .py module",
