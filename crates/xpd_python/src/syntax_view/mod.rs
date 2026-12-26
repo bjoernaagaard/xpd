@@ -9,8 +9,10 @@
 
 mod build;
 mod kinds;
+mod node;
 
 pub use kinds::{SynField, SynKind, field_id, kind_id};
+pub use node::PyNode;
 
 use ruff_python_ast::ModModule;
 use ruff_python_parser::Parsed;

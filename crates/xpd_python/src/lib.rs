@@ -9,6 +9,7 @@
 mod database;
 #[cfg(feature = "semantics")]
 mod flow;
+pub mod query;
 #[cfg(feature = "semantics")]
 mod semantics;
 mod syntax;
@@ -21,6 +22,6 @@ pub use flow::Source;
 #[cfg(feature = "semantics")]
 pub use semantics::{QualifiedName, Reaching, Resolution, Semantics};
 pub use syntax::{parse_python, parses_python, parses_python_cells};
-pub use syntax_view::{SynField, SynKind, SyntaxNode, SyntaxView, field_id, kind_id};
+pub use syntax_view::{PyNode, SynField, SynKind, SyntaxNode, SyntaxView, field_id, kind_id};
 #[cfg(feature = "semantics")]
 pub use ty_python_core::definition::Definition;
