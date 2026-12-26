@@ -2638,7 +2638,6 @@ pub(super) fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option
     }
     let fit_call = stmts[0].named_children().next()?;
     let (est_node, x_tr, y_tr) = parse_fit_call(&fit_call)?;
-    // Cross-validation fits clones and leaves the original estimator unfitted.
     if est_node.kind() != "identifier"
         || matched
             .next_all()
@@ -2685,7 +2684,6 @@ pub(super) fn sklearn_manual_cv_loop(matched: &Node<'_>, source: &str) -> Option
             },
         ]);
     }
-    // cross_val_predict needs each row in exactly one test fold.
     let splitter = iter_expr.field("function")?.field("object")?;
     let ctor = trace_estimator_ctor(&splitter, matched, 0)?;
     if !matches!(
@@ -2840,7 +2838,6 @@ fn rewrite_permutation_importance_loop(
     {
         return None;
     }
-    // importances_mean reports the drop from the baseline, not the shuffled score.
     if appended.kind() != "binary_operator" || appended.field("operator")?.text() != "-" {
         return None;
     }
@@ -3101,7 +3098,6 @@ pub(super) fn sklearn_refit_warm_start(
         return None;
     };
     let for_stmt = matched.ancestors().find(|n| n.kind() == "for_statement")?;
-    // A saved estimator must stay distinct from the one fitted next.
     if value_refs_in_scope(&for_stmt.field("body")?, &var)
         .iter()
         .any(|usage| {
