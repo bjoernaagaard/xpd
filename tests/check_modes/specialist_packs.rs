@@ -205,3 +205,29 @@ fn statsmodels_glm_logged_exposure_respects_shadowed_aliases() {
     );
     assert_eq!(only(&data, "issues")["line"], 12, "{data}");
 }
+
+#[test]
+fn mapie_changes_the_method_and_supplies_only_missing_confidence_in_one_fix() {
+    let source = r#"from mapie.risk_control import MultiLabelClassificationController
+a = MultiLabelClassificationController(f, risk="precision", method="crc")
+b = MultiLabelClassificationController(f, method="ltt", confidence_level=0.8)
+c = MultiLabelClassificationController(f, method="ltt")
+"#;
+    let dir = project("", &[("risk.py", source)]);
+    let result = super::check(
+        dir.path(),
+        &[
+            "risk.py",
+            "--rule",
+            "mapie/risk-control-method",
+            "--fix",
+            "--unsafe-fixes",
+        ],
+    );
+    assert_eq!(result["fixed"], 3);
+    assert!(rows(&result, "issues").is_empty());
+    let written = read(dir.path(), "risk.py");
+    assert!(written.contains(r#"method="ltt", confidence_level=0.9"#));
+    assert!(written.contains(r#"method="rcps", confidence_level=0.8"#));
+    assert!(written.contains(r#"method="rcps", confidence_level=0.9"#));
+}

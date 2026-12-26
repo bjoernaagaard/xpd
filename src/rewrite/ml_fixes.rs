@@ -1907,6 +1907,9 @@ pub(super) fn mapie_refit_per_confidence(
     if for_stmt.field("left")?.text() != level_var {
         return None;
     }
+    if value_refs_in_scope(matched, &level_var).len() != 1 {
+        return None;
+    }
     let iterable = for_stmt.field("right")?;
     let indent = indent_of(source, &for_stmt)?;
     let stmts = block_stmts(&for_stmt.field("body")?);
@@ -1941,6 +1944,9 @@ pub(super) fn mapie_refit_per_confidence(
         fit_lines.push(mid.text().into_owned());
     }
     let (res_lhs, res_rhs) = split_assign_stmt(stmts.last()?)?;
+    if !value_refs_in_scope(&res_rhs, &level_var).is_empty() {
+        return None;
+    }
     let parsed = MapieLoop {
         for_stmt,
         ctor: matched,

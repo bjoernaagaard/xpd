@@ -57,7 +57,7 @@
     "name": "mapie/refit-per-confidence-level#1",
     "rule": "mapie/refit-per-confidence-level",
     "cause": "hoisting across rebinding",
-    "fixed": false,
+    "fixed": true,
     "input": "from mapie.regression import SplitConformalRegressor\ndef f(est, X, y, Xt, levels):\n    out = {}\n    for c in levels:\n        m = SplitConformalRegressor(est, confidence_level=c, prefit=c > 0.9)\n        m.fit(X, y)\n        m.conformalize(X, y)\n        out[c] = m.predict_interval(Xt)[1][:, :, 0]\n    return out\n",
     "buggy": "from mapie.regression import SplitConformalRegressor\ndef f(est, X, y, Xt, levels):\n    out = {}\n    levels_2 = list(levels)\n    m = SplitConformalRegressor(est, confidence_level=levels_2, prefit=c > 0.9)\n    m.fit(X, y)\n    m.conformalize(X, y)\n    y_intervals = m.predict_interval(Xt)[1]\n    for i, c in enumerate(levels_2):\n        out[c] = y_intervals[:, :, i]\n    return out\n",
     "correct": null
