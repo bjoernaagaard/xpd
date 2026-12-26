@@ -3069,6 +3069,68 @@ mod tests {
     }
 
     #[test]
+    fn index_refuses_a_package_name_that_is_a_path() {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path().join("project");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("mod.py"), "def total(items): ...\n").unwrap();
+        let absolute = dir.path().join("escape").display().to_string();
+        for package in [
+            "../../../escape",
+            absolute.as_str(),
+            "..",
+            "",
+            "a/b",
+            "a\\b",
+        ] {
+            let opts = IndexOptions {
+                target: "mod.py".to_owned(),
+                package: Some(package.to_owned()),
+                version: None,
+                out: None,
+                write_vectors: false,
+                visibility: Visibility::Auto,
+                confine_to: None,
+            };
+            let error = opts.run_in(&root).unwrap_err().to_string();
+            assert!(error.contains("must not be a path"), "{package}: {error}");
+        }
+        assert!(!root.join(".xpd").exists());
+        assert!(!dir.path().join("escape.json").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn confined_index_refuses_links_that_leave_the_folder() {
+        use std::os::unix::fs::symlink;
+
+        for linked in [".xpd/indexes", ".xpd/indexes/mod.json"] {
+            for target in ["outside", "missing"] {
+                let dir = TempDir::new().unwrap();
+                let root = dir.path().join("project");
+                let outside = dir.path().join("outside");
+                std::fs::create_dir_all(&outside).unwrap();
+                let link = root.join(linked);
+                std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+                std::fs::write(root.join("mod.py"), "def total(items): ...\n").unwrap();
+                symlink(dir.path().join(target), &link).unwrap();
+                let opts = IndexOptions {
+                    target: "mod.py".to_owned(),
+                    package: None,
+                    version: None,
+                    out: None,
+                    write_vectors: false,
+                    visibility: Visibility::Auto,
+                    confine_to: Some(root.clone()),
+                };
+                assert!(opts.run_in(&root).is_err(), "{linked} -> {target}");
+                assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+                assert!(!dir.path().join("missing").exists());
+            }
+        }
+    }
+
+    #[test]
     fn reindex_without_write_vectors_prunes_stale_code_vectors_and_keeps_fresh() {
         let dir = TempDir::new().unwrap();
         let pkg_dir = dir.path().join("pkg");
@@ -3091,6 +3153,7 @@ mod tests {
             out: Some(out_dir.clone()),
             write_vectors: false,
             visibility: Visibility::Auto,
+            confine_to: None,
         };
         opts.run_in(dir.path()).unwrap();
         let json_path = out_dir.join("pkg.json");

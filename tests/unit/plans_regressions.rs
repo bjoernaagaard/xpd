@@ -467,3 +467,50 @@ fn s2_12_pep508_direct_url_and_parenthesized_requirements_normalize() {
         .expect("add normalized keep-me");
     assert_eq!(unchanged_keep, pyproject);
 }
+
+#[test]
+fn module_move_outside_the_project_writes_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let root = fs::canonicalize(dir.path())
+        .expect("canonical root")
+        .join("project");
+    fs::create_dir_all(root.join("pkg")).expect("create pkg");
+    let init = root.join("pkg/__init__.py");
+    let module = root.join("pkg/utils.py");
+    let source = "def row_count(rows):\n    return len(rows) + 1\n";
+    fs::write(&init, "").expect("write __init__");
+    fs::write(&module, source).expect("write utils.py");
+    let session = Session::with_rules(
+        root.clone(),
+        None,
+        vec!["python/vague-module-name".to_owned()],
+    );
+    let paths = vec![PathBuf::from("pkg")];
+    let planned = session.plan(&paths).expect("plan");
+    let plan = planned.plans.first().expect("a module move plan");
+    let apply = |new_path: &str| {
+        let bundle = AnswerBundle {
+            answers: vec![PlanAnswer {
+                plan_id: plan.plan_id.clone(),
+                file_sha256: Some(plan.file_sha256.clone()),
+                params: BTreeMap::from([("new_path".to_owned(), json!(new_path))]),
+            }],
+        };
+        session.apply_plan(&paths, &bundle)
+    };
+
+    let error = apply("../outside/deep/rows.py").expect_err("a path outside the project");
+    assert!(
+        format!("{error:#}").contains("outside the project root"),
+        "{error:#}"
+    );
+    assert!(!dir.path().join("outside").exists());
+    assert_eq!(fs::read_to_string(&module).expect("read utils.py"), source);
+
+    let report = apply("pkg/deep/rows.py").expect("a path inside the project");
+    assert_eq!(
+        report.moved,
+        [("pkg/utils.py".to_owned(), "pkg/deep/rows.py".to_owned())]
+    );
+    assert!(!module.exists() && root.join("pkg/deep/rows.py").is_file());
+}

@@ -4,7 +4,7 @@
 //! whether configured via `--root` / `XPD_MCP_ROOT`, client roots (`XPD_MCP_USE_CLIENT_ROOTS`),
 //! or the working directory.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use rmcp::RoleServer;
@@ -12,6 +12,7 @@ use rmcp::model::{InputRequiredResult, InputResponses};
 use rmcp::service::RequestContext;
 
 use super::client_roots;
+use crate::source::resolve_inside;
 
 /// Canonicalized project directory bounding all local file reads and writes.
 #[derive(Debug, Clone)]
@@ -49,18 +50,8 @@ impl ProjectRoot {
     ///
     /// Returns an error if `raw` escapes the project root or cannot be canonicalized.
     pub(crate) fn relative_inside(&self, raw: &str) -> Result<String> {
-        let candidate = if Path::new(raw).is_absolute() {
-            PathBuf::from(raw)
-        } else {
-            self.path.join(raw)
-        };
-        let normalized = canonicalize_allowing_missing(&candidate)?;
-        let Ok(rel) = normalized.strip_prefix(&self.path) else {
-            bail!(
-                "{raw} is outside the project root {}. Pass a path inside it.",
-                self.path.display()
-            );
-        };
+        let resolved = resolve_inside(&self.path, Path::new(raw))?;
+        let rel = resolved.strip_prefix(&self.path)?;
         if rel.as_os_str().is_empty() {
             return Ok(".".to_owned());
         }
@@ -122,34 +113,4 @@ impl ProjectPolicy {
             Self::ClientRoots => client_roots::resolve(context, input_responses).await,
         }
     }
-}
-
-fn canonicalize_allowing_missing(path: &Path) -> Result<PathBuf> {
-    if let Ok(canon) = path.canonicalize() {
-        return Ok(canon);
-    }
-    let mut existing = path.to_path_buf();
-    let mut tail: Vec<std::ffi::OsString> = Vec::new();
-    while !existing.exists() {
-        let Some(name) = existing.file_name() else {
-            bail!("xpd-mcp: cannot resolve path '{}'", path.display());
-        };
-        tail.push(name.to_os_string());
-        if !existing.pop() {
-            bail!("xpd-mcp: cannot resolve path '{}'", path.display());
-        }
-    }
-    let mut resolved = existing
-        .canonicalize()
-        .with_context(|| format!("xpd-mcp: cannot canonicalize '{}'", existing.display()))?;
-    for part in tail.into_iter().rev() {
-        match Path::new(&part).components().next() {
-            Some(Component::ParentDir) => {
-                resolved.pop();
-            }
-            Some(Component::CurDir) | None => {}
-            _ => resolved.push(part),
-        }
-    }
-    Ok(resolved)
 }

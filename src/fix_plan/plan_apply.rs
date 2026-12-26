@@ -29,7 +29,7 @@ use crate::rewrite::call_edit::{
     insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
 use crate::rewrite::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
-use crate::source::File;
+use crate::source::{File, resolve_inside};
 use crate::syntax::{self, Node, Root};
 use crate::text_edit::Replacement;
 use crate::workspace::Workspace;
@@ -179,7 +179,7 @@ fn plan_python_answer(
     let spec = spec_resolver.resolve(&disk, item, source, &tree)?;
     if matches!(spec, FixPlanSpec::RenameModule) {
         let target_rel = required_str(answer, "new_path")?;
-        let target_abs = root.join(target_rel);
+        let target_abs = resolve_inside(root, Path::new(target_rel))?;
         batch.pending_moves.push((disk, target_abs));
         return Ok(());
     }
@@ -294,14 +294,16 @@ fn apply_pending_moves(
         let touched = plan.updates.len() + 1;
         apply_move_plan(&mut plan)?;
         files_changed += touched;
-        let rel_from = from
+        let rel_from = plan
+            .from_abs
             .strip_prefix(&plan.root)
-            .unwrap_or(&from)
+            .unwrap_or(&plan.from_abs)
             .to_string_lossy()
             .replace('\\', "/");
-        let rel_to = to
+        let rel_to = plan
+            .to_abs
             .strip_prefix(&plan.root)
-            .unwrap_or(&to)
+            .unwrap_or(&plan.to_abs)
             .to_string_lossy()
             .replace('\\', "/");
         moved.push((rel_from, rel_to));
