@@ -36,7 +36,6 @@ pub(super) struct GoFileFacts {
     pub(super) build_ignored: bool,
     pub(super) has_init: bool,
     pub(super) definitions: Vec<GoDefinition>,
-    pub(super) type_names: HashSet<String>,
     pub(super) method_refs: HashMap<String, HashSet<String>>,
     pub(super) top_level_mentions: HashSet<String>,
     pub(super) directive_roots: HashSet<String>,
@@ -65,7 +64,6 @@ pub(super) fn extract_facts(path: &Path, text: &str, root: &Root) -> GoFileFacts
         build_ignored,
         has_init: false,
         definitions: Vec::new(),
-        type_names: HashSet::new(),
         method_refs: HashMap::new(),
         top_level_mentions: HashSet::new(),
         directive_roots: HashSet::new(),
@@ -129,7 +127,6 @@ fn collect_top_level_items(source: &Node<'_>, facts: &mut GoFileFacts) {
                         continue;
                     };
                     let name = name_node.text().into_owned();
-                    facts.type_names.insert(name.clone());
                     let mut references = HashSet::new();
                     collect_go_refs(&spec, Some(name_node.node_id()), &mut references);
                     facts.definitions.push(GoDefinition {

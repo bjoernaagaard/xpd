@@ -1,22 +1,23 @@
 //! Directed Python module import graph, Tarjan cycle detection, and orphan/facade/single-use checks.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::imports::ImportScope;
 use crate::repo_tree::FindingPlace;
 
+use super::dependency_cycles::dependency_cycles;
 use super::python_facts::{SurveyedModule, is_init_py};
 use super::symbol_reach::ProjectSymbolIndex;
 use super::{Finding, UntangleKind};
 use crate::zones::{EntryPoints, Zone};
 
 /// Minimum lines before a module with zero importers is flagged as orphaned.
-const ORPHANED_MIN_LOC: usize = 10;
+pub(super) const ORPHANED_MIN_LOC: usize = 10;
 /// Minimum lines for a single-use helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MIN_LOC: usize = 20;
+pub(super) const SINGLE_USE_MIN_LOC: usize = 20;
 /// Maximum lines for a single-use helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MAX_LOC: usize = 300;
+pub(super) const SINGLE_USE_MAX_LOC: usize = 300;
 
 /// One resolved import edge between two surveyed modules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,12 +96,10 @@ impl<'m> ModuleImportGraph<'m> {
         &self.imports[module]
     }
 
-    /// Indices of surveyed modules imported by `module`.
     pub(super) fn imported_indices(&self, module: usize) -> Vec<usize> {
         self.imports[module].keys().copied().collect()
     }
 
-    /// Indices of surveyed modules that import `module`.
     pub(super) fn importer_indices(&self, module: usize) -> &[usize] {
         &self.importers[module]
     }
@@ -129,33 +128,19 @@ impl<'m> ModuleImportGraph<'m> {
 
     /// Strongly connected eager import cycles as sorted module index groups.
     pub(super) fn cycle_groups(&self) -> Vec<Vec<usize>> {
-        let mut state = Tarjan {
-            imports: &self.eager_imports,
-            order: vec![None; self.modules.len()],
-            low: vec![0; self.modules.len()],
-            stack: Vec::new(),
-            on_stack: vec![false; self.modules.len()],
-            next: 0,
-            parts: Vec::new(),
-        };
-        for module in 0..self.modules.len() {
-            if state.order[module].is_none() {
-                state.visit(module);
-            }
-        }
-        state
-            .parts
+        let edges: BTreeSet<(usize, usize)> = self
+            .eager_imports
+            .iter()
+            .enumerate()
+            .flat_map(|(from, targets)| targets.keys().map(move |&to| (from, to)))
+            .collect();
+        dependency_cycles(self.modules.len(), &edges)
             .into_iter()
             .filter(|part| {
-                part.len() > 1
-                    && !part.iter().all(|&module| {
-                        let zone = self.modules[module].facts.zone;
-                        zone == Zone::Test || zone.is_generated_or_vendor()
-                    })
-            })
-            .map(|mut part| {
-                part.sort_unstable();
-                part
+                !part.iter().all(|&module| {
+                    let zone = self.modules[module].facts.zone;
+                    zone == Zone::Test || zone.is_generated_or_vendor()
+                })
             })
             .collect()
     }
@@ -303,52 +288,6 @@ impl<'m> ModuleImportGraph<'m> {
             });
         }
         findings
-    }
-}
-
-/// Tarjan's search for the strongly connected parts of the import graph.
-struct Tarjan<'g> {
-    imports: &'g [BTreeMap<usize, usize>],
-    order: Vec<Option<usize>>,
-    low: Vec<usize>,
-    stack: Vec<usize>,
-    on_stack: Vec<bool>,
-    next: usize,
-    parts: Vec<Vec<usize>>,
-}
-
-impl Tarjan<'_> {
-    fn visit(&mut self, module: usize) {
-        let order = self.next;
-        self.next += 1;
-        self.order[module] = Some(order);
-        self.low[module] = order;
-        self.stack.push(module);
-        self.on_stack[module] = true;
-        let imports = self.imports;
-        for &imported in imports[module].keys() {
-            match self.order[imported] {
-                None => {
-                    self.visit(imported);
-                    self.low[module] = self.low[module].min(self.low[imported]);
-                }
-                Some(seen) if self.on_stack[imported] => {
-                    self.low[module] = self.low[module].min(seen);
-                }
-                Some(_) => {}
-            }
-        }
-        if self.low[module] == order {
-            let mut part = Vec::new();
-            while let Some(member) = self.stack.pop() {
-                self.on_stack[member] = false;
-                part.push(member);
-                if member == module {
-                    break;
-                }
-            }
-            self.parts.push(part);
-        }
     }
 }
 
