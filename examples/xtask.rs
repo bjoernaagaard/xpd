@@ -110,6 +110,21 @@ enum XtaskCommand {
     CheckRuleAdmission,
     /// Check that every workspace crate depends only on workspace crates of lower layers.
     CheckLayers,
+    /// Run all repository self-check gates in a single binary invocation.
+    Gate {
+        /// Skip the semantic search ranking check (`xpd find --check indexes/questions.json`).
+        #[arg(long)]
+        skip_find: bool,
+    },
+    /// Compare a release build against the SHA-cached baseline binary using paired runs.
+    Perf {
+        /// Prebuilt baseline binary to compare against instead of the SHA-cached `BASE_REV`.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        /// Build the candidate with `--profile perf` (`lto = false`) for faster local iteration.
+        #[arg(long)]
+        fast: bool,
+    },
     /// Verify that rule fixes produce valid code and converge in memory.
     VerifyFixes(xpd::verify_fixes::Args),
 }
@@ -202,6 +217,8 @@ fn main() -> Result<()> {
         }
         XtaskCommand::CheckRuleAdmission => check_rule_admission(),
         XtaskCommand::CheckLayers => check_layers(),
+        XtaskCommand::Gate { skip_find } => run_gate(skip_find),
+        XtaskCommand::Perf { baseline, fast } => run_perf(baseline.as_deref(), fast),
         XtaskCommand::VerifyFixes(args) => {
             if let Some(jobs) = args.jobs {
                 let _ = rayon::ThreadPoolBuilder::new()
@@ -249,6 +266,69 @@ fn check_layers() -> Result<()> {
         violations.join("\n  ")
     );
     println!("crate layers: {} crates, 0 violations", packages.len());
+    Ok(())
+}
+
+/// Runs the repository self-check gates in one process and then checks semantic search ranking.
+fn run_gate(skip_find: bool) -> Result<()> {
+    let root = repo_root()?;
+    check_layers()?;
+    pack_tools::check_preprocessing(Path::new(pack_tools::PREPROCESSING_INVENTORY), None)?;
+    pack_tools::check_workflow_roles(Path::new(pack_tools::WORKFLOW_ROLES_INVENTORY))?;
+    check_rule_admission()?;
+    let code = xpd::verify_fixes::Args::for_samples_gate().run_cli()?;
+    ensure!(
+        code == std::process::ExitCode::SUCCESS,
+        "verify-fixes samples --unsafe-fixes --verify-plans failed"
+    );
+    if !skip_find {
+        build_xpd_binary(&root)?;
+        let target_dir =
+            std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+        let xpd_bin = target_dir.join("debug/xpd");
+        let mut cmd = Command::new(&xpd_bin);
+        cmd.args(["find", "--check", "indexes/questions.json"])
+            .current_dir(&root);
+        if std::env::var_os("XPD_EMBED_THREADS").is_none() {
+            cmd.env("XPD_EMBED_THREADS", "4");
+        }
+        let status = cmd
+            .status()
+            .with_context(|| format!("cannot run {}", xpd_bin.display()))?;
+        ensure!(status.success(), "xpd find --check failed ({status})");
+    }
+    Ok(())
+}
+
+/// Builds the candidate binary and runs the paired performance budget gate against the cached baseline.
+fn run_perf(baseline: Option<&Path>, fast: bool) -> Result<()> {
+    let root = repo_root()?;
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut build = Command::new(&cargo);
+    build.current_dir(&root).args(["build", "--locked"]);
+    let profile_dir = if fast {
+        build.args(["--profile", "perf"]);
+        "perf"
+    } else {
+        build.arg("--release");
+        "release"
+    };
+    build.args(["--bin", "xpd"]);
+    let status = build.status().context("cannot run cargo build")?;
+    ensure!(status.success(), "cargo build failed ({status})");
+
+    let target_dir =
+        std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from);
+    let candidate = target_dir.join(profile_dir).join("xpd");
+    let mut perf = Command::new("python3");
+    perf.current_dir(&root)
+        .arg(".github/scripts/check_perf_budget.py")
+        .arg(&candidate);
+    if let Some(base) = baseline {
+        perf.arg("--baseline").arg(base);
+    }
+    let status = perf.status().context("cannot run check_perf_budget.py")?;
+    ensure!(status.success(), "check_perf_budget.py failed ({status})");
     Ok(())
 }
 
@@ -578,7 +658,7 @@ fn build_xpd_binary(root: &Path) -> Result<()> {
     }
     run_checked_command(
         "cargo",
-        &["build", "--quiet", "--bin", "xpd"],
+        &["build", "--locked", "--quiet", "--bin", "xpd"],
         root,
         "cargo build",
     )

@@ -1162,6 +1162,20 @@ fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
 }
 
 impl Args {
+    /// Builds the full-sample verification arguments used by `xtask gate`.
+    #[must_use]
+    pub fn for_samples_gate() -> Self {
+        Self {
+            paths: vec![PathBuf::from("samples")],
+            unsafe_fixes: true,
+            verify_plans: true,
+            rules: Vec::new(),
+            config: None,
+            format: None,
+            jobs: None,
+        }
+    }
+
     /// Runs in-memory fix verification using terminal-aware default output formatting.
     pub fn run_cli(self) -> Result<ExitCode> {
         use std::io::IsTerminal as _;
