@@ -1,6 +1,6 @@
 //! The compiled rules against ast-grep.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use bit_set::BitSet;
@@ -44,19 +44,20 @@ fn compare_files(files: &[(PathBuf, String)]) -> Comparison {
         .par_iter()
         .map_init(Scratch::default, |scratch, (path, source)| {
             let packs = packs_for_sample(path, &samples_root, source);
-            let expected: BTreeSet<Hit> = reference
-                .hits_for_packs(source, &packs)
-                .into_iter()
-                .collect();
-            let found = compiled_hits_for_packs(source, &packs, scratch);
+            let expected = reference.hits_for_packs(source, &packs);
             let hits = expected.len();
-            let found: BTreeSet<Hit> = found.into_iter().collect();
-            let missing = expected.difference(&found).map(|hit| ("missing", hit));
-            let extra = found.difference(&expected).map(|hit| ("extra", hit));
-            let differences: Vec<String> = missing
-                .chain(extra)
-                .map(|(side, hit)| {
-                    let line = source[..hit.start].lines().count();
+            let mut balance: BTreeMap<Hit, i32> = BTreeMap::new();
+            for hit in expected {
+                *balance.entry(hit).or_default() -= 1;
+            }
+            for hit in compiled_hits_for_packs(source, &packs, scratch) {
+                *balance.entry(hit).or_default() += 1;
+            }
+            let differences: Vec<String> = (balance.iter())
+                .filter(|(_, count)| **count != 0)
+                .map(|(hit, count)| {
+                    let side = if *count < 0 { "missing" } else { "extra" };
+                    let line = corpus::line_of(source, hit.start);
                     format!("{side} {}:{line} {hit:?}", path.display())
                 })
                 .collect();

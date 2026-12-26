@@ -31,8 +31,9 @@ fn differences(files: &[(PathBuf, String)]) -> (usize, usize, Vec<String>) {
                 node.as_ref()
                     .map_or("nothing".to_owned(), ToString::to_string)
             });
-            let at = difference.grammar.as_ref().map_or(0, |node| node.start);
-            let line = text[..at].lines().count();
+            let at = (difference.grammar.as_ref().or(difference.view.as_ref()))
+                .map_or(0, |node| node.start);
+            let line = corpus::line_of(text, at);
             Some(format!("{}:{line}: {grammar} / {view}", path.display()))
         })
         .collect();

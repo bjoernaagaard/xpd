@@ -135,9 +135,11 @@ fn facts_answer_within_the_limits() {
     let host = FactsHost::new(&corpus::repository());
     let samples = corpus::samples();
     let only = |name: &str| -> Vec<_> {
-        (samples.iter().filter(|(path, _)| path.ends_with(name)))
+        let files: Vec<_> = (samples.iter().filter(|(path, _)| path.ends_with(name)))
             .cloned()
-            .collect()
+            .collect();
+        assert!(!files.is_empty(), "{name} is missing");
+        files
     };
     let chaining = only("samples/pandas/chaining.py");
     let good = TIMED.then(|| only("samples/good.py"));

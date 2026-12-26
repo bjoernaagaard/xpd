@@ -49,6 +49,9 @@ pub(crate) struct OpenUtility {
     utility: Utility,
     /// Set when the utility refers to itself.
     call: Option<CallId>,
+    /// The utilities that were lowered while this one was open. They can hold a call of it, which
+    /// leads nowhere when this one fails.
+    inner: Vec<Utility>,
     binds: bool,
 }
 
@@ -468,16 +471,30 @@ impl Compiler {
         self.open.push(OpenUtility {
             utility,
             call: None,
+            inner: Vec::new(),
             binds,
         });
         let op = lower(self);
-        let open = self.open.pop().expect("this call pushed a utility");
-        let op = op?;
-        if let Some(call) = open.call {
-            self.shared.program.calls[call.index()] = op;
+        let mut open = self.open.pop().expect("this call pushed a utility");
+        match (&op, open.call) {
+            (Ok(op), call) => {
+                if let Some(call) = call {
+                    self.shared.program.calls[call.index()] = *op;
+                }
+                self.utilities.insert(open.utility.clone(), *op);
+                open.inner.push(open.utility);
+            }
+            (Err(_), Some(_)) => {
+                for utility in open.inner.drain(..) {
+                    self.utilities.remove(&utility);
+                }
+            }
+            (Err(_), None) => {}
         }
-        self.utilities.insert(open.utility, op);
-        Ok(op)
+        if let Some(around) = self.open.last_mut() {
+            around.inner.extend(open.inner);
+        }
+        op
     }
 }
 
@@ -486,6 +503,38 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::{Compiled, RuleSource};
+
+    #[test]
+    fn a_utility_that_needs_an_unsupported_one_is_unsupported() {
+        let inner_first = json!({"kind": "call", "has": {"matches": "B"}});
+        let relaxed = json!({"pattern": {"context": "f()", "strictness": "relaxed"}});
+        let utilities = Utilities::new(
+            "project",
+            [
+                json!({"id": "A", "rule": {"any": [inner_first, relaxed]}}),
+                json!({"id": "B", "rule": {"kind": "argument_list", "has": {"matches": "A"}}}),
+            ],
+        );
+        for order in [["A", "B"], ["B", "A"]] {
+            let mut compiler = Compiler::default();
+            for name in order {
+                let document =
+                    json!({"language": "Python", "rule": {"kind": "call", "matches": name}});
+                let compiled = compiler.add(RuleSource {
+                    pack: "p",
+                    rule: name,
+                    position: 0,
+                    document: &document,
+                    utilities: &utilities,
+                });
+                assert!(
+                    matches!(compiled, Compiled::Unsupported(_)),
+                    "{name} in {order:?}: {compiled:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn positions_read_as_in_css() {
