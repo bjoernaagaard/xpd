@@ -1,4 +1,4 @@
-These names and arguments were removed in pandas 3, so the code raises. Use the replacement that the example and the table show.
+Pandas 3 raises an error when code uses a name or argument it removed. Use the replacement that the example and the table show.
 
 ```diff lang="python"
 -filled = df["load"].fillna(method="ffill")

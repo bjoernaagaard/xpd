@@ -1,4 +1,4 @@
-These calls rely on a default that warns on SciPy 1.18.1 because it will change. Pass the argument that the message names, with the value you mean.
+SciPy 1.18.1 warns when a call relies on a default that will change. Pass the argument that the message names, with the value you mean.
 
 ```diff lang="python"
 -x, info = gmres(A, b, callback=log)
