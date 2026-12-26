@@ -199,9 +199,10 @@ fn rewrite_subscript_for_one(sub: &Node<'_>) -> Option<Replacement> {
 fn bool_literal(node: &Node<'_>) -> Option<bool> {
     let mut cur = node.clone();
     while cur.kind() == "parenthesized_expression" {
-        cur = cur
+        let next = cur
             .named_children()
             .find(|child| child.kind() != "comment")?;
+        cur = next;
     }
     match cur.kind().as_ref() {
         "true" => Some(true),
