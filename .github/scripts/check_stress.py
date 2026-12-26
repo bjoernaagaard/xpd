@@ -2,6 +2,7 @@
 
 import os
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -61,7 +62,11 @@ def main():
         result = stress["run_repo_behavioral"](Path(sys.argv[1]).absolute(), target, 1)
         if result["regressions"] != 1:
             problems.append("missed loss of passing test")
-        for executable in ("/usr/bin/false", "/usr/bin/true", "/usr/bin/echo"):
+        for name in ("false", "true", "echo"):
+            executable = shutil.which(name)
+            if executable is None:
+                problems.append(f"missing {name} executable")
+                continue
             try:
                 stress["run_repo_behavioral"](Path(executable), target, 1)
             except (ValueError, RuntimeError):

@@ -270,9 +270,12 @@ fn write_positions(node: PyNode<'_>) -> (usize, Option<usize>) {
     }
 }
 
+/// Maximum literal `.head(n)` / `.tail(n)` row count flagged by `materialized-for-one`.
+pub const HEAD_TAIL_MAX: usize = 20;
+
 /// Literal non-negative row count passed to `.head(...)` or `.tail(...)`, defaulting to 5 when
 /// called with no arguments. Returns `None` for non-literal, negative, or unrecognized counts.
-fn head_tail_count(args: PyNode<'_>) -> Option<usize> {
+pub fn head_tail_count(args: PyNode<'_>) -> Option<usize> {
     let mut non_comment = args
         .named_children()
         .filter(|child| child.kind() != SynKind::Comment);
@@ -879,7 +882,7 @@ impl<'a, 't> Function<'a, 't> {
                 && let Some(args) = node.field(SynField::Arguments)
             {
                 if let Some(count) = head_tail_count(args)
-                    && count <= 20
+                    && count <= HEAD_TAIL_MAX
                 {
                     found.push(self.materialized_finding(
                         *node,

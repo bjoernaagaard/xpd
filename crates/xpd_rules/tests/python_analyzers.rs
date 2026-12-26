@@ -218,6 +218,18 @@ fn one_element_needs_no_sorted_copy() {
             "def f(df, k):\n    return df.sort_values('a').head(n=k)\n",
             vec![],
         ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(k=2)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(2, 3)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(True)\n",
+            vec![],
+        ),
     ] {
         assert_eq!(optimized(source), expected, "{source}");
     }
@@ -240,6 +252,14 @@ fn one_element_needs_no_sorted_copy() {
         ),
         (
             "def f(df):\n    return df.sort_values('a').head(n=10)\n",
+            "only to keep 10 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(n=2)\n",
+            "only to keep 2 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head((10))\n",
             "only to keep 10 rows",
         ),
         (

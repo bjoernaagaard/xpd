@@ -408,7 +408,7 @@ class BehavioralTarget:
 def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> dict:
     """Compare pytest outcomes before and after two-pass `xpd check --fix --unsafe-fixes`."""
     with tempfile.TemporaryDirectory(prefix="xpd-behavior-") as directory:
-        repo = Path(directory) / "source"
+        repo = Path(directory).resolve() / "source"
         copy_source(target.repo, repo)
         if not target.src_args or any(
             not (repo / path).resolve().is_relative_to(repo) or not (repo / path).exists()
