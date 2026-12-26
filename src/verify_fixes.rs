@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
+mod single;
+
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 
@@ -47,6 +49,8 @@ enum Kind {
     PassLimit,
     Parse,
     Idempotence,
+    Rejected,
+    UnusedFollowUp,
     PlanApply,
     PlanNotCleared,
     UnfixedRule,
@@ -67,6 +71,7 @@ struct FileResult {
     by_rule: BTreeMap<String, usize>,
     plans_verified: usize,
     brief_plans: usize,
+    follow_ups: BTreeMap<single::Pair, usize>,
     failures: Vec<Failure>,
 }
 
@@ -143,6 +148,7 @@ fn verify_file(
             "{} changed on disk during fix verification",
             disk.display()
         );
+        single::verify(file, original, cache, settings, allowed, &mut result);
     }
     Ok(Some(result))
 }
@@ -551,6 +557,11 @@ struct Report {
     pass_limit_failures: usize,
     parse_failures: usize,
     idempotence_failures: usize,
+    rejected_failures: usize,
+    unused_follow_up_failures: usize,
+    follow_ups: usize,
+    #[serde(skip)]
+    seen_follow_ups: std::collections::BTreeSet<single::Pair>,
     plan_failures: usize,
     plan_not_cleared_failures: usize,
     unfixed_rule_failures: usize,
@@ -567,6 +578,8 @@ impl Report {
             Kind::PassLimit => self.pass_limit_failures += 1,
             Kind::Parse => self.parse_failures += 1,
             Kind::Idempotence => self.idempotence_failures += 1,
+            Kind::Rejected => self.rejected_failures += 1,
+            Kind::UnusedFollowUp => self.unused_follow_up_failures += 1,
             Kind::PlanApply => self.plan_failures += 1,
             Kind::PlanNotCleared => self.plan_not_cleared_failures += 1,
             Kind::UnfixedRule => self.unfixed_rule_failures += 1,
@@ -585,6 +598,10 @@ impl Report {
             *self.by_rule.entry(id).or_default() += count;
             self.total_fixes += count;
         }
+        for (pair, count) in file.follow_ups {
+            self.follow_ups += count;
+            self.seen_follow_ups.insert(pair);
+        }
         for failure in file.failures {
             self.push_failure(failure);
         }
@@ -592,11 +609,12 @@ impl Report {
 
     fn print_text(&self) {
         println!(
-            "{} files scanned, {} modified in memory, {} fixes from {} rules, {} plans verified ({} brief) in {} ms",
+            "{} files scanned, {} modified in memory, {} fixes from {} rules, {} known follow-up findings, {} plans verified ({} brief) in {} ms",
             self.files_scanned,
             self.files_modified,
             self.total_fixes,
             self.by_rule.len(),
+            self.follow_ups,
             self.plans_verified,
             self.brief_plans,
             self.elapsed_ms
@@ -605,10 +623,12 @@ impl Report {
             println!("{id}: {count}");
         }
         println!(
-            "Failures: {} pass limit, {} parse, {} idempotence, {} plan, {} plan not cleared, {} unfixed rule, {} dead zone, {} dual mode",
+            "Failures: {} pass limit, {} parse, {} idempotence, {} wrong alone, {} unused follow-up, {} plan, {} plan not cleared, {} unfixed rule, {} dead zone, {} dual mode",
             self.pass_limit_failures,
             self.parse_failures,
             self.idempotence_failures,
+            self.rejected_failures,
+            self.unused_follow_up_failures,
             self.plan_failures,
             self.plan_not_cleared_failures,
             self.unfixed_rule_failures,
@@ -673,6 +693,9 @@ fn verify_workflow_pack(
         result.modified |= wf_res.modified;
         for (rule, count) in wf_res.by_rule {
             *result.by_rule.entry(rule).or_default() += count;
+        }
+        for (pair, count) in wf_res.follow_ups {
+            *result.follow_ups.entry(pair).or_default() += count;
         }
         result.failures.extend(wf_res.failures);
     }
@@ -1244,6 +1267,10 @@ impl Args {
         if self.unsafe_fixes && run_workflow_checks {
             verify_workspace_targets(&workspace, &session.root, &self.paths, plans, &mut report)?;
             verify_harden_non_python(&workspace, &session.root, &self.paths, allowed, &mut report)?;
+        }
+        let checks_all_samples = self.paths == [PathBuf::from("samples")];
+        if self.unsafe_fixes && run_workflow_checks && checks_all_samples {
+            single::report_unused(&mut report);
         }
         report
             .failures
