@@ -1,0 +1,6 @@
+id: pandas-import
+language: python
+rule:
+  any:
+    - { kind: import_statement, regex: '^import\s+pandas(\s|\.|,|$)' }
+    - { kind: import_from_statement, has: { field: module_name, regex: '^pandas(\.|$)' } }

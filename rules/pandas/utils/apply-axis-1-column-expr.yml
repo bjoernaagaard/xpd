@@ -1,0 +1,35 @@
+id: apply-axis-1-column-expr
+language: python
+rule:
+  all:
+    - any:
+        - pattern: '$DF.apply(lambda $R: $BODY, axis=1)'
+        - pattern: '$DF.apply(lambda $R: $BODY, axis="columns")'
+        - pattern: "$DF.apply(lambda $R: $BODY, axis='columns')"
+    - has: { field: function, has: { field: object, any: [{ kind: identifier }, { kind: subscript }, { kind: attribute }] } }
+    - has:
+        field: arguments
+        has:
+          kind: lambda
+          has:
+            field: body
+            kind: binary_operator
+            all:
+              - has: { stopBy: end, pattern: '$R[$C]' }
+              - not:
+                  has:
+                    stopBy: end
+                    not:
+                      any:
+                        - kind: binary_operator
+                        - kind: unary_operator
+                        - kind: parenthesized_expression
+                        - kind: integer
+                        - kind: float
+                        - kind: string
+                        - kind: string_start
+                        - kind: string_content
+                        - kind: string_end
+                        - { kind: subscript, pattern: '$R[$COL]', has: { field: subscript, kind: string } }
+                        - { kind: identifier, pattern: $R, inside: { kind: subscript, field: value, has: { field: subscript, kind: string } } }
+                        - regex: '^(\+|-|\*|/|//|%|\*\*|\(|\)|\[|\])$'

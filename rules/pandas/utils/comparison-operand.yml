@@ -1,0 +1,13 @@
+id: comparison-operand
+language: python
+rule:
+  inside:
+    any:
+      - kind: binary_operator
+      - kind: unary_operator
+      - kind: boolean_operator
+      - kind: not_operator
+      - kind: comparison_operator
+      - kind: attribute
+      - kind: subscript
+      - kind: await

@@ -6,45 +6,7 @@ rule:
   pattern: "lambda $X: $X.$R()"
   matches: function-argument
 constraints:
-  R: { regex: ^(min|max|median|count|nunique)$ }
-utils:
-  reducer-call:
-    kind: call
-    has: { field: function, regex: '\.(agg|aggregate|transform)$' }
-    not: { has: { field: function, regex: '\.(rolling|expanding|ewm|resample)\(' } }
-  function-argument:
-    any:
-      - inside: { kind: argument_list, inside: { matches: reducer-call } }
-      - inside:
-          kind: keyword_argument
-          has: { field: name, regex: ^(func|aggfunc)$ }
-          inside:
-            kind: argument_list
-            inside:
-              any:
-                - matches: reducer-call
-                - kind: call
-                  has: { field: function, regex: '(^|\.)pivot_table$' }
-      - inside:
-          kind: pair
-          field: value
-          inside: { kind: dictionary, inside: { kind: argument_list, inside: { matches: reducer-call } } }
-      - nthChild: 2
-        inside:
-          kind: tuple
-          inside: { kind: keyword_argument, inside: { kind: argument_list, inside: { matches: reducer-call } } }
-fix: '"$R"'
-metadata: { fix: unsafe }
----
-id: groupby-lambda
-language: python
-severity: warning
-message: Pass the name "$R" in place of a lambda. A lambda runs in Python once per group.
-rule:
-  pattern: "lambda $X: $X.$R()"
-  matches: function-argument
-constraints:
-  R: { regex: ^(sum|mean|std|var|prod)$ }
+  R: { regex: ^(min|max|median|count|nunique|sum|mean|std|var|prod)$ }
 utils:
   reducer-call:
     kind: call
@@ -82,45 +44,7 @@ rule:
   pattern: np.$R
   matches: function-argument
 constraints:
-  R: { regex: ^(min|max)$ }
-utils:
-  reducer-call:
-    kind: call
-    has: { field: function, regex: '\.(agg|aggregate|transform)$' }
-    not: { has: { field: function, regex: '\.(rolling|expanding|ewm|resample)\(' } }
-  function-argument:
-    any:
-      - inside: { kind: argument_list, inside: { matches: reducer-call } }
-      - inside:
-          kind: keyword_argument
-          has: { field: name, regex: ^(func|aggfunc)$ }
-          inside:
-            kind: argument_list
-            inside:
-              any:
-                - matches: reducer-call
-                - kind: call
-                  has: { field: function, regex: '(^|\.)pivot_table$' }
-      - inside:
-          kind: pair
-          field: value
-          inside: { kind: dictionary, inside: { kind: argument_list, inside: { matches: reducer-call } } }
-      - nthChild: 2
-        inside:
-          kind: tuple
-          inside: { kind: keyword_argument, inside: { kind: argument_list, inside: { matches: reducer-call } } }
-fix: '"$R"'
-metadata: { fix: unsafe }
----
-id: groupby-lambda
-language: python
-severity: warning
-message: Pass the name "$R" in place of np.$R. A numpy function runs once per group.
-rule:
-  pattern: np.$R
-  matches: function-argument
-constraints:
-  R: { regex: ^(sum|mean|prod)$ }
+  R: { regex: ^(min|max|sum|mean|prod)$ }
 utils:
   reducer-call:
     kind: call

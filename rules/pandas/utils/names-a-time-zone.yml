@@ -1,0 +1,4 @@
+id: names-a-time-zone
+language: python
+rule:
+  inside: { kind: module, stopBy: end, regex: 'tz_localize|tz_convert|\btz\s*=|\butc\s*=\s*True' }

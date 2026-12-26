@@ -19,8 +19,6 @@ Use care with the string alias as well. `to_numpy(dtype="string")` raised TypeEr
 
 The unsafe fix writes `s.to_numpy(dtype=float)`, because a missing value in a nullable column can convert in another way.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 `astype` builds a second Series with the new dtype only for `to_numpy` to take its values.
 `to_numpy` takes the dtype itself. On pandas 3.1.1 both forms gave an equal float64 array for an
 int column.

@@ -1,0 +1,10 @@
+id: plot-call
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    kind: attribute
+    all:
+      - has: { field: attribute, regex: ^(line|bar|barh|area|scatter|box|hist)$ }
+      - has: { field: object, matches: plot-accessor }

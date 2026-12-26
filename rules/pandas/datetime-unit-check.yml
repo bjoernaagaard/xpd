@@ -10,7 +10,6 @@ constraints:
   D: { matches: naive-nanoseconds }
 utils:
   naive-nanoseconds: { regex: '^(["''](datetime64\[ns\]|<?M8\[ns\])["'']|(np|numpy)\.dtype\(["''](datetime64\[ns\]|<?M8\[ns\])["'']\))$' }
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
@@ -26,7 +25,6 @@ constraints:
   D: { matches: naive-nanoseconds }
 utils:
   naive-nanoseconds: { regex: '^(["''](datetime64\[ns\]|<?M8\[ns\])["'']|(np|numpy)\.dtype\(["''](datetime64\[ns\]|<?M8\[ns\])["'']\))$' }
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: not pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
@@ -40,8 +38,6 @@ rule:
 constraints:
   X: { any: [{ kind: subscript, not: { has: { field: value, regex: '\.(values|array)$' } } }, { regex: '(?i)(^|_)(df|frame|series|ser|col|column|index|idx)(_|\d|$)' }] }
   D: { regex: '^["'']datetime64\[ns, [^"'']+\]["'']$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 transform:
   TZ: { replace: { source: $D, replace: '^["'']datetime64\[ns, ([^"'']+)\]["'']$', by: '$1' } }
 fix: (isinstance($X.dtype, pd.DatetimeTZDtype) and str($X.dtype.tz) == "$TZ")
@@ -57,8 +53,6 @@ rule:
 constraints:
   X: { any: [{ kind: subscript, not: { has: { field: value, regex: '\.(values|array)$' } } }, { regex: '(?i)(^|_)(df|frame|series|ser|col|column|index|idx)(_|\d|$)' }] }
   D: { regex: '^["'']datetime64\[ns, [^"'']+\]["'']$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 transform:
   TZ: { replace: { source: $D, replace: '^["'']datetime64\[ns, ([^"'']+)\]["'']$', by: '$1' } }
 fix: not (isinstance($X.dtype, pd.DatetimeTZDtype) and str($X.dtype.tz) == "$TZ")
@@ -76,8 +70,6 @@ rule:
 constraints:
   X: { any: [{ kind: subscript, not: { has: { field: value, regex: '\.(values|array)$' } } }, { regex: '(?i)(^|_)(df|frame|series|ser|col|column|index|idx)(_|\d|$)' }] }
   D: { regex: '^["''](datetime64\[ns\]|<?M8\[ns\])["'']$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
@@ -93,8 +85,6 @@ rule:
 constraints:
   X: { any: [{ kind: subscript, not: { has: { field: value, regex: '\.(values|array)$' } } }, { regex: '(?i)(^|_)(df|frame|series|ser|col|column|index|idx)(_|\d|$)' }] }
   D: { regex: '^["''](datetime64\[ns\]|<?M8\[ns\])["'']$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: not pd.api.types.is_datetime64_dtype($X)
 metadata: { fix: unsafe }
 ---
@@ -107,8 +97,6 @@ rule:
   not: { matches: makes-nanoseconds }
 constraints:
   F: { regex: '(^|\.)is_datetime64_ns_dtype$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: pd.api.types.is_datetime64_any_dtype($$$A)
 metadata: { fix: unsafe }
 ---
@@ -129,8 +117,6 @@ constraints:
   X: { any: [{ kind: subscript, not: { has: { field: value, regex: '\.(values|array)$' } } }, { regex: '(?i)(^|_)(df|frame|series|ser|col|column|index|idx)(_|\d|$)' }] }
   D: { regex: '^["'']datetime64\[ns, [^"'']+\]["'']$' }
   E: { regex: '^["''](datetime64\[ns(, [^"'']+)?\]|<?M8\[ns\])["'']$' }
-utils:
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -143,15 +129,8 @@ message: Datetimes default to microseconds in pandas 3, so select_dtypes with a 
 rule:
   kind: string
   regex: '^["''](datetime64\[ns\]|<?M8\[ns\])["'']$'
-  matches: select-argument
+  matches: select-dtypes-argument
   not: { matches: makes-nanoseconds }
-utils:
-  select-argument:
-    inside:
-      stopBy: { kind: call }
-      kind: argument_list
-      inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: '"datetime64"'
 metadata: { fix: unsafe }
 ---
@@ -162,14 +141,7 @@ message: Datetimes default to microseconds in pandas 3, so select_dtypes with a 
 rule:
   kind: string
   regex: '^["'']datetime64\[ns, [^"'']+\]["'']$'
-  matches: select-argument
+  matches: select-dtypes-argument
   not: { matches: makes-nanoseconds }
-utils:
-  select-argument:
-    inside:
-      stopBy: { kind: call }
-      kind: argument_list
-      inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }
-  makes-nanoseconds: { inside: { kind: module, stopBy: end, regex: 'as_unit\(["'']ns["'']\)|astype\(["'']datetime64\[ns\]["'']\)' } }
 fix: '"datetimetz"'
 metadata: { fix: unsafe }

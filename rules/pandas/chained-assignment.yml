@@ -13,8 +13,6 @@ constraints:
   COL: { kind: string }
   ROW: { not: { any: [{ kind: slice }, { kind: string }] } }
   DF: { not: { any: [{ matches: indexer }, { matches: dict-name }] } }
-utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
 fix: $DF.loc[$ROW, $COL]
 metadata: { fix: unsafe }
 ---
@@ -29,21 +27,6 @@ constraints:
   COL: { kind: string }
   MASK: { matches: mask }
   DF: { not: { matches: indexer } }
-utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
-  mask:
-    any:
-      - kind: comparison_operator
-      - kind: binary_operator
-        has: { field: operator, regex: '^[&|^]$' }
-      - kind: unary_operator
-        has: { field: operator, regex: ^~$ }
-      - kind: parenthesized_expression
-        has: { matches: mask }
-      - kind: call
-        has:
-          field: function
-          regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
@@ -75,21 +58,6 @@ constraints:
   COL: { kind: string }
   MASK: { kind: identifier }
   DF: { not: { matches: indexer } }
-utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
-  mask:
-    any:
-      - kind: comparison_operator
-      - kind: binary_operator
-        has: { field: operator, regex: '^[&|^]$' }
-      - kind: unary_operator
-        has: { field: operator, regex: ^~$ }
-      - kind: parenthesized_expression
-        has: { matches: mask }
-      - kind: call
-        has:
-          field: function
-          regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
@@ -104,21 +72,6 @@ constraints:
   COL: { kind: identifier }
   MASK: { matches: mask }
   DF: { not: { matches: indexer } }
-utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
-  mask:
-    any:
-      - kind: comparison_operator
-      - kind: binary_operator
-        has: { field: operator, regex: '^[&|^]$' }
-      - kind: unary_operator
-        has: { field: operator, regex: ^~$ }
-      - kind: parenthesized_expression
-        has: { matches: mask }
-      - kind: call
-        has:
-          field: function
-          regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
@@ -150,21 +103,6 @@ constraints:
   COL: { kind: identifier }
   MASK: { kind: identifier }
   DF: { not: { matches: indexer } }
-utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
-  mask:
-    any:
-      - kind: comparison_operator
-      - kind: binary_operator
-        has: { field: operator, regex: '^[&|^]$' }
-      - kind: unary_operator
-        has: { field: operator, regex: ^~$ }
-      - kind: parenthesized_expression
-        has: { matches: mask }
-      - kind: call
-        has:
-          field: function
-          regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
 fix: $DF.loc[$MASK, $COL]
 metadata: { fix: unsafe }
 ---
@@ -196,20 +134,6 @@ rule:
       - matches: loc-then-column
       - matches: plain-keys
 utils:
-  indexer: { kind: attribute, has: { field: attribute, regex: ^(loc|iloc|at|iat)$ } }
-  mask:
-    any:
-      - kind: comparison_operator
-      - kind: binary_operator
-        has: { field: operator, regex: '^[&|^]$' }
-      - kind: unary_operator
-        has: { field: operator, regex: ^~$ }
-      - kind: parenthesized_expression
-        has: { matches: mask }
-      - kind: call
-        has:
-          field: function
-          regex: \.(isin|isna|isnull|notna|notnull|between|duplicated|contains|startswith|endswith|match|fullmatch)$
   column-then-row:
     all:
       - has: { field: value, has: { field: subscript, kind: string } }

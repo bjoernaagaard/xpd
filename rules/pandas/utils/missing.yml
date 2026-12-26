@@ -1,0 +1,4 @@
+id: missing
+language: python
+rule:
+  regex: '^(np\.(nan|NaN|NAN)|pd\.(NA|NaT)|math\.nan|float\(["'']nan["'']\))$'

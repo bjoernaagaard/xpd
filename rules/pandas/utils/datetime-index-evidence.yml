@@ -1,0 +1,15 @@
+id: datetime-index-evidence
+language: python
+rule:
+  any:
+    - regex: '\bDatetimeIndex\b'
+    - regex: '\.(tz_localize|tz_convert)\s*\('
+    - all:
+        - regex: '\bparse_dates\s*='
+        - regex: '\bindex_col\s*='
+    - all:
+        - regex: '\.set_index\s*\('
+        - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta|\.set_index\s*\(\s*["''](date|ds|day|time|timestamp|datetime|ts|dt|period)["''])'
+    - all:
+        - regex: '\.sort_values\s*\([^)]*["''](date|ds|day|time|timestamp|datetime|ts|dt)["'']'
+        - regex: '(to_datetime|date_range|bdate_range|DatetimeIndex|parse_dates|tz_localize|tz_convert|Timestamp|Timedelta)'

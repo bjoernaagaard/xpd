@@ -1,0 +1,18 @@
+id: unregularized-datetime-index
+language: python
+rule:
+  any:
+    - inside:
+        stopBy: end
+        kind: function_definition
+        all:
+          - matches: datetime-index-evidence
+          - not: { matches: regularized }
+    - all:
+        - not: { inside: { stopBy: end, kind: function_definition } }
+        - inside:
+            stopBy: end
+            kind: module
+            all:
+              - matches: datetime-index-evidence
+              - not: { matches: regularized }

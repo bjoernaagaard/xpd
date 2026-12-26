@@ -6,7 +6,7 @@ metadata:
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]
-message: This draws two columns of $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.$KIND(x=$A, y=$B) draws the same values as a plotly figure, which xpd checks with its plotly rules.
+message: This draws two columns of $DF with matplotlib. Write px.$KIND($DF, x=$A, y=$B) (or set pd.options.plotting.backend = "plotly" and call $DF.plot.$KIND(x=$A, y=$B)) so xpd checks the plotly figure with its plotly rules.
 rule:
   any:
     - pattern: $PLT.$F($DF[$A], $DF[$B])
@@ -17,21 +17,6 @@ constraints:
   DF: { kind: identifier }
   A: { kind: string }
   B: { kind: string }
-utils:
-  pyplot:
-    kind: identifier
-    pattern: $ALIAS
-    inside:
-      stopBy: end
-      kind: module
-      has:
-        stopBy: end
-        kind: aliased_import
-        all:
-          - has: { field: alias, pattern: $ALIAS }
-          - any:
-              - has: { field: name, regex: '^matplotlib\.pyplot$' }
-              - all: [{ has: { field: name, regex: '^pyplot$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^matplotlib$' } } }]
 transform:
   KIND:
     replace: { source: $F, replace: ^plot$, by: line }
@@ -44,7 +29,7 @@ metadata:
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]
-message: This draws a column of $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.hist(x=$A) draws the same values as a plotly figure, which xpd checks with its plotly rules. plotly takes nbins= where matplotlib takes bins=.
+message: This draws a column of $DF with matplotlib. Write px.histogram($DF, x=$A) (or set pd.options.plotting.backend = "plotly" and call $DF.plot.hist(x=$A)) so xpd checks the plotly figure with its plotly rules. plotly takes nbins= where matplotlib takes bins=.
 rule:
   any:
     - pattern: $PLT.hist($DF[$A])
@@ -53,21 +38,6 @@ constraints:
   PLT: { matches: pyplot }
   DF: { kind: identifier }
   A: { kind: string }
-utils:
-  pyplot:
-    kind: identifier
-    pattern: $ALIAS
-    inside:
-      stopBy: end
-      kind: module
-      has:
-        stopBy: end
-        kind: aliased_import
-        all:
-          - has: { field: alias, pattern: $ALIAS }
-          - any:
-              - has: { field: name, regex: '^matplotlib\.pyplot$' }
-              - all: [{ has: { field: name, regex: '^pyplot$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^matplotlib$' } } }]
 ---
 id: matplotlib-on-frame
 language: python
@@ -77,7 +47,7 @@ metadata:
   fix: unsafe
   structuralFix: matplotlib-to-plotly
   fixImports: [px]
-message: seaborn draws $DF with matplotlib. With pd.options.plotting.backend = "plotly", $DF.plot.$KIND(...) draws the same values as a plotly figure, which xpd checks with its plotly rules. Pass x= and y= as they are, and pass the hue column as color=.
+message: seaborn draws $DF with matplotlib. Write px.$KIND($DF, ...) (or set pd.options.plotting.backend = "plotly" and use $DF.plot) so xpd checks the plotly figure with its plotly rules. Pass x= and y= as they are, and pass the hue column as color=.
 rule:
   pattern: $SNS.$F($$$ARGS)
   has:
@@ -104,5 +74,7 @@ utils:
           - has: { field: alias, pattern: $ALIAS }
           - has: { field: name, regex: '^seaborn$' }
 transform:
+  HIST:
+    replace: { source: $F, replace: ^histplot$, by: histogram }
   KIND:
-    replace: { source: $F, replace: plot$, by: "" }
+    replace: { source: $HIST, replace: plot$, by: "" }

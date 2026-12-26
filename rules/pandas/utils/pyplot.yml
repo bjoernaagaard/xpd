@@ -1,0 +1,16 @@
+id: pyplot
+language: python
+rule:
+  kind: identifier
+  pattern: $ALIAS
+  inside:
+    stopBy: end
+    kind: module
+    has:
+      stopBy: end
+      kind: aliased_import
+      all:
+        - has: { field: alias, pattern: $ALIAS }
+        - any:
+            - has: { field: name, regex: '^matplotlib\.pyplot$' }
+            - all: [{ has: { field: name, regex: '^pyplot$' } }, { inside: { kind: import_from_statement, has: { field: module_name, regex: '^matplotlib$' } } }]
