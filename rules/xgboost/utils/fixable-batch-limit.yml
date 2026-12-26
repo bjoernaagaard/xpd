@@ -1,0 +1,9 @@
+id: fixable-batch-limit
+language: python
+rule:
+  all:
+    - { has: { field: value, kind: integer } }
+    - { follows: { regex: '^,$' } }
+    - inside:
+        kind: argument_list
+        not: { has: { any: [{ kind: comment }, { kind: list_splat }, { kind: dictionary_splat }] } }

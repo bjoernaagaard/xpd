@@ -1371,6 +1371,10 @@
     "rules/pandas/step-joins-existing-column.yml#0": {
       "justification": "crates/xpd_rules/src/steps.rs proves the join raises ValueError (columns overlap): an earlier step of the same pipeline already added the joined column by name.",
       "negative_sample": "samples/pandas/steps.py"
+    },
+    "rules/skfolio/skfolio-panel-inactive-policy.yml#6": {
+      "justification": "Split from #3 so FieldCategorical with a non-missing/ignore string inactive_policy (including \"zero\") offers only InactivePolicy.MISSING and InactivePolicy.IGNORE, since FieldCategorical raises TypeError for strings and ValueError for InactivePolicy.ZERO.",
+      "negative_sample": "samples/skfolio/portfolio.py"
     }
   },
   "admitted_info_rules": {

@@ -1,0 +1,22 @@
+id: xgboost-expected-failure
+language: python
+rule:
+  any:
+    - inside:
+        stopBy: end
+        kind: block
+        inside:
+          field: body
+          kind: try_statement
+          has:
+            kind: except_clause
+            has:
+              field: value
+              any:
+                - { regex: '^((?:\w+\.)*XGBoostError)$' }
+                - { kind: tuple, has: { regex: '^((?:\w+\.)*XGBoostError)$' } }
+                - { kind: as_pattern, has: { regex: '^((?:\w+\.)*XGBoostError)$' } }
+    - inside:
+        stopBy: end
+        kind: with_statement
+        regex: '^with [^\n]*(?:pytest\.raises|assertRaises)\(\s*(?:(?:\w+\.)*XGBoostError)\s*[,)]'

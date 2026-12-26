@@ -1,0 +1,6 @@
+id: literal-none
+language: python
+rule:
+  any:
+    - { kind: none }
+    - { kind: parenthesized_expression, has: { stopBy: { not: { kind: parenthesized_expression } }, kind: none } }

@@ -1,0 +1,19 @@
+id: plain-string-literal
+language: python
+rule:
+  any:
+    - { matches: string-without-escapes }
+    - kind: parenthesized_expression
+      has:
+        stopBy: { not: { kind: parenthesized_expression } }
+        matches: string-without-escapes
+utils:
+  string-without-escapes:
+    all:
+      - any: [{ kind: string }, { kind: concatenated_string }]
+      - not:
+          has:
+            stopBy: end
+            any:
+              - { kind: string_start, not: { regex: '^[rRuU]?["'']' } }
+              - { kind: string_content, regex: '\\' }
