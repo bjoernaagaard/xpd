@@ -9,7 +9,7 @@ use std::sync::{Arc, OnceLock};
 use anyhow::Result;
 use rmcp::ErrorData as McpError;
 use rmcp::RoleServer;
-use rmcp::handler::server::tool::{IntoCallToolResult, schema_for_input};
+use rmcp::handler::server::tool::schema_for_input;
 use rmcp::model::{
     CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, CreateTaskResult,
     InputRequiredResult, InputResponses, JsonObject, ListToolsResult, Tool, ToolAnnotations,
@@ -768,14 +768,13 @@ impl From<McpError> for ToolFailure {
     }
 }
 
-impl IntoCallToolResult for ToolFailure {
-    fn into_call_tool_result(self) -> Result<CallToolResponse, McpError> {
+impl ToolFailure {
+    fn into_response(self) -> Result<CallToolResponse, McpError> {
         match self {
-            Self::InvalidArguments(detail) => {
-                tool_error(&anyhow::anyhow!("xpd-mcp: validation error: {detail}"))
-                    .into_call_tool_result()
-            }
-            Self::ToolError(err) => tool_error(&err).into_call_tool_result(),
+            Self::InvalidArguments(detail) => Ok(CallToolResponse::Complete(tool_error(
+                &anyhow::anyhow!("xpd-mcp: validation error: {detail}"),
+            ))),
+            Self::ToolError(err) => Ok(CallToolResponse::Complete(tool_error(&err))),
             Self::InputRequired(req) => Ok(CallToolResponse::InputRequired(req)),
             Self::Protocol(err) => Err(err),
         }
@@ -791,7 +790,7 @@ pub(crate) async fn call_tool(
 ) -> Result<CallToolResponse, McpError> {
     dispatch_tool(request, context, policy, tasks)
         .await
-        .into_call_tool_result()
+        .or_else(ToolFailure::into_response)
 }
 
 /// Dispatches `tools/call` with root sandboxing, in-process execution, and SEP-2663 tasks.
