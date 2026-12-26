@@ -8,7 +8,7 @@ All checks passed.                                     # exit 0
 
 $ uvx xpd@latest check . --rule untangle/unused-dependency
 pyproject.toml:14: warning[untangle/unused-dependency] `nnaudio` is declared but never imported, invoked, configured or named.
-  fix plan: remove-project-dependency (xpd fix-plan --rule untangle/unused-dependency)   # exit 1 with --fail-on warning
+  fix plan: remove-project-dependency (xpd plan --rule untangle/unused-dependency)   # exit 1 with --fail-on warning
 
 $ uvx xpd@latest find --exact numpy.isfinite
 [{"kind":"symbol","package":"numpy","name":"numpy.isfinite","callable":"ufunc","parameters":["x"], ...}]   # exit 0

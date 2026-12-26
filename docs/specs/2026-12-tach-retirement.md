@@ -1,6 +1,6 @@
 # SPEC: Replace tach with general-purpose xpd untangle rules
 
-Status: **Signed off 2026-12-14 (Round 2 confirmed D1–D6, Round 3 dropped the only config key).** Mockups: `docs/mockups/tach-retirement.html` (visual) and `docs/mockups/contract.md` (CLI contract). Slices are tracked in the untracked `WORKLOG.toml` (rdi).
+Status: **Signed off 2026-12-14 (Round 2 confirmed D1–D6, Round 3 dropped the only config key).** Mockups: `docs/specs/2026-12-tach-retirement.html` (visual) and `docs/specs/2026-12-tach-retirement-contract.md` (CLI contract). Slices are tracked in the untracked `WORKLOG.toml` (rdi).
 Date: 2026-12-14. Owner repo for new code: `xpd`. Consumers: `skills` (`python-env`), `scikit-power`, `promptor`, `dynd-warehouse`.
 
 ## 1. Goal

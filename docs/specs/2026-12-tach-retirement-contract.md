@@ -1,6 +1,6 @@
 # CLI contract: tach-retirement rules
 
-These are mockup transcripts for `SPEC.md` slices S1–S3. The output format matches `xpd 11.2.0`, `xpd check --format text`: `path:line:col: severity [pack/rule] [mark] message`. Exit codes are unchanged: 0 clean, 1 on an issue at or above `--fail-on`, 2 if xpd can't run.
+These are mockup transcripts for `docs/specs/2026-12-tach-retirement.md` slices S1–S3. The output format matches `xpd 11.2.0`, `xpd check --format text`: `path:line:col: severity [pack/rule] [mark] message`. Exit codes are unchanged: 0 clean, 1 on an issue at or above `--fail-on`, 2 if xpd can't run.
 
 ## 1. `untangle/package-cycle`
 
