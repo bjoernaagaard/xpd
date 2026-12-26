@@ -34,6 +34,8 @@ mod optimize;
 mod output;
 mod pack;
 mod pack_names;
+#[cfg(test)]
+mod pack_prefilter;
 #[doc(hidden)]
 pub mod pack_tools;
 #[doc(hidden)]

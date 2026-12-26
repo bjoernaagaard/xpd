@@ -4,19 +4,11 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-#[expect(
-    dead_code,
-    reason = "pack_prefilter tests use pack_names only for is_generic_token"
-)]
-#[path = "../src/pack_names.rs"]
-mod pack_names;
-#[path = "../src/pack_prefilter.rs"]
-mod pack_prefilter;
-
-use pack_prefilter::{
+use super::{
     NodeDispatch, doc_dispatch_literal, doc_tokens_literal, extract_doc_dispatch,
     extract_doc_groups,
 };
+use crate::pack_names::is_generic_token;
 
 fn expected_groups(rows: &[&[&str]]) -> Vec<Vec<String>> {
     rows.iter()
@@ -31,10 +23,10 @@ fn call_dispatch(names: &[&str]) -> NodeDispatch {
 #[test]
 fn arch_fit_output_in_loop_resolves_pack_util_local_helper() {
     let rule_doc: Value =
-        ast_grep_config::from_str(include_str!("../rules/arch/fit-output-in-loop.yml"))
+        ast_grep_config::from_str(include_str!("../../rules/arch/fit-output-in-loop.yml"))
             .expect("parse fit-output-in-loop.yml");
     let util_doc: Value =
-        ast_grep_config::from_str(include_str!("../rules/arch/utils/arch-model.yml"))
+        ast_grep_config::from_str(include_str!("../../rules/arch/utils/arch-model.yml"))
             .expect("parse arch-model.yml");
     let pack_utils = BTreeMap::from([("arch-model".to_owned(), util_doc)]);
 
@@ -55,17 +47,50 @@ fn arch_fit_output_in_loop_resolves_pack_util_local_helper() {
             &["fit"],
         ])
     );
-    assert!(!groups.iter().all(|group| {
-        group
+    assert!(
+        !groups
             .iter()
-            .all(|token| pack_names::is_generic_token(token))
-    }));
+            .all(|group| group.iter().all(|token| is_generic_token(token)))
+    );
 
     let tokens_lit = doc_tokens_literal(std::slice::from_ref(&rule_doc), &pack_utils);
     assert!(tokens_lit.contains("\"arch_model\""), "{tokens_lit}");
     assert_eq!(
         doc_dispatch_literal(std::slice::from_ref(&rule_doc), &pack_utils),
         "crate::rule::NodeDispatchRef::Any"
+    );
+}
+
+#[test]
+fn coreforecast_indptr_missing_zero_resolves_parameterized_pack_util_body() {
+    let rule_docs: Vec<Value> = ast_grep_config::from_multiple(include_str!(
+        "../../rules/coreforecast/indptr-missing-zero.yml"
+    ))
+    .expect("parse indptr-missing-zero.yml");
+    assert_eq!(rule_docs.len(), 2);
+    let util_doc: Value = ast_grep_config::from_str(include_str!(
+        "../../rules/coreforecast/utils/bad-offsets-args.yml"
+    ))
+    .expect("parse bad-offsets-args.yml");
+    let pack_utils = BTreeMap::from([("bad-offsets-args".to_owned(), util_doc)]);
+
+    for doc in &rule_docs {
+        let groups = extract_doc_groups(doc, &pack_utils);
+        assert_eq!(groups, expected_groups(&[&["array"]]));
+        assert!(
+            !groups
+                .iter()
+                .all(|group| group.iter().all(|token| is_generic_token(token)))
+        );
+    }
+
+    assert_eq!(
+        doc_tokens_literal(&rule_docs, &pack_utils),
+        "&[&[\"array\"]], &[&[\"array\"]]"
+    );
+    assert_eq!(
+        doc_dispatch_literal(&rule_docs, &pack_utils),
+        "crate::rule::NodeDispatchRef::Any, crate::rule::NodeDispatchRef::Any"
     );
 }
 
@@ -340,4 +365,175 @@ fn raw_rule_maps_and_parameterized_pack_utils_behave_conservatively() {
         extract_doc_dispatch(&doc_param, &pack_utils),
         NodeDispatch::Any
     );
+}
+
+#[test]
+fn parameterized_pack_util_shadows_formal_params_and_preserves_conservatism() {
+    let pack_utils = BTreeMap::from([
+        (
+            "CONSTRUCTOR".to_owned(),
+            json!({
+                "id": "CONSTRUCTOR",
+                "language": "python",
+                "rule": { "kind": "call", "pattern": "colliding_global()" }
+            }),
+        ),
+        (
+            "wrapper-global".to_owned(),
+            json!({
+                "id": "wrapper-global",
+                "language": "python",
+                "rule": { "matches": "CONSTRUCTOR" }
+            }),
+        ),
+        (
+            "param-util".to_owned(),
+            json!({
+                "id": "param-util",
+                "language": "python",
+                "arguments": ["CONSTRUCTOR", "UNUSED"],
+                "utils": {
+                    "inner": { "matches": "CONSTRUCTOR" }
+                },
+                "rule": {
+                    "all": [
+                        { "has": { "field": "function", "regex": "^required_body$" } },
+                        { "inside": { "matches": "inner" } },
+                        {
+                            "any": [
+                                { "matches": "CONSTRUCTOR" },
+                                { "kind": "identifier" }
+                            ]
+                        }
+                    ]
+                }
+            }),
+        ),
+        (
+            "param-with-own-constraint".to_owned(),
+            json!({
+                "id": "param-with-own-constraint",
+                "language": "python",
+                "arguments": ["TARGET"],
+                "constraints": { "F": { "regex": "^callee_constrained$" } },
+                "rule": {
+                    "all": [
+                        { "kind": "call", "pattern": "$F()" },
+                        { "matches": "TARGET" }
+                    ]
+                }
+            }),
+        ),
+        (
+            "calls-global-constructor".to_owned(),
+            json!({
+                "id": "calls-global-constructor",
+                "language": "python",
+                "arguments": ["CONSTRUCTOR"],
+                "rule": { "matches": "wrapper-global" }
+            }),
+        ),
+        (
+            "param-cycle-a".to_owned(),
+            json!({
+                "id": "param-cycle-a",
+                "language": "python",
+                "arguments": ["X"],
+                "rule": {
+                    "matches": {
+                        "param-cycle-b": { "X": { "matches": "X" } }
+                    }
+                }
+            }),
+        ),
+        (
+            "param-cycle-b".to_owned(),
+            json!({
+                "id": "param-cycle-b",
+                "language": "python",
+                "arguments": ["X"],
+                "rule": {
+                    "matches": {
+                        "param-cycle-a": { "X": { "matches": "X" } }
+                    }
+                }
+            }),
+        ),
+    ]);
+
+    let doc_collision_and_optional = json!({
+        "language": "python",
+        "constraints": { "C": { "regex": "^caller_constraint_tok$" } },
+        "rule": {
+            "matches": {
+                "param-util": {
+                    "CONSTRUCTOR": { "pattern": "$C", "regex": "^optional_arg_tok$" },
+                    "UNUSED": { "regex": "^unused_arg_tok$" }
+                }
+            }
+        }
+    });
+    assert_eq!(
+        extract_doc_groups(&doc_collision_and_optional, &pack_utils),
+        expected_groups(&[&["required_body"]])
+    );
+    assert_eq!(
+        extract_doc_dispatch(&doc_collision_and_optional, &pack_utils),
+        NodeDispatch::Any
+    );
+
+    let doc_own_constraint = json!({
+        "language": "python",
+        "constraints": { "F": { "regex": "^caller_fn$" } },
+        "rule": {
+            "matches": {
+                "param-with-own-constraint": {
+                    "TARGET": { "regex": "^arg_tok$" }
+                }
+            }
+        }
+    });
+    assert_eq!(
+        extract_doc_groups(&doc_own_constraint, &pack_utils),
+        expected_groups(&[&["callee_constrained"]])
+    );
+
+    let doc_mismatched_args = json!({
+        "language": "python",
+        "rule": {
+            "all": [
+                { "matches": { "param-with-own-constraint": { "WRONG": { "regex": "^arg_tok$" } } } },
+                { "matches": { "param-with-own-constraint": { "TARGET": "not_an_object" } } },
+                { "matches": { "param-util": { "CONSTRUCTOR": { "pattern": "$C" } } } }
+            ]
+        }
+    });
+    assert!(extract_doc_groups(&doc_mismatched_args, &pack_utils).is_empty());
+
+    let doc_global_callee_scope = json!({
+        "language": "python",
+        "rule": {
+            "matches": {
+                "calls-global-constructor": {
+                    "CONSTRUCTOR": { "pattern": "$X" }
+                }
+            }
+        }
+    });
+    assert_eq!(
+        extract_doc_groups(&doc_global_callee_scope, &pack_utils),
+        expected_groups(&[&["colliding_global"]])
+    );
+
+    let doc_cycle = json!({
+        "language": "python",
+        "rule": {
+            "matches": {
+                "param-cycle-a": {
+                    "X": { "regex": "^never_required$" }
+                }
+            }
+        }
+    });
+    assert!(extract_doc_groups(&doc_cycle, &pack_utils).is_empty());
 }
