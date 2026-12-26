@@ -5,7 +5,7 @@ use ruff_diagnostics::Edit;
 use ruff_text_size::Ranged;
 use serde::Deserialize;
 use xpd_python::authoring::fresh_name;
-use xpd_python::query::{code_children, is_parameter_name};
+use xpd_python::query::{code_children, imports_of, is_parameter_name, keyword_arg, root_name};
 use xpd_python::{PyNode, SynField, SynKind};
 
 use crate::build::add_parameter;
@@ -140,6 +140,26 @@ fn in_order(mut edits: Vec<Edit>) -> Option<Vec<Edit>> {
     (!overlap(&edits)).then_some(edits)
 }
 
+/// Estimators and splitters without a `random_state` can consume the global seed.
+fn shares_seed_with_sklearn(node: PyNode<'_>) -> bool {
+    let root = node.root();
+    let names: Vec<_> = root
+        .dfs()
+        .flat_map(imports_of)
+        .filter(|(_, module)| module == "sklearn" || module.starts_with("sklearn."))
+        .map(|(name, _)| name)
+        .collect();
+    !names.is_empty()
+        && root.dfs().any(|call| {
+            call.kind() == SynKind::Call
+                && call
+                    .field(SynField::Function)
+                    .and_then(root_name)
+                    .is_some_and(|name| names.contains(&name))
+                && keyword_arg(call, "random_state").is_none_or(|value| value.text() == "None")
+        })
+}
+
 /// Turns `np.random.seed(...)` and the draws after it in its scope into a `Generator`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -161,6 +181,7 @@ impl RngMigrateSpec {
             )
         });
         if statement.kind() != SynKind::ExpressionStatement
+            || shares_seed_with_sklearn(matched)
             || shares_names
             || !accepts_new_names(scope)
         {
@@ -200,6 +221,15 @@ pub struct LegacyRandom<'t> {
 }
 
 impl<'t> LegacyRandom<'t> {
+    /// A scope migration cannot preserve a seed that other libraries consume.
+    pub fn has_shared_seed(node: PyNode<'_>) -> bool {
+        enclosing_scope(node)
+            .dfs()
+            .filter_map(LegacyCall::of)
+            .any(|call| call.method == "seed")
+            && shares_seed_with_sklearn(node)
+    }
+
     /// Counts the calls in the function, class or module around `matched`.
     pub fn around(matched: PyNode<'t>) -> Self {
         let scope = enclosing_scope(matched);
@@ -260,6 +290,9 @@ impl RngChoice<'_> {
         }
         let (seeds, draws): (Vec<_>, Vec<_>) =
             calls.into_iter().partition(|call| call.method == "seed");
+        if !seeds.is_empty() && shares_seed_with_sklearn(matched) {
+            return None;
+        }
         let draws: Vec<_> = (draws.into_iter())
             .filter(|draw| draw.has_method())
             .collect();
@@ -342,6 +375,14 @@ mod tests {
         ] {
             assert_eq!(seeded(source), None, "{source}");
         }
+    }
+
+    #[test]
+    fn seeded_estimators_keep_their_global_state() {
+        let source = "from sklearn.ensemble import RandomForestClassifier\nnp.random.seed(0)\nx = np.random.rand()\nmodel = RandomForestClassifier()\n";
+        assert_eq!(seeded(source), None);
+        assert_eq!(chosen(source, RngSource::Local), None);
+        assert!(seeded(&source.replace("Classifier()", "Classifier(random_state=7)")).is_some());
     }
 
     #[test]

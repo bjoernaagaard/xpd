@@ -219,3 +219,25 @@ fn recursive_inexact_step_and_folded_poly_rules() {
         "{fixed}"
     );
 }
+
+#[test]
+fn numpy_migration_keeps_a_seed_used_by_sklearn() {
+    let source = "import numpy as np
+from sklearn.ensemble import RandomForestClassifier
+np.random.seed(42)
+x = np.random.rand(4)
+model = RandomForestClassifier()
+";
+    let dir = project("", &[("seed.py", source)]);
+    let rule = "numpy/legacy-random";
+    let result = super::check(
+        dir.path(),
+        &["seed.py", "--rule", rule, "--fix", "--unsafe-fixes"],
+    );
+    assert_eq!(result["fixed"], 0);
+    assert_eq!(read(dir.path(), "seed.py"), source);
+    let report = plans(dir.path(), "seed.py", rule);
+    let items = rows(&report, "plans");
+    assert!(!items.is_empty());
+    assert!(items.iter().all(|plan| plan["kind"] == "refactor-brief"));
+}

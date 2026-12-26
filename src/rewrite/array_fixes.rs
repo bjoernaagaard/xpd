@@ -595,7 +595,7 @@ pub(super) fn numpy_file_roundtrip(
         if is_text && matches!(obj.as_str(), "np" | "numpy") && attr == "savetxt" {
             if pos.len() == 2 && kw.is_empty() && pos[0].text() == file_text {
                 found_write = true;
-                let file_arg = rename_ext_expr(&pos[0], ".npy", &mut edits, &scope);
+                let file_arg = rename_ext_expr(&pos[0], ".npy", &mut edits, &scope)?;
                 edits.push(Replacement {
                     range: node.range(),
                     text: format!("{obj}.save({file_arg}, {})", pos[1].text()),
@@ -608,7 +608,7 @@ pub(super) fn numpy_file_roundtrip(
             && pos[0].text() == file_text
         {
             found_write = true;
-            let file_arg = rename_ext_expr(&pos[0], ".npy", &mut edits, &scope);
+            let file_arg = rename_ext_expr(&pos[0], ".npy", &mut edits, &scope)?;
             edits.push(Replacement {
                 range: node.range(),
                 text: format!("{np_alias}.save({file_arg}, {obj})"),
@@ -666,12 +666,13 @@ fn rename_ext_expr(
     new_ext: &str,
     edits: &mut Vec<Replacement>,
     scope: &Node<'_>,
-) -> String {
+) -> Option<String> {
     if let Some(renamed) =
         replace_literal_ext(file_node, &[".txt", ".bin", ".dat", ".csv"], new_ext)
     {
-        return renamed;
+        return Some(renamed);
     }
+    let before = edits.len();
     if file_node.kind() == "identifier" {
         let var = file_node.text();
         for node in scope.dfs() {
@@ -694,7 +695,7 @@ fn rename_ext_expr(
             }
         }
     }
-    file_node.text().into_owned()
+    (edits.len() > before).then(|| file_node.text().into_owned())
 }
 
 pub(super) fn numpy_growth_in_loop(
@@ -725,6 +726,11 @@ pub(super) fn numpy_growth_in_loop(
     }
     let indent = indent_of(source, &loop_node)?;
     let after_loop = line_end_after(&loop_node, source)?;
+    let (after_loop, newline) = if source[..after_loop].ends_with('\r') {
+        (after_loop - 1, "\r\n")
+    } else {
+        (after_loop, "\n")
+    };
     let (pos, kw) = call_args(&call)?;
     let parts = fresh_name(index, "parts");
     let (init_line, push_stmt, combine_op, extra_kw) =
@@ -732,7 +738,7 @@ pub(super) fn numpy_growth_in_loop(
     Some(vec![
         Replacement {
             range: loop_node.range().start..loop_node.range().start,
-            text: format!("{init_line}\n{indent}"),
+            text: format!("{init_line}{newline}{indent}"),
         },
         Replacement {
             range: assign.range(),
@@ -740,7 +746,9 @@ pub(super) fn numpy_growth_in_loop(
         },
         Replacement {
             range: after_loop..after_loop,
-            text: format!("\n{indent}{out_text} = {np_alias}.{combine_op}({parts}{extra_kw})"),
+            text: format!(
+                "{newline}{indent}{out_text} = {np_alias}.{combine_op}({parts}{extra_kw})"
+            ),
         },
     ])
 }
@@ -778,7 +786,10 @@ fn build_numpy_growth_parts<'a>(
         return None;
     }
     let items: Vec<Node<'_>> = seq.named_children().collect();
-    if items.len() < 2 || items[0].text() != out_text {
+    if items.len() < 2
+        || items[0].text() != out_text
+        || items.iter().any(|item| item.kind() == "list_splat")
+    {
         return None;
     }
     let push = if items.len() == 2 {
@@ -908,6 +919,9 @@ pub(super) fn numpy_random_draw_loop(
     if draw_pos.len() > max_pos || find_kw(&draw_kw, "size").is_some() {
         return None;
     }
+    if draw_name == "choice" && find_kw(&draw_kw, "replace").is_some_and(|v| v.kind() != "true") {
+        return None;
+    }
     let sized = insert_kwarg_into_call(draw_call, source, "size", &count)?;
     Some(vec![Replacement {
         range: loop_node.range(),
@@ -995,6 +1009,20 @@ pub(super) fn numpy_element_loop(
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
     let loop_node: &Node<'_> = matched;
+    if loop_node.field("alternative").is_some()
+        || loop_node.dfs().any(|node| {
+            matches!(
+                node.kind().as_ref(),
+                "conditional_expression" | "boolean_operator" | "not_operator" | "else_clause"
+            ) || (node.kind() == "call"
+                && node
+                    .field("function")
+                    .is_some_and(|f| f.text() == "math.log")
+                && call_args(&node).is_none_or(|(pos, kw)| pos.len() != 1 || !kw.is_empty()))
+        })
+    {
+        return None;
+    }
     let np_alias = module_alias(index, "numpy", "np");
     match loop_node.kind().as_ref() {
         "while_statement" => element_while_loop(loop_node, source, &np_alias),
@@ -1161,6 +1189,12 @@ fn element_ndenumerate_loop(
     if pos.len() != 1 || !kw.is_empty() {
         return None;
     }
+    if !matches!(
+        pos[0].kind().as_ref(),
+        "identifier" | "attribute" | "subscript"
+    ) {
+        return None;
+    }
     let src_text = pos[0].text().into_owned();
     let stmt = single_body_stmt(&loop_node.field("body")?)?;
     let assign = stmt
@@ -1184,6 +1218,14 @@ fn element_ndenumerate_loop(
 }
 
 fn range_to_slice(args: &[Node<'_>]) -> Option<String> {
+    // A negative range endpoint is absolute, whereas a slice counts from the end.
+    if args.iter().any(|arg| arg.kind() == "unary_operator")
+        || args
+            .get(2)
+            .is_some_and(|step| step.kind() != "integer" || step.text() == "0")
+    {
+        return None;
+    }
     match args {
         [stop] => Some(format!(":{}", stop.text())),
         [start, stop] => Some(format!("{}:{}", start.text(), stop.text())),
@@ -2855,6 +2897,25 @@ pub(super) fn numpy_slice_fill_searchsorted(
     let [starts_arg, vals_arg] = zip_pos.as_slice() else {
         return None;
     };
+    // Sorting cannot preserve last-write-wins for descending starts, and
+    // searchsorted does not implement negative offsets or zip truncation.
+    let sequence = |node: &Node<'_>| matches!(node.kind().as_ref(), "tuple" | "list");
+    if !sequence(starts_arg) || !sequence(vals_arg) {
+        return None;
+    }
+    let starts = non_comment_children(starts_arg);
+    let values = non_comment_children(vals_arg);
+    if starts.len() != values.len() || values.iter().any(|v| v.kind() == "list_splat") {
+        return None;
+    }
+    let mut previous = 0;
+    for start in starts {
+        let offset = start.text().parse::<usize>().ok()?;
+        if offset < previous {
+            return None;
+        }
+        previous = offset;
+    }
     let body = matched.field("body")?;
     let body_stmts = non_comment_children(&body);
     let [stmt] = body_stmts.as_slice() else {
@@ -2875,6 +2936,7 @@ pub(super) fn numpy_slice_fill_searchsorted(
     let starts_ord = fresh_name(index, "starts_ord");
     let vals_ord = fresh_name(index, "vals_ord");
     let idx = fresh_name(index, "idx");
+    let mask = fresh_name(index, "mask");
     let rhs = assign.field("right")?;
     let vals_expr = if rhs.kind() == "identifier" && rhs.text() == val_var.text() {
         format!("{np}.asarray({})", vals_arg.text())
@@ -2900,7 +2962,8 @@ pub(super) fn numpy_slice_fill_searchsorted(
         format!(
             "{indent}{idx} = {np}.searchsorted({starts_ord}, {np}.arange({out_name}.size), side=\"right\") - 1"
         ),
-        format!("{indent}{out_name}[{idx} >= 0] = {vals_ord}[{idx}[{idx} >= 0]]"),
+        format!("{indent}{mask} = {idx} >= 0"),
+        format!("{indent}{out_name}[{mask}] = {vals_ord}[{idx}[{mask}]]"),
     ];
     Some(vec![Replacement {
         range: matched.range(),
@@ -2922,7 +2985,7 @@ mod tests {
 
     #[test]
     fn slice_fill_avoids_clobbering_locals_and_uses_numpy_alias() {
-        let src = "import numpy as np\n\ndef f(out, starts, vals, idx, order):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return idx, order\n";
+        let src = "import numpy as np\n\ndef f(out, starts, vals, idx, order):\n    for start, val in zip([1, 3], [4, 7]):\n        out[start:] = val\n    return idx, order\n";
         let root = parse(src);
         let index = FileIndex::new(&root);
         let for_stmt = root
@@ -2933,7 +2996,7 @@ mod tests {
         let edits = numpy_slice_fill_searchsorted(&for_stmt, src, &index).expect("edits");
         let out = apply_edits(src, &edits);
         assert!(
-            out.contains("order_2 = np.argsort(starts, kind=\"stable\")"),
+            out.contains("order_2 = np.argsort([1, 3], kind=\"stable\")"),
             "{out}"
         );
         assert!(
@@ -2943,12 +3006,12 @@ mod tests {
             "{out}"
         );
         assert!(
-            out.contains("out[idx_2 >= 0] = vals_ord[idx_2[idx_2 >= 0]]"),
+            out.contains("mask = idx_2 >= 0\n    out[mask] = vals_ord[idx_2[mask]]"),
             "{out}"
         );
         assert!(out.ends_with("    return idx, order\n"), "{out}");
 
-        let aliased = "import numpy as npy\n\ndef f(out, starts, vals):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n";
+        let aliased = "import numpy as npy\n\ndef f(out, starts, vals):\n    for start, val in zip([1, 3], [4, 7]):\n        out[start:] = val\n";
         let root = parse(aliased);
         let index = FileIndex::new(&root);
         let for_stmt = root
@@ -2959,7 +3022,7 @@ mod tests {
         let edits = numpy_slice_fill_searchsorted(&for_stmt, aliased, &index).expect("edits");
         let out = apply_edits(aliased, &edits);
         assert!(
-            out.contains("order = npy.argsort(starts, kind=\"stable\")"),
+            out.contains("order = npy.argsort([1, 3], kind=\"stable\")"),
             "{out}"
         );
         assert!(

@@ -66,7 +66,7 @@
     "name": "numpy/element-loop#1",
     "rule": "numpy/element-loop",
     "cause": "slice boundary semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n - 1, -1, -1):\n        out[i] = x[i] * 2.0\n    return out\n",
     "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[n - 1:-1:-1] = x[n - 1:-1:-1] * 2.0\n    return out\n",
     "correct": null
@@ -75,7 +75,7 @@
     "name": "numpy/element-loop#2",
     "rule": "numpy/element-loop",
     "cause": "expression precedence",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(a: np.ndarray, b: np.ndarray):\n    out = np.zeros_like(a)\n    for idx, v in np.ndenumerate(a + b):\n        out[idx] = v * 2.0\n    return out\n",
     "buggy": "import numpy as np\ndef f(a: np.ndarray, b: np.ndarray):\n    out = np.zeros_like(a)\n    out[...] = a + b * 2.0\n    return out\n",
     "correct": null
@@ -84,7 +84,7 @@
     "name": "numpy/element-loop#3",
     "rule": "numpy/element-loop",
     "cause": "ufunc signature mismatch",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nimport math\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = math.log(x[i], 2)\n    return out\n",
     "buggy": "import numpy as np\nimport math\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = np.log(x[:n], 2)\n    return out\n",
     "correct": null
@@ -93,7 +93,7 @@
     "name": "numpy/element-loop#4",
     "rule": "numpy/element-loop",
     "cause": "scalar truth testing",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = x[i] if x[i] > 0 else 0.0\n    return out\n",
     "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = x[:n] if x[:n] > 0 else 0.0\n    return out\n",
     "correct": null
@@ -102,7 +102,7 @@
     "name": "numpy/element-loop#5",
     "rule": "numpy/element-loop",
     "cause": "loop else removal",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = x[i] * 2.0\n    else:\n        print(\"done\")\n    return out\n",
     "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = x[:n] * 2.0\n    return out\n",
     "correct": null
@@ -111,7 +111,7 @@
     "name": "numpy/file-roundtrip#1",
     "rule": "numpy/file-roundtrip",
     "cause": "path extension semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(path, arr):\n    np.savetxt(path, arr)\n    return np.loadtxt(path)\n",
     "buggy": "import numpy as np\ndef f(path, arr):\n    np.save(path, arr)\n    return np.load(path)\n",
     "correct": null
@@ -120,7 +120,7 @@
     "name": "numpy/growth-in-loop#1",
     "rule": "numpy/growth-in-loop",
     "cause": "sequence unpacking",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(items):\n    out = np.zeros(0)\n    for xs in items:\n        out = np.concatenate([out, *xs])\n    return out\n",
     "buggy": "import numpy as np\ndef f(items):\n    out = np.zeros(0)\n    parts = [out]\n    for xs in items:\n        parts.append(*xs)\n    out = np.concatenate(parts)\n    return out\n",
     "correct": null
@@ -129,7 +129,7 @@
     "name": "numpy/growth-in-loop#2",
     "rule": "numpy/growth-in-loop",
     "cause": "generated newline style",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    for x in xs:\r\n        out = np.append(out, x)\r\n    return out\r\n",
     "buggy": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    parts = [np.ravel(out)]\n    for x in xs:\r\n        parts.append(np.ravel(x))\r\n    out = np.concatenate(parts)\n    return out\r\n",
     "correct": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    parts = [np.ravel(out)]\r\n    for x in xs:\r\n        parts.append(np.ravel(x))\r\n    out = np.concatenate(parts)\r\n    return out\r\n"
@@ -138,7 +138,7 @@
     "name": "numpy/random-draw-loop#1",
     "rule": "numpy/random-draw-loop",
     "cause": "sampling scope",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(items, n):\n    rng = np.random.default_rng(0)\n    out = []\n    for _ in range(n):\n        out.append(rng.choice(items, replace=False))\n    return out\n",
     "buggy": "import numpy as np\ndef f(items, n):\n    rng = np.random.default_rng(0)\n    out = []\n    out.extend(rng.choice(items, replace=False, size=n).tolist())\n    return out\n",
     "correct": null
@@ -147,7 +147,7 @@
     "name": "numpy/slice-fill-loop#1",
     "rule": "numpy/slice-fill-loop",
     "cause": "slice fill order",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(out, starts, vals):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
     "buggy": "import numpy as np\ndef f(out, starts, vals):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
     "correct": null
@@ -156,7 +156,7 @@
     "name": "numpy/slice-fill-loop#2",
     "rule": "numpy/slice-fill-loop",
     "cause": "slice boundary semantics",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(out, starts=(-1,), vals=(7,)):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
     "buggy": "import numpy as np\ndef f(out, starts=(-1,), vals=(7,)):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
     "correct": null
@@ -165,7 +165,7 @@
     "name": "numpy/slice-fill-loop#3",
     "rule": "numpy/slice-fill-loop",
     "cause": "iteration domain lost",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\ndef f(out, starts=(0, 2), vals=(7,)):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
     "buggy": "import numpy as np\ndef f(out, starts=(0, 2), vals=(7,)):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
     "correct": null

@@ -108,18 +108,8 @@ const FOLLOW_UPS: &[(Pair, &str)] = &[
     ),
 ];
 
-/// Fixes that are wrong or stop halfway. The port of each fixer to `xpd_fix` corrects it and takes
-/// it out of this list.
-const KNOWN_WRONG: &[(Pair, &str)] = &[
-    (
-        ("numpy/legacy-random", "sklearn/missing-random-state"),
-        "the estimators drew from the global seed that the fix removes",
-    ),
-    (
-        ("numpy/slice-fill-loop", "optimize/repeated-mask"),
-        "the fix writes one mask twice",
-    ),
-];
+/// Wrong fixes still awaiting a correction. The sample gate rejects unused entries.
+const KNOWN_WRONG: &[(Pair, &str)] = &[];
 
 /// Lints one file with the rules of a [`ScanCache`].
 struct FileRecheck<'a, 'c> {
