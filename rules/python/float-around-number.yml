@@ -4,19 +4,7 @@ severity: warning
 message: This number comes from a float64 array, so it is a float already, and so is arithmetic on it with ints or float64 numbers. Drop this float().
 rule:
   pattern: float($VALUE)
-  not:
-    any:
-      - inside:
-          stopBy: end
-          kind: return_statement
-          inside:
-            stopBy: end
-            kind: function_definition
-            has: { field: return_type, regex: '\bfloat\b' }
-      - inside:
-          stopBy: end
-          kind: assignment
-          has: { field: type, regex: '\bfloat\b' }
+  not: { matches: float-annotated-context }
   has:
     field: arguments
     has:
@@ -32,9 +20,7 @@ rule:
   inside:
     stopBy: end
     kind: module
-    all:
-      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
-      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
+    matches: numeric-file
 fix: $VALUE
 metadata:
   fix: unsafe
@@ -47,19 +33,7 @@ severity: warning
 message: This number comes from a float64 array, so it is a float already, and so is arithmetic on it with ints or float64 numbers. Drop this float().
 rule:
   pattern: float($VALUE)
-  not:
-    any:
-      - inside:
-          stopBy: end
-          kind: return_statement
-          inside:
-            stopBy: end
-            kind: function_definition
-            has: { field: return_type, regex: '\bfloat\b' }
-      - inside:
-          stopBy: end
-          kind: assignment
-          has: { field: type, regex: '\bfloat\b' }
+  not: { matches: float-annotated-context }
   has:
     field: arguments
     has:
@@ -75,9 +49,7 @@ rule:
   inside:
     stopBy: end
     kind: module
-    all:
-      - has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(numpy|pandas)\b }
-      - not: { has: { any: [{ kind: import_statement }, { kind: import_from_statement }], regex: \b(torch|jax|tensorflow|xarray|cupy|dask|mlx|polars|sympy)\b } }
+    matches: numeric-file
 fix: ($VALUE)
 metadata:
   fix: unsafe

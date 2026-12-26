@@ -21,19 +21,9 @@ rule:
           has:
             any:
               - kind: keyword_argument
-                all:
-                  - has: { field: name, regex: '^random_seed$' }
-                  - has: { field: value, not: { regex: '^(\(*\s*None\s*\)*|-1)$' } }
+                has: { field: name, regex: '^random_seed$' }
               - kind: dictionary_splat
               - kind: list_splat
-    - not:
-        has:
-          field: arguments
-          has:
-            kind: keyword_argument
-            all:
-              - has: { field: name, regex: '^random_seed$' }
-              - has: { field: value, regex: '^(\(*\s*None\s*\)*|-1)$' }
 transform:
   PREFIX: { replace: { source: $$$A, replace: '(?s)^(.+)$', by: '$1, ' } }
 fix: $F($PREFIXrandom_seed=0)

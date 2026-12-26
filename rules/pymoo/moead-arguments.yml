@@ -6,15 +6,6 @@ rule:
   kind: keyword_argument
   regex: '^pop_size\s*='
   inside: { kind: argument_list, inside: { matches: moead-call } }
-utils:
-  moead-call:
-    kind: call
-    all:
-      - has: { field: function, regex: '^(MOEAD|ParallelMOEAD)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.algorithms(\.\w+)*\s+import\b[^#]*\bMOEAD\b' }
 fix:
   template: ''
   expandStart: { regex: '^,$' }
@@ -31,15 +22,6 @@ rule:
   all:
     - has: { field: value, kind: string, pattern: $V, regex: '^["''](pbi|tchebi|weighted-sum|asf|perp_dist)["'']$' }
     - inside: { kind: argument_list, inside: { matches: moead-call } }
-utils:
-  moead-call:
-    kind: call
-    all:
-      - has: { field: function, regex: '^(MOEAD|ParallelMOEAD)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.algorithms(\.\w+)*\s+import\b[^#]*\bMOEAD\b' }
 transform:
   PBI: { replace: { source: $V, replace: '^["'']pbi["'']$', by: 'PBI()' } }
   TCH: { replace: { source: $PBI, replace: '^["'']tchebi["'']$', by: 'Tchebicheff()' } }
@@ -59,15 +41,6 @@ rule:
   all:
     - has: { field: value, kind: string, pattern: $V, not: { regex: '^["''](pbi|tchebi|weighted-sum|asf|perp_dist)["'']$' } }
     - inside: { kind: argument_list, inside: { matches: moead-call } }
-utils:
-  moead-call:
-    kind: call
-    all:
-      - has: { field: function, regex: '^(MOEAD|ParallelMOEAD)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.algorithms(\.\w+)*\s+import\b[^#]*\bMOEAD\b' }
 metadata:
   since: "0.5"
   fixPlan:

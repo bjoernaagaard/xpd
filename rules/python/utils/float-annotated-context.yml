@@ -1,0 +1,15 @@
+id: float-annotated-context
+language: python
+rule:
+  any:
+    - inside:
+        stopBy: end
+        kind: return_statement
+        inside:
+          stopBy: end
+          kind: function_definition
+          has: { field: return_type, regex: '\bfloat\b' }
+    - inside:
+        stopBy: end
+        kind: assignment
+        has: { field: type, regex: '\bfloat\b' }

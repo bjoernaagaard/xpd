@@ -1,0 +1,8 @@
+id: keyword-only-init
+language: python
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^super\(\)\.__init__$' }
+    - has: { field: arguments, has: { kind: keyword_argument } }
+    - not: { has: { field: arguments, has: { all: [{ not: { kind: keyword_argument } }, { not: { regex: '^[(),]$' } }] } } }
