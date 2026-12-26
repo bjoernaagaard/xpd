@@ -472,7 +472,7 @@ pub(crate) fn build_fix(
         }
         StructuralFix::PandasFilterLadder => pandas_fixes::pandas_filter_ladder(matched, source),
         StructuralFix::PandasFrameColumnWrite => {
-            pandas_fixes::pandas_frame_column_write(matched, source)
+            pandas_fixes::pandas_frame_column_write(matched, source, index)
         }
         StructuralFix::PandasFrameGrowthInLoop => {
             pandas_fixes::pandas_frame_growth_in_loop(matched, source, index)

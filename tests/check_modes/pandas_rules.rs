@@ -361,3 +361,37 @@ def draw(df):
         "{after}"
     );
 }
+
+#[test]
+fn frame_writes_keep_inline_comments_and_read_new_columns_in_order() {
+    let source = r#"import pandas as pd
+df = pd.DataFrame({"n": [2]})
+df["a"] = df["n"] * 2  # derived
+df["b"] = df["a"] + 1
+df["c"] = df["a"] / df["a"].sum()
+"#;
+    let dir = project("", &[("columns.py", source)]);
+    let result = super::check(
+        dir.path(),
+        &[
+            "columns.py",
+            "--rule",
+            "pandas/frame-column-write",
+            "--fix",
+            "--unsafe-fixes",
+        ],
+    );
+    assert_eq!(result["fixed"], 1);
+    assert!(rows(&result, "issues").is_empty());
+    assert_eq!(
+        read(dir.path(), "columns.py"),
+        r#"import pandas as pd
+df = pd.DataFrame({"n": [2]})
+df = df.assign(
+    a=df["n"] * 2,  # derived
+    b=pd.col("a") + 1,
+    c=pd.col("a") / pd.col("a").sum(),
+)
+"#
+    );
+}

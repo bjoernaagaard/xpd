@@ -119,10 +119,6 @@ const KNOWN_WRONG: &[(Pair, &str)] = &[
         ("numpy/slice-fill-loop", "optimize/repeated-mask"),
         "the fix writes one mask twice",
     ),
-    (
-        ("pandas/frame-column-write", "pandas/frame-column-write"),
-        "the fix takes only the first column of the run when the next ones read it",
-    ),
 ];
 
 /// Lints one file with the rules of a [`ScanCache`].
