@@ -94,4 +94,4 @@ metadata:
   since: "0.6.1.2"
   fixPlan:
     kind: replaceNode
-    example: '"feas"'
+    example: '"FEAS"'

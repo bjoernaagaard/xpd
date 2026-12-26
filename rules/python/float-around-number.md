@@ -10,13 +10,15 @@ A number from a float64 array is a float already, and so is arithmetic on it. Dr
 
 ## What the rule reports
 
-The rule reports `float()` around a subscript, a name, an attribute or arithmetic, in a file
-that imports numpy or pandas, when the file proves the value is a float64 scalar: an element
-of an array annotated `NDArray[np.float64]` or built by `np.zeros`, `np.ones`, `np.linspace` or
-with `dtype=float`, and arithmetic on such numbers and ints. It leaves alone a value whose dtype
-the caller chooses, such as an element of a parameter annotated `np.ndarray` or `pd.Series` or
-of a container from a dict, which may be float32, an int or text. It also leaves alone a string,
-a value whose name points at text (such as a regex group, a split, a header or the environment),
+The rule reports `float()` around a subscript, a name, an attribute or non-division arithmetic
+(division `/` is handled by `python/same-type-conversion`), in a file that imports `numpy` or
+`pandas` and does not also import `torch`, `jax`, `tensorflow`, `xarray`, `cupy`, `dask`, `mlx`,
+`polars`, or `sympy`, when the file proves the value is a float64 scalar: an element of an array
+annotated `NDArray[np.float64]` or built by `np.zeros`, `np.ones`, `np.linspace` or with
+`dtype=float`, and arithmetic on such numbers and ints. It leaves alone a value whose dtype the
+caller chooses, such as an element of a parameter annotated `np.ndarray` or `pd.Series` or of a
+container from a dict, which may be float32, an int or text. It also leaves alone a string, a
+value whose name points at text (such as a regex group, a split, a header or the environment),
 a `return` inside a function annotated with `float`, and an assignment annotated with `float`.
 
 ## How to fix it
