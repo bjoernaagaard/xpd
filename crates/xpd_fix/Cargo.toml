@@ -12,15 +12,18 @@ homepage.workspace = true
 [dependencies]
 anyhow.workspace = true
 faster-hex.workspace = true
+regex-automata.workspace = true
 ruff_diagnostics.workspace = true
 ruff_notebook.workspace = true
 ruff_python_stdlib.workspace = true
 ruff_text_size.workspace = true
+rustc-hash.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 xpd_python = { workspace = true, features = ["semantics"] }
+xpd_rule_ir.workspace = true
 xpd_wire.workspace = true
 
 [dev-dependencies]

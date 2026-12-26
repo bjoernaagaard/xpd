@@ -13,7 +13,9 @@ homepage.workspace = true
 bit-set.workspace = true
 memchr.workspace = true
 regex-automata.workspace = true
+ruff_diagnostics.workspace = true
 rustc-hash.workspace = true
+xpd_fix.workspace = true
 xpd_python.workspace = true
 xpd_rule_ir.workspace = true
 

@@ -6,9 +6,10 @@ use std::sync::OnceLock;
 use bit_set::BitSet;
 use regex_automata::meta::Regex;
 use rustc_hash::FxHashMap;
+use xpd_fix::template::{Captured, Nodes};
 use xpd_python::{SynKind, SyntaxView};
 use xpd_rule_ir::{
-    AtomId, CaptureId, DocumentId, KindId, MemoId, PackId, RegexId, RuleProgram, Run, TextPattern,
+    AtomId, DocumentId, KindId, MemoId, PackId, RegexId, RuleProgram, Run, TextPattern,
 };
 
 use crate::env::{Env, Value};
@@ -22,16 +23,6 @@ const REGEX_CACHE: usize = 1 << 16;
 /// A kind in the numbering of compiled programs.
 pub(crate) fn kind_of(kind: SynKind) -> KindId {
     KindId(u8::try_from(kind.id()).unwrap_or(u8::MAX))
-}
-
-/// What a metavariable held when its document matched.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Captured {
-    pub capture: CaptureId,
-    /// Whether the metavariable is written `$$$NAME`.
-    pub multiple: bool,
-    /// The bytes from the first to the last node. `None` when `$$$NAME` holds no node.
-    pub range: Option<Range<u32>>,
 }
 
 /// A place where a document matches.
@@ -161,11 +152,22 @@ impl Linter {
             .collect()
     }
 
+    pub(crate) fn regex(&self, id: RegexId) -> &Regex {
+        self.regexes[id.index()].get_or_init(|| {
+            let config = Regex::config()
+                .dfa(false)
+                .onepass(false)
+                .hybrid_cache_capacity(REGEX_CACHE);
+            Regex::builder()
+                .configure(config)
+                .build(&self.program.regexes[id.index()].pattern)
+                .expect("the compiler built this expression once")
+        })
+    }
+
     pub(crate) fn matches_regex(&self, id: RegexId, text: &str) -> bool {
         let TextPattern {
-            pattern,
-            literals,
-            anchored,
+            literals, anchored, ..
         } = &self.program.regexes[id.index()];
         let may_match = literals.is_empty()
             || literals.iter().any(|literal| {
@@ -175,19 +177,7 @@ impl Linter {
                     text.contains(literal)
                 }
             });
-        may_match
-            && self.regexes[id.index()]
-                .get_or_init(|| {
-                    let config = Regex::config()
-                        .dfa(false)
-                        .onepass(false)
-                        .hybrid_cache_capacity(REGEX_CACHE);
-                    Regex::builder()
-                        .configure(config)
-                        .build(pattern)
-                        .expect("the compiler built this expression once")
-                })
-                .is_match(text)
+        may_match && self.regex(id).is_match(text)
     }
 
     /// The matches of the documents of `packs`, in the order of their nodes. `view` must come from
@@ -248,7 +238,7 @@ impl Linter {
         (matches, native_matches, scratch.stats)
     }
 
-    fn prepare(&self, view: &SyntaxView, source: &str, scratch: &mut Scratch) {
+    pub(crate) fn prepare(&self, view: &SyntaxView, source: &str, scratch: &mut Scratch) {
         let program = &self.program;
         scratch
             .memo
@@ -325,43 +315,52 @@ impl Eval<'_> {
                 continue;
             }
             self.scratch.stats.candidates_tried += 1;
-            self.scratch.env.reset();
-            if self.passes(self.program.document(*id).matcher, node) {
+            matches.extend(self.document(*id, node));
+        }
+    }
+
+    /// Runs the document `id` on `node`.
+    pub(crate) fn document(&mut self, id: DocumentId, node: u32) -> Option<Match> {
+        self.scratch.env.reset();
+        self.passes(self.program.document(id).matcher, node)
+            .then(|| {
                 let data = self.view.node(node);
-                matches.push(Match {
-                    document: *id,
+                Match {
+                    document: id,
                     node,
                     kind: data.kind,
                     start: data.start,
                     end: data.end,
                     captures: self.captures(),
-                });
-            }
-        }
+                }
+            })
     }
 
-    fn captures(&self) -> Vec<Captured> {
+    pub(crate) fn captures(&self) -> Vec<Captured> {
         let mut captures: Vec<Captured> = Vec::new();
         for binding in self.scratch.env.outermost() {
-            let (multiple, range) = match binding.value {
+            let (nodes, range) = match binding.value {
                 Value::One(node) => {
-                    let node = self.view.node(node);
-                    (false, Some(node.start..node.end))
+                    let data = self.view.node(node);
+                    (Nodes::One(node), Some(data.start..data.end))
                 }
-                Value::Many { first, count } => (true, self.siblings(first, count)),
+                Value::Many { first, count } => {
+                    (Nodes::Many { first, count }, self.siblings(first, count))
+                }
             };
-            let known = captures
-                .iter()
-                .any(|known| known.capture == binding.capture && known.multiple == multiple);
-            if !known {
+            let hidden = captures.iter().any(|known| {
+                known.capture == binding.capture
+                    && known.is_multiple() == matches!(nodes, Nodes::Many { .. })
+            });
+            if !hidden {
                 captures.push(Captured {
                     capture: binding.capture,
-                    multiple,
+                    nodes,
                     range,
                 });
             }
         }
-        captures.sort_by_key(|captured| (captured.capture, captured.multiple));
+        captures.sort_by_key(|captured| (captured.capture, captured.is_multiple()));
         captures
     }
 

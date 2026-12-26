@@ -1705,6 +1705,8 @@ fn analyze_parsed(
     let context = FixContext {
         parsed,
         import_offset: OnceCell::new(),
+        bundled: OnceCell::new(),
+        project: OnceCell::new(),
     };
     let mut found = Vec::new();
     let facts = FactsOf::new(&cache.facts, file.disk, src);

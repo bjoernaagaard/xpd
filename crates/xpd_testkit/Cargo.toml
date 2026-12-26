@@ -15,6 +15,7 @@ ast-grep-core.workspace = true
 ast-grep-language.workspace = true
 bit-set.workspace = true
 serde_json.workspace = true
+xpd_fix.workspace = true
 xpd_lint.workspace = true
 xpd_python.workspace = true
 xpd_rules.workspace = true

@@ -1,6 +1,7 @@
 //! Fixes: how xpd changes code.
 //!
-//! A fixer collects edits from the [`build`] module in a [`Draft`]. [`FileFix::new`] and
+//! A fixer collects edits from the [`build`] module, or from the [`template`] of a rule file, in a
+//! [`Draft`]. [`FileFix::new`] and
 //! [`WorkspaceFix::new`] turn a draft into a fix that can be applied. They are the only way to
 //! make one, and they refuse
 //!
@@ -16,6 +17,7 @@ pub mod build;
 pub mod edit;
 pub mod plan;
 pub mod scope;
+pub mod template;
 
 mod batch;
 mod converge;

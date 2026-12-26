@@ -1,5 +1,6 @@
 //! Runs one operation on one node.
 
+use xpd_fix::template::Side;
 use xpd_python::{SynKind, SyntaxView};
 use xpd_rule_ir::{
     AtomId, CaptureId, FieldId, KindId, MatcherOp, OpId, PatternNode, RuleProgram, Stop, TextSet,
@@ -117,13 +118,12 @@ impl Eval<'_> {
             MatcherOp::Inside { then, stop, field } => {
                 self.attempt(|eval| eval.inside(then, stop, field, node))
             }
-            MatcherOp::Precedes { then, stop } => self
-                .attempt(|eval| eval.along(then, stop, node, xpd_python::SyntaxView::next_sibling)),
-            MatcherOp::Follows { then, stop } => self.attempt(|eval| {
-                eval.along(then, stop, node, |view, node| {
-                    view.node(node).previous_sibling()
-                })
-            }),
+            MatcherOp::Precedes { then, stop } => {
+                self.attempt(|eval| eval.sibling(then, stop, Side::After, node).is_some())
+            }
+            MatcherOp::Follows { then, stop } => {
+                self.attempt(|eval| eval.sibling(then, stop, Side::Before, node).is_some())
+            }
             MatcherOp::All(members) => self.attempt(|eval| {
                 members
                     .of(&program.operands)
@@ -307,23 +307,26 @@ impl Eval<'_> {
         false
     }
 
-    fn along(
+    /// The nearest sibling of `node` on `side` that passes `then`.
+    pub(crate) fn sibling(
         &mut self,
         then: OpId,
         stop: Stop,
+        side: Side,
         mut node: u32,
-        step: impl Fn(&SyntaxView, u32) -> Option<u32>,
-    ) -> bool {
-        while let Some(sibling) = step(self.view, node) {
-            if self.passes(then, sibling) {
-                return true;
+    ) -> Option<u32> {
+        loop {
+            node = match side {
+                Side::Before => self.view.node(node).previous_sibling()?,
+                Side::After => self.view.next_sibling(node)?,
+            };
+            if self.passes(then, node) {
+                return Some(node);
             }
-            if self.stops(stop, sibling) {
-                return false;
+            if self.stops(stop, node) {
+                return None;
             }
-            node = sibling;
         }
-        false
     }
 
     fn has(&mut self, then: OpId, stop: Stop, field: Option<FieldId>, node: u32) -> bool {

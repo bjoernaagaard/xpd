@@ -1,6 +1,6 @@
 //! Auto-import binding analysis and single-file fix construction for [`super::Parsed`].
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 
 use ast_grep_core::NodeMatch;
@@ -17,7 +17,9 @@ use crate::rewrite::algebra::RewriteSpec;
 use crate::rule::Rule;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
+use xpd_fix::edit::{range_of, text_of};
 use xpd_fix::{Consent, Draft, FileFix, Imports, SafeDeletion};
+use xpd_lint::{Linter, Session};
 
 /// How a file binds a name that it imports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -148,14 +150,49 @@ pub(super) fn unbound_names<'p>(pack: &'p Pack, imports: Option<&[Import]>) -> V
 pub(super) struct FixContext<'p, 's> {
     pub(super) parsed: &'p Parsed<'s>,
     pub(super) import_offset: OnceCell<Option<usize>>,
+    /// The compiled bundled rules on this file.
+    pub(super) bundled: OnceCell<RefCell<Session<'p>>>,
+    /// The compiled rules of the project on this file.
+    pub(super) project: OnceCell<RefCell<Session<'p>>>,
 }
 
-impl FixContext<'_, '_> {
+impl<'p> FixContext<'p, '_> {
+    /// The edit that the `fix` of `rule` makes for `matched`. ast-grep makes it when the rule has
+    /// no compiled form, and in a file with a syntax error, where the two trees differ.
+    fn template_edit(
+        &self,
+        rule: &Rule,
+        matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+        pack: &'p Pack,
+    ) -> Option<Replacement> {
+        let view = self.parsed.view().filter(|view| view.error_count() == 0);
+        let Some((document, view)) = rule.compiled.zip(view) else {
+            let edit = matched.make_edit(&rule.config.matcher, rule.config.fixer.first()?);
+            return Some(Replacement {
+                range: edit.position..edit.position + edit.deleted_length,
+                text: String::from_utf8(edit.inserted_text).ok()?,
+            });
+        };
+        let node = self.parsed.python_node(matched)?.index();
+        let start = |linter: &'p Linter| RefCell::new(linter.session(view, self.parsed.src));
+        let session = match pack.linter.as_deref() {
+            Some(linter) => self.project.get_or_init(|| start(linter)),
+            None => (self.bundled).get_or_init(|| start(xpd_rules::bundled_linter())),
+        };
+        let mut session = session.borrow_mut();
+        let found = session.find(document, node)?;
+        let edit = session.fix(&found)?;
+        Some(Replacement {
+            range: range_of(&edit),
+            text: text_of(&edit).to_owned(),
+        })
+    }
+
     pub(super) fn build(
         &self,
         rule: &Rule,
         matched: &NodeMatch<'_, StrDoc<SupportLang>>,
-        pack: &Pack,
+        pack: &'p Pack,
         unbound: &[Unbound<'_>],
         level: Applicability,
     ) -> Option<FileFix> {
@@ -173,9 +210,7 @@ impl FixContext<'_, '_> {
                 self.parsed.index(),
             )?
         } else {
-            let edit = matched.make_edit(&rule.config.matcher, rule.config.fixer.first()?);
-            let mut range = edit.position..edit.position + edit.deleted_length;
-            let text = String::from_utf8(edit.inserted_text).ok()?;
+            let Replacement { mut range, text } = self.template_edit(rule, matched, pack)?;
             if self.parsed.src[range.clone()] == text {
                 return None;
             }

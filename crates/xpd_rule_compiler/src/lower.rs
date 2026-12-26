@@ -52,19 +52,19 @@ pub(crate) struct OpenUtility {
     binds: bool,
 }
 
-fn object<'a>(value: &'a Value, what: &str) -> Result<&'a Map<String, Value>, String> {
+pub(crate) fn object<'a>(value: &'a Value, what: &str) -> Result<&'a Map<String, Value>, String> {
     value
         .as_object()
         .ok_or_else(|| format!("`{what}` is not an object"))
 }
 
-fn text<'a>(value: &'a Value, what: &str) -> Result<&'a str, String> {
+pub(crate) fn text<'a>(value: &'a Value, what: &str) -> Result<&'a str, String> {
     value
         .as_str()
         .ok_or_else(|| format!("`{what}` is not a string"))
 }
 
-fn known_keys(object: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
+pub(crate) fn known_keys(object: &Map<String, Value>, known: &[&str]) -> Result<(), String> {
     match object.keys().find(|key| !known.contains(&key.as_str())) {
         Some(key) => Err(format!("unsupported key `{key}`")),
         None => Ok(()),
@@ -275,13 +275,7 @@ impl Compiler {
             }
             None => None,
         };
-        let stop = match test.get("stopBy") {
-            None => Stop::Neighbor,
-            Some(stop) if stop == "neighbor" => Stop::Neighbor,
-            Some(stop) if stop == "end" => Stop::End,
-            Some(stop) => Stop::At(self.rule(stop, names, named)?),
-        };
-        let then = self.members(test, names, named)?;
+        let (then, stop) = self.relative(test, names, named)?;
         let op = match relation {
             "inside" => MatcherOp::Inside { then, stop, field },
             "has" => MatcherOp::Has { then, stop, field },
@@ -290,6 +284,22 @@ impl Compiler {
             _ => MatcherOp::Follows { then, stop },
         };
         Ok(self.shared.op(op))
+    }
+
+    /// The test and the reach of a relation such as `follows`.
+    pub(crate) fn relative(
+        &mut self,
+        test: &Map<String, Value>,
+        names: &Names<'_>,
+        named: &mut BTreeSet<CaptureId>,
+    ) -> Result<(OpId, Stop), String> {
+        let stop = match test.get("stopBy") {
+            None => Stop::Neighbor,
+            Some(stop) if stop == "neighbor" => Stop::Neighbor,
+            Some(stop) if stop == "end" => Stop::End,
+            Some(stop) => Stop::At(self.rule(stop, names, named)?),
+        };
+        Ok((self.members(test, names, named)?, stop))
     }
 
     /// `matches: name`.
