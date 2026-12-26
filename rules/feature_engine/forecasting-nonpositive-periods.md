@@ -7,8 +7,8 @@
 
 ## What the rule reports
 
-Calls to `LagFeatures` or `WindowFeatures` with `periods` set to `0`, a negative integer, or a list containing `0` or a negative integer.
+Calls to `LagFeatures` or `WindowFeatures` with `periods` set to `0`, a negative integer literal, or a list containing `0` or a negative integer literal.
 
 ## How to fix it
 
-Use strictly positive integer lags (`periods >= 1`) so forecasting features only depend on past observations. `xpd check --fix --unsafe-fixes` sets a nonpositive scalar `periods` to `1` and drops zero or negative entries from a list while preserving its positive lags; lists without a positive integer literal (or with comments or splats) emit a `replace-node` fix plan instead.
+Use strictly positive integer lags (`periods >= 1`) so forecasting features only depend on past observations. `xpd check --fix --unsafe-fixes` sets a nonpositive scalar integer literal `periods` to `1` and drops zero or negative integer literals from a `LagFeatures` literal list while preserving its positive lags; lists for `WindowFeatures` (which requires a scalar integer) and `LagFeatures` lists without a positive integer literal or with non-literal expressions, comments, or splats emit a `replace-node` fix plan via `xpd check --plan`.

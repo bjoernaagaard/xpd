@@ -1,0 +1,16 @@
+id: forecasting-periods-list
+language: python
+rule:
+  kind: list
+  all:
+    - has: { matches: nonpositive-int-literal }
+    - inside:
+        kind: keyword_argument
+        field: value
+        all:
+          - has: { field: name, regex: '^periods$' }
+          - inside:
+              kind: argument_list
+              inside:
+                kind: call
+                has: { field: function, matches: forecasting-features-callee }

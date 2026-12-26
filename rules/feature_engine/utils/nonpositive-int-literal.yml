@@ -1,0 +1,13 @@
+id: nonpositive-int-literal
+language: python
+rule:
+  any:
+    - { kind: integer, regex: '^(0[0_]*|0[xXbBoO]0[0_]*)$' }
+    - kind: unary_operator
+      all:
+        - regex: '^-'
+        - has: { field: argument, kind: integer }
+    - kind: unary_operator
+      all:
+        - regex: '^\+'
+        - has: { field: argument, kind: integer, regex: '^(0[0_]*|0[xXbBoO]0[0_]*)$' }

@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 fn xpd(root: &Path, args: &[&str]) -> Output {
@@ -69,7 +69,7 @@ fn assert_plan_only_and_apply(
     rule: &str,
     source: &str,
     expected_kind: &str,
-    expected_after_plan: Option<&str>,
+    answer: Option<(Value, &str)>,
 ) {
     let dir = TempDir::new().expect("create temp dir");
     let root = dir.path();
@@ -109,13 +109,17 @@ fn assert_plan_only_and_apply(
     assert_eq!(plans.len(), 1, "{rule}: expected 1 plan");
     assert_eq!(plans[0]["kind"].as_str(), Some(expected_kind));
 
-    if let Some(expected_after) = expected_after_plan {
-        let candidate = &plans[0]["candidates"][0];
+    if let Some((params, expected_after)) = answer {
+        let params = if params.is_null() {
+            plans[0]["candidates"][0].clone()
+        } else {
+            params
+        };
         let answers = json!({
             "answers": [{
                 "plan_id": plans[0]["plan_id"],
                 "file_sha256": plans[0]["file_sha256"],
-                "params": candidate,
+                "params": params,
             }]
         });
         fs::write(
@@ -149,6 +153,17 @@ fn assert_plan_only_and_apply(
     }
 }
 
+fn assert_clean(rule: &str, source: &str) {
+    let dir = TempDir::new().expect("create temp dir");
+    let root = dir.path();
+    fs::write(root.join("case.py"), source).expect("write source");
+    let issues = check_issues(root, rule);
+    assert!(
+        issues.is_empty(),
+        "{rule}: expected 0 issues for:\n{source}\ngot: {issues:?}"
+    );
+}
+
 #[test]
 fn dspy_two_step_adapter_drops_extraction_model_and_refuses_splat() {
     let rule = "dspy/deprecated-two-step-adapter";
@@ -167,12 +182,21 @@ fn dspy_two_step_adapter_drops_extraction_model_and_refuses_splat() {
         "import dspy\na = dspy.TwoStepAdapter(lm, callbacks=cbs)\n",
         "import dspy\na = dspy.JSONAdapter(callbacks=cbs)\n",
     );
-    assert_plan_only_and_apply(
-        rule,
+    for source in [
         "import dspy\na = dspy.TwoStepAdapter(*args)\n",
-        "replace-node",
-        None,
-    );
+        "import dspy\na = dspy.TwoStepAdapter(**params)\n",
+        "import dspy\na = dspy.TwoStepAdapter(lm, **params)\n",
+    ] {
+        assert_plan_only_and_apply(
+            rule,
+            source,
+            "replace-node",
+            Some((
+                json!({ "replacement": "dspy.JSONAdapter()" }),
+                "import dspy\na = dspy.JSONAdapter()\n",
+            )),
+        );
+    }
 }
 
 #[test]
@@ -204,12 +228,50 @@ fn feature_engine_periods_preserves_valid_lags_fixes_scalars_and_refuses_empty_l
         "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[1, 7])\n",
     );
     for source in [
-        "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, -1])\n",
-        "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0])\n",
-        "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, lag])\n",
-        "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, 1, *extra])\n",
+        "from feature_engine.timeseries.forecasting import LagFeatures\nlag = -7\nf = LagFeatures(periods=-lag)\n",
+        "from feature_engine.timeseries.forecasting import WindowFeatures\nlag = -7\nf = WindowFeatures(variables=[\"sales\"], window=7, periods=-lag)\n",
+        "from feature_engine.timeseries.forecasting import LagFeatures\nlag = -7\nf = LagFeatures(periods=[-lag, 3])\n",
     ] {
-        assert_plan_only_and_apply(rule, source, "replace-node", None);
+        assert_clean(rule, source);
+    }
+    for (source, replacement, expected) in [
+        (
+            "from feature_engine.timeseries.forecasting import LagFeatures\nlag = -7\nf = LagFeatures(periods=[0, -lag, 3])\n",
+            "[-lag, 3]",
+            "from feature_engine.timeseries.forecasting import LagFeatures\nlag = -7\nf = LagFeatures(periods=[-lag, 3])\n",
+        ),
+        (
+            "from feature_engine.timeseries.forecasting import WindowFeatures\nf = WindowFeatures(periods=[0, 7])\n",
+            "7",
+            "from feature_engine.timeseries.forecasting import WindowFeatures\nf = WindowFeatures(periods=7)\n",
+        ),
+        (
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, -1])\n",
+            "[1]",
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[1])\n",
+        ),
+        (
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0])\n",
+            "[1]",
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[1])\n",
+        ),
+        (
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, lag])\n",
+            "[1]",
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[1])\n",
+        ),
+        (
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[0, 1, *extra])\n",
+            "[1, *extra]",
+            "from feature_engine.timeseries.forecasting import LagFeatures\nf = LagFeatures(periods=[1, *extra])\n",
+        ),
+    ] {
+        assert_plan_only_and_apply(
+            rule,
+            source,
+            "replace-node",
+            Some((json!({ "replacement": replacement }), expected)),
+        );
     }
 }
 
@@ -230,19 +292,28 @@ fn effector_find_regions_feature_none_reaches_fix_plan() {
         rule,
         "import effector\nale.find_regions()\n",
         "inject-call-arg",
-        Some("import effector\nale.find_regions(feature=0)\n"),
+        Some((
+            Value::Null,
+            "import effector\nale.find_regions(feature=0)\n",
+        )),
     );
     assert_plan_only_and_apply(
         rule,
         "import effector\nale.find_regions(feature=None)\n",
         "inject-call-arg",
-        Some("import effector\nale.find_regions(feature=0)\n"),
+        Some((
+            Value::Null,
+            "import effector\nale.find_regions(feature=0)\n",
+        )),
     );
     assert_plan_only_and_apply(
         rule,
         "import effector\nale.find_regions(feature=None, features=None)\n",
         "inject-call-arg",
-        Some("import effector\nale.find_regions(feature=0, features=None)\n"),
+        Some((
+            Value::Null,
+            "import effector\nale.find_regions(feature=0, features=None)\n",
+        )),
     );
 }
 
@@ -282,7 +353,10 @@ fn category_encoders_randomized_true_without_sigma_uses_plan() {
         rule,
         "import category_encoders as ce\nce.LeaveOneOutEncoder(randomized=True)\n",
         "replace-call-args",
-        Some("import category_encoders as ce\nce.LeaveOneOutEncoder(sigma=0.05)\n"),
+        Some((
+            Value::Null,
+            "import category_encoders as ce\nce.LeaveOneOutEncoder(sigma=0.05)\n",
+        )),
     );
 }
 
