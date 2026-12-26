@@ -4,14 +4,37 @@ severity: warning
 message: dspy.TwoStepAdapter is deprecated in DSPy 3.5 and will be removed in 3.6. Use dspy.JSONAdapter() for structured outputs or dspy.XMLAdapter() otherwise.
 rule:
   kind: call
-  has:
-    field: function
-    any:
-      - { kind: identifier, regex: '^TwoStepAdapter$' }
-      - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TwoStepAdapter$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
+    - not: { has: { field: arguments, has: { kind: list_splat } } }
 metadata:
   fix: unsafe
   fixImports: [dspy]
   rewrite:
     op: callEdit
     renameCall: dspy.JSONAdapter
+    deletePositional: [0]
+    deleteKwarg: [extraction_model]
+---
+id: deprecated-two-step-adapter
+language: python
+severity: warning
+message: dspy.TwoStepAdapter is deprecated in DSPy 3.5 and will be removed in 3.6. Use dspy.JSONAdapter() for structured outputs or dspy.XMLAdapter() otherwise.
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^TwoStepAdapter$' }
+          - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
+    - has: { field: arguments, has: { kind: list_splat } }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "dspy.JSONAdapter()"

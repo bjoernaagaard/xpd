@@ -15,7 +15,7 @@ The rule skips compatibility and error-handling paths such as `pytest.raises`, `
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes `list(...)` around `feature_names_out_` and `get_feature_names_out()` before `index` and `count`, which gave the same values on 2.6.4 and on 2.6.0, where the names were a list. The unsafe fix writes the two renamed names in `category_encoders.utils`, because the old mixin is another class and `get_categorical_cols` also names category and string columns, `handle_missing="value"` for `impute_missing=True` in a call without `handle_missing`, which no release took beside `impute_missing`, and dropping `randomized=` from a `LeaveOneOutEncoder` that has `sigma` or says `randomized=False`, because on 1.3.0 `sigma` alone added no noise. The other forms have no fix, and `remove`, `append`, `extend`, `insert` and `pop` have none because on a copy of the names they would change nothing that the code reads afterwards.
+The safe fix writes `list(...)` around `feature_names_out_` and `get_feature_names_out()` before `index` and `count`, which gave the same values on 2.6.4 and on 2.6.0, where the names were a list. The unsafe fix writes the two renamed names in `category_encoders.utils`, because the old mixin is another class and `get_categorical_cols` also names category and string columns, `handle_missing="value"` for `impute_missing=True` in a call without `handle_missing`, which no release took beside `impute_missing`, and dropping `randomized=` from a `LeaveOneOutEncoder` that has `sigma` or says `randomized=False`, because on 1.3.0 `sigma` alone added no noise. The remaining forms—including `LeaveOneOutEncoder(randomized=True)` without `sigma`, other `impute_missing=` forms, contrast `intercept` drops, and mutating methods `remove`, `append`, `extend`, `insert`, and `pop` (where wrapping a copy in `list(...)` would not mutate anything read afterwards)—are not rewritten automatically and instead provide a fix plan via `xpd check --plan`.
 
 | Old form | Removed in | On 2.11.2 | Write instead |
 | --- | --- | --- | --- |
@@ -48,6 +48,6 @@ list.
 `get_obj_cols` is still in the wheels of 2.6.0, 2.6.1 and 2.6.2 and went away in 2.6.3, so its
 document carries `since: "2.6.3"`.
 
-The fixes are unsafe, because each turns code that raises into code that runs. `get_obj_cols`
+The other automatic fixes are unsafe, because each turns code that raises into code that runs, while the `list(...)` fixes for `index` and `count` are safe. `get_obj_cols`
 named the columns of the object dtype, and `get_categorical_cols` also names the columns of the category and string dtypes. A file that
 defines its own `get_obj_cols` is left alone.

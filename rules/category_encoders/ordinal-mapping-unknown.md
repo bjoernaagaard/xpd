@@ -25,4 +25,4 @@ mapping doesn't name is then coded -1, with no error and no warning.
 
 A key with a typing error, or a category that appears later, reaches the model as -1, which is
 below every code that the mapping gives. Whether the mapping names every category can't be read from the code, so
-the rule is info. A call that states `handle_unknown`, with any value, is left alone.
+the rule is warning. A call that states `handle_unknown`, with any value, is left alone.

@@ -16,12 +16,7 @@ rule:
           kind: keyword_argument
           all:
             - has: { field: name, regex: '^periods$' }
-            - has:
-                field: value
-                any:
-                  - matches: nonpositive-int
-                  - kind: list
-                    has: { matches: nonpositive-int }
+            - has: { field: value, matches: nonpositive-int }
 utils:
   nonpositive-int:
     any:
@@ -32,3 +27,86 @@ metadata:
   rewrite:
     op: callEdit
     setKwarg: { periods: "1" }
+---
+id: forecasting-nonpositive-periods
+language: python
+severity: error
+message: LagFeatures and WindowFeatures require periods >= 1 to prevent contemporaneous leakage and raise ValueError for zero or negative periods. Pass a positive integer (or list of positive integers for LagFeatures).
+rule:
+  kind: list
+  pattern: '[$$$ITEMS]'
+  all:
+    - has: { matches: nonpositive-int }
+    - has: { kind: integer, regex: '^[1-9][0-9_]*$' }
+    - not: { has: { any: [{ kind: comment }, { kind: line_continuation }, { kind: list_splat }] } }
+    - inside:
+        kind: keyword_argument
+        field: value
+        all:
+          - has: { field: name, regex: '^periods$' }
+          - inside:
+              kind: argument_list
+              inside:
+                kind: call
+                has:
+                  field: function
+                  any:
+                    - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
+                    - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
+utils:
+  nonpositive-int:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: unary_operator, regex: '^-' }
+rewriters:
+  - id: drop
+    rule: { matches: nonpositive-int }
+    fix: ""
+  - id: keep
+    rule: { pattern: $ITEM, not: { matches: nonpositive-int } }
+    fix: "$ITEM, "
+transform:
+  KEPT:
+    rewrite: { source: $$$ITEMS, rewriters: [drop, keep], joinBy: "" }
+  REST:
+    replace: { source: $KEPT, replace: ", $", by: "" }
+fix: '[$REST]'
+metadata:
+  fix: unsafe
+---
+id: forecasting-nonpositive-periods
+language: python
+severity: error
+message: LagFeatures and WindowFeatures require periods >= 1 to prevent contemporaneous leakage and raise ValueError for zero or negative periods. Pass a positive integer (or list of positive integers for LagFeatures).
+rule:
+  kind: list
+  all:
+    - has: { matches: nonpositive-int }
+    - not:
+        all:
+          - has: { kind: integer, regex: '^[1-9][0-9_]*$' }
+          - not: { has: { any: [{ kind: comment }, { kind: line_continuation }, { kind: list_splat }] } }
+    - inside:
+        kind: keyword_argument
+        field: value
+        all:
+          - has: { field: name, regex: '^periods$' }
+          - inside:
+              kind: argument_list
+              inside:
+                kind: call
+                has:
+                  field: function
+                  any:
+                    - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
+                    - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
+utils:
+  nonpositive-int:
+    any:
+      - { kind: integer, regex: '^0+$' }
+      - { kind: unary_operator, regex: '^-' }
+metadata:
+  fixPlan:
+    kind: replaceNode
+    target: kwargValue
+    example: "[1, 7]"
