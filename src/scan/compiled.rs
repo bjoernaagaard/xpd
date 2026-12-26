@@ -10,7 +10,6 @@ use ast_grep_config::CombinedScan;
 use ast_grep_core::NodeMatch;
 use ast_grep_core::matcher::MatcherExt;
 use xpd_lint::Suppressions;
-use xpd_python::SyntaxView;
 
 use super::{AstGrepScanner, PackRule, Parsed, RawMatch, ScanPlan};
 use crate::detection::{Detected, Hit, hits_of, local_hits};
@@ -90,16 +89,17 @@ impl<'c> ScanPlan<'c> {
         let rules = || self.selected.iter().chain(&self.inactive).copied();
         let local = || rules().filter(|(pack, _)| pack.is_local());
         let linter = local().find_map(|(pack, _)| pack.linter.as_deref());
-        let view = (self.suppressions || linter.is_some()).then(|| SyntaxView::parse(src));
-        let project = linter.zip(view.as_ref()).map_or_default(|(linter, view)| {
+        let view = (self.suppressions || linter.is_some())
+            .then(|| parsed.view())
+            .flatten();
+        let project = linter.zip(view).map_or_default(|(linter, view)| {
             let modules: Vec<&str> = local().map(|(pack, _)| pack.module.as_str()).collect();
             local_hits(linter, view, src, &modules)
         });
         let mut suppressions = view
-            .as_ref()
             .filter(|_| self.suppressions)
             .map_or_default(|view| Suppressions::of(view, src));
-        let line = |offset: u32| view.as_ref().map_or(0, |view| view.line_of(offset));
+        let line = |offset: u32| view.map_or(0, |view| view.line_of(offset));
 
         let interpreted = self.interpreted.get_or_init(|| {
             let interpreted = rules().filter(|(_, rule)| rule.compiled.is_none());

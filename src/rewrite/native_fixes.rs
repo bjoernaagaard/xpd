@@ -1,35 +1,30 @@
 //! Single-file native fixes for `optimize/*`, `harden/*`, and `untangle/default-argument`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::ops::Range;
 
 use ast_grep_language::SupportLang;
+use xpd_facts::calls::{CallEffect, CallEffects};
+use xpd_python::{PyNode, SynField, SynKind};
 
 use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
 use crate::fix_safety::Applicability;
-use crate::python_effects::{Effect, Effects};
-use crate::syntax::{Node, Root, python_string_literal};
+use crate::syntax::{Node, Root, python_string_literal, same_node};
 use crate::text_edit::{Fix, Replacement};
 
-/// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape matches.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one finding's place, the file's syntax and its effects are all inputs"
-)]
+/// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape
+/// matches. Only a Python file has `effects` and gets a fix.
 pub(crate) fn optimize_fix(
     rule: &str,
-    language: SupportLang,
     root: &Root,
-    effects: &Effects<'_>,
+    effects: Option<&CallEffects<'_>>,
     src: &str,
     lines: &[usize],
     spans: &[Range<usize>],
     used_names: &mut BTreeSet<String>,
 ) -> Option<Fix> {
-    if language != SupportLang::Python {
-        return None;
-    }
+    let effects = effects?;
     let primary_line = *lines.first()?;
     let replacements = match rule {
         "materialized-for-one" => fix_materialized_for_one(root, src, primary_line, spans)?,
@@ -444,8 +439,8 @@ fn loop_written_names(loop_node: &Node<'_>) -> BTreeSet<String> {
 }
 
 /// Whether a name that an expression reads is among `names`.
-fn overlaps(read: &std::collections::HashSet<String>, names: &BTreeSet<String>) -> bool {
-    names.iter().any(|name| read.contains(name))
+fn overlaps(read: &HashSet<&str>, names: &BTreeSet<String>) -> bool {
+    names.iter().any(|name| read.contains(name.as_str()))
 }
 
 fn within(inner: &Node<'_>, outer: &Node<'_>) -> bool {
@@ -471,9 +466,11 @@ fn in_repeating_header(call: &Node<'_>, repeating: &Node<'_>) -> bool {
     }
 }
 
-fn outermost_invariant_loop<'t>(effects: &Effects<'_>, call: &Node<'t>) -> Option<Node<'t>> {
-    let read = effects.reads(call);
-    let defined = effects.local_definition(call);
+fn outermost_invariant_loop<'t>(
+    call: &Node<'t>,
+    read: &HashSet<&str>,
+    defined: Option<&Range<usize>>,
+) -> Option<Node<'t>> {
     let mut best: Option<Node<'t>> = None;
     for above in call.ancestors() {
         match above.kind().as_ref() {
@@ -505,10 +502,10 @@ fn outermost_invariant_loop<'t>(effects: &Effects<'_>, call: &Node<'t>) -> Optio
                     continue;
                 }
                 let written = loop_written_names(&above);
-                let defined_inside = defined.as_ref().is_some_and(|def| {
+                let defined_inside = defined.is_some_and(|def| {
                     above.range().start <= def.start && def.end <= above.range().end
                 });
-                if defined_inside || overlaps(&read, &written) {
+                if defined_inside || overlaps(read, &written) {
                     break;
                 }
                 best = Some(above);
@@ -535,22 +532,22 @@ fn hoist_site(call: &Node<'_>) -> HoistSite {
     }
 }
 
-/// Whether computing `call` once instead of at each place keeps the program the same, as the
-/// shared [`Effects`] judge it. `sorted` builds a list that a caller could change, so it is
+/// Whether computing `call` once instead of at each place keeps the program the same, as
+/// [`CallEffects`] judge it. `sorted` builds a list that a caller could change, so it is
 /// hoisted only as the iterable of a `for` loop, which only reads it.
-fn is_safe_auto_hoist(effects: &Effects<'_>, call: &Node<'_>, site: HoistSite) -> bool {
-    let sorted = call
-        .field("function")
-        .is_some_and(|function| function.kind() == "identifier" && function.text() == "sorted");
+fn is_safe_auto_hoist<'t>(effects: &CallEffects<'t>, call: PyNode<'t>, site: HoistSite) -> bool {
+    let sorted = (call.field(SynField::Function)).is_some_and(|function| {
+        function.kind() == SynKind::Identifier && function.text() == "sorted"
+    });
     if sorted {
-        return site == HoistSite::ForIterable && effects.parts(call) == Effect::Pure;
+        return site == HoistSite::ForIterable && effects.parts(call) == CallEffect::Pure;
     }
-    effects.call(call) == Effect::Pure
+    effects.call(call) == CallEffect::Pure
 }
 
 fn fix_loop_invariant_call(
     root: &Root,
-    effects: &Effects<'_>,
+    effects: &CallEffects<'_>,
     src: &str,
     spans: &[Range<usize>],
     used_names: &mut BTreeSet<String>,
@@ -560,10 +557,13 @@ fn fix_loop_invariant_call(
         .root()
         .dfs()
         .find(|n| n.kind() == "call" && n.range() == *span)?;
-    if !is_safe_auto_hoist(effects, &call, hoist_site(&call)) {
+    let judged = same_node(effects.root(), &call)?;
+    if !is_safe_auto_hoist(effects, judged, hoist_site(&call)) {
         return None;
     }
-    let repeating = outermost_invariant_loop(effects, &call)?;
+    let read = effects.reads(judged);
+    let defined = effects.local_definition(judged);
+    let repeating = outermost_invariant_loop(&call, &read, defined.as_ref())?;
     let anchor = if repeating.kind() == "for_statement" {
         repeating
     } else {
@@ -571,10 +571,7 @@ fn fix_loop_invariant_call(
         let stmt = repeating
             .ancestors()
             .find(|a| a.parent().is_some_and(|p| p.node_id() == block.node_id()))?;
-        if overlaps(
-            &effects.reads(&call),
-            &bound_names_before(&stmt, call.range().start),
-        ) {
+        if overlaps(&read, &bound_names_before(&stmt, call.range().start)) {
             return None;
         }
         stmt
@@ -602,7 +599,7 @@ enum RepeatKind {
 
 fn fix_repeated_expr(
     root: &Root,
-    effects: &Effects<'_>,
+    effects: &CallEffects<'_>,
     src: &str,
     spans: &[Range<usize>],
     kind: RepeatKind,
@@ -630,8 +627,8 @@ fn fix_repeated_expr(
     if hits.len() < 2 {
         return None;
     }
-    if matches!(kind, RepeatKind::Call)
-        && !is_safe_auto_hoist(effects, &hits[0], HoistSite::General)
+    let judged = same_node(effects.root(), &hits[0])?;
+    if matches!(kind, RepeatKind::Call) && !is_safe_auto_hoist(effects, judged, HoistSite::General)
     {
         return None;
     }
@@ -670,7 +667,7 @@ fn fix_repeated_expr(
         return None;
     }
     if overlaps(
-        &effects.reads(&hits[0]),
+        &effects.reads(judged),
         &bound_names_before(&first_stmt, hits[0].range().start),
     ) {
         return None;

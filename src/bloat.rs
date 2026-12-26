@@ -376,6 +376,7 @@ fn rewrite_prefix_expr(
 
 /// Returns the diagnostic message if `func` repeats three or more structurally identical
 /// statement groups that differ in one name part.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) fn repeated_block_message(func: &Node<'_>) -> Option<String> {
     let body = func.field("body")?;
     let mut blocks = Vec::new();
@@ -989,6 +990,7 @@ fn is_super_init_only(stmt: &Node<'_>) -> bool {
 }
 
 /// Returns `(line, span, message)` for every undecorated default-only subclass under `root`.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) fn default_only_subclass_findings(
     root: &Node<'_>,
 ) -> Vec<(usize, std::ops::Range<usize>, String)> {
@@ -1088,6 +1090,7 @@ const STATICMETHOD_EXCLUDED_SUFFIXES: &[&str] = &[
 ];
 
 /// Returns `(line, span, message)` for every undecorated class grouping only `@staticmethod`s.
+#[expect(dead_code, reason = "pending owner-confirmed deletion")]
 pub(crate) fn staticmethod_namespace_class_findings(
     root: &Node<'_>,
 ) -> Vec<(usize, std::ops::Range<usize>, String)> {

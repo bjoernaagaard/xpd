@@ -1371,11 +1371,11 @@
       "negative_sample": "samples/pandas/alignment.py"
     },
     "rules/pandas/step-reads-later-column.yml#0": {
-      "justification": "src/steps.rs proves the read raises KeyError: a later step adds the column with join, which raises when the column exists, so no input frame can hold it before that step.",
+      "justification": "crates/xpd_rules/src/steps.rs proves the read raises KeyError: a later step adds the column with join, which raises when the column exists, so no input frame can hold it before that step.",
       "negative_sample": "samples/pandas/steps.py"
     },
     "rules/pandas/step-joins-existing-column.yml#0": {
-      "justification": "src/steps.rs proves the join raises ValueError (columns overlap): an earlier step of the same pipeline already added the joined column by name.",
+      "justification": "crates/xpd_rules/src/steps.rs proves the join raises ValueError (columns overlap): an earlier step of the same pipeline already added the joined column by name.",
       "negative_sample": "samples/pandas/steps.py"
     }
   },

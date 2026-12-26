@@ -1021,7 +1021,3 @@ pub(crate) fn workspace_duplicate_findings(
     findings.sort_by(|a, b| a.places.first().cmp(&b.places.first()));
     findings
 }
-
-#[cfg(test)]
-#[path = "../tests/unit/short_clones.rs"]
-mod short_clones_tests;

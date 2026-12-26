@@ -1170,7 +1170,7 @@ impl Trust {
 /// and its expressions.
 pub(crate) fn inline_expressions(
     files: &[(&str, Option<&str>, &FileExpressions)],
-    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+    allowed_duplicates: &[&BTreeSet<String>],
 ) -> Vec<InlineExpression> {
     let mut candidates: Vec<Candidate<'_>> = Vec::new();
     for &(path, module, expressions) in files {
@@ -1213,7 +1213,7 @@ pub(crate) fn inline_expressions(
                 if plain_clones(x.formula, y.formula)
                     || x.formula.operator_only
                     || !is_distinctive(x, y.module)
-                    || crate::lookalikes::pair_is_allowed_duplicate(
+                    || xpd_rules::lookalikes::pair_is_allowed_duplicate(
                         (x.path, None, &x.formula.name),
                         (y.path, None, &y.formula.name),
                         allowed_duplicates,

@@ -20,12 +20,14 @@ mod validators;
 
 pub(crate) use javascript_graph::normalized_path;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 
 use anyhow::Result;
 use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
+use xpd_python::SyntaxView;
+use xpd_rules::lookalikes;
 
 use crate::javascript;
 use crate::repo_tree::gix_source::Listing;
@@ -95,7 +97,7 @@ pub(crate) struct WorkspaceFileFacts {
     python: Option<python_facts::ModuleFacts>,
     defaults: Option<redundancy::DefaultArgFacts>,
     #[serde(default)]
-    lookalikes: Vec<crate::lookalikes::Definition>,
+    lookalikes: Vec<lookalikes::Definition>,
     #[serde(default)]
     helper_forms: inline_helpers::FileForms,
     #[serde(default)]
@@ -145,7 +147,7 @@ pub(crate) fn extract_workspace_file_with_root(
         .as_ref()
         .is_some_and(|facts| facts.zone == crate::zones::Zone::Production);
     let lookalikes = if production {
-        crate::lookalikes::definitions(&root.root())
+        lookalikes::definitions(SyntaxView::parse(text).root(text))
     } else {
         Vec::new()
     };
@@ -234,7 +236,7 @@ pub(crate) fn evaluate_file_local(
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let mut findings = Vec::new();
     let mut default_facts: Vec<(&str, &std::path::Path, redundancy::DefaultArgFacts)> = Vec::new();
-    let mut lookalikes: Vec<(String, Vec<crate::lookalikes::Definition>)> = Vec::new();
+    let mut lookalikes: Vec<(String, Vec<lookalikes::Definition>)> = Vec::new();
     let mut helper_forms: Vec<(String, Option<String>, inline_helpers::FileForms)> = Vec::new();
     let mut expressions: Vec<(String, Option<String>, inline_expressions::FileExpressions)> =
         Vec::new();
@@ -256,7 +258,7 @@ pub(crate) fn evaluate_file_local(
         if crate::zones::classify_file_zone(std::path::Path::new(shown))
             == crate::zones::Zone::Production
         {
-            let defs = crate::lookalikes::definitions(&root.root());
+            let defs = lookalikes::definitions(SyntaxView::parse(text).root(text));
             if !defs.is_empty() {
                 lookalikes.push((shown.clone(), defs));
             }
@@ -287,13 +289,13 @@ pub(crate) fn evaluate_file_local(
     }
 
     if !lookalikes.is_empty() {
-        let clone_inputs: Vec<(&str, &[crate::lookalikes::Definition])> = lookalikes
+        let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = lookalikes
             .iter()
             .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
             .collect();
-        for clone in crate::lookalikes::workspace_duplicate_findings(
+        for clone in lookalikes::workspace_duplicate_findings(
             &clone_inputs,
-            &untangle_settings.allowed_duplicates,
+            &untangle_settings.duplicate_names(),
         ) {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
@@ -324,7 +326,7 @@ pub(crate) fn evaluate_file_local(
             .collect();
     findings.extend(inline_expression_findings(
         &expression_inputs,
-        &untangle_settings.allowed_duplicates,
+        &untangle_settings.duplicate_names(),
     ));
 
     Ok(findings_to_diagnostics(findings))
@@ -335,7 +337,7 @@ pub(crate) fn evaluate_file_local(
 /// (dynd/xpd#129); a pair names both functions and keeps the brief.
 fn inline_expression_findings(
     files: &[(&str, Option<&str>, &inline_expressions::FileExpressions)],
-    allowed_duplicates: &[crate::settings::AllowedDuplicate],
+    allowed_duplicates: &[&BTreeSet<String>],
 ) -> Vec<Finding> {
     inline_expressions::inline_expressions(files, allowed_duplicates)
         .into_iter()
@@ -459,7 +461,7 @@ fn collect_workspace_findings(
         }
     }
 
-    let clone_inputs: Vec<(&str, &[crate::lookalikes::Definition])> = files
+    let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = files
         .iter()
         .filter(|file| {
             !file.lookalikes.is_empty()
@@ -471,9 +473,9 @@ fn collect_workspace_findings(
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
     if !clone_inputs.is_empty() {
-        for clone in crate::lookalikes::workspace_duplicate_findings(
+        for clone in lookalikes::workspace_duplicate_findings(
             &clone_inputs,
-            &untangle_settings.allowed_duplicates,
+            &untangle_settings.duplicate_names(),
         ) {
             findings.push(Finding {
                 kind: UntangleKind::DuplicateDefinition,
@@ -519,7 +521,7 @@ fn collect_workspace_findings(
         .collect();
     findings.extend(inline_expression_findings(
         &expression_inputs,
-        &untangle_settings.allowed_duplicates,
+        &untangle_settings.duplicate_names(),
     ));
 
     let mut python_modules = Vec::new();
@@ -680,7 +682,7 @@ pub(crate) fn python_map_snapshot(
 }
 
 fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
-    let clone_refs: Vec<(&str, &[crate::lookalikes::Definition])> = files
+    let clone_refs: Vec<(&str, &[lookalikes::Definition])> = files
         .iter()
         .filter(|file| {
             !file.lookalikes.is_empty()
@@ -691,7 +693,7 @@ fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
         })
         .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
-    crate::lookalikes::workspace_duplicate_findings(&clone_refs, &[])
+    lookalikes::workspace_duplicate_findings(&clone_refs, &[])
         .into_iter()
         .map(|clone| clone.message)
         .collect()

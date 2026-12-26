@@ -57,6 +57,15 @@ pub(crate) struct UntangleSettings {
     pub(crate) preferred_helpers: Vec<String>,
 }
 
+impl UntangleSettings {
+    /// The names of each group in `allowed_duplicates`.
+    pub(crate) fn duplicate_names(&self) -> Vec<&BTreeSet<String>> {
+        (self.allowed_duplicates.iter())
+            .map(|allowed| &allowed.names)
+            .collect()
+    }
+}
+
 /// What the settings files say for one project.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Settings {

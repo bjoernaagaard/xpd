@@ -181,6 +181,7 @@ impl<'a> Index<'a> {
         if !name.ctx.is_load() {
             return match self.above(0) {
                 Some(AnyNodeRef::StmtAugAssign(_)) => Effect::Write(None),
+                Some(AnyNodeRef::ExprNamed(_)) => self.walrus_effect(),
                 _ => Effect::Bind,
             };
         }
@@ -196,15 +197,11 @@ impl<'a> Index<'a> {
             Some(AnyNodeRef::Arguments(_)) => Self::argument_effect(self.above(1)),
             Some(AnyNodeRef::Keyword(_)) => Self::argument_effect(self.above(2)),
             Some(AnyNodeRef::StmtAssign(assign)) => {
-                let targets: Option<_> = (assign.targets.iter())
-                    .map(|target| Some(target.as_name_expr()?.id.clone()))
-                    .collect();
-                targets.map_or(Effect::Shared, Effect::Aliased)
+                assigned_names(&assign.targets).map_or(Effect::Shared, Effect::Aliased)
             }
-            Some(AnyNodeRef::StmtAnnAssign(assign)) => match &*assign.target {
-                Expr::Name(target) => Effect::Aliased(vec![target.id.clone()]),
-                _ => Effect::Shared,
-            },
+            Some(AnyNodeRef::StmtAnnAssign(assign)) => {
+                assigned_names([&*assign.target]).map_or(Effect::Shared, Effect::Aliased)
+            }
             Some(
                 AnyNodeRef::StmtExpr(_)
                 | AnyNodeRef::StmtIf(_)
@@ -218,6 +215,32 @@ impl<'a> Index<'a> {
                 | AnyNodeRef::InterpolatedElement(_),
             ) => Effect::Read,
             _ => Effect::Shared,
+        }
+    }
+
+    /// The other names that a statement such as `x = (name := value)` gives the object of `name`.
+    fn walrus_effect(&self) -> Effect {
+        let mut names = Vec::new();
+        for node in self.around.iter().rev().skip(1) {
+            match node {
+                AnyNodeRef::ExprNamed(named) => {
+                    names.extend(named.target.as_name_expr().map(|outer| outer.id.clone()));
+                }
+                AnyNodeRef::StmtAssign(assign) => match assigned_names(&assign.targets) {
+                    Some(targets) => names.extend(targets),
+                    None => return Effect::Shared,
+                },
+                AnyNodeRef::StmtAnnAssign(assign) => match assigned_names([&*assign.target]) {
+                    Some(targets) => names.extend(targets),
+                    None => return Effect::Shared,
+                },
+                _ => break,
+            }
+        }
+        if names.is_empty() {
+            Effect::Bind
+        } else {
+            Effect::Aliased(names)
         }
     }
 
@@ -326,6 +349,13 @@ impl<'a> Index<'a> {
         .iter()
         .any(|names| names.contains(&method.attr.as_str()))
     }
+}
+
+/// The names that an assignment binds, unless it also binds something else.
+fn assigned_names<'t>(targets: impl IntoIterator<Item = &'t Expr>) -> Option<Vec<Name>> {
+    (targets.into_iter())
+        .map(|target| Some(target.as_name_expr()?.id.clone()))
+        .collect()
 }
 
 pub(crate) fn uses_between<'u>(

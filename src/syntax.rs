@@ -7,6 +7,7 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 
 pub(crate) use xpd_python::parses_python_cells;
+use xpd_python::{PyNode, kind_id};
 
 /// A parsed file.
 pub(crate) type Root = AstGrep<StrDoc<SupportLang>>;
@@ -24,6 +25,12 @@ pub(crate) fn parse_as(src: &str, language: SupportLang) -> Root {
     use ast_grep_core::tree_sitter::LanguageExt;
 
     language.ast_grep(src)
+}
+
+/// The node in the Ruff tree under `root` of the same file that is `node` in the tree-sitter
+/// tree. `None` when a syntax error makes the two trees differ there.
+pub(crate) fn same_node<'t>(root: PyNode<'t>, node: &Node<'_>) -> Option<PyNode<'t>> {
+    root.find(kind_id(&node.kind())?, &node.range())
 }
 
 /// The value that a Python `call` node passes for the keyword `name`.

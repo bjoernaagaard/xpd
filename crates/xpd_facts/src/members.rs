@@ -241,7 +241,10 @@ impl<'db> Eval<'db> {
             return self.sem.function_definition(function);
         }
         for base in class.bases() {
-            let member = Member::new(self.db, self.class_at(base)?, name.clone());
+            let Some(base) = self.class_at(base) else {
+                continue;
+            };
+            let member = Member::new(self.db, base, name.clone());
             if let Some(method) = self.arrive(method_of_class(self.db, member)) {
                 return Some(method);
             }

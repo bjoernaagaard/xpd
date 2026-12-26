@@ -361,6 +361,34 @@ fn a_change_through_any_name_of_a_table_counts() {
 }
 
 #[test]
+fn a_walrus_gives_one_table_two_names() {
+    let keeps = |body: &str, read: &str| {
+        let call = format!("a.merge({read}, on='k', how='left')");
+        let asked = ask(&format!(
+            "import pandas as pd\n\n\ndef f(a: pd.DataFrame, b: pd.DataFrame, c: pd.DataFrame, d):\n    {body}\n    return {call}\n"
+        ));
+        asked.facts.join_keeps_rows(&asked.last(&call))
+    };
+    let unique = "b.drop_duplicates('k')";
+    for (body, read, kept) in [
+        ("x = (y := {})", "x", true),
+        ("x = (y := {})", "y", true),
+        ("x = (y := {})\n    y['k'] = 1", "x", false),
+        ("x = (y := {})\n    x['k'] = 1", "y", false),
+        ("x: object = (y := {})\n    x['k'] = 1", "y", false),
+        ("x = (y := (z := {}))\n    z['k'] = 1", "x", false),
+        ("x = (y := (z := {}))\n    x['k'] = 1", "z", false),
+        ("x = (y := (z := {}))\n    y['k'] = 1", "z", false),
+        ("d.x = (y := {})\n    d.change()", "y", false),
+        ("x = (y := {})\n    y = c\n    y['k'] = 1", "x", true),
+        ("x = (y := {})\n    x = c\n    x['k'] = 1", "y", true),
+    ] {
+        let body = body.replace("{}", unique);
+        assert_eq!(keeps(&body, read), kept, "{read}\n{body}");
+    }
+}
+
+#[test]
 fn an_array_that_changes_shape_under_another_name_keeps_no_guard() {
     let flat = |between: &str, read: &str| {
         let asked = ask(&format!(
@@ -509,6 +537,29 @@ fn a_base_class_in_another_file_counts_as_that_file() {
 }
 
 #[test]
+fn a_base_class_that_does_not_resolve_hides_no_later_base() {
+    let base = "class Base:\n    def group(self, key):\n        return self\n";
+    for (bases, foreign) in [
+        ("Base", true),
+        ("ABC, Base", true),
+        ("Generic[T], Base", true),
+        ("ABC", false),
+    ] {
+        let text = format!(
+            "from abc import ABC\nfrom typing import Generic, TypeVar\n\nfrom base import Base\n\nT = TypeVar('T')\n\n\nclass MultiAbc({bases}): ...\n\n\nx = MultiAbc()\nshow(x.group(1))\n"
+        );
+        let facts = host(&[("/main.py", &text), ("/base.py", base)])
+            .file(Some(Path::new("/main.py")), &text);
+        let asked = Asked { facts, text };
+        assert_eq!(
+            asked.facts.is_foreign(&asked.shown_range()),
+            foreign,
+            "{bases}"
+        );
+    }
+}
+
+#[test]
 fn a_method_of_a_project_class_is_found_wherever_it_is_defined() {
     let base = "class Base:\n    def group(self, key):\n        return self\n\n    def frame(self):\n        import pandas as pd\n        return pd.DataFrame()\n";
     let store = "from base import Base\n\n\nclass Store(Base):\n    def sort(self, key):\n        return self\n\n    def loop(self):\n        return self.loop()\n\n\ndef make():\n    return Store()\n";
@@ -593,4 +644,43 @@ fn an_explanation_follows_a_value_to_its_source() {
         .collect();
     let expected = ["clean", "raw.dropna()", "pd.read_csv('a')"];
     assert_eq!(steps, expected.map(|text| (text.to_owned(), FRAME)));
+}
+
+#[test]
+fn a_name_with_one_assignment_leads_to_its_value() {
+    for (text, value) in [
+        ("x = f(1)\nshow(x)\n", Some("f(1)")),
+        ("x: T = f(1)\nshow(x)\n", Some("f(1)")),
+        ("(x := f(1))\nshow(x)\n", Some("f(1)")),
+        ("x = 1\nx = f(1)\nshow(x)\n", Some("f(1)")),
+        ("x = 1\nif y:\n    x = 2\nshow(x)\n", None),
+        ("if y:\n    x = 2\nshow(x)\n", None),
+        ("def g(x):\n    show(x)\n\n\ng(1)\n", None),
+        ("x = 1\n\n\ndef g():\n    show(x)\n", None),
+        ("for x in y:\n    show(x)\n", None),
+    ] {
+        let asked = ask(text);
+        let found = asked.facts.assigned_value(&asked.shown_range());
+        assert_eq!(found.map(|range| &text[range]), value, "{text}");
+    }
+}
+
+#[test]
+fn an_import_gives_an_expression_its_full_name() {
+    for (text, name) in [
+        (
+            "import cvxpy as cp\nshow(cp.atoms.square)\n",
+            Some("cvxpy.atoms.square"),
+        ),
+        (
+            "from cvxpy import square as sq\n\n\ndef f():\n    show(sq)\n",
+            Some("cvxpy.square"),
+        ),
+        ("import cvxpy as cp\ncp = 1\nshow(cp.square)\n", None),
+        ("show(cp.square)\n", None),
+    ] {
+        let asked = ask(text);
+        let found = asked.facts.qualified_name(&asked.shown_range());
+        assert_eq!(found.as_deref(), name, "{text}");
+    }
 }

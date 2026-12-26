@@ -18,6 +18,9 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use xpd_facts::FactsHost;
+use xpd_facts::calls::CallEffects;
+use xpd_python::{PyNode, SyntaxView};
+use xpd_rules::{bloat, harden, import_side_effect, math_opt, mock_echo, optimize, steps};
 
 use crate::catalog::Catalog;
 use crate::detection::Detected;
@@ -969,14 +972,13 @@ fn matched_rules<'p, 'r>(
     parsed: &Parsed<'r>,
     plan: &ScanPlan<'p>,
     file: File<'_>,
-    host: &FactsHost,
+    facts: &FactsOf<'_>,
 ) -> (Vec<MatchedRule<'p, 'r>>, bool) {
     let mut cross_file = false;
     let raw = match parsed.detected {
         Some(detected) => plan.compiled_matches(parsed, detected),
         None => plan.ast_grep_matches(parsed),
     };
-    let facts = FactsOf::new(host, file.disk, parsed.src);
     let found = raw
         .into_iter()
         .filter(|(_, raw)| !raw.is_empty())
@@ -984,10 +986,9 @@ fn matched_rules<'p, 'r>(
             if rule.has_unless_imported() {
                 cross_file = true;
             }
-            retain_rule_matches(parsed, pack, rule, raw, file.disk, &facts)
+            retain_rule_matches(parsed, pack, rule, raw, file.disk, facts)
         })
         .collect();
-    cross_file |= facts.cross_files();
     (found, cross_file)
 }
 
@@ -1480,10 +1481,13 @@ fn optuna_integration_rule_applies(rule_name: &str, call: &Node<'_>) -> bool {
 fn resolve_rule_message(
     rule: &Rule,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
+    parsed: &Parsed<'_>,
+    facts: &FactsOf<'_>,
     settings: &Settings,
 ) -> Option<String> {
-    let detector = crate::math_opt_static::opt_rule_detector(rule.id.package(), rule.id.name());
-    if detector.is_some_and(|detect| detect(m).is_none()) {
+    if let Some(check) = math_opt::Check::of(rule.id.package(), rule.id.name())
+        && !(parsed.python_node(m)).is_some_and(|node| check.holds(node, facts))
+    {
         return None;
     }
     if rule.id.package() == "optuna_integration"
@@ -1502,10 +1506,13 @@ fn resolve_rule_message(
     if rule.id.package() == "python" {
         match rule.id.name() {
             "source-derived-name" => return settings.references.banned_name(m),
-            "import-side-effect" if crate::python_effects::builds_module_namespace(m) => {
+            "import-side-effect"
+                if (parsed.python_node(m))
+                    .is_some_and(import_side_effect::builds_module_namespace) =>
+            {
                 return None;
             }
-            "repeated-block" => return crate::bloat::repeated_block_message(m),
+            "repeated-block" => return bloat::repeated_block_message(parsed.python_node(m)?),
             _ => {}
         }
     }
@@ -1693,7 +1700,8 @@ fn analyze_parsed(
         import_offset: OnceCell::new(),
     };
     let mut found = Vec::new();
-    let (matched, cross_file) = matched_rules(parsed, &plan, file, &cache.facts);
+    let facts = FactsOf::new(&cache.facts, file.disk, src);
+    let (matched, mut cross_file) = matched_rules(parsed, &plan, file, &facts);
     for MatchedRule {
         pack,
         rule,
@@ -1713,7 +1721,7 @@ fn analyze_parsed(
             Vec::new()
         };
         for m in matches {
-            let Some(message) = resolve_rule_message(rule, &m, settings) else {
+            let Some(message) = resolve_rule_message(rule, &m, parsed, &facts, settings) else {
                 continue;
             };
             let fix = level.and_then(|level| context.build(rule, &m, pack, &unbound, level));
@@ -1726,6 +1734,7 @@ fn analyze_parsed(
             push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
         }
     }
+    cross_file |= facts.cross_files();
     let mut optimize_deferred = false;
     if mode == ReportMode::Full {
         optimize_deferred =
@@ -1877,15 +1886,13 @@ fn push_mock_echo(
     parsed: &Parsed<'_>,
     catalog: &Catalog,
 ) {
-    if parsed.language == SupportLang::Python
-        && parsed.src.contains("unittest")
+    if parsed.src.contains("unittest")
+        && let Some(root) = parsed.python_root()
         && let Some((pack, rules)) = active_pack_rules(catalog, "python")
         && let Some(&rule) = rules.get("mock-return-echo")
         && rule.runs_on(file.path)
     {
-        for (line, primary_span, message) in
-            crate::mock_echo::mock_return_echo_findings(parsed.root)
-        {
+        for (line, primary_span, message) in mock_echo::mock_return_echo_findings(root) {
             sink.push_with_fix(
                 pack,
                 rule,
@@ -1901,23 +1908,26 @@ fn push_mock_echo(
     }
 }
 
-/// Reports pandas pipeline steps that run in an order that raises, from `crate::steps`.
+/// Reports pandas pipeline steps that run in an order that raises, from `xpd_rules::steps`.
 fn push_pipeline_order(
     sink: &mut RustAnalyzerSink<'_>,
     file: File<'_>,
     parsed: &Parsed<'_>,
     catalog: &Catalog,
 ) {
-    if parsed.language != SupportLang::Python || !parsed.src.contains(".join(") {
+    if !parsed.src.contains(".join(") {
         return;
     }
+    let Some(root) = parsed.python_root() else {
+        return;
+    };
     let Some((pack, rules)) = active_pack_rules(catalog, "pandas") else {
         return;
     };
     if !(parsed.applicable_packs(catalog).iter()).any(|&at| catalog.packs[at].module == "pandas") {
         return;
     }
-    for pipeline in crate::steps::read_parsed(parsed.root) {
+    for pipeline in steps::read_parsed(root) {
         for finding in pipeline.findings {
             if let Some(&rule) = rules.get(finding.rule.rule_name())
                 && rule.runs_on(file.path)
@@ -1947,12 +1957,13 @@ fn push_python_class_analyzers(
     let Some((pack, rules)) = active_pack_rules(catalog, "python") else {
         return;
     };
+    let Some(root) = parsed.python_root() else {
+        return;
+    };
     if let Some(&rule) = rules.get("default-only-subclass")
         && rule.runs_on(file.path)
     {
-        for (line, primary_span, message) in
-            crate::bloat::default_only_subclass_findings(&parsed.root.root())
-        {
+        for (line, primary_span, message) in bloat::default_only_subclass_findings(root) {
             sink.push_with_fix(
                 pack,
                 rule,
@@ -1970,9 +1981,7 @@ fn push_python_class_analyzers(
         && let Some(&rule) = rules.get("staticmethod-namespace-class")
         && rule.runs_on(file.path)
     {
-        for (line, primary_span, message) in
-            crate::bloat::staticmethod_namespace_class_findings(&parsed.root.root())
-        {
+        for (line, primary_span, message) in bloat::staticmethod_namespace_class_findings(root) {
             sink.push_with_fix(
                 pack,
                 rule,
@@ -2029,7 +2038,7 @@ fn append_rust_analyzer_findings(
         push_optimize(&mut sink, file, parsed, catalog, edits, &existing_by_line);
     }
     push_harden(&mut sink, file, parsed, catalog, edits, &existing_by_line);
-    if language == SupportLang::Python && src.contains("class ") {
+    if src.contains("class ") {
         push_python_class_analyzers(&mut sink, file, parsed, catalog);
     }
     if language == SupportLang::Python {
@@ -2132,12 +2141,11 @@ fn push_optimize(
     }
     let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
-        let effects = if language == SupportLang::Python {
-            crate::python_effects::Effects::of(parsed.root)
-        } else {
-            crate::python_effects::Effects::default()
-        };
-        let findings = crate::optimize::check_file(file.path, language, parsed.root, &effects);
+        let effects = parsed.python_root().map(CallEffects::of);
+        let findings = effects.as_ref().map_or_else(
+            || crate::optimize::check_file(language, parsed.root),
+            |effects| optimize::findings(effects),
+        );
         let mut used_names = if !findings.is_empty() && language == SupportLang::Python {
             crate::rewrite::native_fixes::collect_identifiers(parsed.root)
         } else {
@@ -2161,9 +2169,8 @@ fn push_optimize(
             if let Some(&rule) = rules.get(finding.rule) {
                 let fix = crate::rewrite::native_fixes::optimize_fix(
                     finding.rule,
-                    language,
                     parsed.root,
-                    &effects,
+                    effects.as_ref(),
                     src,
                     &finding.lines,
                     &finding.spans,
@@ -2200,9 +2207,16 @@ fn push_harden(
     let language = parsed.language;
     let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "harden") {
-        for (rule_name, line, message) in
-            crate::harden::check_file(file.path, language, parsed.root)
-        {
+        let findings = parsed.python_root().map_or_else(
+            || crate::harden::check_file(file.path, language, parsed.root),
+            |root| {
+                harden::findings(root, crate::source::is_test(file.path))
+                    .into_iter()
+                    .map(|found| (found.rule, found.line, found.message.to_owned()))
+                    .collect()
+            },
+        );
+        for (rule_name, line, message) in findings {
             if rule_name == "flaky-test-heuristic"
                 && line_has_any_rule(
                     existing_by_line,
@@ -2305,6 +2319,7 @@ pub(super) struct Parsed<'s> {
     root: &'s Root,
     /// What the compiled rules found, unless only ast-grep can read the file.
     detected: Option<&'s Detected>,
+    view: OnceCell<SyntaxView>,
     packs: OnceCell<Vec<usize>>,
     imported: OnceCell<Vec<String>>,
     import_facts: OnceCell<PythonImportFacts<'s>>,
@@ -2332,6 +2347,7 @@ impl<'s> Parsed<'s> {
         Self {
             root,
             detected,
+            view: OnceCell::new(),
             packs: OnceCell::new(),
             imported: OnceCell::new(),
             import_facts: OnceCell::new(),
@@ -2441,6 +2457,22 @@ impl<'s> Parsed<'s> {
                 })
                 .collect()
         })
+    }
+
+    /// What Ruff reads in the file. `None` when it is not Python.
+    fn view(&self) -> Option<&SyntaxView> {
+        (self.language == SupportLang::Python)
+            .then(|| self.view.get_or_init(|| SyntaxView::parse(self.src)))
+    }
+
+    /// The top node of [`Parsed::view`].
+    fn python_root(&self) -> Option<PyNode<'_>> {
+        self.view().map(|view| view.root(self.src))
+    }
+
+    /// The node of [`Parsed::view`] that is `node` in the tree-sitter tree.
+    fn python_node(&self, node: &Node<'_>) -> Option<PyNode<'_>> {
+        crate::syntax::same_node(self.python_root()?, node)
     }
 
     pub(super) fn index(&self) -> &FileIndex<'s> {

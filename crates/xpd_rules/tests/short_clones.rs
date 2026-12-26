@@ -1,4 +1,7 @@
-use super::{definitions, workspace_duplicate_findings};
+//! Which short functions `untangle/duplicate-definition` reports as copies.
+
+use xpd_python::SyntaxView;
+use xpd_rules::lookalikes::{definitions, workspace_duplicate_findings};
 
 /// One row: a label, the function in the first file, the function in the second file, and
 /// whether `duplicate-definition` reports the two as one group.
@@ -93,8 +96,8 @@ const ROWS: &[Row] = &[
 #[test]
 fn short_clone_boundary_table() {
     for &(label, first, second, expected) in ROWS {
-        let a = definitions(&crate::syntax::parse(first).root());
-        let b = definitions(&crate::syntax::parse(second).root());
+        let a = definitions(SyntaxView::parse(first).root(first));
+        let b = definitions(SyntaxView::parse(second).root(second));
         let files = [("pkg/a.py", a.as_slice()), ("pkg/b.py", b.as_slice())];
         let found = !workspace_duplicate_findings(&files, &[]).is_empty();
         assert_eq!(found, expected, "{label}");
