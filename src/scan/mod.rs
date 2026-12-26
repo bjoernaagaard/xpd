@@ -1727,7 +1727,7 @@ fn analyze_parsed(
                 mode,
             };
             let issue = build_matched_issue(&ctx, pack, rule, parsed, &m, message);
-            push_matched_found(&mut found, rule, &m, src, issue, fix, mode);
+            push_matched_found(&mut found, rule, &m, parsed, issue, fix, mode);
         }
     }
     cross_file |= facts.cross_files();
@@ -2281,22 +2281,33 @@ fn push_matched_found(
     found: &mut Vec<Found>,
     rule: &Rule,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
-    src: &str,
-    issue: Issue,
+    parsed: &Parsed<'_>,
+    mut issue: Issue,
     fix: Option<FileFix>,
     mode: ReportMode,
 ) {
     if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
-        found.extend(citation_findings(m, src, &issue, fix));
+        found.extend(citation_findings(m, parsed.src, &issue, fix));
         return;
+    }
+    let mut fix_plan = (mode == ReportMode::Full)
+        .then(|| rule.fix_plan.clone())
+        .flatten();
+    if matches!(
+        fix_plan,
+        Some(crate::fix_spec::FixPlanSpec::MigrateScopeRng)
+    ) && parsed
+        .python_node(m)
+        .is_some_and(xpd_fix::rewrite::LegacyRandom::has_shared_seed)
+    {
+        fix_plan = None;
+        issue.fix_plan = None;
     }
     found.push(Found {
         issue,
         range: m.range(),
         fix,
-        fix_plan: (mode == ReportMode::Full)
-            .then(|| rule.fix_plan.clone())
-            .flatten(),
+        fix_plan,
     });
 }
 
