@@ -13,6 +13,8 @@ mod fix_names;
 mod forecast_rule_regressions;
 #[path = "check_modes/hardening.rs"]
 mod hardening;
+#[path = "check_modes/known_fix_bugs.rs"]
+mod known_fix_bugs;
 #[path = "check_modes/namedtuple.rs"]
 mod namedtuple;
 #[path = "check_modes/numpy_rules.rs"]

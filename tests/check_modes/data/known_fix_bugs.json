@@ -1,0 +1,578 @@
+[
+  {
+    "name": "category_encoders/encode-before-split#1",
+    "rule": "category_encoders/encode-before-split",
+    "cause": "unsplit supervised targets",
+    "fixed": false,
+    "input": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"a\"] = TargetEncoder(cols=[\"a\"]).fit_transform(df[[\"a\"]], y)\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    return X_tr, X_te, y_tr, y_te\n",
+    "buggy": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    transformer = TargetEncoder(cols=[\"a\"])\n    X_tr[\"a\"] = transformer.fit_transform(X_tr[[\"a\"]], y)\n    X_te[\"a\"] = transformer.transform(X_te[[\"a\"]])\n    return X_tr, X_te, y_tr, y_te\n",
+    "correct": null
+  },
+  {
+    "name": "category_encoders/encode-before-split#2",
+    "rule": "category_encoders/encode-before-split",
+    "cause": "intervening column dependency",
+    "fixed": false,
+    "input": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"a\"] = TargetEncoder().fit_transform(df[[\"a\"]], df[\"t\"])\n    df[\"b\"] = df[\"a\"] * 2\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    return X_tr, X_te, y_tr, y_te\n",
+    "buggy": "from category_encoders import TargetEncoder\nfrom sklearn.model_selection import train_test_split\ndef f(df, y):\n    df[\"b\"] = df[\"a\"] * 2\n    X_tr, X_te, y_tr, y_te = train_test_split(df, y, random_state=0)\n    transformer = TargetEncoder()\n    X_tr[\"a\"] = transformer.fit_transform(X_tr[[\"a\"]], X_tr[\"t\"])\n    X_te[\"a\"] = transformer.transform(X_te[[\"a\"]])\n    return X_tr, X_te, y_tr, y_te\n",
+    "correct": null
+  },
+  {
+    "name": "cvxpy/mutate-problem-constraints#1",
+    "rule": "cvxpy/mutate-problem-constraints",
+    "cause": "expression precedence",
+    "fixed": false,
+    "input": "import cvxpy as cp\ndef f(x, extra):\n    prob = cp.Problem(cp.Minimize(x), [x >= 1])\n    prob.constraints.extend(extra or [])\n    prob.solve()\n    return prob\n",
+    "buggy": "import cvxpy as cp\ndef f(x, extra):\n    prob = cp.Problem(cp.Minimize(x), [x >= 1])\n    prob.constraints.extend(extra or [])\n    prob.solve()\n    return prob\n",
+    "correct": "import cvxpy as cp\ndef f(x, extra):\n    prob = cp.Problem(cp.Minimize(x), [x >= 1])\n    prob = cp.Problem(prob.objective, [*prob.constraints, *(extra or [])])\n    prob.solve()\n    return prob\n"
+  },
+  {
+    "name": "dspy/configure-in-forward#1",
+    "rule": "dspy/configure-in-forward",
+    "cause": "literal indentation",
+    "fixed": false,
+    "input": "import dspy\nclass M(dspy.Module):\n    def forward(self, q):\n        dspy.configure(lm=self.lm)\n        prompt = \"\"\"line one\nline two\"\"\"\n        return self.p(q=q, prompt=prompt)\n",
+    "buggy": "import dspy\nclass M(dspy.Module):\n    def forward(self, q):\n        with dspy.context(lm=self.lm):\n            prompt = \"\"\"line one\n    line two\"\"\"\n            return self.p(q=q, prompt=prompt)\n",
+    "correct": null
+  },
+  {
+    "name": "lightgbm/lightgbm-manual-cv-loop#1",
+    "rule": "lightgbm/lightgbm-manual-cv-loop",
+    "cause": "incomplete LightGBM argument transfer",
+    "fixed": false,
+    "input": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y, w):\n    kf = KFold(5)\n    models = []\n    for tr, te in kf.split(X):\n        dtr = lgb.Dataset(X[tr], label=y[tr], weight=w[tr])\n        models.append(lgb.train(params, dtr))\n    return models\n",
+    "buggy": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y, w):\n    kf = KFold(5)\n    models = lgb.cv(params, lgb.Dataset(X, label=y), folds=list(kf.split(X)), return_cvbooster=True)[\"cvbooster\"].boosters\n    return models\n",
+    "correct": null
+  },
+  {
+    "name": "lightgbm/lightgbm-manual-cv-loop#2",
+    "rule": "lightgbm/lightgbm-manual-cv-loop",
+    "cause": "incomplete LightGBM argument transfer",
+    "fixed": false,
+    "input": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y):\n    kf = KFold(5)\n    models = []\n    for tr, te in kf.split(X):\n        dtr = lgb.Dataset(X[tr], label=y[tr])\n        models.append(lgb.train(params, dtr, 500))\n    return models\n",
+    "buggy": "import lightgbm as lgb\nfrom sklearn.model_selection import KFold\ndef f(params, X, y):\n    kf = KFold(5)\n    models = lgb.cv(params, lgb.Dataset(X, label=y), folds=list(kf.split(X)), return_cvbooster=True)[\"cvbooster\"].boosters\n    return models\n",
+    "correct": null
+  },
+  {
+    "name": "mapie/refit-per-confidence-level#1",
+    "rule": "mapie/refit-per-confidence-level",
+    "cause": "hoisting across rebinding",
+    "fixed": false,
+    "input": "from mapie.regression import SplitConformalRegressor\ndef f(est, X, y, Xt, levels):\n    out = {}\n    for c in levels:\n        m = SplitConformalRegressor(est, confidence_level=c, prefit=c > 0.9)\n        m.fit(X, y)\n        m.conformalize(X, y)\n        out[c] = m.predict_interval(Xt)[1][:, :, 0]\n    return out\n",
+    "buggy": "from mapie.regression import SplitConformalRegressor\ndef f(est, X, y, Xt, levels):\n    out = {}\n    levels_2 = list(levels)\n    m = SplitConformalRegressor(est, confidence_level=levels_2, prefit=c > 0.9)\n    m.fit(X, y)\n    m.conformalize(X, y)\n    y_intervals = m.predict_interval(Xt)[1]\n    for i, c in enumerate(levels_2):\n        out[c] = y_intervals[:, :, i]\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/element-loop#1",
+    "rule": "numpy/element-loop",
+    "cause": "slice boundary semantics",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n - 1, -1, -1):\n        out[i] = x[i] * 2.0\n    return out\n",
+    "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[n - 1:-1:-1] = x[n - 1:-1:-1] * 2.0\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/element-loop#2",
+    "rule": "numpy/element-loop",
+    "cause": "expression precedence",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(a: np.ndarray, b: np.ndarray):\n    out = np.zeros_like(a)\n    for idx, v in np.ndenumerate(a + b):\n        out[idx] = v * 2.0\n    return out\n",
+    "buggy": "import numpy as np\ndef f(a: np.ndarray, b: np.ndarray):\n    out = np.zeros_like(a)\n    out[...] = a + b * 2.0\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/element-loop#3",
+    "rule": "numpy/element-loop",
+    "cause": "ufunc signature mismatch",
+    "fixed": false,
+    "input": "import numpy as np\nimport math\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = math.log(x[i], 2)\n    return out\n",
+    "buggy": "import numpy as np\nimport math\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = np.log(x[:n], 2)\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/element-loop#4",
+    "rule": "numpy/element-loop",
+    "cause": "scalar truth testing",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = x[i] if x[i] > 0 else 0.0\n    return out\n",
+    "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = x[:n] if x[:n] > 0 else 0.0\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/element-loop#5",
+    "rule": "numpy/element-loop",
+    "cause": "loop else removal",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    for i in range(n):\n        out[i] = x[i] * 2.0\n    else:\n        print(\"done\")\n    return out\n",
+    "buggy": "import numpy as np\ndef f(x: np.ndarray, n):\n    out = np.zeros(n)\n    out[:n] = x[:n] * 2.0\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/file-roundtrip#1",
+    "rule": "numpy/file-roundtrip",
+    "cause": "path extension semantics",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(path, arr):\n    np.savetxt(path, arr)\n    return np.loadtxt(path)\n",
+    "buggy": "import numpy as np\ndef f(path, arr):\n    np.save(path, arr)\n    return np.load(path)\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/growth-in-loop#1",
+    "rule": "numpy/growth-in-loop",
+    "cause": "sequence unpacking",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(items):\n    out = np.zeros(0)\n    for xs in items:\n        out = np.concatenate([out, *xs])\n    return out\n",
+    "buggy": "import numpy as np\ndef f(items):\n    out = np.zeros(0)\n    parts = [out]\n    for xs in items:\n        parts.append(*xs)\n    out = np.concatenate(parts)\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/growth-in-loop#2",
+    "rule": "numpy/growth-in-loop",
+    "cause": "generated newline style",
+    "fixed": false,
+    "input": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    for x in xs:\r\n        out = np.append(out, x)\r\n    return out\r\n",
+    "buggy": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    parts = [np.ravel(out)]\n    for x in xs:\r\n        parts.append(np.ravel(x))\r\n    out = np.concatenate(parts)\n    return out\r\n",
+    "correct": "import numpy as np\r\ndef f(xs):\r\n    out = np.array([])\r\n    parts = [np.ravel(out)]\r\n    for x in xs:\r\n        parts.append(np.ravel(x))\r\n    out = np.concatenate(parts)\r\n    return out\r\n"
+  },
+  {
+    "name": "numpy/random-draw-loop#1",
+    "rule": "numpy/random-draw-loop",
+    "cause": "sampling scope",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(items, n):\n    rng = np.random.default_rng(0)\n    out = []\n    for _ in range(n):\n        out.append(rng.choice(items, replace=False))\n    return out\n",
+    "buggy": "import numpy as np\ndef f(items, n):\n    rng = np.random.default_rng(0)\n    out = []\n    out.extend(rng.choice(items, replace=False, size=n).tolist())\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/slice-fill-loop#1",
+    "rule": "numpy/slice-fill-loop",
+    "cause": "slice fill order",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(out, starts, vals):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
+    "buggy": "import numpy as np\ndef f(out, starts, vals):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/slice-fill-loop#2",
+    "rule": "numpy/slice-fill-loop",
+    "cause": "slice boundary semantics",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(out, starts=(-1,), vals=(7,)):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
+    "buggy": "import numpy as np\ndef f(out, starts=(-1,), vals=(7,)):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "numpy/slice-fill-loop#3",
+    "rule": "numpy/slice-fill-loop",
+    "cause": "iteration domain lost",
+    "fixed": false,
+    "input": "import numpy as np\ndef f(out, starts=(0, 2), vals=(7,)):\n    for start, val in zip(starts, vals):\n        out[start:] = val\n    return out\n",
+    "buggy": "import numpy as np\ndef f(out, starts=(0, 2), vals=(7,)):\n    order = np.argsort(starts, kind=\"stable\")\n    starts_ord = np.asarray(starts)[order]\n    vals_ord = np.asarray(vals)[order]\n    idx = np.searchsorted(starts_ord, np.arange(out.size), side=\"right\") - 1\n    out[idx >= 0] = vals_ord[idx[idx >= 0]]\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/aggregate-then-merge-back#1",
+    "rule": "pandas/aggregate-then-merge-back",
+    "cause": "merge cardinality",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame, how):\n    return df.merge(df.groupby(\"k\")[\"x\"].mean().rename(\"m\").reset_index(), on=\"k\", how=how)\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame, how):\n    return df.assign(m=df.groupby(\"k\")[\"x\"].transform(\"mean\"))\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/column-loop#1",
+    "rule": "pandas/column-loop",
+    "cause": "column selection semantics",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [df[c].mean() for c in (\"a\", \"b\")]\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df[(\"a\", \"b\")].mean().tolist()\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/column-loop-to-long#1",
+    "rule": "pandas/column-loop-to-long",
+    "cause": "discarded loop operations",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame, cols):\n    parts = []\n    for c in cols:\n        t = df[[\"id\", c]].rename(columns={c: \"value\"}).assign(var=c)\n        t[\"value\"] = t[\"value\"] * 100\n        parts.append(t)\n    return pd.concat(parts, ignore_index=True)\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame, cols):\n    return df.melt(id_vars=[\"id\"], value_vars=cols, var_name=\"var\", value_name=\"value\")\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/concat-in-loop#1",
+    "rule": "pandas/concat-in-loop",
+    "cause": "sequence unpacking",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(items):\n    out = pd.DataFrame()\n    for xs in items:\n        out = pd.concat([out, *xs])\n    return out\n",
+    "buggy": "import pandas as pd\ndef f(items):\n    out = pd.DataFrame()\n    frames = [out]\n    for xs in items:\n        frames.append(*xs)\n    out = pd.concat(frames)\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/csv-round-trip#1",
+    "rule": "pandas/csv-round-trip",
+    "cause": "buffer format compatibility",
+    "fixed": false,
+    "input": "import pandas as pd\nimport io\ndef f(df: pd.DataFrame):\n    buf = io.StringIO()\n    df.to_csv(buf, index=False)\n    buf.seek(0)\n    return pd.read_csv(buf)\n",
+    "buggy": "import pandas as pd\nimport io\ndef f(df: pd.DataFrame):\n    buf = io.StringIO()\n    df.to_parquet(buf, index=False)\n    buf.seek(0)\n    return pd.read_parquet(buf)\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/csv-round-trip#2",
+    "rule": "pandas/csv-round-trip",
+    "cause": "incomplete reader migration",
+    "fixed": false,
+    "input": "import pandas as pd\ndef w(df: pd.DataFrame):\n    df.to_csv(\"a.csv\", index=False)\n    return pd.read_csv(\"a.csv\")\ndef g():\n    return pd.read_csv(\"a.csv\", dtype=str)\n",
+    "buggy": "import pandas as pd\ndef w(df: pd.DataFrame):\n    df.to_parquet(\"a.parquet\", index=False)\n    return pd.read_parquet(\"a.parquet\")\ndef g():\n    return pd.read_csv(\"a.csv\", dtype=str)\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/filter-before-frame#1",
+    "rule": "pandas/filter-before-frame",
+    "cause": "membership semantics",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame([r for r in rows if \"x\" in r[\"tags\"]])\n",
+    "buggy": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame(rows).loc[lambda d: \"x\".isin(d[\"tags\"])].reset_index(drop=True)\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/filter-before-frame#2",
+    "rule": "pandas/filter-before-frame",
+    "cause": "positional versus label indexing",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame([r for r in rows if r[0] > 1], columns=[\"a\", \"b\"])\n",
+    "buggy": "import pandas as pd\ndef f(rows):\n    return pd.DataFrame(rows, columns=[\"a\", \"b\"]).loc[lambda d: d[0] > 1].reset_index(drop=True)\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/filter-ladder#1",
+    "rule": "pandas/filter-ladder",
+    "cause": "comment handling",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = df[df[\"a\"] > 1]\n    # vendor bug 1234: b is negative for refunds\n    df = df[df[\"b\"] > 2]\n    df = df[df[\"c\"] > 3]\n    return df\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = (\n        df\n        .loc[lambda d: d[\"a\"] > 1]\n        .loc[lambda d: d[\"b\"] > 2]\n        .loc[lambda d: d[\"c\"] > 3]\n    )\n    return df\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/frame-column-write#1",
+    "rule": "pandas/frame-column-write",
+    "cause": "intervening column dependency",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df[\"a\"] = df[\"raw\"] * 2\n    df[\"b\"] = df.a + 1\n    df[\"c\"] = df[[\"a\", \"b\"]].sum(axis=1)\n    return df\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.assign(\n        a=df[\"raw\"] * 2,\n        b=df.a + 1,\n        c=df[[\"a\", \"b\"]].sum(axis=1),\n    )\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/frame-growth-in-loop#1",
+    "rule": "pandas/frame-growth-in-loop",
+    "cause": "sequence unpacking",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(items):\n    df = pd.DataFrame(columns=[\"a\", \"b\"])\n    for a, b in items:\n        df.loc[len(df)] = a, b\n    return df\n",
+    "buggy": "import pandas as pd\ndef f(items):\n    rows = []\n    for a, b in items:\n        rows.append(a, b)\n    df = pd.DataFrame(rows, columns=[\"a\", \"b\"])\n    return df\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/frame-rebuilt-from-columns#1",
+    "rule": "pandas/frame-rebuilt-from-columns",
+    "cause": "unproven frame type",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(raw):\n    return pd.DataFrame({\"a\": raw[\"a\"], \"b\": raw[\"b\"], \"c\": raw[\"c\"]})\n",
+    "buggy": "import pandas as pd\ndef f(raw):\n    return raw[[\"a\", \"b\", \"c\"]]\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/groupby-loop-collects#1",
+    "rule": "pandas/groupby-loop-collects",
+    "cause": "groupby result schema",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    rows = []\n    for k, g in df.groupby(\"k\"):\n        rows.append({\"m\": g[\"x\"].mean()})\n    return pd.DataFrame(rows)\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.groupby(\"k\", as_index=False).agg(m=(\"x\", \"mean\"))\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/numpy-round-trip#1",
+    "rule": "pandas/numpy-round-trip",
+    "cause": "positional versus label indexing",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    a = df[\"a\"].to_numpy()\n    b = df[\"b\"].to_numpy()\n    c = df[\"c\"].to_numpy()\n    total = a + b * c\n    df[\"t\"] = total\n    return total[0], total[-1]\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    a = df[\"a\"]\n    b = df[\"b\"]\n    c = df[\"c\"]\n    total = a + b * c\n    df[\"t\"] = total\n    return total[0], total[-1]\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/read-csv-converters#1",
+    "rule": "pandas/read-csv-converters",
+    "cause": "CSV type inference",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(path):\n    return pd.read_csv(path, converters={\"code\": str.strip})\n",
+    "buggy": "import pandas as pd\ndef f(path):\n    return pd.read_csv(path).assign(code=lambda d: d[\"code\"].str.strip())\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/reassign-ladder#1",
+    "rule": "pandas/reassign-ladder",
+    "cause": "intervening column dependency",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = df.rename(columns={\"A\": \"a\"})\n    df = df.assign(x=df[\"a\"] * 2)\n    df = df.sort_values(\"a\")\n    return df\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    df = (\n        df\n        .rename(columns={\"A\": \"a\"})\n        .assign(x=df[\"a\"] * 2)\n        .sort_values(\"a\")\n    )\n    return df\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/repeat-rows-by-index#1",
+    "rule": "pandas/repeat-rows-by-index",
+    "cause": "repeat cardinality",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.loc[df.index.repeat(df[\"count\"])]\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return df.merge(pd.DataFrame({\"position\": range(df[\"count\"])}), how=\"cross\")\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/repeated-reset-index#1",
+    "rule": "pandas/repeated-reset-index",
+    "cause": "groupby result schema",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    gb = df[\"x\"].groupby(df[\"k\"])\n    a = gb.mean().reset_index()\n    b = gb.sum().reset_index()\n    return a, b.reset_index()\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    gb = df[\"x\"].groupby(df[\"k\"], as_index=False)\n    a = gb.mean()\n    b = gb.sum()\n    return a, b.reset_index()\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/row-loop#1",
+    "rule": "pandas/row-loop",
+    "cause": "expression precedence",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [-r[\"a\"] for _, r in df.iterrows()]\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return -df[\"a\"].tolist()\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/row-loop#2",
+    "rule": "pandas/row-loop",
+    "cause": "sum semantics",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return sum((r[\"a\"] * 2 for _, r in df.iterrows()), 10)\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] * 2).sum()\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/row-loop#3",
+    "rule": "pandas/row-loop",
+    "cause": "sum semantics",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return sum(r[\"a\"] * 2 for _, r in df.iterrows())\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] * 2).sum()\n",
+    "correct": null
+  },
+  {
+    "name": "pandas/row-loop#4",
+    "rule": "pandas/row-loop",
+    "cause": "row dtype promotion",
+    "fixed": false,
+    "input": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return [r[\"a\"] ** 2 for _, r in df.iterrows()]\n",
+    "buggy": "import pandas as pd\ndef f(df: pd.DataFrame):\n    return (df[\"a\"] ** 2).tolist()\n",
+    "correct": null
+  },
+  {
+    "name": "polars/polars-groupby-join-over#1",
+    "rule": "polars/polars-groupby-join-over",
+    "cause": "Polars aggregate schema",
+    "fixed": false,
+    "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.join(df.group_by(\"g\").agg(pl.col(\"x\").mean()), on=\"g\")\n",
+    "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns(pl.col(\"x\").mean().over(\"g\"))\n",
+    "correct": null
+  },
+  {
+    "name": "polars/polars-groupby-join-over#2",
+    "rule": "polars/polars-groupby-join-over",
+    "cause": "Polars aggregate schema",
+    "fixed": false,
+    "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.join(df.group_by(\"g\").agg([pl.col(\"x\").mean().alias(\"m\")]), on=\"g\")\n",
+    "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns(([pl.col(\"x\").mean().alias(\"m\")]).over(\"g\"))\n",
+    "correct": null
+  },
+  {
+    "name": "polars/polars-sequential-with-columns#1",
+    "rule": "polars/polars-sequential-with-columns",
+    "cause": "intervening column dependency",
+    "fixed": false,
+    "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns((pl.col(\"x\") * 2).alias(\"y\")).with_columns((pl.col.y + 1).alias(\"z\"))\n",
+    "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns((pl.col(\"x\") * 2).alias(\"y\"), (pl.col.y + 1).alias(\"z\"))\n",
+    "correct": null
+  },
+  {
+    "name": "polars/polars-sql-frame-globals#1",
+    "rule": "polars/polars-sql-frame-globals",
+    "cause": "SQL tokenization",
+    "fixed": false,
+    "input": "import polars as pl\ndef f(t):\n    return pl.sql(\"SELECT a -- from old\\nFROM t\")\n",
+    "buggy": "import polars as pl\ndef f(t):\n    return pl.SQLContext(frames={\"old\": old}).execute(\"SELECT a -- from old\\nFROM t\")\n",
+    "correct": null
+  },
+  {
+    "name": "pymoo/numpy-seed-ignored#1",
+    "rule": "pymoo/numpy-seed-ignored",
+    "cause": "unqualified callee matching",
+    "fixed": false,
+    "input": "import numpy as np\nfrom pymoo.optimize import minimize\nimport scipy.optimize\ndef f(problem, algo, fun, x0):\n    np.random.seed(42)\n    a = minimize(problem, algo)\n    b = scipy.optimize.minimize(fun, x0)\n",
+    "buggy": "import numpy as np\nfrom pymoo.optimize import minimize\nimport scipy.optimize\ndef f(problem, algo, fun, x0):\n    a = minimize(problem, algo, seed=0)\n    b = scipy.optimize.minimize(fun, x0, seed=0)\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/legacy-interpolate#1",
+    "rule": "scipy/legacy-interpolate",
+    "cause": "spline smoothing defaults",
+    "fixed": false,
+    "input": "from scipy.interpolate import UnivariateSpline\ndef f(x, y, q):\n    return UnivariateSpline(x, y)(q)\n",
+    "buggy": "from scipy.interpolate import UnivariateSpline, make_splrep\ndef f(x, y, q):\n    return make_splrep(x, y)(q)\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/legacy-interpolate#2",
+    "rule": "scipy/legacy-interpolate",
+    "cause": "spline interface mismatch",
+    "fixed": false,
+    "input": "from scipy.interpolate import UnivariateSpline\ndef f(x, y, q):\n    s = UnivariateSpline(x, y, s=0)\n    return s.integral(0, 1)\n",
+    "buggy": "from scipy.interpolate import UnivariateSpline, make_splrep\ndef f(x, y, q):\n    s = make_splrep(x, y, s=0)\n    return s.integral(0, 1)\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/legacy-interpolate#3",
+    "rule": "scipy/legacy-interpolate",
+    "cause": "parenthesized import insertion",
+    "fixed": false,
+    "input": "from scipy.interpolate import (interp1d)\ndef f(x, y, q):\n    g = interp1d(x, y)\n    return g(q)\n",
+    "buggy": "from scipy.interpolate import (interp1d)\ndef f(x, y, q):\n    g = interp1d(x, y)\n    return g(q)\n",
+    "correct": "from scipy.interpolate import (interp1d, make_interp_spline)\ndef f(x, y, q):\n    g = make_interp_spline(x, y, k=1, axis=-1)\n    return g(q)\n"
+  },
+  {
+    "name": "scipy/legacy-odeint#1",
+    "rule": "scipy/legacy-odeint",
+    "cause": "expression precedence",
+    "fixed": false,
+    "input": "import numpy as np\nfrom scipy.integrate import odeint\ndef f(y0, t, k):\n    return odeint(lambda y, t: -k * y, y0, t)\n",
+    "buggy": "import numpy as np\nfrom scipy.integrate import odeint, solve_ivp\ndef f(y0, t, k):\n    return solve_ivp(lambda _t, _y: lambda y, t: -k * y(_y, _t), (t[0], t[-1]), np.atleast_1d(y0), t_eval=t).y.T\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/legacy-optimize#1",
+    "rule": "scipy/legacy-optimize",
+    "cause": "optimizer return contract",
+    "fixed": false,
+    "input": "from scipy.optimize import leastsq\ndef f(res, p0):\n    p, ok = leastsq(res, p0)\n    return p\n",
+    "buggy": "from scipy.optimize import leastsq, least_squares\ndef f(res, p0):\n    p, ok = least_squares(res, p0).x\n    return p\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/legacy-optimize#2",
+    "rule": "scipy/legacy-optimize",
+    "cause": "optimizer derivative contract",
+    "fixed": false,
+    "input": "from scipy.optimize import fmin_l_bfgs_b\ndef f(fun, x0):\n    x, v, d = fmin_l_bfgs_b(fun, x0)\n    return x\n",
+    "buggy": "from scipy.optimize import fmin_l_bfgs_b, minimize\ndef f(fun, x0):\n    x, v, d = minimize(fun, x0, method=\"L-BFGS-B\").x\n    return x\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/solve-in-loop#1",
+    "rule": "scipy/solve-in-loop",
+    "cause": "hoisting across mutation",
+    "fixed": false,
+    "input": "import numpy as np\nimport scipy.linalg\ndef f(A, bs):\n    out = []\n    for b in bs:\n        np.fill_diagonal(A, b)\n        out.append(scipy.linalg.solve(A, b))\n    return out\n",
+    "buggy": "import numpy as np\nimport scipy.linalg\ndef f(A, bs):\n    out = []\n    lu = scipy.linalg.lu_factor(A)\n    for b in bs:\n        np.fill_diagonal(A, b)\n        out.append(scipy.linalg.lu_solve(lu, b))\n    return out\n",
+    "correct": null
+  },
+  {
+    "name": "scipy/stats-in-column-loop#1",
+    "rule": "scipy/stats-in-column-loop",
+    "cause": "iteration domain lost",
+    "fixed": false,
+    "input": "from scipy import stats\ndef f(A, B):\n    return [stats.ttest_ind(A[:, j], B[:, j]).pvalue for j in range(3)]\n",
+    "buggy": "from scipy import stats\ndef f(A, B):\n    return stats.ttest_ind(A, B, axis=0).pvalue.tolist()\n",
+    "correct": null
+  },
+  {
+    "name": "skfolio/skfolio-fit-on-holdout#1",
+    "rule": "skfolio/skfolio-fit-on-holdout",
+    "cause": "unsplit supervised targets",
+    "fixed": false,
+    "input": "import skfolio\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import train_test_split\ndef f(X, y):\n    model = MeanRisk(max_tracking_error=0.1)\n    model.fit(X, y)\n    X_train, X_test = train_test_split(X, shuffle=False)\n    return model.predict(X_test)\n",
+    "buggy": "import skfolio\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import train_test_split\ndef f(X, y):\n    model = MeanRisk(max_tracking_error=0.1)\n    X_train, X_test = train_test_split(X, shuffle=False)\n    model.fit(X_train, y)\n    return model.predict(X_test)\n",
+    "correct": null
+  },
+  {
+    "name": "skfolio/skfolio-grid-search-vs-online#1",
+    "rule": "skfolio/skfolio-grid-search-vs-online",
+    "cause": "stale assignment",
+    "fixed": false,
+    "input": "import skfolio\nfrom skfolio.model_selection import WalkForward\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import GridSearchCV\ncv = WalkForward(train_size=20, test_size=3, expand_train=True)\ncv = WalkForward(train_size=40, test_size=5, expand_train=True)\nmodel = MeanRisk()\ng = GridSearchCV(model, {}, cv=cv)\n",
+    "buggy": "import skfolio\nfrom skfolio.model_selection import OnlineGridSearch, WalkForward\nfrom skfolio.optimization import MeanRisk\nfrom sklearn.model_selection import GridSearchCV\ncv = WalkForward(train_size=20, test_size=3, expand_train=True)\ncv = WalkForward(train_size=40, test_size=5, expand_train=True)\nmodel = MeanRisk()\ng = OnlineGridSearch(model, {}, warmup_size=20, test_size=3)\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/cross-val-score-per-metric#1",
+    "rule": "sklearn/cross-val-score-per-metric",
+    "cause": "missing generated import",
+    "fixed": false,
+    "input": "from sklearn.model_selection import cross_val_score\ndef f(est, X, y):\n    a = cross_val_score(est, X, y, scoring=\"r2\")\n    b = cross_val_score(est, X, y, scoring=\"neg_mean_squared_error\")\n    return a, b\n",
+    "buggy": "from sklearn.model_selection import cross_val_score\ndef f(est, X, y):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = cv_result[\"test_neg_mean_squared_error\"]\n    return a, b\n",
+    "correct": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = cv_result[\"test_neg_mean_squared_error\"]\n    return a, b\n"
+  },
+  {
+    "name": "sklearn/cross-val-score-per-metric#2",
+    "rule": "sklearn/cross-val-score-per-metric",
+    "cause": "hoisting across rebinding",
+    "fixed": false,
+    "input": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y, others):\n    a = cross_val_score(est, X, y, scoring=\"r2\")\n    b = []\n    for X in others:\n        b.append(cross_val_score(est, X, y, scoring=\"neg_mean_squared_error\"))\n    return a, b\n",
+    "buggy": "from sklearn.model_selection import cross_val_score, cross_validate\ndef f(est, X, y, others):\n    cv_result = cross_validate(est, X, y, scoring=[\"r2\", \"neg_mean_squared_error\"])\n    a = cv_result[\"test_r2\"]\n    b = []\n    for X in others:\n        b.append(cv_result[\"test_neg_mean_squared_error\"])\n    return a, b\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/manual-cv-loop#1",
+    "rule": "sklearn/manual-cv-loop",
+    "cause": "CV splitter compatibility",
+    "fixed": false,
+    "input": "import numpy as np\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.linear_model import Ridge\ndef f(X, y):\n    model = Ridge()\n    cv = TimeSeriesSplit(5)\n    oof = np.full(len(y), np.nan)\n    for tr, te in cv.split(X):\n        model.fit(X[tr], y[tr])\n        oof[te] = model.predict(X[te])\n    return oof\n",
+    "buggy": "import numpy as np\nfrom sklearn.model_selection import TimeSeriesSplit, cross_val_predict\nfrom sklearn.linear_model import Ridge\ndef f(X, y):\n    model = Ridge()\n    cv = TimeSeriesSplit(5)\n    oof = cross_val_predict(model, X, y, cv=cv)\n    return oof\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/manual-cv-loop#2",
+    "rule": "sklearn/manual-cv-loop",
+    "cause": "estimator identity",
+    "fixed": false,
+    "input": "from sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold\ndef f(X, y):\n    model = Ridge()\n    scores = []\n    for tr, te in KFold(4).split(X):\n        model.fit(X[tr], y[tr])\n        scores.append(model.score(X[te], y[te]))\n    return scores, model.coef_\n",
+    "buggy": "from sklearn.linear_model import Ridge\nfrom sklearn.model_selection import KFold, cross_val_score\ndef f(X, y):\n    model = Ridge()\n    scores = cross_val_score(model, X, y, cv=KFold(4)).tolist()\n    return scores, model.coef_\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/manual-importance-loop#1",
+    "rule": "sklearn/manual-importance-loop",
+    "cause": "importance metric substitution",
+    "fixed": false,
+    "input": "import numpy as np\nimport sklearn\ndef f(model, X, y):\n    scores = []\n    for col in X.columns[:2]:\n        Xp = X.copy()\n        Xp[col] = np.random.permutation(Xp[col])\n        scores.append(model.score(Xp, y))\n    return scores\n",
+    "buggy": "import numpy as np\nimport sklearn\nfrom sklearn.inspection import permutation_importance\ndef f(model, X, y):\n    scores = permutation_importance(model, X, y, n_repeats=1, random_state=0).importances_mean.tolist()\n    return scores\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/refit-per-n-estimators#1",
+    "rule": "sklearn/refit-per-n-estimators",
+    "cause": "estimator identity",
+    "fixed": false,
+    "input": "from sklearn.ensemble import RandomForestClassifier\ndef f(X, y):\n    models = []\n    for n in [50, 100, 200]:\n        m = RandomForestClassifier(n_estimators=n, random_state=0)\n        m.fit(X, y)\n        models.append(m)\n    return [len(m.estimators_) for m in models]\n",
+    "buggy": "from sklearn.ensemble import RandomForestClassifier\ndef f(X, y):\n    models = []\n    m = RandomForestClassifier(warm_start=True, random_state=0)\n    for n in [50, 100, 200]:\n        m.set_params(n_estimators=n)\n        m.fit(X, y)\n        models.append(m)\n    return [len(m.estimators_) for m in models]\n",
+    "correct": null
+  },
+  {
+    "name": "sklearn/scaled-target-without-inverse#1",
+    "rule": "sklearn/scaled-target-without-inverse",
+    "cause": "estimator identity",
+    "fixed": false,
+    "input": "import numpy as np\nfrom sklearn.linear_model import Ridge\ndef fit(X, y):\n    model = Ridge()\n    y_log = np.log1p(y)\n    model.fit(X, y_log)\n    return model\n",
+    "buggy": "import numpy as np\nfrom sklearn.linear_model import Ridge\nfrom sklearn.compose import TransformedTargetRegressor\ndef fit(X, y):\n    model = Ridge()\n    TransformedTargetRegressor(regressor=model, func=np.log1p, inverse_func=np.expm1).fit(X, y)\n    return model\n",
+    "correct": null
+  },
+  {
+    "name": "time-series/random-time-split#1",
+    "rule": "time-series/random-time-split",
+    "cause": "incompatible split options",
+    "fixed": false,
+    "input": "from sklearn.model_selection import train_test_split\ndef f(X, y):\n    return train_test_split(X, y, stratify=y)\n",
+    "buggy": "from sklearn.model_selection import train_test_split\ndef f(X, y):\n    return train_test_split(X, y, stratify=y, shuffle=False)\n",
+    "correct": null
+  }
+]
