@@ -18,7 +18,6 @@ xpd_python.workspace = true
 xpd_rule_ir.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
 xpd_rule_compiler.workspace = true
 
 [lints]

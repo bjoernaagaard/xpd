@@ -418,12 +418,6 @@ const ADMISSION_GATES: [&str; 5] = [
     UNCONDITIONAL_PACKAGE_CHECK_PACKS,
     ALSO_ON_PACKS,
 ];
-/// The ratchet lists enforced by `xtask check-rule-admission`.
-const XTASK_ADMISSION_LISTS: [&str; 3] = [
-    "unindexed_ast_rules",
-    "legacy_error_rules",
-    "legacy_python_overlap",
-];
 
 impl Admission {
     fn load() -> Result<Self> {
@@ -433,7 +427,7 @@ impl Admission {
         let data: Value = serde_json::from_str(&text)
             .with_context(|| format!("{RULE_ADMISSION_RATCHET} is not JSON"))?;
         let mut pinned = BTreeMap::new();
-        for key in ADMISSION_GATES.into_iter().chain(XTASK_ADMISSION_LISTS) {
+        for key in ADMISSION_GATES {
             let entries = data[key].as_array().with_context(|| {
                 format!("{RULE_ADMISSION_RATCHET}: {key} must be an array of strings")
             })?;
@@ -448,29 +442,6 @@ impl Admission {
                 );
             }
             pinned.insert(key, list);
-        }
-        if let Some(admitted) = data.get("admitted_error_rules") {
-            let entries = admitted.as_object().with_context(|| {
-                format!("{RULE_ADMISSION_RATCHET}: admitted_error_rules must be an object")
-            })?;
-            for (doc_id, entry) in entries {
-                let obj = entry.as_object().with_context(|| {
-                    format!(
-                        "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id} must be an object"
-                    )
-                })?;
-                for field in ["justification", "negative_sample"] {
-                    let val = obj.get(field).and_then(Value::as_str).with_context(|| {
-                        format!(
-                            "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id}.{field} must be a non-empty string"
-                        )
-                    })?;
-                    ensure!(
-                        !val.trim().is_empty(),
-                        "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id}.{field} is empty"
-                    );
-                }
-            }
         }
         let seen = ADMISSION_GATES
             .into_iter()
