@@ -98,7 +98,7 @@ impl<'s> Builder<'s> {
             return;
         };
         let quote = text[prefix];
-        let quotes = if text.len() >= prefix + 6 && text[prefix..].starts_with(&[quote; 3]) {
+        let quotes = if text[prefix..].starts_with(&[quote; 3]) {
             3
         } else {
             1

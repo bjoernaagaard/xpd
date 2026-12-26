@@ -10,6 +10,8 @@
 mod build;
 mod kinds;
 mod node;
+#[cfg(test)]
+mod tests;
 
 pub use kinds::{SynField, SynKind, field_id, kind_id};
 pub use node::PyNode;

@@ -35,9 +35,8 @@ impl<'s> Builder<'s> {
                     let node = self.open(SynKind::ComplexPattern, field);
                     while self.peek_start() < end_of(p) {
                         match self.peek() {
-                            TokenKind::Int => self.token_as(SynKind::Integer, SynField::None),
-                            TokenKind::Float | TokenKind::Complex => {
-                                self.token_as(SynKind::Float, SynField::None);
+                            TokenKind::Int | TokenKind::Float | TokenKind::Complex => {
+                                self.number(SynField::None);
                             }
                             _ => self.token(),
                         }
