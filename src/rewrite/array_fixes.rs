@@ -8,10 +8,10 @@ use ast_grep_language::SupportLang;
 
 use super::python_edit::{
     call_args, count_identifier_uses, dedup_replacements, delete_delimited_span, find_kw,
-    format_pos_and_kwargs, is_identifier_use, is_valid_py_ident, leaf_name, line_end_after,
-    loop_has_control_escape, module_alias, module_import_alias, non_comment_children,
-    rename_import_alias, replace_literal_ext, single_body_stmt, split_call_args, split_callee,
-    stmt_line_range, validate_edits,
+    format_pos_and_kwargs, full_stmt_removal_range, is_identifier_use, is_valid_py_ident,
+    leaf_name, line_end_after, loop_has_control_escape, module_alias, module_import_alias,
+    non_comment_children, rename_import_alias, replace_literal_ext, single_body_stmt,
+    split_call_args, split_callee, validate_edits,
 };
 use super::scope::{
     enclosing_def_or_class, fresh_name, indent_of, replace_ranges, scope_allows_rewrite,
@@ -970,7 +970,7 @@ pub(super) fn numpy_rng_in_loop(
                     text: format!("{}\n{indent}", assign.text()),
                 },
                 Replacement {
-                    range: stmt_line_range(&assign_stmt, source),
+                    range: full_stmt_removal_range(source, &assign_stmt)?,
                     text: String::new(),
                 },
             ]);

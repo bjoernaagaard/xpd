@@ -7,8 +7,10 @@ use ast_grep_language::SupportLang;
 use xpd_facts::calls::{CallEffect, CallEffects};
 use xpd_python::{PyNode, SynField, SynKind};
 
+use super::python_edit::validate_edits;
 use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
+use crate::fix_plan::plan_ops::line_indent;
 use crate::fix_safety::Applicability;
 use crate::syntax::{Node, Root, python_string_literal, same_node};
 use crate::text_edit::{Fix, Replacement};
@@ -43,7 +45,6 @@ pub(crate) fn optimize_fix(
     build_fix(Applicability::Unsafe, replacements)
 }
 
-/// Collects every identifier name appearing anywhere in `root`.
 pub(crate) fn collect_identifiers(root: &Root) -> BTreeSet<String> {
     root.root()
         .dfs()
@@ -70,18 +71,8 @@ pub(crate) fn harden_fix(
     build_fix(Applicability::Unsafe, replacements)
 }
 
-fn build_fix(level: Applicability, mut replacements: Vec<Replacement>) -> Option<Fix> {
-    if replacements.is_empty() {
-        return None;
-    }
-    replacements.sort_by_key(|r| (r.range.start, r.range.end));
-    if replacements
-        .windows(2)
-        .any(|w| w[0].range.end > w[1].range.start)
-    {
-        return None;
-    }
-    Some(Fix::simple(level, replacements))
+fn build_fix(level: Applicability, replacements: Vec<Replacement>) -> Option<Fix> {
+    Some(Fix::simple(level, validate_edits(replacements)?))
 }
 
 fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
@@ -797,16 +788,6 @@ fn fix_flaky_python(root: &Root, src: &str, line: usize) -> Option<Vec<Replaceme
         }
     }
     None
-}
-
-fn line_indent(src: &str, offset: usize) -> &str {
-    let start = src[..offset].rfind('\n').map_or(0, |p| p + 1);
-    let prefix = &src[start..offset];
-    let n = prefix
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-    &prefix[..n]
 }
 
 /// Builtins a `get_<name>()` getter must not shadow when it loses its prefix.

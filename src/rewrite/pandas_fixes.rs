@@ -9,10 +9,10 @@ use ast_grep_language::SupportLang;
 use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
 use super::python_edit::{
     call_args, callee_leaf, count_identifier_uses, dedup_replacements, delete_delimited_span,
-    find_binding_in_scope, find_kw, format_pos_and_kwargs, is_identifier_use,
-    is_non_var_identifier, is_valid_py_ident, leaf_name, line_end_after, loop_has_control_escape,
-    module_alias, non_comment_children, replace_literal_ext, single_body_stmt, split_callee,
-    stmt_line_range, substitute_identifier, validate_edits,
+    find_binding_in_scope, find_kw, format_pos_and_kwargs, full_stmt_removal_range,
+    is_identifier_use, is_non_var_identifier, is_valid_py_ident, leaf_name, line_end_after,
+    loop_has_control_escape, module_alias, non_comment_children, replace_literal_ext,
+    single_body_stmt, split_callee, substitute_identifier, validate_edits,
 };
 use super::scope::{
     enclosing_def_or_class, fresh_name, indent_of, replace_ranges, scope_allows_rewrite,
@@ -374,7 +374,7 @@ pub(super) fn pandas_assign_echo_keywords(
             continue;
         }
         edits.push(Replacement {
-            range: stmt_line_range(def_stmt, source),
+            range: full_stmt_removal_range(source, def_stmt)?,
             text: String::new(),
         });
         edits.push(Replacement {
@@ -763,7 +763,7 @@ fn column_loop_to_long_comp(comp: &Node<'_>, source: &str) -> Option<Vec<Replace
         .find(|n| is_pd_concat_of(n, Some(&parts_var), None))?;
     Some(vec![
         Replacement {
-            range: stmt_line_range(&def_stmt, source),
+            range: full_stmt_removal_range(source, &def_stmt)?,
             text: String::new(),
         },
         Replacement {
@@ -802,11 +802,11 @@ fn column_loop_to_long_for(loop_node: &Node<'_>, source: &str) -> Option<Vec<Rep
     let melt = extract_melt_spec(&loop_node.field("body")?, &col_var, &value_vars)?;
     Some(vec![
         Replacement {
-            range: stmt_line_range(&prev_stmt, source),
+            range: full_stmt_removal_range(source, &prev_stmt)?,
             text: String::new(),
         },
         Replacement {
-            range: stmt_line_range(loop_node, source),
+            range: full_stmt_removal_range(source, loop_node)?,
             text: String::new(),
         },
         Replacement {
@@ -1522,11 +1522,11 @@ pub(super) fn pandas_groupby_loop_collects(
     )?;
     Some(vec![
         Replacement {
-            range: stmt_line_range(&prev_stmt, source),
+            range: full_stmt_removal_range(source, &prev_stmt)?,
             text: String::new(),
         },
         Replacement {
-            range: stmt_line_range(loop_node, source),
+            range: full_stmt_removal_range(source, loop_node)?,
             text: String::new(),
         },
         Replacement {
