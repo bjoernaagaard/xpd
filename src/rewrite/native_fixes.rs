@@ -5,8 +5,9 @@ use std::ops::Range;
 
 use ast_grep_language::SupportLang;
 use xpd_facts::calls::{CallEffect, CallEffects};
-use xpd_python::{PyNode, SynField, SynKind};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
+use super::algebra::replacements;
 use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
 use crate::fix_plan::plan_ops::line_indent;
@@ -14,6 +15,7 @@ use crate::fix_safety::Applicability;
 use crate::syntax::{Node, Root, python_string_literal, same_node};
 use crate::text_edit::Replacement;
 use xpd_fix::Draft;
+use xpd_fix::rewrite::{RngChoice, RngSource};
 
 /// Builds a native single-file fix for an `optimize/*` finding when a safe/clean AST shape
 /// matches. Only a Python file has `effects` and gets a fix.
@@ -798,14 +800,16 @@ fn fix_flaky_python(root: &Root, src: &str, line: usize) -> Option<Vec<Replaceme
             }
             let mut used = collect_identifiers(root);
             let var = fresh_local(&mut used, "rng");
-            if let Some(edits) = crate::rewrite::rng_migrate::migrate_scope_rng_with_params(
-                &node,
-                src,
-                crate::rewrite::rng_migrate::RngScopeMode::Local,
-                "0",
-                &var,
-            ) {
-                return Some(edits);
+            let view = SyntaxView::parse(src);
+            let choice = RngChoice {
+                source: RngSource::Local,
+                seed: "0",
+                name: &var,
+            };
+            if let Some(edits) =
+                same_node(view.root(src), &node).and_then(|node| choice.edits(node))
+            {
+                return Some(replacements(&edits));
             }
         }
     }

@@ -5,12 +5,14 @@
 
 mod call;
 mod import;
+mod parameter;
 mod rename;
 mod render;
 mod statement;
 
 pub use call::{CallEditor, call_around};
 pub use import::ImportEditor;
+pub use parameter::add_parameter;
 pub use rename::Rename;
 pub use render::Render;
 pub use statement::StmtEditor;
