@@ -479,7 +479,6 @@ fn column_loop_reduction(loop_node: &Node<'_>, source: &str) -> Option<Vec<Repla
             .named_children()
             .find(|n| n.kind() == "for_in_clause")?
     };
-    // A tuple is one column key when used as a frame subscript.
     if matches!(
         clause.field("right")?.kind().as_ref(),
         "tuple" | "string" | "set"
@@ -941,7 +940,6 @@ pub(super) fn pandas_csv_round_trip(
     }
     let path_text = path_node.text().into_owned();
     let scope = if path_node.kind() == "string" {
-        // The same file can have readers in several functions.
         write_call.root().root()
     } else {
         let stmt = statement_around(write_call.clone())?;
@@ -1340,7 +1338,6 @@ pub(super) fn pandas_frame_column_write(
         if !seen.insert(col.clone()) {
             return None;
         }
-        // A dynamic selection or attribute can read an earlier column too.
         if seen.len() > 1
             && rhs.dfs().any(|n| {
                 (n.kind() == "subscript"
@@ -1727,7 +1724,6 @@ fn build_named_agg_expr(
     part_var: &str,
     pairs: &[(String, Node<'_>)],
 ) -> Option<String> {
-    // as_index=False always includes the key as the first output column.
     if pairs.first()?.1.text() != key_var {
         return None;
     }
@@ -2334,7 +2330,6 @@ pub(super) fn pandas_numpy_round_trip(
     }
     scope_allows_rewrite(func)?;
     let body = func.field("body")?;
-    // A derived array can still be indexed positionally after the frame write.
     let mut arrays = BTreeSet::new();
     let mut strip_edits = Vec::new();
     let mut common_df: Option<String> = None;
@@ -2734,7 +2729,6 @@ pub(super) fn pandas_read_csv_converters(
         if is_scalar_dtype_expr(&val_text) {
             dtype_entries.push(format!("{}: {val_text}", key_node.text()));
         } else {
-            // Moving string cleanup past inference can turn codes into numbers.
             let dtype = keyword_arg(call, "dtype")?;
             if !matches!(dtype.text().as_ref(), "str" | "object") {
                 return None;
@@ -3014,8 +3008,6 @@ pub(super) fn pandas_row_loop(
         (container, left, parent.field("right")?)
     };
     let (df_text, kind) = classify_row_iter(&left, &right)?;
-    // iterrows promotes each row to a common dtype. Series.sum also skips
-    // missing values and cannot preserve Python sum's start argument.
     if matches!(kind, RowIterKind::Iterrows { .. }) || container.kind() == "generator_expression" {
         return None;
     }
