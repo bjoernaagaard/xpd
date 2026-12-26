@@ -11,14 +11,12 @@ Verify that each plan clears its own diagnostic. A successful edit can still lea
 Keep rule descriptions and `indexes/vectors.bin` in sync because the binary embeds the search index.
 After editing rule docs, run `target/debug/xpd find --write-vectors indexes/vectors.bin` and rebuild before running `find --check`.
 
-The mode tests launch the compiled xtask. On homelab, uv supplies CMake for the native build.
+The mode tests launch the compiled xtask.
 
 ```sh
-uv run --no-project --with cmake cargo build --locked --bin xpd --example xtask
-uv run --no-project --with cmake cargo test --locked --test check_modes --test protocol_surfaces
-target/debug/examples/xtask check-layers
-target/debug/examples/xtask verify-fixes samples --unsafe-fixes --verify-plans
-target/debug/xpd find --check indexes/questions.json
+cargo build --locked --bin xpd --example xtask
+cargo test --locked --test check_modes --test protocol_surfaces
+target/debug/examples/xtask gate
 ```
 
 After CLI JSON, MCP schema or argument changes, sidecar changes or a release, run

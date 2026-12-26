@@ -72,35 +72,49 @@ def adapter_project(repo: Path) -> None:
     git(repo, "commit", "-q", "--no-gpg-sign", "-m", "start")
 
 
-def build_baseline(target: Path) -> Path:
+def baseline_cache_dir() -> Path:
+    cache_home = os.environ.get("XDG_CACHE_HOME")
+    base = Path(cache_home) if cache_home else Path.home() / ".cache"
+    return base / "xpd" / "baselines" / BASE_REV
+
+
+def build_baseline(cache_dir: Path | None = None) -> Path:
+    target = cache_dir if cache_dir is not None else baseline_cache_dir()
+    cached = target / "xpd"
+    if cached.is_file():
+        return cached
+    target.mkdir(parents=True, exist_ok=True)
     common = subprocess.check_output(
         ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, text=True
     ).strip()
     cmake = [] if shutil.which("cmake") else ["uv", "run", "--no-project", "--with", "cmake"]
-    subprocess.run(
-        [
-            *cmake,
-            "cargo",
-            "install",
-            "--quiet",
-            "--locked",
-            "--force",
-            "--git",
-            Path(common).as_uri(),
-            "--rev",
-            BASE_REV,
-            "--target-dir",
-            target / "build",
-            "--root",
-            target,
-            "--bin",
-            "xpd",
-            "xpd",
-        ],
-        cwd=ROOT,
-        check=True,
-    )
-    return target / "bin/xpd"
+    staging = Path(tempfile.mkdtemp(prefix="install-", dir=target))
+    try:
+        subprocess.run(
+            [
+                *cmake,
+                "cargo",
+                "install",
+                "--quiet",
+                "--locked",
+                "--force",
+                "--git",
+                Path(common).as_uri(),
+                "--rev",
+                BASE_REV,
+                "--root",
+                staging,
+                "--bin",
+                "xpd",
+                "xpd",
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        (staging / "bin/xpd").replace(cached)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    return cached
 
 
 def compare(pairs: list[tuple[float, float]]) -> tuple[float, bool]:
@@ -120,6 +134,11 @@ def check_cases() -> None:
             raise AssertionError(label)
     if compare([(1, 1), (10, 10), (1, 20)]) != (1.0, False):
         raise AssertionError("isolated scheduling delay")
+    with tempfile.TemporaryDirectory(prefix="xpd-baseline-cache-test-") as tmp:
+        cached = Path(tmp) / "xpd"
+        cached.write_bytes(b"cached")
+        if build_baseline(Path(tmp)) != cached:
+            raise AssertionError("cached baseline miss")
 
 
 def run_check(root: Path, args: list[str], binary: Path, report: Path) -> Sample:
@@ -196,7 +215,7 @@ def main() -> int:
     if args.baseline:
         baseline, base_name = args.baseline.resolve(), str(args.baseline)
     else:
-        baseline = build_baseline(candidate.parents[1] / "perf-baseline")
+        baseline = build_baseline()
         base_name = BASE_REV[:8]
     failed = False
     with tempfile.TemporaryDirectory(prefix="xpd-perf-budget-") as tmp:
