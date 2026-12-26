@@ -152,7 +152,7 @@ jobs:
   clippy:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 45
     permissions:
       contents: read
@@ -175,7 +175,7 @@ jobs:
   build:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-16
     timeout-minutes: 45
     permissions:
       contents: read
@@ -206,7 +206,7 @@ jobs:
   test-crates:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 60
     permissions:
       contents: read
@@ -231,7 +231,7 @@ jobs:
   test-xpd:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-16
     timeout-minutes: 60
     permissions:
       contents: read
@@ -260,7 +260,7 @@ jobs:
   test-clones:
     needs: [changes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 60
     permissions:
       contents: read
@@ -291,7 +291,7 @@ jobs:
   self-check:
     needs: [changes, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-16
     timeout-minutes: 30
     permissions:
       contents: read
@@ -317,7 +317,7 @@ jobs:
   check-conflicts:
     needs: [changes, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.conflicts == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 30
     permissions:
       contents: read
@@ -344,7 +344,7 @@ jobs:
   check-search:
     needs: [changes, build]
     if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.search == 'true') }}
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 30
     permissions:
       contents: read
@@ -364,7 +364,7 @@ jobs:
           key: embedding-model-${{ hashFiles('src/embed.rs') }}
       - name: Check semantic search index
         env:
-          XPD_EMBED_THREADS: 4
+          XPD_EMBED_THREADS: 8
         run: target/debug/xpd find --check indexes/questions.json
 
   deny:
