@@ -287,13 +287,14 @@ fn search(
     query: &str,
     category: Category,
 ) -> Vec<index::Entry> {
-    index::find_in_category(
+    index::find_with_filters(
         library,
         query,
         Some(package),
         Some(Kind::Symbol),
         Some(5),
         Some((categories, category)),
+        None,
     )
     .symbols
 }

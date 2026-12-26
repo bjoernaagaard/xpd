@@ -389,20 +389,15 @@ fn complete(code: &str) -> bool {
         }) {
             continue;
         }
-        if let Some(parent) = name.parent() {
-            let field = if parent.kind() == "attribute" {
-                "attribute"
-            } else if parent.kind() == "keyword_argument" {
-                "name"
-            } else {
-                ""
-            };
-            if parent
-                .field(field)
-                .is_some_and(|n| n.range() == name.range())
-            {
-                continue;
-            }
+        let label_node = name
+            .parent()
+            .and_then(|parent| match parent.kind().as_ref() {
+                "attribute" => parent.field("attribute"),
+                "keyword_argument" => parent.field("name"),
+                _ => None,
+            });
+        if label_node.is_some_and(|n| n.range() == name.range()) {
+            continue;
         }
         let text = name.text();
         if !defined.contains(text.as_ref()) && !builtins.split_whitespace().any(|s| s == text) {

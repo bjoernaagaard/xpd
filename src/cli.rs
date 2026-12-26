@@ -31,7 +31,7 @@ const EQUIV_PY: &str = include_str!("../py/equiv.py");
 const CHECK_FAILED: u8 = 2;
 
 /// Guidance shown when `xpd find` surfaces a package not installed in the active environment.
-pub(crate) const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
+const MISSING_PACKAGE_POLICY: &str = "Distinguish installed packages from missing ones before choosing an implementation. If a missing recommended package fits the task, ask the user whether to install it (for example with `uv add <package>`) before falling back to hand-rolled manual code.";
 
 /// Upper bound on default Rayon worker threads when neither `--jobs` nor `RAYON_NUM_THREADS` is set.
 const DEFAULT_MAX_THREADS: usize = 8;
@@ -781,8 +781,8 @@ fn command_result(result: Result<ExitCode>) -> ExitCode {
     })
 }
 
-fn annotate_installed_packages(found: &mut index::Matches) {
-    let Some(venv) = venv::Venv::find() else {
+pub(crate) fn annotate_installed_with_venv(venv: Option<venv::Venv>, found: &mut index::Matches) {
+    let Some(venv) = venv else {
         return;
     };
     let distributions = venv.distributions();
@@ -820,7 +820,7 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.summary = first_paragraph(&entry.summary);
         }
     }
-    annotate_installed_packages(&mut found);
+    annotate_installed_with_venv(venv::Venv::find(), &mut found);
     match format {
         Format::Json => println!("{}", serde_json::to_string(&found)?),
         Format::Text => {

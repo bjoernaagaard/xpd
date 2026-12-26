@@ -12,8 +12,8 @@ use serde::Serialize;
 
 use crate::category::IndexCategories;
 use crate::index::{
-    CODE_DIMENSIONS, CallableKind, Entry, Index, Kind, Member, sidecar_code_vectors_path,
-    write_sidecar_code_vectors, write_sidecar_vectors,
+    CODE_DIMENSIONS, CallableKind, Entry, INDEX_SCHEMA, Index, Kind, Member,
+    sidecar_code_vectors_path, write_sidecar_code_vectors, write_sidecar_vectors,
 };
 use crate::output::Format;
 use crate::python_ast::resolved_call;
@@ -24,9 +24,6 @@ use crate::syntax::{self, Node};
 use crate::toml;
 use crate::untangle::inline_expressions;
 use crate::venv::Venv;
-
-/// Schema version matching `src/index.rs::INDEX_SCHEMA`.
-const SCHEMA_VERSION: u32 = 2;
 
 /// Controls whether single-underscore private definitions are retained during indexing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -65,7 +62,6 @@ impl Visibility {
     }
 }
 
-/// Options controlling `xpd index`.
 #[derive(Debug)]
 pub(crate) struct IndexOptions {
     pub(crate) target: String,
@@ -123,7 +119,7 @@ impl IndexOptions {
         let out_file = out_dir.join(format!("{}.json", resolved.package));
 
         let doc = Index {
-            schema_version: SCHEMA_VERSION,
+            schema_version: INDEX_SCHEMA,
             package: resolved.package.clone(),
             version: resolved.version.clone(),
             entries: indexed.entries,
@@ -148,7 +144,7 @@ impl IndexOptions {
         };
 
         Ok(IndexSummary {
-            schema_version: SCHEMA_VERSION,
+            schema_version: INDEX_SCHEMA,
             package: resolved.package,
             version: resolved.version,
             entries: doc.entries.len(),

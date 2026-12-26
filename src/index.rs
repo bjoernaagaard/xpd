@@ -143,7 +143,7 @@ pub(crate) struct Entry {
 
 /// The version of an index file. Version 2 records which members of a class are properties, so
 /// a member without `property` is a method. Version 1 left that out for every member.
-const INDEX_SCHEMA: u32 = 2;
+pub(crate) const INDEX_SCHEMA: u32 = 2;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Index {
@@ -589,10 +589,6 @@ impl Library {
         }
     }
 
-    fn effective_layers(&self) -> Vec<usize> {
-        (0..self.layers.len()).collect()
-    }
-
     fn shadowed_packages(&self) -> BTreeSet<&str> {
         self.layers
             .iter()
@@ -992,8 +988,7 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
     let shadowed = library.shadowed_packages();
     let idx = record_index();
     let entry = |name: &str| -> Result<Option<Entry>> {
-        for index in library.effective_layers().into_iter().rev() {
-            let layer = &library.layers[index];
+        for layer in library.layers.iter().rev() {
             if let Some(found) = layer
                 .entries
                 .iter()
@@ -1057,8 +1052,7 @@ pub(crate) fn methods(
         }
     };
     let shadowed = library.shadowed_packages();
-    for index in library.effective_layers() {
-        let layer = &library.layers[index];
+    for layer in &library.layers {
         if packages.contains(&layer.package) {
             for class in layer
                 .entries
@@ -1357,17 +1351,6 @@ impl Candidate {
     }
 }
 
-pub(crate) fn find_in_category(
-    library: &Library,
-    query: &str,
-    package: Option<&str>,
-    kind: Option<Kind>,
-    limit: Option<usize>,
-    category: Option<(&Categories, Category)>,
-) -> Matches {
-    find_with_filters(library, query, package, kind, limit, category, None)
-}
-
 pub(crate) fn list_by_role(
     library: &Library,
     role: WorkflowRole,
@@ -1387,8 +1370,7 @@ pub(crate) fn list_by_role(
             }
         }
     }
-    for &layer_idx in &library.effective_layers() {
-        let layer = &library.layers[layer_idx];
+    for layer in &library.layers {
         if package.is_some_and(|pkg| layer.package != pkg) {
             continue;
         }
@@ -1484,9 +1466,7 @@ fn find_with_optional_vectors(
     precomputed: Option<&HashMap<String, Vec<f32>>>,
 ) -> Matches {
     let shadowed = library.shadowed_packages();
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -1943,20 +1923,8 @@ fn layer_meaning_ranking(
                 && role.is_none_or(|wanted| entry.workflow_role == Some(wanted))
         })
         .filter_map(|(entry_idx, (_, vector))| {
-            let (dot, norm) =
-                vector
-                    .iter()
-                    .zip(meaning)
-                    .fold((0.0, 0.0), |(dot, norm), (&v, &m)| {
-                        let v = f32::from(v.cast_signed());
-                        (dot + v * m, norm + v * v)
-                    });
-            (norm > 0.0).then(|| {
-                (
-                    Candidate::Layer(layer_idx, entry_idx),
-                    f64::from(dot / norm.sqrt()),
-                )
-            })
+            cosine_quantized(vector, meaning)
+                .map(|score| (Candidate::Layer(layer_idx, entry_idx), score))
         })
         .collect()
 }
@@ -2020,17 +1988,10 @@ pub(crate) fn records_without_vector() -> Vec<&'static str> {
 
 /// Quantizes a float embedding vector into signed 8-bit coordinates scaled to `[-127, 127]`.
 fn quantize_vector(vector: &[f32]) -> [u8; DIMENSIONS] {
-    let largest = vector.iter().fold(f32::EPSILON, |m, v| m.max(v.abs()));
+    let bytes = quantize_dynamic(vector);
     let mut out = [0_u8; DIMENSIONS];
-    for (slot, v) in out.iter_mut().zip(vector) {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::as_conversions,
-            reason = "clamped and rounded value within -127..=127"
-        )]
-        let byte = (v / largest * 127.0).round().clamp(-127.0, 127.0) as i8;
-        *slot = byte.cast_unsigned();
-    }
+    let len = bytes.len().min(DIMENSIONS);
+    out[..len].copy_from_slice(&bytes[..len]);
     out
 }
 
@@ -2134,9 +2095,7 @@ pub(crate) fn find_by_code(
     package: Option<&str>,
     limit: Option<usize>,
 ) -> Result<Matches> {
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -2188,8 +2147,7 @@ pub(crate) fn find_similar_symbol(
     limit: Option<usize>,
 ) -> Result<Matches> {
     let mut target: Option<(String, usize, Vec<f32>)> = None;
-    for layer_idx in library.effective_layers().into_iter().rev() {
-        let layer = &library.layers[layer_idx];
+    for layer in library.layers.iter().rev() {
         if layer.code_dims == 0 {
             continue;
         }
@@ -2210,8 +2168,7 @@ pub(crate) fn find_similar_symbol(
         )
     })?;
     let mut ranked = Vec::new();
-    for layer_idx in library.effective_layers() {
-        let layer = &library.layers[layer_idx];
+    for (layer_idx, layer) in library.layers.iter().enumerate() {
         if layer.code_dims != target_dims || package.is_some_and(|pkg| layer.package != pkg) {
             continue;
         }
@@ -2317,30 +2274,37 @@ struct CallWeights {
     calls: Vec<Vec<u32>>,
 }
 
+fn intern_term_lists<'e>(
+    lists: impl Iterator<Item = &'e [String]>,
+) -> (Vec<String>, Vec<u32>, Vec<Vec<u32>>) {
+    let mut ids: HashMap<&'e str, u32> = HashMap::new();
+    let mut names = Vec::new();
+    let mut df: Vec<u32> = Vec::new();
+    let mut interned = Vec::new();
+    for list in lists {
+        let mut own: Vec<u32> = list
+            .iter()
+            .map(|name| {
+                *ids.entry(name.as_str()).or_insert_with(|| {
+                    names.push(name.clone());
+                    df.push(0);
+                    u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
+                })
+            })
+            .collect();
+        own.sort_unstable();
+        own.dedup();
+        for &id in &own {
+            df[id as usize] += 1;
+        }
+        interned.push(own);
+    }
+    (names, df, interned)
+}
+
 impl CallWeights {
     fn new<'e>(symbol_calls: impl Iterator<Item = &'e [String]>) -> Self {
-        let mut ids: HashMap<&'e str, u32> = HashMap::new();
-        let mut names = Vec::new();
-        let mut df: Vec<u32> = Vec::new();
-        let mut calls = Vec::new();
-        for list in symbol_calls {
-            let mut own: Vec<u32> = list
-                .iter()
-                .map(|name| {
-                    *ids.entry(name.as_str()).or_insert_with(|| {
-                        names.push(name.clone());
-                        df.push(0);
-                        u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
-                    })
-                })
-                .collect();
-            own.sort_unstable();
-            own.dedup();
-            for &id in &own {
-                df[id as usize] += 1;
-            }
-            calls.push(own);
-        }
+        let (names, df, calls) = intern_term_lists(symbol_calls);
         let with_calls = calls.iter().filter(|own| !own.is_empty()).count().max(1);
         #[expect(
             clippy::cast_precision_loss,
@@ -2399,28 +2363,7 @@ struct RecursionTags {
 
 impl RecursionTags {
     fn new<'e>(symbol_tags: impl Iterator<Item = &'e [String]>) -> Self {
-        let mut ids: HashMap<&'e str, u32> = HashMap::new();
-        let mut names = Vec::new();
-        let mut df: Vec<usize> = Vec::new();
-        let mut tags = Vec::new();
-        for list in symbol_tags {
-            let mut own: Vec<u32> = list
-                .iter()
-                .map(|name| {
-                    *ids.entry(name.as_str()).or_insert_with(|| {
-                        names.push(name.clone());
-                        df.push(0);
-                        u32::try_from(names.len() - 1).unwrap_or(u32::MAX)
-                    })
-                })
-                .collect();
-            own.sort_unstable();
-            own.dedup();
-            for &id in &own {
-                df[id as usize] += 1;
-            }
-            tags.push(own);
-        }
+        let (names, df, tags) = intern_term_lists(symbol_tags);
         #[expect(
             clippy::cast_precision_loss,
             reason = "symbol counts stay far below f32 precision"
@@ -2528,9 +2471,7 @@ pub(crate) fn find_duplicate_symbols(
         threshold.is_finite() && threshold > 0.0 && threshold <= 1.0,
         "min_similarity must be a finite number in (0.0, 1.0], got {threshold}"
     );
-    let active_layers: Vec<usize> = library
-        .effective_layers()
-        .into_iter()
+    let active_layers: Vec<usize> = (0..library.layers.len())
         .filter(|&layer_idx| {
             let layer = &library.layers[layer_idx];
             package.is_none_or(|pkg| layer.package == pkg)
@@ -2721,6 +2662,58 @@ pub(crate) fn find_duplicate_symbols(
     })
 }
 
+fn write_vector_table(
+    pairs: &[(&str, &str)],
+    existing: &BTreeMap<&str, (u64, &[u8])>,
+    header: &[u8],
+    output_path: &Path,
+    noun: &str,
+    embed: impl FnOnce(&[(&str, &str)]) -> Result<Vec<Vec<u8>>>,
+) -> Result<()> {
+    let mut aligned: Vec<Option<&[u8]>> = Vec::with_capacity(pairs.len());
+    let mut missing: Vec<(&str, &str)> = Vec::new();
+    for &(name, text) in pairs {
+        let hash = text_hash(name, text);
+        if let Some(&(stored_hash, vector)) = existing.get(name)
+            && stored_hash == hash
+            && vector.iter().any(|&v| v != 0)
+        {
+            aligned.push(Some(vector));
+        } else {
+            aligned.push(None);
+            missing.push((name, text));
+        }
+    }
+    let mut embedded = if missing.is_empty() {
+        Vec::new()
+    } else {
+        embed(&missing)?
+    }
+    .into_iter();
+    let mut data = header.to_vec();
+    for (&(name, text), cached) in pairs.iter().zip(aligned) {
+        let hash = text_hash(name, text);
+        data.extend(u16::try_from(name.len())?.to_le_bytes());
+        data.extend(name.as_bytes());
+        data.extend(hash.to_le_bytes());
+        if let Some(vector) = cached {
+            data.extend(vector);
+        } else {
+            let vector = embedded
+                .next()
+                .with_context(|| format!("every missing {noun} record was embedded"))?;
+            data.extend(vector);
+        }
+    }
+    eprintln!(
+        "xpd: embedded {} {noun} records and kept {}",
+        missing.len(),
+        pairs.len() - missing.len()
+    );
+    std::fs::write(output_path, data)
+        .with_context(|| format!("cannot write {}", output_path.display()))
+}
+
 /// Embeds source definitions into a sidecar `.code.vectors.bin` table using `EmbeddingGemma`'s
 /// document prompt (`title: {name} | text: {source}`).
 pub(crate) fn write_sidecar_code_vectors(
@@ -2744,49 +2737,19 @@ pub(crate) fn write_sidecar_code_vectors(
         },
         None => BTreeMap::new(),
     };
-    let mut aligned: Vec<Option<Vec<u8>>> = Vec::with_capacity(sources.len());
-    let mut missing: Vec<(&str, &str)> = Vec::new();
-    for (name, source) in sources {
-        let hash = text_hash(name, source);
-        if let Some((stored_hash, vector)) = existing.get(name.as_str())
-            && *stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
-            aligned.push(Some((*vector).to_vec()));
-        } else {
-            aligned.push(None);
-            missing.push((name.as_str(), source.as_str()));
-        }
-    }
-    let mut embedded = if missing.is_empty() {
-        Vec::new()
-    } else {
+    let pairs: Vec<(&str, &str)> = sources
+        .iter()
+        .map(|(name, source)| (name.as_str(), source.as_str()))
+        .collect();
+    let header = code_vectors_header(dims).into_bytes();
+    write_vector_table(&pairs, &existing, &header, output_path, "code", |missing| {
         let model = Model::open().context("the embedding model is needed to write code vectors")?;
-        model.code_documents(&missing, dims)?
-    }
-    .into_iter();
-    let mut data = code_vectors_header(dims).into_bytes();
-    for ((name, source), cached) in sources.iter().zip(aligned) {
-        let hash = text_hash(name, source);
-        data.extend(u16::try_from(name.len())?.to_le_bytes());
-        data.extend(name.as_bytes());
-        data.extend(hash.to_le_bytes());
-        if let Some(vector) = cached {
-            data.extend(vector);
-        } else {
-            let vector = embedded
-                .next()
-                .context("every missing code record was embedded")?;
-            data.extend(quantize_dynamic(&vector));
-        }
-    }
-    eprintln!(
-        "xpd: embedded {} code records and kept {}",
-        missing.len(),
-        sources.len() - missing.len()
-    );
-    std::fs::write(output_path, data)
-        .with_context(|| format!("cannot write {}", output_path.display()))
+        Ok(model
+            .code_documents(missing, dims)?
+            .into_iter()
+            .map(|vector| quantize_dynamic(&vector))
+            .collect())
+    })
 }
 
 /// Embeds entries from sidecar index files into a `VECTORS_HEADER` binary table at `output_path`.
@@ -2804,53 +2767,32 @@ pub(crate) fn write_sidecar_vectors(extras: &[PathBuf], output_path: &Path) -> R
         None
     };
     let label = output_path.display().to_string();
-    let existing = match existing_bytes.as_deref() {
-        Some(bytes) => parse_vectors_map(bytes, &label)?,
+    let existing: BTreeMap<&str, (u64, &[u8])> = match existing_bytes.as_deref() {
+        Some(bytes) => parse_vectors_map(bytes, &label)?
+            .into_iter()
+            .map(|(name, (hash, vec))| (name, (hash, vec.as_slice())))
+            .collect(),
         None => BTreeMap::new(),
     };
-    let mut aligned: Vec<Option<[u8; DIMENSIONS]>> = Vec::with_capacity(entries.len());
-    let mut missing: Vec<(&str, &str)> = Vec::new();
-    for entry in &entries {
-        let hash = text_hash(&entry.name, &entry.summary);
-        if let Some((stored_hash, vector)) = existing.get(entry.name.as_str())
-            && *stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
-            aligned.push(Some(**vector));
-        } else {
-            aligned.push(None);
-            missing.push((entry.name.as_str(), entry.summary.as_str()));
-        }
-    }
-    let mut embedded = if missing.is_empty() {
-        Vec::new()
-    } else {
-        let model = Model::open().context("the embedding model is needed to write vectors")?;
-        model.documents(&missing)?
-    }
-    .into_iter();
-    let mut data = VECTORS_HEADER.to_vec();
-    for (entry, cached) in entries.iter().zip(aligned) {
-        let hash = text_hash(&entry.name, &entry.summary);
-        data.extend(u16::try_from(entry.name.len())?.to_le_bytes());
-        data.extend(entry.name.as_bytes());
-        data.extend(hash.to_le_bytes());
-        if let Some(vector) = cached {
-            data.extend(vector);
-        } else {
-            let vector = embedded
-                .next()
-                .context("every missing sidecar record was embedded")?;
-            data.extend(quantize_vector(&vector));
-        }
-    }
-    eprintln!(
-        "xpd: embedded {} sidecar records and kept {}",
-        missing.len(),
-        entries.len() - missing.len()
-    );
-    std::fs::write(output_path, data)
-        .with_context(|| format!("cannot write {}", output_path.display()))
+    let pairs: Vec<(&str, &str)> = entries
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.summary.as_str()))
+        .collect();
+    write_vector_table(
+        &pairs,
+        &existing,
+        VECTORS_HEADER,
+        output_path,
+        "sidecar",
+        |missing| {
+            let model = Model::open().context("the embedding model is needed to write vectors")?;
+            Ok(model
+                .documents(missing)?
+                .into_iter()
+                .map(|vector| quantize_vector(&vector).to_vec())
+                .collect())
+        },
+    )
 }
 
 fn rank_score(
