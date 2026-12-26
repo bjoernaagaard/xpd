@@ -172,6 +172,92 @@ fn preferred_helper_boundary_table() {
     }
 }
 
+#[test]
+fn preferred_helper_ignores_external_and_method_callees() {
+    let helpers = file_forms(&crate::syntax::parse(VALIDATORS).root());
+    let unrelated_module = file_forms(
+        &crate::syntax::parse(
+            "import numpy as np\n\n\ndef validate(values):\n    raw = np.asarray(values)\n    if raw.dtype.kind not in \"iuf\" or not np.isfinite(raw).all():\n        raise ValueError\n    return raw\n",
+        )
+        .root(),
+    );
+    let preferred = ["pkg._arrays.nonempty_finite_real_array".to_owned()];
+
+    let cases: &[(&str, &str, Option<&str>)] = &[
+        (
+            "external module attribute call does not borrow project validate",
+            "import ext\n\n\ndef check(x):\n    a = ext.validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "external from-import does not borrow project validate",
+            "from ext import validate\n\n\ndef check(x):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "method call self.validate does not borrow project validate",
+            "class Runner:\n    def check(self, x):\n        a = self.validate(x)\n        if not a.size:\n            raise ValueError\n        return a\n",
+            None,
+        ),
+        (
+            "object method call obj.validate does not borrow project validate",
+            "def check(obj, x):\n    a = obj.validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "external star import does not borrow project validate",
+            "from ext import *\n\n\ndef check(x):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "parameter shadowing does not borrow project validate",
+            "def check(x, validate):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "explicitly imported project helper resolves across modules",
+            "from pkg._arrays import finite_real_array as fra\n\n\ndef impact(data):\n    array = fra(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+            Some("`nonempty_finite_real_array(data, ...)`"),
+        ),
+        (
+            "qualified imported project module resolves across modules",
+            "from pkg import _arrays as arr\n\n\ndef impact(data):\n    array = arr.finite_real_array(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+            Some("`nonempty_finite_real_array(data, ...)`"),
+        ),
+        (
+            "relative import resolves across modules",
+            "from ._arrays import finite_real_array\n\n\ndef impact(data):\n    array = finite_real_array(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+            Some("`nonempty_finite_real_array(data, ...)`"),
+        ),
+    ];
+
+    for &(label, code, expected) in cases {
+        let site = file_forms(&crate::syntax::parse(code).root());
+        let files = [
+            (
+                "pkg/_arrays.py",
+                Some("pkg._arrays"),
+                helpers.validators.as_slice(),
+            ),
+            (
+                "pkg/other.py",
+                Some("pkg.other"),
+                unrelated_module.validators.as_slice(),
+            ),
+            ("pkg/user.py", Some("pkg.user"), site.validators.as_slice()),
+        ];
+        let copies = super::super::validators::validator_copies(&files, &preferred);
+        let messages: Vec<&str> = copies.iter().map(|c| c.message.as_str()).collect();
+        match expected {
+            Some(text) => assert!(
+                messages.len() == 1 && messages[0].contains(text),
+                "{label}: {messages:?}"
+            ),
+            None => assert!(messages.is_empty(), "{label}: {messages:?}"),
+        }
+    }
+}
+
 /// One row: a label, the code of a second module, the 1-based line of the reported site, and
 /// the text `inline_copy_edit` writes over the site, or `None` when it leaves the site alone.
 type EditRow = (&'static str, &'static str, usize, Option<&'static str>);

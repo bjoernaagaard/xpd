@@ -326,3 +326,76 @@ pub(super) fn single_use_module_finding(shown: &str, sole_shown: &str, lines: us
         symbol: None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::ModuleImportGraph;
+    use crate::syntax;
+    use crate::untangle::python_facts::{SurveyedModule, extract_module_facts};
+
+    fn surveyed(entries: &[(&str, &str)]) -> Vec<SurveyedModule> {
+        let paths: Vec<PathBuf> = entries
+            .iter()
+            .map(|(name, _)| PathBuf::from(format!("/proj/{name}")))
+            .collect();
+        entries
+            .iter()
+            .zip(&paths)
+            .map(|((name, text), file)| {
+                let root = syntax::parse(text);
+                let facts = extract_module_facts(file, Path::new(name), &root, text, |candidate| {
+                    paths.iter().any(|p| p == candidate)
+                });
+                SurveyedModule {
+                    shown: (*name).to_owned(),
+                    file: file.clone(),
+                    tracked: Some((*name).to_owned()),
+                    facts,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cycle_groups_preserve_tarjan_order_and_respect_type_checking_polarity() {
+        let ordered = surveyed(&[
+            ("a.py", "import b\n"),
+            ("b.py", "import a\n"),
+            ("c.py", "import d\n"),
+            ("d.py", "import c\n"),
+        ]);
+        let graph = ModuleImportGraph::new(&ordered);
+        assert_eq!(graph.cycle_groups(), vec![vec![0, 1], vec![2, 3]]);
+
+        let guarded_positive = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        assert!(
+            ModuleImportGraph::new(&guarded_positive)
+                .cycles()
+                .is_empty()
+        );
+
+        let guarded_negative = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        let findings = ModuleImportGraph::new(&guarded_negative).cycles();
+        assert_eq!(findings.len(), 1);
+        let places: Vec<(&str, Option<usize>)> = findings[0]
+            .places
+            .iter()
+            .map(|place| (place.path.as_str(), place.line))
+            .collect();
+        assert_eq!(places, vec![("a.py", Some(3)), ("b.py", Some(1))]);
+    }
+}

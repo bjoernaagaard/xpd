@@ -158,34 +158,132 @@ pub(crate) fn relative_module_name(relative: &Path) -> Option<String> {
     Some(parts.join("."))
 }
 
-/// Whether an `if_statement` condition checks `TYPE_CHECKING`.
-fn is_type_checking_if(node: &Node<'_>) -> bool {
-    node.kind() == "if_statement"
-        && node.field("condition").is_some_and(|condition| {
-            condition
-                .dfs()
-                .any(|item| item.kind() == "identifier" && item.text() == "TYPE_CHECKING")
-        })
+/// Whether `node` references `TYPE_CHECKING`, directly or as an attribute such as
+/// `typing.TYPE_CHECKING`.
+fn mentions_type_checking(node: &Node<'_>) -> bool {
+    node.dfs().any(|item| match item.kind().as_ref() {
+        "identifier" => item.text() == "TYPE_CHECKING",
+        "attribute" => item
+            .field("attribute")
+            .is_some_and(|attr| attr.text() == "TYPE_CHECKING"),
+        _ => false,
+    })
+}
+
+/// Evaluates `expr` at runtime assuming `TYPE_CHECKING` is `False`, returning `None` when the
+/// truth value cannot be determined statically.
+fn eval_runtime_truth(node: &Node<'_>) -> Option<bool> {
+    match node.kind().as_ref() {
+        "parenthesized_expression" => node
+            .named_children()
+            .find(|child| !child.kind().contains("comment"))
+            .and_then(|inner| eval_runtime_truth(&inner)),
+        "true" => Some(true),
+        "false" => Some(false),
+        "identifier" => (node.text() == "TYPE_CHECKING").then_some(false),
+        "attribute" => node
+            .field("attribute")
+            .is_some_and(|attr| attr.text() == "TYPE_CHECKING")
+            .then_some(false),
+        "not_operator" => node
+            .field("argument")
+            .and_then(|arg| eval_runtime_truth(&arg))
+            .map(|value| !value),
+        "boolean_operator" => {
+            let op = node.field("operator")?.text();
+            let left = node.field("left").and_then(|n| eval_runtime_truth(&n));
+            let right = node.field("right").and_then(|n| eval_runtime_truth(&n));
+            match op.as_ref() {
+                "and" => match (left, right) {
+                    (Some(false), _) | (_, Some(false)) => Some(false),
+                    (Some(true), Some(true)) => Some(true),
+                    _ => None,
+                },
+                "or" => match (left, right) {
+                    (Some(true), _) | (_, Some(true)) => Some(true),
+                    (Some(false), Some(false)) => Some(false),
+                    _ => None,
+                },
+                _ => None,
+            }
+        }
+        "comparison_operator" => {
+            let operands: Vec<Node<'_>> = node
+                .named_children()
+                .filter(|child| !child.kind().contains("comment"))
+                .collect();
+            let ops: Vec<String> = node
+                .children()
+                .filter(|child| !child.is_named())
+                .map(|child| child.text().into_owned())
+                .collect();
+            if operands.len() != 2 || ops.is_empty() {
+                return None;
+            }
+            let op = ops.join(" ");
+            let op = op.split_whitespace().collect::<Vec<_>>().join(" ");
+            let left = eval_runtime_truth(&operands[0])?;
+            let right = eval_runtime_truth(&operands[1])?;
+            match op.as_str() {
+                "==" | "is" => Some(left == right),
+                "!=" | "is not" => Some(left != right),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Evaluates an `if_statement` or `elif_clause` condition that mentions `TYPE_CHECKING` at
+/// runtime: `Some(false)` means the consequence runs only during type checking, while
+/// `Some(true)` means the consequence runs at runtime and any alternative branch runs only during
+/// type checking.
+fn type_checking_runtime_truth(branch: &Node<'_>) -> Option<bool> {
+    let condition = branch.field("condition")?;
+    if !mentions_type_checking(&condition) {
+        return None;
+    }
+    eval_runtime_truth(&condition)
 }
 
 /// Where `import` sits in the module AST.
 fn import_scope(import: &Node<'_>) -> ImportScope {
     let mut deferred = false;
     let mut child_id = import.node_id();
+    let mut child_kind = import.kind().into_owned();
     for ancestor in import.ancestors() {
         let kind = ancestor.kind();
-        if kind == "if_statement"
-            && is_type_checking_if(&ancestor)
-            && ancestor
-                .field("consequence")
-                .is_some_and(|consequence| consequence.node_id() == child_id)
-        {
-            return ImportScope::TypeChecking;
-        }
-        if matches!(kind.as_ref(), "function_definition" | "lambda") {
-            deferred = true;
+        match kind.as_ref() {
+            "if_statement" => {
+                if let Some(runtime_truth) = type_checking_runtime_truth(&ancestor) {
+                    let in_consequence = ancestor
+                        .field("consequence")
+                        .is_some_and(|consequence| consequence.node_id() == child_id);
+                    if !runtime_truth && in_consequence {
+                        return ImportScope::TypeChecking;
+                    }
+                    if runtime_truth && matches!(child_kind.as_str(), "else_clause" | "elif_clause")
+                    {
+                        return ImportScope::TypeChecking;
+                    }
+                }
+            }
+            "elif_clause" => {
+                if type_checking_runtime_truth(&ancestor) == Some(false)
+                    && ancestor
+                        .field("consequence")
+                        .is_some_and(|consequence| consequence.node_id() == child_id)
+                {
+                    return ImportScope::TypeChecking;
+                }
+            }
+            "function_definition" | "lambda" => {
+                deferred = true;
+            }
+            _ => {}
         }
         child_id = ancestor.node_id();
+        child_kind = kind.into_owned();
     }
     if deferred {
         ImportScope::Deferred
@@ -381,4 +479,101 @@ fn module_files(base: &Path, parts: &[String]) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{ImportScope, imported_with};
+    use crate::syntax;
+
+    fn scopes_for(source: &str) -> Vec<(String, ImportScope)> {
+        let root = syntax::parse(source);
+        let path = Path::new("/proj/a.py");
+        let files = [Path::new("/proj/a.py"), Path::new("/proj/b.py")];
+        imported_with(path, &root, |candidate| files.contains(&candidate))
+            .into_iter()
+            .map(|imp| (imp.bound, imp.scope))
+            .collect()
+    }
+
+    #[test]
+    fn type_checking_positive_and_negative_controls() {
+        let cases: &[(&str, &str, ImportScope)] = &[
+            (
+                "positive bare TYPE_CHECKING",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "positive qualified typing.TYPE_CHECKING",
+                "import typing\nif typing.TYPE_CHECKING:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "positive conjunction with TYPE_CHECKING",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING and flag:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "positive TYPE_CHECKING is True",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING is True:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "positive elif TYPE_CHECKING",
+                "from typing import TYPE_CHECKING\nif flag:\n    pass\nelif TYPE_CHECKING:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "positive else branch of if not TYPE_CHECKING",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    pass\nelse:\n    from b import y\n",
+                ImportScope::TypeChecking,
+            ),
+            (
+                "negative if not TYPE_CHECKING runs at runtime",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative if not typing.TYPE_CHECKING runs at runtime",
+                "import typing\nif not typing.TYPE_CHECKING:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative else branch of if TYPE_CHECKING runs at runtime",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    pass\nelse:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative disjunction TYPE_CHECKING or flag may run at runtime",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING or flag:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative TYPE_CHECKING is False runs at runtime",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING is False:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative not TYPE_CHECKING and flag may run at runtime",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING and flag:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+            (
+                "negative plain if False without TYPE_CHECKING stays top-level",
+                "if False:\n    from b import y\n",
+                ImportScope::TopLevel,
+            ),
+        ];
+
+        for &(label, source, expected) in cases {
+            assert_eq!(
+                scopes_for(source),
+                vec![("y".to_owned(), expected)],
+                "{label}"
+            );
+        }
+    }
 }
