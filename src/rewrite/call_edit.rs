@@ -1,69 +1,11 @@
-//! Declarative, format-preserving Python call and argument rewrites.
+//! Call edits for the fixers that still read the tree of ast-grep. The others use
+//! [`xpd_fix::build::CallEditor`].
 
-use std::collections::BTreeMap;
 use std::ops::Range;
-
-use serde::Deserialize;
 
 use crate::fix_plan::plan_ops::line_indent;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
-
-/// Keyword argument to insert into a call.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct KwargInsert {
-    pub(crate) name: String,
-    pub(crate) value: String,
-}
-
-/// Converts a positional argument at `index` into keyword `name`.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct PositionalToKwarg {
-    pub(crate) index: usize,
-    pub(crate) name: String,
-}
-
-/// Upserts a keyword argument or replaces a positional argument at `positional_index`.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct ArgUpsert {
-    pub(crate) name: String,
-    pub(crate) value: String,
-    #[serde(default)]
-    pub(crate) positional_index: Option<usize>,
-}
-
-/// Declarative AST edits applied to a Python `call` expression.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct CallEditSpec {
-    #[serde(default)]
-    pub(crate) rename_call: Option<String>,
-    #[serde(default)]
-    pub(crate) drop_method: bool,
-    #[serde(default)]
-    pub(crate) add_kwarg: Option<KwargInsert>,
-    #[serde(default)]
-    pub(crate) add_kwargs: Vec<KwargInsert>,
-    #[serde(default)]
-    pub(crate) set_kwarg: BTreeMap<String, String>,
-    #[serde(default)]
-    pub(crate) set_arg: Vec<ArgUpsert>,
-    #[serde(default)]
-    pub(crate) replace_positional: BTreeMap<String, String>,
-    #[serde(default)]
-    pub(crate) abs_kwarg: Vec<String>,
-    #[serde(default)]
-    pub(crate) rename_kwarg: BTreeMap<String, String>,
-    #[serde(default)]
-    pub(crate) delete_kwarg: Vec<String>,
-    #[serde(default)]
-    pub(crate) delete_positional: Vec<usize>,
-    #[serde(default)]
-    pub(crate) positional_to_kwarg: Option<PositionalToKwarg>,
-}
 
 /// Finds the enclosing `call` node for a matched call, callee attribute, or argument node.
 pub(crate) fn target_call<'t>(node: &Node<'t>) -> Option<Node<'t>> {
@@ -101,13 +43,13 @@ pub(crate) fn target_call<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     None
 }
 
-/// Applies a declarative [`CallEditSpec`] to the call associated with `matched`.
-pub(crate) fn apply_call_edit(
-    spec: &CallEditSpec,
-    matched: &Node<'_>,
+/// Takes every keyword in `names` out of `call`. `None` when it passes none of them, or when that
+/// would lose a comment.
+pub(crate) fn remove_kwargs(
+    call: &Node<'_>,
     source: &str,
+    names: &[&str],
 ) -> Option<Vec<Replacement>> {
-    let call = target_call(matched)?;
     let args = call.field("arguments")?;
     if args.kind() != "argument_list" {
         return None;
@@ -116,328 +58,22 @@ pub(crate) fn apply_call_edit(
         .named_children()
         .filter(|n| n.kind() != "comment")
         .collect();
-    let existing_kwargs: Vec<String> = items
-        .iter()
-        .filter(|n| n.kind() == "keyword_argument")
-        .filter_map(|n| n.field("name").map(|k| k.text().into_owned()))
-        .collect();
-    let has_dict_splat = items.iter().any(|n| n.kind() == "dictionary_splat");
-    let mut edits = Vec::new();
-    let mut pending_inserts: Vec<(String, String)> = Vec::new();
-    apply_callee_and_kwarg_updates(spec, &call, &items, &existing_kwargs, &mut edits)?;
-    apply_positional_and_deletes(spec, &args, &items, &existing_kwargs, source, &mut edits)?;
-    apply_upserts_and_transforms(
-        spec,
-        &items,
-        &existing_kwargs,
-        &mut edits,
-        &mut pending_inserts,
-    )?;
-    if let Some(insert) = &spec.add_kwarg {
-        if has_dict_splat || existing_kwargs.iter().any(|k| k == &insert.name) {
-            return None;
-        }
-        pending_inserts.push((insert.name.clone(), insert.value.clone()));
-    }
-    for insert in &spec.add_kwargs {
-        if has_dict_splat {
-            return None;
-        }
-        if !existing_kwargs.iter().any(|k| k == &insert.name) {
-            pending_inserts.push((insert.name.clone(), insert.value.clone()));
-        }
-    }
-    if !pending_inserts.is_empty() {
-        if has_dict_splat {
-            return None;
-        }
-        edits.push(insert_kwargs_batch(
-            &args,
-            &items,
-            source,
-            &pending_inserts,
-        )?);
-    }
-    if edits.is_empty() {
-        return None;
-    }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
-}
-
-fn apply_callee_and_kwarg_updates(
-    spec: &CallEditSpec,
-    call: &Node<'_>,
-    items: &[Node<'_>],
-    existing_kwargs: &[String],
-    edits: &mut Vec<Replacement>,
-) -> Option<()> {
-    if spec.drop_method
-        && let Some(func) = call.field("function")
-        && func.kind() == "attribute"
-        && let Some(obj) = func.field("object")
-    {
-        edits.push(Replacement {
-            range: func.range(),
-            text: obj.text().into_owned(),
-        });
-    }
-    if let Some(new_name) = &spec.rename_call {
-        let func = call.field("function")?;
-        if func.kind() == "attribute" && !new_name.contains('.') {
-            let attr = func.field("attribute")?;
-            if attr.text() != *new_name {
-                edits.push(Replacement {
-                    range: attr.range(),
-                    text: new_name.clone(),
-                });
-            }
-        } else if func.text() != *new_name {
-            edits.push(Replacement {
-                range: func.range(),
-                text: new_name.clone(),
-            });
-        }
-    }
-    for (old, new) in &spec.rename_kwarg {
-        if existing_kwargs.iter().any(|k| k == new) {
-            return None;
-        }
-        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
-            if let Some(name_node) = kw.field("name")
-                && name_node.text() == *old
-            {
-                edits.push(Replacement {
-                    range: name_node.range(),
-                    text: new.clone(),
-                });
-            }
-        }
-    }
-    Some(())
-}
-
-fn apply_positional_and_deletes(
-    spec: &CallEditSpec,
-    args: &Node<'_>,
-    items: &[Node<'_>],
-    existing_kwargs: &[String],
-    source: &str,
-    edits: &mut Vec<Replacement>,
-) -> Option<()> {
-    let positional = positional_args(items);
-    let has_other_ops = !spec.delete_kwarg.is_empty()
-        || !spec.delete_positional.is_empty()
-        || !spec.rename_kwarg.is_empty()
-        || spec.rename_call.is_some();
-    if let Some(pos) = &spec.positional_to_kwarg {
-        if existing_kwargs.iter().any(|k| k == &pos.name) {
-            if !has_other_ops {
-                return None;
-            }
-        } else if let Some(arg) = positional.get(pos.index) {
-            edits.push(Replacement {
-                range: arg.range().start..arg.range().start,
-                text: format!("{}=", pos.name),
-            });
-        } else if !has_other_ops {
-            return None;
-        }
-    }
-    let mut delete_indices: Vec<usize> = items
+    let removed: Vec<usize> = items
         .iter()
         .enumerate()
-        .filter_map(|(idx, item)| {
-            if item.kind() != "keyword_argument" {
-                return None;
-            }
-            let name = item.field("name")?;
-            spec.delete_kwarg
-                .iter()
-                .any(|kw| name.text() == *kw)
-                .then_some(idx)
+        .filter(|(_, item)| {
+            item.kind() == "keyword_argument"
+                && item
+                    .field("name")
+                    .is_some_and(|name| names.contains(&name.text().as_ref()))
         })
+        .map(|(index, _)| index)
         .collect();
-    for &pos_idx in &spec.delete_positional {
-        if pos_idx < positional.len() {
-            delete_indices.push(pos_idx);
-        }
-    }
-    delete_indices.sort_unstable();
-    delete_indices.dedup();
-    let mut run_idx = 0;
-    while run_idx < delete_indices.len() {
-        let first = delete_indices[run_idx];
-        let mut last = first;
-        while run_idx + 1 < delete_indices.len() && delete_indices[run_idx + 1] == last + 1 {
-            run_idx += 1;
-            last = delete_indices[run_idx];
-        }
-        edits.push(delete_argument_span(args, items, first, last, source)?);
-        run_idx += 1;
-    }
-    Some(())
-}
-
-fn positional_args<'s, 'n>(items: &'s [Node<'n>]) -> Vec<&'s Node<'n>> {
-    items
-        .iter()
-        .take_while(|n| {
-            !matches!(
-                n.kind().as_ref(),
-                "keyword_argument" | "list_splat" | "dictionary_splat"
-            )
-        })
-        .collect()
-}
-
-fn render_template(template: &str, positional: &[&Node<'_>], current: Option<&str>) -> String {
-    let mut rendered = template.to_owned();
-    if let Some(expr) = current {
-        rendered = rendered.replace("{expr}", expr);
-    }
-    for (idx, arg) in positional.iter().enumerate() {
-        let token = format!("{{arg{idx}}}");
-        if rendered.contains(&token) {
-            rendered = rendered.replace(&token, &arg.text());
-        }
-    }
-    rendered
-}
-
-fn strip_unary_minus(node: &Node<'_>) -> Option<String> {
-    if node.kind() != "unary_operator" {
-        return None;
-    }
-    let op = node.field("operator")?;
-    if op.text() != "-" {
-        return None;
-    }
-    let arg = node.field("argument")?;
-    Some(arg.text().into_owned())
-}
-
-fn apply_upserts_and_transforms(
-    spec: &CallEditSpec,
-    items: &[Node<'_>],
-    existing_kwargs: &[String],
-    edits: &mut Vec<Replacement>,
-    pending_inserts: &mut Vec<(String, String)>,
-) -> Option<()> {
-    let positional = positional_args(items);
-    for (kw_name, val_template) in &spec.set_kwarg {
-        if let Some(kw) = items.iter().find(|n| {
-            n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == *kw_name)
-        }) {
-            let val = kw.field("value")?;
-            let replacement = render_template(val_template, &positional, Some(&val.text()));
-            if val.text() != replacement {
-                edits.push(Replacement {
-                    range: val.range(),
-                    text: replacement,
-                });
-            }
-        } else {
-            let replacement = render_template(val_template, &positional, None);
-            pending_inserts.push((kw_name.clone(), replacement));
-        }
-    }
-    for upsert in &spec.set_arg {
-        if let Some(kw) = items.iter().find(|n| {
-            n.kind() == "keyword_argument"
-                && n.field("name").is_some_and(|k| k.text() == upsert.name)
-        }) {
-            let val = kw.field("value")?;
-            let replacement = render_template(&upsert.value, &positional, Some(&val.text()));
-            if val.text() != replacement {
-                edits.push(Replacement {
-                    range: val.range(),
-                    text: replacement,
-                });
-            }
-        } else if let Some(idx) = upsert.positional_index
-            && let Some(arg) = positional.get(idx)
-        {
-            let replacement = render_template(&upsert.value, &positional, Some(&arg.text()));
-            if arg.text() != replacement {
-                edits.push(Replacement {
-                    range: arg.range(),
-                    text: replacement,
-                });
-            }
-        } else if !existing_kwargs.iter().any(|k| k == &upsert.name) {
-            let replacement = render_template(&upsert.value, &positional, None);
-            pending_inserts.push((upsert.name.clone(), replacement));
-        }
-    }
-    for (idx_key, val_template) in &spec.replace_positional {
-        let Ok(idx) = idx_key.parse::<usize>() else {
-            continue;
-        };
-        let Some(arg) = positional.get(idx) else {
-            continue;
-        };
-        let replacement = render_template(val_template, &positional, Some(&arg.text()));
-        if arg.text() != replacement {
-            edits.push(Replacement {
-                range: arg.range(),
-                text: replacement,
-            });
-        }
-    }
-    apply_abs_and_unwraps(spec, items, edits);
-    Some(())
-}
-
-fn apply_abs_and_unwraps(spec: &CallEditSpec, items: &[Node<'_>], edits: &mut Vec<Replacement>) {
-    for kw_name in &spec.abs_kwarg {
-        for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
-            if kw.field("name").is_some_and(|k| k.text() == *kw_name)
-                && let Some(val) = kw.field("value")
-                && let Some(positive) = strip_unary_minus(&val)
-            {
-                edits.push(Replacement {
-                    range: val.range(),
-                    text: positive,
-                });
-            }
-        }
-    }
-}
-
-fn insert_kwargs_batch(
-    args: &Node<'_>,
-    items: &[Node<'_>],
-    source: &str,
-    entries: &[(String, String)],
-) -> Option<Replacement> {
-    let multiline = source[args.range()].contains('\n');
-    let Some(last) = items.last() else {
-        let joined = entries
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        return insert_at_end_of_args(args, items, source, &joined);
-    };
-    if !multiline || entries.len() == 1 {
-        let joined = entries
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        return insert_at_end_of_args(args, items, source, &joined);
-    }
-    let item_indent = line_indent(source, last.range().start);
-    let joined = entries
-        .iter()
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join(&format!(",\n{item_indent}"));
-    insert_at_end_of_args(args, items, source, &joined)
+    let edits: Option<Vec<Replacement>> = removed
+        .chunk_by(|left, right| left + 1 == *right)
+        .map(|run| delete_argument_span(&args, &items, run[0], run[run.len() - 1], source))
+        .collect();
+    edits.filter(|edits| !edits.is_empty())
 }
 
 /// Inserts `name=value` into `call`, preserving formatting, trailing commas, comments, and splats.

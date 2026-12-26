@@ -11,8 +11,7 @@ use rayon::prelude::*;
 use super::files::{ByteEdit, apply_byte_edits};
 use crate::fix_safety::Applicability;
 use crate::report::Issue;
-use crate::rewrite::call_edit::CallEditSpec;
-use crate::rewrite::call_edit::apply_call_edit;
+use crate::rewrite::call_edit::remove_kwargs;
 use crate::syntax::{Node, Root};
 
 use super::python_workspace::{binds, identifiers, label, reflective, stable_target};
@@ -1524,10 +1523,6 @@ fn fix_default_argument_span(
     kw_name: &str,
 ) -> Option<Vec<ByteEdit>> {
     let src = tree.source();
-    let spec = CallEditSpec {
-        delete_kwarg: vec![kw_name.to_owned()],
-        ..CallEditSpec::default()
-    };
     let mut candidates = Vec::new();
     collect_default_arg_calls(&tree.root(), span, kw_name, &mut candidates);
     if candidates.len() != 1 {
@@ -1544,7 +1539,7 @@ fn fix_default_argument_span(
     {
         return None;
     }
-    let reps = apply_call_edit(&spec, &node, src)?;
+    let reps = remove_kwargs(&node, src, &[kw_name])?;
     Some(
         reps.into_iter()
             .map(|r| ByteEdit {

@@ -206,7 +206,7 @@ impl<'p> FixContext<'p, '_> {
             crate::rewrite::algebra::build_rewrite(
                 spec,
                 matched,
-                self.parsed.src,
+                self.parsed.python_node(matched)?,
                 self.parsed.index(),
             )?
         } else {
