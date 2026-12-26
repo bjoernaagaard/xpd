@@ -249,7 +249,7 @@ pub(crate) fn run_with_parsed(
             top: top.as_deref(),
             shown_from: None,
         };
-        let listing = Listing::of(&[], tree, top.as_deref(), "HEAD")?;
+        let listing = Listing::of(&[], tree, top.as_deref());
         return run_file_local_entries(
             root,
             &listing,
@@ -290,7 +290,7 @@ pub(crate) fn run_with_parsed(
         shown_from: None,
     };
     let resolved_paths: Vec<PathBuf> = paths.iter().map(|path| root.join(path)).collect();
-    let listing = Listing::of(&resolved_paths, tree, top.as_deref(), "HEAD")?;
+    let listing = Listing::of(&resolved_paths, tree, top.as_deref());
 
     let mut stored_facts = cache_paths
         .as_ref()
@@ -409,18 +409,18 @@ pub(crate) struct InMemoryWorkspaceSession {
 
 impl InMemoryWorkspaceSession {
     /// Builds a reusable in-memory Stage B session for `root`.
-    pub(crate) fn new(root: &Path) -> Result<Self> {
+    pub(crate) fn new(root: &Path) -> Self {
         let tree = Tree {
             top: None,
             shown_from: Some(root),
         };
         let resolved_paths = vec![root.to_path_buf()];
-        let listing = Listing::of(&resolved_paths, tree, None, "HEAD")?;
-        Ok(Self {
+        let listing = Listing::of(&resolved_paths, tree, None);
+        Self {
             root: root.to_path_buf(),
             listing,
             facts: RwLock::new(StoredFactsCache::default()),
-        })
+        }
     }
 
     /// Evaluates Stage B workspace rules in memory, reusing cached `WorkspaceFileFacts` for
@@ -510,7 +510,7 @@ pub(crate) fn run_in_memory(
     scope: untangle::WorkspaceScope,
     untangle_settings: &UntangleSettings,
 ) -> Result<WorkspacePass> {
-    InMemoryWorkspaceSession::new(root)?.run(catalog, files, sources, scope, untangle_settings)
+    InMemoryWorkspaceSession::new(root).run(catalog, files, sources, scope, untangle_settings)
 }
 
 #[expect(

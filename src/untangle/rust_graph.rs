@@ -44,10 +44,7 @@ pub(super) struct RustGraph {
 }
 
 /// Builds a Rust `mod` and `use` graph from pre-extracted [`RustModule`] facts.
-pub(super) fn build_rust_graph_from_modules(
-    modules: Vec<RustModule>,
-    listing: &Listing,
-) -> RustGraph {
+pub(super) fn build_rust_graph_from_modules(modules: Vec<RustModule>) -> RustGraph {
     if modules.is_empty() {
         return RustGraph {
             modules: Vec::new(),
@@ -72,7 +69,7 @@ pub(super) fn build_rust_graph_from_modules(
 
     let (raw_edges, incoming) = resolve_graph_edges(&modules, &target_modules, &by_file);
     let externally_declared =
-        collect_external_parent_declarations(&modules, &target_modules, &by_file, listing);
+        collect_external_parent_declarations(&modules, &target_modules, &by_file);
 
     let cycle_sccs = dependency_cycles(modules.len(), &raw_edges);
     let orphan_nodes: BTreeSet<usize> = modules
@@ -217,7 +214,6 @@ fn collect_external_parent_declarations(
     modules: &[RustModule],
     target_modules: &HashMap<&Path, HashMap<&str, usize>>,
     by_file: &HashMap<PathBuf, usize>,
-    listing: &Listing,
 ) -> BTreeSet<usize> {
     let mut external_files = BTreeMap::new();
     for module in modules {
@@ -242,7 +238,7 @@ fn collect_external_parent_declarations(
 
     let mut declared_indices = BTreeSet::new();
     for (parent_file, (target_dir, parent_mod)) in external_files {
-        let Some(text) = listing.text_at_absolute_path(&parent_file) else {
+        let Ok(text) = std::fs::read_to_string(&parent_file) else {
             continue;
         };
         let by_module = &target_modules[target_dir];
