@@ -70,7 +70,7 @@ categoryPrefixes:
 
 ## Contribute a rule to xpd
 
-Built-in packs live under `rules/<module>/` and compile into the binary at build time. Add a new pack folder to `website/src/packs.mjs` so the site lists it, mark expected sample lines with `# xpd: <rule-id>` under `samples/<module>/`, and verify with `cargo nextest run --test sample_marks`.
+Built-in packs live under `rules/<module>/` and compile into the binary at build time. Add a new pack folder to `website/src/packs.mjs` so the site lists it, mark expected sample lines with `# xpd: <rule-id>` under `samples/<module>/`, and verify with `cargo test --locked --test sample_marks`.
 
 `find --exact` lists a rule beside a symbol only when one of the rule's patterns or regexes resolves to that symbol's path. A chain such as `np.ptp` or a regex that spells `zeros.brentq` resolves it. So does a bare name or `$X.name` paired with a match on its parent module. Replacement text and `not:` branches never link a rule. After adding or changing a rule, run `cargo xtask link-rules` to update the links stored in `indexes/<module>.json`.
 

@@ -1,6 +1,6 @@
 # xpd
 
-Use the checkout binary for unreleased changes. The fleet CLI and MCP server use the published pin.
+Use the checkout binary for unreleased changes. Installed CLI and MCP setups use the published release.
 Keep native dependencies self contained for Zig wheel builds. Target system headers are unavailable to both build and runtime dependencies.
 Follow [the release procedure](docs/releasing.md). Promote docs from the published commit before tagging.
 If promotion fails, repeat only that step because PyPI versions cannot be replaced.
