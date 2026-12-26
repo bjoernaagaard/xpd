@@ -295,6 +295,12 @@ pub(super) fn dspy_configure_to_context(
     if block_end <= after_newline {
         return None;
     }
+    // Indenting continuation lines inside a literal changes its value.
+    if block.dfs().any(|n| {
+        n.range().start >= after_newline && n.kind() == "string" && n.text().contains('\n')
+    }) {
+        return None;
+    }
     let mut rendered = format!("with {ctx_callee}{}:{tail}", args.text());
     for line in source[after_newline..block_end].split('\n') {
         rendered.push('\n');
