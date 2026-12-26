@@ -1,0 +1,8 @@
+id: plotly-figure-type
+language: python
+arguments: [GO]
+utils:
+  go-mod: { matches: { go: { ALIAS: { matches: GO } } } }
+rule:
+  kind: type
+  has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: go-mod } }] }

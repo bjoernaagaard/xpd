@@ -1,0 +1,13 @@
+id: only-trace
+language: python
+arguments: [GO]
+utils:
+  go-mod: { matches: { go: { ALIAS: { matches: GO } } } }
+  figure-data:
+    any:
+      - { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: go-mod } }] } } } }
+      - inside: { kind: keyword_argument, field: value, all: [{ has: { field: name, regex: '^data$' } }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: go-mod } }] } } } }] }
+rule:
+  any:
+    - matches: figure-data
+    - inside: { any: [{ kind: list }, { kind: tuple }], not: { has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }, matches: figure-data }

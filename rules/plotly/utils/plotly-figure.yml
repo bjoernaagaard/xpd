@@ -1,0 +1,7 @@
+id: plotly-figure
+language: python
+arguments: [FIG, PX, GO]
+rule:
+  any:
+    - matches: { plotly-figure-expr: { PX: { matches: PX }, GO: { matches: GO } } }
+    - { kind: identifier, matches: FIG }

@@ -1,0 +1,37 @@
+id: marker-data-values
+language: python
+arguments: [FRAME]
+utils:
+  size-column:
+    any:
+      - { kind: subscript, has: { field: subscript, kind: string, regex: '(?i)^[rbu]*["''](size|sizes|marker_?size|bubble_?size|point_?size|dot_?size|scaled_?size|size_?scaled|size_?px)["'']$' } }
+      - { kind: attribute, has: { field: attribute, regex: '(?i)^(size|sizes|marker_?size|bubble_?size|point_?size|dot_?size|scaled_?size|size_?scaled|size_?px)$' } }
+  rescaled:
+    any:
+      - { kind: binary_operator, has: { field: operator, regex: '^\*\*$' } }
+      - { kind: call, has: { field: function, regex: '(^|\.)(sqrt|cbrt|power|float_power|pow|log|log2|log10|log1p)$' } }
+  column:
+    any:
+      - kind: subscript
+        all:
+          - has: { field: subscript, kind: string }
+          - has: { stopBy: end, matches: source }
+      - kind: attribute
+        all:
+          - has: { field: object, matches: source }
+          - has: { field: attribute, not: { regex: '^(T|array|at|attrs|axes|columns|dtype|dtypes|empty|flags|hasnans|iat|iloc|index|is_monotonic_decreasing|is_monotonic_increasing|is_unique|loc|name|nbytes|ndim|shape|size|style|values)$' } }
+          - not: { inside: { kind: call, field: function } }
+  source:
+    kind: identifier
+    matches: FRAME
+    inside:
+      stopBy: end
+      kind: call
+      has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(x|y|z|lon|lat|r|theta|a|b|c|real|imag|locations)$' } }, { has: { field: value, any: [{ matches: FRAME }, { has: { stopBy: end, kind: identifier, matches: FRAME } }] } }] } }
+rule:
+  all:
+    - any: [{ matches: column }, { has: { stopBy: end, matches: column } }]
+    - not: { any: [{ kind: list }, { kind: list_comprehension }, { kind: tuple }, { kind: dictionary }] }
+    - not: { has: { stopBy: end, any: [{ kind: conditional_expression }, { kind: attribute, has: { field: attribute, regex: '^(where|select|map|apply)$' } }] } }
+    - not: { any: [{ matches: rescaled }, { has: { stopBy: end, matches: rescaled } }] }
+    - not: { any: [{ matches: size-column }, { has: { stopBy: end, matches: size-column } }] }
