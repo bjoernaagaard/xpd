@@ -30,7 +30,7 @@
     "name": "dspy/configure-in-forward#1",
     "rule": "dspy/configure-in-forward",
     "cause": "literal indentation",
-    "fixed": false,
+    "fixed": true,
     "input": "import dspy\nclass M(dspy.Module):\n    def forward(self, q):\n        dspy.configure(lm=self.lm)\n        prompt = \"\"\"line one\nline two\"\"\"\n        return self.p(q=q, prompt=prompt)\n",
     "buggy": "import dspy\nclass M(dspy.Module):\n    def forward(self, q):\n        with dspy.context(lm=self.lm):\n            prompt = \"\"\"line one\n    line two\"\"\"\n            return self.p(q=q, prompt=prompt)\n",
     "correct": null
