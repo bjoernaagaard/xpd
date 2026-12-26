@@ -65,13 +65,13 @@ transform:
   T1:
     replace:
       source: $S
-      replace: '^([''"])brier_score_loss([''"])$'
-      by: '${1}neg_brier_score${2}'
+      replace: '_score([''"])$'
+      by: '$1'
   FIXED:
     replace:
       source: $T1
-      replace: '_score([''"])$'
-      by: '$1'
+      replace: '^([''"])brier_score_loss([''"])$'
+      by: '${1}neg_brier_score${2}'
 fix: $FIXED
 metadata: { fix: unsafe }
 ---
