@@ -1398,20 +1398,36 @@ fn verify_slice8(root: &Path, index: &str, session: &mut McpSession) {
     }
 }
 
-#[test]
-fn code_clone_discovery_slices() {
+fn run_with_session(check: impl FnOnce(&Path, &str, &mut McpSession)) {
     let dir = TempDir::new().expect("temp dir");
     let root = dir.path();
     let out = root.join(".xpd/indexes");
     let out_str = out.to_str().expect("utf8 out").to_owned();
     let mut session = McpSession::start(root);
-
-    verify_slice2_and_slice3(root, &mut session);
-    verify_slice4(root, &out_str, &mut session);
-    verify_slice5(root, &out_str, &mut session);
-    verify_slice6(root, &out_str, &mut session);
-    verify_slice7(root, &out_str, &mut session);
-    verify_slice8(root, &out_str, &mut session);
-
+    check(root, &out_str, &mut session);
     session.close();
+}
+
+#[test]
+fn clone_discovery_pkg_slices_2_to_5() {
+    run_with_session(|root, out_str, session| {
+        verify_slice2_and_slice3(root, session);
+        verify_slice4(root, out_str, session);
+        verify_slice5(root, out_str, session);
+    });
+}
+
+#[test]
+fn clone_discovery_calls_slice_6() {
+    run_with_session(verify_slice6);
+}
+
+#[test]
+fn clone_discovery_algebra_slice_7() {
+    run_with_session(verify_slice7);
+}
+
+#[test]
+fn clone_discovery_recursion_slice_8() {
+    run_with_session(verify_slice8);
 }

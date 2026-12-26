@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::str::FromStr;
 use std::time::Instant;
 
 use anyhow::{Context, Result, ensure};
@@ -15,6 +16,71 @@ use crate::scan::{Fixed, MAX_FIX_PASSES, ScanCache, accepts_rewrite};
 use crate::service::Session;
 use crate::source::File;
 use crate::workspace::Workspace;
+
+/// One 1-based slice of a sharded `verify-fixes` run (`INDEX/TOTAL`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShardSpec {
+    /// 1-based shard index in `1..=total`.
+    pub index: usize,
+    /// Total number of shards.
+    pub total: usize,
+}
+
+impl ShardSpec {
+    /// Returns whether this is shard 1, which runs non-sharded catalog and summary checks.
+    #[must_use]
+    pub const fn is_primary(self) -> bool {
+        self.index == 1
+    }
+
+    /// Returns whether the 0-based item index belongs to this shard.
+    #[must_use]
+    pub const fn includes_index(self, item_index: usize) -> bool {
+        item_index % self.total == self.index - 1
+    }
+
+    /// Returns whether `path` belongs to this shard using a deterministic FNV-1a hash.
+    #[must_use]
+    pub fn includes_path(self, path: &std::path::Path) -> bool {
+        let total = u64::try_from(self.total).unwrap_or(u64::MAX);
+        let target = u64::try_from(self.index - 1).unwrap_or(0);
+        fnv1a_64(path.to_string_lossy().as_bytes()) % total == target
+    }
+}
+
+impl FromStr for ShardSpec {
+    type Err = String;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        let (index_str, total_str) = s
+            .split_once('/')
+            .ok_or_else(|| format!("invalid shard '{s}': expected INDEX/TOTAL"))?;
+        let index: usize = index_str
+            .parse()
+            .map_err(|_| format!("invalid shard index in '{s}': expected positive integer"))?;
+        let total: usize = total_str
+            .parse()
+            .map_err(|_| format!("invalid shard total in '{s}': expected positive integer"))?;
+        if total == 0 {
+            return Err(format!("invalid shard '{s}': total must be at least 1"));
+        }
+        if index == 0 || index > total {
+            return Err(format!(
+                "invalid shard '{s}': index must be between 1 and {total}"
+            ));
+        }
+        Ok(Self { index, total })
+    }
+}
+
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -39,6 +105,9 @@ pub struct Args {
     /// Maximum number of worker threads.
     #[arg(short = 'j', long, value_name = "NUM")]
     pub jobs: Option<NonZeroUsize>,
+    /// Deterministic shard slice to run (1-based `INDEX/TOTAL`).
+    #[arg(long, value_name = "INDEX/TOTAL")]
+    pub shard: Option<ShardSpec>,
 }
 
 #[derive(Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -721,6 +790,7 @@ fn verify_workspace_targets(
     root: &std::path::Path,
     paths: &[PathBuf],
     plans: PlanCheckMode,
+    shard: Option<ShardSpec>,
     report: &mut Report,
 ) -> Result<()> {
     let mut dirs: Vec<PathBuf> = Vec::new();
@@ -734,6 +804,7 @@ fn verify_workspace_targets(
             }
         }
     }
+    let run_primary = shard.is_none_or(ShardSpec::is_primary);
     for dir in dirs {
         let Ok(canon_dir) = std::fs::canonicalize(&dir) else {
             continue;
@@ -742,11 +813,13 @@ fn verify_workspace_targets(
         if selected.is_empty() {
             continue;
         }
-        let ws_report =
-            crate::fix_plan::workspace::verify_in_memory(workspace, &canon_dir, &selected)?;
-        merge_workspace_verify(report, ws_report);
+        if run_primary {
+            let ws_report =
+                crate::fix_plan::workspace::verify_in_memory(workspace, &canon_dir, &selected)?;
+            merge_workspace_verify(report, ws_report);
+        }
         if plans == PlanCheckMode::Verify {
-            verify_workspace_plans_in_memory(workspace, &canon_dir, &selected, report)?;
+            verify_workspace_plans_in_memory(workspace, &canon_dir, &selected, shard, report)?;
         }
     }
     Ok(())
@@ -763,6 +836,7 @@ fn verify_workspace_plans_in_memory(
     workspace: &Workspace,
     canon_dir: &std::path::Path,
     selected: &[PathBuf],
+    shard: Option<ShardSpec>,
     report: &mut Report,
 ) -> Result<()> {
     use rayon::prelude::*;
@@ -776,16 +850,28 @@ fn verify_workspace_plans_in_memory(
         .collect();
     let files: Vec<PathBuf> = originals.keys().cloned().collect();
     let sources: Vec<Option<String>> = originals.values().cloned().map(Some).collect();
-    let plans = crate::fix_plan::plan::collect_workspace_plans_in_memory(
+    let mut plans = crate::fix_plan::plan::collect_workspace_plans_in_memory(
         workspace, canon_dir, &files, &sources,
     )?;
+    plans.sort_by(|a, b| {
+        (&a.file, a.range.start, a.range.end, &a.rule, &a.plan_id).cmp(&(
+            &b.file,
+            b.range.start,
+            b.range.end,
+            &b.rule,
+            &b.plan_id,
+        ))
+    });
+    let run_primary = shard.is_none_or(ShardSpec::is_primary);
     let mut work: Vec<(
         &crate::fix_plan::plan::PlanItem,
         &serde_json::Map<String, serde_json::Value>,
     )> = Vec::new();
     for item in &plans {
         if item.kind == "refactor-brief" {
-            report.brief_plans += 1;
+            if run_primary {
+                report.brief_plans += 1;
+            }
             continue;
         }
         for candidate in item
@@ -796,8 +882,17 @@ fn verify_workspace_plans_in_memory(
             work.push((item, candidate));
         }
     }
+    let sharded_work: Vec<_> = work
+        .into_iter()
+        .enumerate()
+        .filter(|&(idx, _)| shard.is_none_or(|spec| spec.includes_index(idx)))
+        .map(|(_, entry)| entry)
+        .collect();
+    if sharded_work.is_empty() {
+        return Ok(());
+    }
     let session = crate::workspace_rules::InMemoryWorkspaceSession::new(canon_dir)?;
-    let outcomes: Vec<WorkspacePlanOutcome> = work
+    let outcomes: Vec<WorkspacePlanOutcome> = sharded_work
         .par_iter()
         .map(|&(item, candidate)| {
             replay_workspace_plan_candidate(workspace, &session, &originals, item, candidate)
@@ -1169,6 +1264,7 @@ impl Args {
             config: None,
             format: None,
             jobs: None,
+            shard: None,
         }
     }
 
@@ -1198,10 +1294,15 @@ impl Args {
             PlanCheckMode::Skip
         };
         let run_workflow_checks = session.filters.rules.is_empty();
+        let shard = self.shard;
+        let run_primary = shard.is_none_or(ShardSpec::is_primary);
         let (workspace, _, results) = Workspace::map_check_sources(
             &session,
             &self.paths,
             |file, source, cache, settings, loaded| {
+                if shard.is_some_and(|spec| !spec.includes_path(file.path)) {
+                    return Ok(None);
+                }
                 let source =
                     source.with_context(|| format!("cannot verify {}", file.path.display()))?;
                 let mut res = verify_file(file, source, cache, settings, allowed, loaded)?;
@@ -1235,15 +1336,30 @@ impl Args {
         for file in results.into_iter().flatten() {
             report.add(file);
         }
-        if verify_plans {
+        if verify_plans && run_primary {
             verify_package_check_plans(&workspace, &mut report);
             if self.unsafe_fixes && run_workflow_checks {
                 verify_catalog_fix_coverage(&workspace, &mut report);
             }
         }
         if self.unsafe_fixes && run_workflow_checks {
-            verify_workspace_targets(&workspace, &session.root, &self.paths, plans, &mut report)?;
-            verify_harden_non_python(&workspace, &session.root, &self.paths, allowed, &mut report)?;
+            verify_workspace_targets(
+                &workspace,
+                &session.root,
+                &self.paths,
+                plans,
+                shard,
+                &mut report,
+            )?;
+            if run_primary {
+                verify_harden_non_python(
+                    &workspace,
+                    &session.root,
+                    &self.paths,
+                    allowed,
+                    &mut report,
+                )?;
+            }
         }
         report
             .failures
