@@ -152,7 +152,6 @@ pub(super) struct GuardFact<'t> {
     pub(super) pred: GuardPred,
 }
 
-/// Unwraps parentheses around `node`.
 pub(super) fn unwrap_parens(node: PyNode<'_>) -> PyNode<'_> {
     let mut cur = node;
     while cur.kind() == SynKind::ParenthesizedExpression {
@@ -164,7 +163,6 @@ pub(super) fn unwrap_parens(node: PyNode<'_>) -> PyNode<'_> {
     cur
 }
 
-/// Parses a plain Python literal node into a `GuardValue`.
 pub(super) fn parse_guard_literal(node: PyNode<'_>) -> Option<GuardValue> {
     let node = unwrap_parens(node);
     match node.kind() {

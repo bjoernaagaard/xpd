@@ -145,7 +145,6 @@ fn identifier_may_vary(node: PyNode<'_>) -> bool {
     }
 }
 
-/// Walks `node` to populate `skeleton` and `leaves`.
 fn visit_statement(
     node: PyNode<'_>,
     skeleton: &mut Vec<(SynKind, usize)>,
@@ -455,8 +454,8 @@ fn back_off_suffix_to_separator(suffix: &str) -> usize {
         .map_or(0, |(idx, _)| suffix.len() - idx)
 }
 
-/// Base class names whose subclasses declare schemas, enums, exceptions, protocols, or data types.
-const EXCLUDED_SUBCLASS_BASES: &[&str] = &[
+/// Base class names excluded from both default-only subclass and staticmethod namespace checks.
+const SHARED_EXCLUDED_BASES: &[&str] = &[
     "ABC",
     "ABCMeta",
     "BaseException",
@@ -468,19 +467,23 @@ const EXCLUDED_SUBCLASS_BASES: &[&str] = &[
     "Generic",
     "IntEnum",
     "IntFlag",
-    "Meta",
     "NamedTuple",
-    "Namespace",
     "Protocol",
-    "Signature",
-    "SimpleNamespace",
     "StrEnum",
     "TestCase",
     "TypedDict",
+    "Warning",
+];
+
+/// Additional base class names excluded only from default-only subclass checks.
+const EXCLUDED_SUBCLASS_ONLY_BASES: &[&str] = &[
+    "Meta",
+    "Namespace",
+    "Signature",
+    "SimpleNamespace",
     "UserDict",
     "UserList",
     "UserString",
-    "Warning",
     "bytes",
     "dict",
     "float",
@@ -492,15 +495,17 @@ const EXCLUDED_SUBCLASS_BASES: &[&str] = &[
     "tuple",
 ];
 
+/// Additional base class names excluded only from staticmethod namespace checks.
+const STATICMETHOD_ONLY_EXCLUDED_BASES: &[&str] = &["IsolatedAsyncioTestCase", "RootModel"];
+
 /// Suffixes indicating schema, exception, protocol, or framework marker classes.
-const EXCLUDED_SUBCLASS_SUFFIXES: &[&str] = &[
+const SHARED_EXCLUDED_SUFFIXES: &[&str] = &[
     "ABC",
     "Enum",
     "Error",
     "Exception",
     "Meta",
     "Mixin",
-    "Model",
     "NamedTuple",
     "Protocol",
     "Schema",
@@ -512,8 +517,10 @@ const EXCLUDED_SUBCLASS_SUFFIXES: &[&str] = &[
 
 fn is_excluded_class_ident(name: &str) -> bool {
     let leaf = name.rsplit('.').next().unwrap_or(name);
-    EXCLUDED_SUBCLASS_BASES.contains(&leaf)
-        || EXCLUDED_SUBCLASS_SUFFIXES
+    SHARED_EXCLUDED_BASES.contains(&leaf)
+        || EXCLUDED_SUBCLASS_ONLY_BASES.contains(&leaf)
+        || leaf.ends_with("Model")
+        || SHARED_EXCLUDED_SUFFIXES
             .iter()
             .any(|suffix| leaf.ends_with(suffix))
 }
@@ -660,8 +667,11 @@ fn is_super_init_only(stmt: PyNode<'_>) -> bool {
             .is_some_and(|super_fn| super_fn.text() == "super")
 }
 
-/// Returns `(line, span, message)` for every undecorated default-only subclass under `root`.
-pub fn default_only_subclass_findings(root: PyNode<'_>) -> Vec<(usize, Range<usize>, String)> {
+/// Returns `(line, span, message)` for every undecorated class matched by `message`.
+fn undecorated_class_findings(
+    root: PyNode<'_>,
+    message: fn(PyNode<'_>) -> Option<String>,
+) -> Vec<(usize, Range<usize>, String)> {
     let mut findings = Vec::new();
     for node in root.dfs() {
         if node.kind() != SynKind::ClassDefinition {
@@ -673,11 +683,16 @@ pub fn default_only_subclass_findings(root: PyNode<'_>) -> Vec<(usize, Range<usi
         {
             continue;
         }
-        if let Some(message) = default_only_subclass_message(node) {
+        if let Some(message) = message(node) {
             findings.push((node.line(), node.range(), message));
         }
     }
     findings
+}
+
+/// Returns `(line, span, message)` for every undecorated default-only subclass under `root`.
+pub fn default_only_subclass_findings(root: PyNode<'_>) -> Vec<(usize, Range<usize>, String)> {
+    undecorated_class_findings(root, default_only_subclass_message)
 }
 
 /// Returns a diagnostic message when `class_node` subclasses a base only to configure defaults.
@@ -719,69 +734,17 @@ fn default_only_subclass_message(class_node: PyNode<'_>) -> Option<String> {
     ))
 }
 
-const STATICMETHOD_EXCLUDED_BASES: &[&str] = &[
-    "ABC",
-    "ABCMeta",
-    "BaseException",
-    "BaseModel",
-    "BaseSettings",
-    "Enum",
-    "Exception",
-    "Flag",
-    "Generic",
-    "IntEnum",
-    "IntFlag",
-    "IsolatedAsyncioTestCase",
-    "NamedTuple",
-    "Protocol",
-    "RootModel",
-    "StrEnum",
-    "TestCase",
-    "TypedDict",
-    "Warning",
-];
-
-const STATICMETHOD_EXCLUDED_SUFFIXES: &[&str] = &[
-    "ABC",
-    "Enum",
-    "Error",
-    "Exception",
-    "Meta",
-    "Mixin",
-    "NamedTuple",
-    "Protocol",
-    "Schema",
-    "Signature",
-    "TestCase",
-    "TypedDict",
-    "Warning",
-];
-
 /// Returns `(line, span, message)` for every undecorated class grouping only `@staticmethod`s.
 pub fn staticmethod_namespace_class_findings(
     root: PyNode<'_>,
 ) -> Vec<(usize, Range<usize>, String)> {
-    let mut findings = Vec::new();
-    for node in root.dfs() {
-        if node.kind() != SynKind::ClassDefinition {
-            continue;
-        }
-        if node
-            .parent()
-            .is_some_and(|parent| parent.kind() == SynKind::DecoratedDefinition)
-        {
-            continue;
-        }
-        if let Some(message) = staticmethod_namespace_class_message(node) {
-            findings.push((node.line(), node.range(), message));
-        }
-    }
-    findings
+    undecorated_class_findings(root, staticmethod_namespace_class_message)
 }
 
 fn has_excluded_staticmethod_name(name: &str) -> bool {
-    STATICMETHOD_EXCLUDED_BASES.contains(&name)
-        || STATICMETHOD_EXCLUDED_SUFFIXES
+    SHARED_EXCLUDED_BASES.contains(&name)
+        || STATICMETHOD_ONLY_EXCLUDED_BASES.contains(&name)
+        || SHARED_EXCLUDED_SUFFIXES
             .iter()
             .any(|suffix| name.ends_with(suffix))
 }

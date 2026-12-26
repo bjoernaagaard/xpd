@@ -150,7 +150,6 @@ impl Finding {
     }
 }
 
-/// The text of `node` on one line.
 fn one_line(node: PyNode<'_>) -> String {
     node.text().split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -853,7 +852,6 @@ impl<'a, 't> Function<'a, 't> {
         found
     }
 
-    /// Builds a `MaterializedForOne` finding for `node` with `reason`.
     fn materialized_finding(&self, node: PyNode<'t>, reason: &str) -> Finding {
         let text = one_line(node);
         Finding {
