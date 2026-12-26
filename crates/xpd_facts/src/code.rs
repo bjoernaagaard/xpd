@@ -17,7 +17,7 @@ pub(crate) fn positional(call: &ast::ExprCall, position: usize) -> Option<&Expr>
     call.arguments
         .args
         .iter()
-        .filter(|argument| !argument.is_starred_expr())
+        .take_while(|argument| !argument.is_starred_expr())
         .nth(position)
 }
 

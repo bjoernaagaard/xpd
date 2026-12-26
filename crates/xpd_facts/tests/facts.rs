@@ -682,6 +682,23 @@ fn a_base_class_that_does_not_resolve_hides_no_later_base() {
 }
 
 #[test]
+fn a_method_comes_from_the_class_that_python_would_ask() {
+    let classes = "from absent import Unread, other\n\nclass A:\n    def m(self):\n        return pd.DataFrame()\n\nclass Plain(A): ...\n\nclass Other(A):\n    def m(self):\n        return pl.DataFrame()\n";
+    for (class, library) in [
+        ("class D(Plain): ...", Some(Library::Pandas)),
+        ("class D(A, Unread): ...", Some(Library::Pandas)),
+        ("class D(Plain, A): ...", Some(Library::Pandas)),
+        ("class D(Other, Plain): ...", Some(Library::Polars)),
+        ("class D(Plain, Other): ...", None),
+        ("class D(Unread, A): ...", None),
+        ("class D(A):\n    m = other", None),
+    ] {
+        let fact = shown(&format!("{classes}\n{class}\n\nx = D()\nshow(x.m())\n"));
+        assert_eq!(shape(&fact).map(|(library, _)| library), library, "{class}");
+    }
+}
+
+#[test]
 fn a_method_of_a_project_class_is_found_wherever_it_is_defined() {
     let base = "class Base:\n    def group(self, key):\n        return self\n\n    def frame(self):\n        import pandas as pd\n        return pd.DataFrame()\n";
     let store = "from base import Base\n\n\nclass Store(Base):\n    def sort(self, key):\n        return self\n\n    def loop(self):\n        return self.loop()\n\n\ndef make():\n    return Store()\n";

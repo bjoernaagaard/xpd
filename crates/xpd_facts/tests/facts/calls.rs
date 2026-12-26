@@ -56,6 +56,27 @@ fn a_call_is_as_pure_as_its_least_pure_part() {
         ("sum(rng)\n", "sum(rng)", CallEffect::Effectful),
         ("with sum(x): ...\n", "sum(x)", CallEffect::Effectful),
         ("def f(sum):\n    sum(x)\n", "sum(x)", CallEffect::Unknown),
+        (
+            "def f(math):\n    math.next_value(x)\n\ndef g():\n    import math\n",
+            "math.next_value(x)",
+            CallEffect::Unknown,
+        ),
+        (
+            "import math\ndef f(math):\n    math.sqrt(x)\n",
+            "math.sqrt(x)",
+            CallEffect::Unknown,
+        ),
+        (
+            "def f():\n    import math\n    math.sqrt(x)\n",
+            "math.sqrt(x)",
+            CallEffect::Pure,
+        ),
+        ("[sum(x) for sum in y]\n", "sum(x)", CallEffect::Unknown),
+        (
+            "def f():\n    sum(x)\n    [sum for sum in y]\n",
+            "sum(x)",
+            CallEffect::Pure,
+        ),
     ] {
         assert_eq!(ask(source, call).effect, expected, "{source}");
     }
@@ -70,8 +91,23 @@ fn a_function_of_the_file_does_what_its_body_does() {
         ("global z\n    z = x", CallEffect::Effectful),
         ("return load(x)", CallEffect::Unknown),
         ("return f(x)", CallEffect::Unknown),
+        ("y = own()\n    y[0] = 1", CallEffect::Pure),
+        ("y = shared()\n    y[0] = 1", CallEffect::Effectful),
+        ("y = max(x)\n    y[0] = 1", CallEffect::Effectful),
+        (
+            "y = []\n    for y in x:\n        y[0] = 1",
+            CallEffect::Effectful,
+        ),
+        ("y = []\n    y, z = x\n    y[0] = 1", CallEffect::Effectful),
+        (
+            "y = []\n    if y := x:\n        y[0] = 1",
+            CallEffect::Effectful,
+        ),
+        ("y = []\n    y += [1]\n    y[0] = 1", CallEffect::Pure),
     ] {
-        let source = format!("def f(x):\n    {body}\n\n\nf(a)\n");
+        let source = format!(
+            "def own():\n    return []\n\ndef shared():\n    return CACHE\n\ndef f(x):\n    {body}\n\n\nf(a)\n"
+        );
         assert_eq!(ask(&source, "f(a)").effect, expected, "{source}");
     }
 }
@@ -82,6 +118,15 @@ fn a_call_reads_what_the_function_takes_from_around_it() {
     let said = ask(source, "f(a.b, c=d)");
     assert_eq!(said.reads, ["a", "d", "f", "g", "y", "z"]);
     assert!(source[said.definition.unwrap()].starts_with("def f"));
+    for (body, reads) in [
+        ("return [y for y in x]", vec!["a", "f"]),
+        ("return [y for y in x] + y", vec!["a", "f", "y"]),
+        ("return [y for y in y]", vec!["a", "f", "y"]),
+        ("return sum(args)", vec!["a", "f", "sum"]),
+    ] {
+        let source = format!("def f(x, *args: int):\n    {body}\n\n\nf(a)\n");
+        assert_eq!(ask(&source, "f(a)").reads, reads, "{source}");
+    }
 }
 
 #[test]
@@ -118,6 +163,26 @@ fn a_call_changes_the_arguments_that_the_body_changes() {
         (
             "def f(a, /, **kw):\n    a[0] = 1\n\n\nf(x, a=y)\n",
             "f(x, a=y)",
+            vec!["x"],
+        ),
+        (
+            "def f(a, b):\n    b[0] = 1\n\n\nf(x,  # note\n  y)\n",
+            "f(x,  # note\n  y)",
+            vec!["y"],
+        ),
+        (
+            "def f(a, b, c):\n    c[0] = 1\n\n\nf(x, *y, z)\n",
+            "f(x, *y, z)",
+            vec!["y", "z"],
+        ),
+        (
+            "def f(a, b):\n    b[0] = 1\n\n\nf(x, **y)\n",
+            "f(x, **y)",
+            vec!["y"],
+        ),
+        (
+            "def g(b):\n    b[0] = 1\n\n\ndef f(a):\n    g(a)\n\n\nf(x)\n",
+            "f(x)",
             vec!["x"],
         ),
     ] {
