@@ -12,7 +12,7 @@ rule:
         inside:
           kind: call
           has: { field: function, pattern: $MATRIX }
-    - not: { matches: xgboost-version-guard }
+    - not: { matches: xgboost-version-guard-3-3 }
     - { not: { matches: fixable-batch-limit } }
 metadata:
   fix: unsafe
@@ -22,26 +22,6 @@ metadata:
   since: '3.3.0'
   holds:
     MATRIX: { regex: '(^|\.)(ExtMem)?QuantileDMatrix$' }
-utils:
-  literal-none:
-    any:
-      - { kind: none }
-      - { kind: parenthesized_expression, has: { stopBy: { not: { kind: parenthesized_expression } }, kind: none } }
-  fixable-batch-limit:
-    all:
-      - { has: { field: value, kind: integer } }
-      - { follows: { regex: '^,$' } }
-      - inside:
-          kind: argument_list
-          not: { has: { any: [{ kind: comment }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  xgboost-version-guard:
-    inside:
-      stopBy: end
-      kind: block
-      inside:
-        field: consequence
-        kind: if_statement
-        has: { field: condition, regex: '^\s*(?:[\w.]+\(\s*)?(?:xgboost|xgb)\s*\.\s*__version__\s*\)?\s*<\s*(?:[\w.]+\(\s*)?["'']3\.3(?:\.0)?["'']\s*\)?\s*$' }
 ---
 id: ineffective-max-quantile-batches
 language: python
@@ -57,7 +37,7 @@ rule:
         inside:
           kind: call
           has: { field: function, pattern: $MATRIX }
-    - not: { matches: xgboost-version-guard }
+    - not: { matches: xgboost-version-guard-3-3 }
     - { matches: fixable-batch-limit }
 fix:
   template: ''
@@ -67,23 +47,3 @@ metadata:
   since: '3.3.0'
   holds:
     MATRIX: { regex: '(^|\.)(ExtMem)?QuantileDMatrix$' }
-utils:
-  literal-none:
-    any:
-      - { kind: none }
-      - { kind: parenthesized_expression, has: { stopBy: { not: { kind: parenthesized_expression } }, kind: none } }
-  fixable-batch-limit:
-    all:
-      - { has: { field: value, kind: integer } }
-      - { follows: { regex: '^,$' } }
-      - inside:
-          kind: argument_list
-          not: { has: { any: [{ kind: comment }, { kind: list_splat }, { kind: dictionary_splat }] } }
-  xgboost-version-guard:
-    inside:
-      stopBy: end
-      kind: block
-      inside:
-        field: consequence
-        kind: if_statement
-        has: { field: condition, regex: '^\s*(?:[\w.]+\(\s*)?(?:xgboost|xgb)\s*\.\s*__version__\s*\)?\s*<\s*(?:[\w.]+\(\s*)?["'']3\.3(?:\.0)?["'']\s*\)?\s*$' }

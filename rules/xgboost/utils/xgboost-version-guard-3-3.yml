@@ -1,0 +1,10 @@
+id: xgboost-version-guard-3-3
+language: python
+rule:
+  inside:
+    stopBy: end
+    kind: block
+    inside:
+      field: consequence
+      kind: if_statement
+      has: { field: condition, regex: '^\s*(?:[\w.]+\(\s*)?(?:xgboost|xgb)\s*\.\s*__version__\s*\)?\s*<\s*(?:[\w.]+\(\s*)?["'']3\.3(?:\.0)?["'']\s*\)?\s*$' }
