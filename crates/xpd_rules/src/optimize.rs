@@ -1,7 +1,7 @@
 //! The work that Python code does again or for nothing, read from the syntax of one file at a
 //! time, including repeated calls, masks, loop-invariant work, and linear scans.
 
-mod branches;
+pub(crate) mod branches;
 mod names;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use xpd_facts::calls::{CallEffect, CallEffects};
 use xpd_models::sets::builtins::FRESH_ALLOCATORS;
-use xpd_python::query::{called_method_name, imports_of, root_name};
+use xpd_python::query::{called_method_name, code_children, imports_of, root_name};
 use xpd_python::{PyNode, SynField, SynKind};
 
 use branches::{
@@ -151,14 +151,41 @@ impl Finding {
     }
 }
 
+/// The code of `node` on one line, which is equal for equal code: only the space inside strings
+/// is kept as it is written.
 fn one_line(node: PyNode<'_>) -> String {
-    node.text().split_whitespace().collect::<Vec<_>>().join(" ")
+    let source = node.text();
+    let start = node.range().start;
+    let mut line = String::with_capacity(source.len());
+    let mut done = 0;
+    let push_code = |line: &mut String, code: &str| {
+        for character in code.chars() {
+            if !character.is_whitespace() {
+                line.push(character);
+            } else if !line.ends_with(' ') {
+                line.push(' ');
+            }
+        }
+    };
+    for string in node.dfs().filter(|inner| inner.kind() == SynKind::String) {
+        let range = string.range();
+        let (from, to) = (range.start - start, range.end - start);
+        if from < done {
+            continue;
+        }
+        push_code(&mut line, &source[done..from]);
+        line.push_str(&source[from..to]);
+        done = to;
+    }
+    push_code(&mut line, &source[done..]);
+    line
 }
 
-/// `text` cut to the length the evidence quotes.
+/// `text` on one line, cut to the length the evidence quotes.
 fn quoted(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.chars().count() <= QUOTED_CHARS {
-        return text.to_owned();
+        return text;
     }
     let cut: String = text.chars().take(QUOTED_CHARS).collect();
     format!("{cut}…")
@@ -234,9 +261,8 @@ fn is_mask_expr(node: PyNode<'_>) -> bool {
         SynKind::UnaryOperator => node
             .field(SynField::Operator)
             .is_some_and(|op| op.text() == "~"),
-        SynKind::ParenthesizedExpression => node
-            .children()
-            .find(|child| child.is_named())
+        SynKind::ParenthesizedExpression => code_children(node)
+            .next()
             .is_some_and(|inner| is_mask_expr(inner)),
         SynKind::Call => called_method_name(node).is_some_and(|name| MASK_CALLS.contains(&name)),
         _ => false,
@@ -276,9 +302,7 @@ pub const HEAD_TAIL_MAX: usize = 20;
 /// Literal non-negative row count passed to `.head(...)` or `.tail(...)`, defaulting to 5 when
 /// called with no arguments. Returns `None` for non-literal, negative, or unrecognized counts.
 pub fn head_tail_count(args: PyNode<'_>) -> Option<usize> {
-    let mut non_comment = args
-        .named_children()
-        .filter(|child| child.kind() != SynKind::Comment);
+    let mut non_comment = code_children(args);
     let Some(arg) = non_comment.next() else {
         return Some(5);
     };
@@ -506,21 +530,41 @@ impl<'a, 't> Function<'a, 't> {
         })
     }
 
-    /// Local names assigned an expression matching `matches`.
-    fn assigned_matching(&self, matches: impl Fn(PyNode<'t>) -> bool) -> HashSet<&'t str> {
-        let mut names = HashSet::new();
-        for node in &self.nodes {
-            if node.kind() == SynKind::Assignment
-                && let Some(left) = node
-                    .field(SynField::Left)
-                    .filter(|l| l.kind() == SynKind::Identifier)
-                && let Some(right) = node.field(SynField::Right)
-                && matches(right)
-            {
-                names.insert(left.text());
-            }
+    /// Whether the last value assigned to the local name `used` before it is read matches.
+    fn last_value_matches(&self, used: PyNode<'t>, matches: impl Fn(PyNode<'t>) -> bool) -> bool {
+        self.nodes
+            .iter()
+            .filter(|node| {
+                node.kind() == SynKind::Assignment && node.range().end <= used.range().start
+            })
+            .filter(|node| {
+                (node.field(SynField::Left))
+                    .is_some_and(|l| l.kind() == SynKind::Identifier && l.text() == used.text())
+            })
+            .filter_map(|node| node.field(SynField::Right))
+            .next_back()
+            .is_some_and(matches)
+    }
+
+    /// Whether `node` is a name that a parameter declares as a plain number or string, or the
+    /// length of something.
+    fn is_scalar(&self, node: PyNode<'t>) -> bool {
+        match node.kind() {
+            SynKind::Call => called_method_name(node) == Some("len"),
+            SynKind::Identifier => (self.node.field(SynField::Parameters).into_iter())
+                .flat_map(code_children)
+                .filter(|parameter| {
+                    (parameter.field(SynField::Type)).is_some_and(|declared| {
+                        matches!(declared.text(), "int" | "float" | "str" | "bool")
+                    })
+                })
+                .any(|parameter| {
+                    (parameter.field(SynField::Name))
+                        .or_else(|| code_children(parameter).next())
+                        .is_some_and(|name| name.text() == node.text())
+                }),
+            _ => false,
         }
-        names
     }
 
     /// Builds a repeated-call or repeated-mask finding for `text` across `occurrences`.
@@ -623,7 +667,6 @@ impl<'a, 't> Function<'a, 't> {
     /// Boolean masks and masked subscripts computed more than once with nothing written in
     /// between. Plain integer indexing such as `arr[i]` is left out.
     fn repeated_masks(&self, covered_calls: &HashSet<String>) -> Vec<Finding> {
-        let mask_vars = self.assigned_matching(is_mask_expr);
         let mut candidates: Vec<PyNode<'t>> = Vec::new();
         for node in &self.nodes {
             match node.kind() {
@@ -632,7 +675,8 @@ impl<'a, 't> Function<'a, 't> {
                         continue;
                     };
                     let fancy = is_mask_expr(idx)
-                        || (idx.kind() == SynKind::Identifier && mask_vars.contains(idx.text()))
+                        || (idx.kind() == SynKind::Identifier
+                            && self.last_value_matches(idx, is_mask_expr))
                         || idx.kind() == SynKind::List;
                     if fancy {
                         candidates.push(*node);
@@ -650,7 +694,7 @@ impl<'a, 't> Function<'a, 't> {
                                     | SynKind::KeywordArgument
                             )
                         });
-                    if in_mask_use {
+                    if in_mask_use && !code_children(*node).any(|part| self.is_scalar(part)) {
                         candidates.push(*node);
                     }
                 }
@@ -710,8 +754,10 @@ impl<'a, 't> Function<'a, 't> {
             }
             match above.kind() {
                 SynKind::ForStatement => {
-                    let once = (above.field(SynField::Right))
-                        .is_some_and(|right| right.range() == below.range());
+                    let once = [SynField::Right, SynField::Alternative]
+                        .into_iter()
+                        .filter_map(|field| above.field(field))
+                        .any(|part| part.range() == below.range());
                     if !once {
                         return Some(above);
                     }
@@ -909,7 +955,6 @@ impl<'a, 't> Function<'a, 't> {
     /// O(n*m) scans inside loops: membership tests against a list, or filtering a whole frame on
     /// every iteration instead of grouping once.
     fn linear_scans(&self, loop_cache: &mut HashMap<usize, HashSet<&'t str>>) -> Vec<Finding> {
-        let list_vars = self.assigned_matching(is_list_expr);
         let mut found = Vec::new();
         let mut seen = HashSet::new();
         for node in &self.nodes {
@@ -924,12 +969,13 @@ impl<'a, 't> Function<'a, 't> {
                 if !has_in {
                     continue;
                 }
-                let Some(rhs) = node.named_children().last() else {
+                let Some(rhs) = code_children(*node).last() else {
                     continue;
                 };
                 let linear_literal =
-                    rhs.kind() == SynKind::List && rhs.named_children().count() >= LINEAR_LIST_LEN;
-                let maybe_var = rhs.kind() == SynKind::Identifier && list_vars.contains(rhs.text());
+                    rhs.kind() == SynKind::List && code_children(rhs).count() >= LINEAR_LIST_LEN;
+                let maybe_var =
+                    rhs.kind() == SynKind::Identifier && self.last_value_matches(rhs, is_list_expr);
                 if !linear_literal && !maybe_var {
                     continue;
                 }

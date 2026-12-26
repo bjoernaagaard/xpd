@@ -3,13 +3,14 @@
 
 use std::ops::Range;
 
+use xpd_python::query::code_children;
 use xpd_python::{PyNode, SynField, SynKind};
 
 use super::one_line;
 
 /// Whether a block node unconditionally terminates control flow on its last statement.
 pub(super) fn block_terminates(block: PyNode<'_>) -> bool {
-    let Some(last) = block.named_children().last() else {
+    let Some(last) = code_children(block).last() else {
         return false;
     };
     matches!(
@@ -23,7 +24,7 @@ pub(super) fn block_terminates(block: PyNode<'_>) -> bool {
 
 /// Byte ranges of enclosing branch arms around `node` (below `function`) that unconditionally
 /// terminate, so no statement outside those ranges can execute after `node`.
-pub(super) fn terminating_arm_ranges<'t>(
+pub(crate) fn terminating_arm_ranges<'t>(
     node: PyNode<'t>,
     function: PyNode<'t>,
 ) -> Vec<Range<usize>> {
@@ -61,9 +62,13 @@ pub(super) fn terminating_arm_ranges<'t>(
 /// later node outside that `try` statement can run without the earlier one having finished.
 pub(super) const TRY_BODY: usize = usize::MAX;
 
+/// The arm of the condition of an `elif`. It runs when no earlier arm did, and any later arm can
+/// run after it.
+const ELIF_CONDITION: usize = usize::MAX - 1;
+
 /// The arms of the branches around `node` and below `function`, each with the place of its
-/// statement. A node in the condition of a branch is in none of its arms.
-pub(super) fn arms<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<(usize, usize)> {
+/// statement. A node in the condition of an `if` is in none of its arms.
+pub(crate) fn arms<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<(usize, usize)> {
     let mut arms = Vec::new();
     let mut below = node;
     for above in node.ancestors() {
@@ -81,21 +86,19 @@ pub(super) fn arms<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<(usize, us
             SynKind::ElifClause
             | SynKind::ElseClause
             | SynKind::CaseClause
-            | SynKind::ExceptClause
-                if !inside(SynField::Condition) =>
-            {
+            | SynKind::ExceptClause => {
                 let statement = above
                     .parent()
                     .map_or(0, |statement| statement.range().start);
-                Some((statement, above.range().start))
+                let arm = if inside(SynField::Condition) {
+                    ELIF_CONDITION
+                } else {
+                    above.range().start
+                };
+                Some((statement, arm))
             }
             SynKind::ConditionalExpression => {
-                let at = above
-                    .named_children()
-                    .filter(|child| {
-                        !matches!(child.kind(), SynKind::Comment | SynKind::LineContinuation)
-                    })
-                    .position(|child| child.range() == below.range());
+                let at = code_children(above).position(|child| child.range() == below.range());
                 at.filter(|at| *at != 1).map(|at| (above.range().start, at))
             }
             _ => None,
@@ -106,20 +109,22 @@ pub(super) fn arms<'t>(node: PyNode<'t>, function: PyNode<'t>) -> Vec<(usize, us
     arms
 }
 
-/// Whether two nodes are in different arms of one branch, the earlier node lies in the body of
+/// Whether the later node `b` cannot run after `a`: they are in different arms of one branch, the earlier node lies in the body of
 /// a `try` statement that does not hold the later node, or the earlier node lies inside an
 /// unconditionally terminating branch arm that does not contain the later node.
-pub(super) fn exclusive(
+pub(crate) fn exclusive(
     a_arms: &[(usize, usize)],
     a_term: &[Range<usize>],
     b_arms: &[(usize, usize)],
     b_range: Range<usize>,
 ) -> bool {
-    let sibling_arm = (a_arms.iter()).any(|(statement, arm)| {
-        b_arms
-            .iter()
-            .any(|(other, taken)| statement == other && arm != taken)
-    });
+    let sibling_arm = (a_arms.iter())
+        .filter(|(_, arm)| *arm != ELIF_CONDITION)
+        .any(|(statement, arm)| {
+            b_arms
+                .iter()
+                .any(|(other, taken)| statement == other && arm != taken)
+        });
     let may_have_raised = (a_arms.iter())
         .filter(|(_, arm)| *arm == TRY_BODY)
         .any(|(statement, _)| !b_arms.iter().any(|(other, _)| other == statement));
@@ -160,7 +165,7 @@ pub(super) struct GuardFact<'t> {
 pub(super) fn unwrap_parens(node: PyNode<'_>) -> PyNode<'_> {
     let mut cur = node;
     while cur.kind() == SynKind::ParenthesizedExpression {
-        let Some(inner) = cur.children().find(|child| child.is_named()) else {
+        let Some(inner) = code_children(cur).next() else {
             break;
         };
         cur = inner;
@@ -218,7 +223,7 @@ pub(super) fn parse_guard_literals(node: PyNode<'_>) -> Option<Vec<GuardValue>> 
         return None;
     }
     let mut values = Vec::new();
-    for child in node.named_children() {
+    for child in code_children(node) {
         values.push(parse_guard_literal(child)?);
     }
     (!values.is_empty()).then_some(values)
@@ -303,7 +308,7 @@ pub(super) fn extract_condition_guards<'t>(
     if cond.kind() != SynKind::ComparisonOperator {
         return;
     }
-    let named: Vec<_> = cond.named_children().collect();
+    let named: Vec<_> = code_children(cond).collect();
     if named.len() != 2 {
         return;
     }

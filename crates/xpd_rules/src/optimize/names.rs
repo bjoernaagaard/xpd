@@ -4,7 +4,9 @@ use std::collections::HashSet;
 
 use xpd_facts::calls::CallEffects;
 use xpd_models::sets::builtins::{IMPURE, PURE_METHODS};
-use xpd_python::query::{called_method_name, imports_of, is_label, root_name};
+use xpd_python::query::{
+    called_method_name, code_children, imports_of, is_bound, is_label, root_name,
+};
 use xpd_python::{PyNode, SynField, SynKind};
 
 /// The nodes below `node` that run in its own scope, without the bodies of the functions,
@@ -60,6 +62,12 @@ pub(super) fn writes(node: PyNode<'_>) -> Vec<&str> {
             if let Some(alias) = node.field(SynField::Alias) {
                 targets(alias, &mut names);
             }
+        }
+        SynKind::CasePattern => {
+            let bound = node
+                .dfs()
+                .filter(|inner| inner.kind() == SynKind::Identifier && is_bound(*inner));
+            names.extend(bound.map(PyNode::text));
         }
         SynKind::DeleteStatement | SynKind::GlobalStatement | SynKind::NonlocalStatement => {
             for child in node.children() {
@@ -122,7 +130,7 @@ pub(super) fn record_binding_aliases<'t>(
             SynKind::PatternList | SynKind::TuplePattern | SynKind::ListPattern,
             SynKind::ExpressionList | SynKind::Tuple | SynKind::List,
         ) => {
-            for (l_item, r_item) in left.named_children().zip(right.named_children()) {
+            for (l_item, r_item) in code_children(left).zip(code_children(right)) {
                 record_binding_aliases(l_item, r_item, aliases);
             }
         }
@@ -204,7 +212,7 @@ pub(super) fn collect_aliases<'t>(nodes: &[PyNode<'t>]) -> Vec<(&'t str, &'t str
                         .field(SynField::Right)
                         .filter(|r| matches!(r.kind(), SynKind::Tuple | SynKind::List))
                 {
-                    for item in right.named_children() {
+                    for item in code_children(right) {
                         record_binding_aliases(left, item, &mut aliases);
                     }
                 }
@@ -299,7 +307,7 @@ pub(super) fn mutates_var(node: PyNode<'_>, var: &str) -> bool {
         SynKind::AugmentedAssignment => node
             .field(SynField::Left)
             .is_some_and(|left| root_name(left) == Some(var)),
-        SynKind::DeleteStatement => node.named_children().any(|target| {
+        SynKind::DeleteStatement => code_children(node).any(|target| {
             matches!(target.kind(), SynKind::Attribute | SynKind::Subscript)
                 && root_name(target) == Some(var)
         }),
