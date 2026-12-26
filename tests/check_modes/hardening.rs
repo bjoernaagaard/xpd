@@ -598,9 +598,6 @@ def run(raw: str) -> str:
         let root = dir.path();
         let before = snapshot(root);
         let data = plans(root, "orders.py", RENAME);
-        if name == "decorated_definition" && rows(&data, "plans").is_empty() {
-            continue;
-        }
         assert!(
             !apply_one(root, ".", RENAME, only(&data, "plans"), &params),
             "{name}"

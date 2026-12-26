@@ -1493,17 +1493,24 @@ fn stop_proc(mut child: Child) {
 }
 
 enum RunOutcome {
-    Exited(i32),
-    TimedOut,
+    Exited { code: i32, stderr: String },
+    TimedOut { stderr: String },
 }
 
 fn run_with_timeout(mut cmd: Command, timeout: Duration) -> RunOutcome {
-    let child = cmd
+    let mut child = cmd
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    wait_child(child, timeout).map_or(RunOutcome::TimedOut, RunOutcome::Exited)
+    let mut stderr_pipe = child.stderr.take().unwrap();
+    let code = wait_child(child, timeout);
+    let mut stderr = String::new();
+    let _ = stderr_pipe.read_to_string(&mut stderr);
+    match code {
+        Some(code) => RunOutcome::Exited { code, stderr },
+        None => RunOutcome::TimedOut { stderr },
+    }
 }
 
 fn http_command(root: &Path, host: &str, configure: &dyn Fn(&mut Command)) -> Command {
@@ -1534,10 +1541,23 @@ fn mcp_http() {
         }),
         Duration::from_secs(10),
     );
-    assert!(
-        !matches!(denied, RunOutcome::Exited(0)),
-        "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
-    );
+    match denied {
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
+        ),
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP on non-loopback 198.51.100.1 without XPD_MCP_AUTH_TOKEN timed out instead of refusing: {stderr}"
+        ),
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "HTTP transport on non-loopback host '198.51.100.1' requires an authentication token"
+                    ),
+                "MCP HTTP on non-loopback 198.51.100.1 failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
+    }
     let widened = run_with_timeout(
         http_command(&root, "127.0.0.1", &|cmd: &mut Command| {
             clean_env(cmd);
@@ -1546,13 +1566,21 @@ fn mcp_http() {
         Duration::from_secs(2),
     );
     match widened {
-        RunOutcome::Exited(0) => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded"
+        RunOutcome::Exited { code: 0, stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN unexpectedly succeeded: {stderr}"
         ),
-        RunOutcome::TimedOut => panic!(
-            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing"
+        RunOutcome::TimedOut { stderr } => panic!(
+            "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS without XPD_MCP_AUTH_TOKEN bound instead of refusing: {stderr}"
         ),
-        RunOutcome::Exited(_) => {}
+        RunOutcome::Exited { stderr, .. } => {
+            assert!(
+                stderr.contains("XPD_MCP_AUTH_TOKEN")
+                    && stderr.contains(
+                        "non-loopback allowed host 'remote.example' requires an authentication token"
+                    ),
+                "MCP HTTP with non-loopback XPD_MCP_ALLOWED_HOSTS failed for the wrong reason (expected auth-token refusal): {stderr}"
+            );
+        }
     }
     let (payload, base_headers) = discover_2026_request();
     let loopback_port = free_port();
