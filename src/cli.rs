@@ -853,11 +853,11 @@ fn catalog_cmd(options: CatalogOptions, default: Format) -> Result<ExitCode> {
         categories,
     } = options;
     let format = format.unwrap_or(default);
-    let session = Session {
-        root: std::env::current_dir().unwrap_or_default(),
+    let session = Session::with_filters(
+        std::env::current_dir().unwrap_or_default(),
         config,
-        filters: Filters { rules, severity },
-    };
+        Filters { rules, severity },
+    );
     let catalog = session.catalog(builtin)?;
     let selected = catalog.entries_in(category, categories)?;
     match format {
@@ -1033,11 +1033,11 @@ fn check(args: CheckArgs, default_format: Format) -> Result<ExitCode> {
     } else {
         Applicability::Safe
     };
-    let session = Session {
-        root: std::env::current_dir()?,
+    let session = Session::with_filters(
+        std::env::current_dir()?,
         config,
-        filters: Filters { rules, severity },
-    };
+        Filters { rules, severity },
+    );
     let Checked { workspace, report } = if review {
         session.review(&paths, allowed)?
     } else if fix {

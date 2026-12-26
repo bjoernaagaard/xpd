@@ -377,6 +377,7 @@ pub(crate) enum PackageCheckScope<'c> {
 pub(crate) struct ScanCache<'c> {
     catalog: &'c Catalog,
     package_checks: PackageCheckScope<'c>,
+    project: Option<PathBuf>,
     unused: Option<(&'c Pack, &'c Rule)>,
     restricted: Vec<(&'c Pack, &'c Rule)>,
     /// The bundled packs that a file can activate.
@@ -413,6 +414,7 @@ impl<'c> ScanCache<'c> {
         Self {
             catalog,
             package_checks,
+            project: None,
             unused: catalog
                 .packs
                 .iter()
@@ -435,6 +437,7 @@ impl<'c> ScanCache<'c> {
 
     pub(crate) fn in_project(self, root: &Path) -> Self {
         Self {
+            project: Some(root.to_path_buf()),
             facts: FactsHost::new(root),
             ..self
         }
@@ -2265,12 +2268,22 @@ fn find_package_calls(
     mode: ReportMode,
 ) -> Calls {
     match (edits, mode, cache.package_checks) {
-        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => {
-            Calls::find(path, root, applicable, cache.catalog, None)
-        }
-        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => {
-            Calls::find(path, root, applicable, cache.catalog, Some(installed))
-        }
+        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => Calls::find(
+            path,
+            cache.project.as_deref(),
+            root,
+            applicable,
+            cache.catalog,
+            None,
+        ),
+        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => Calls::find(
+            path,
+            cache.project.as_deref(),
+            root,
+            applicable,
+            cache.catalog,
+            Some(installed),
+        ),
         _ => Calls::default(),
     }
 }

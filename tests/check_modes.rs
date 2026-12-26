@@ -370,3 +370,136 @@ fn zero_dead_zone() {
         );
     }
 }
+
+#[test]
+fn audit_since_package_check_clean_tree() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write(root, ".gitignore", ".venv/\n");
+    write(
+        root,
+        "pyproject.toml",
+        "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"pandas\"]\n",
+    );
+    write(
+        root,
+        "tests/metrics.py",
+        "import pandas as pd\n\n\ndef spread(frame: pd.DataFrame) -> float:\n    return float(frame[\"x\"].std())\n",
+    );
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    };
+    git(&["init", "--quiet"]);
+    git(&["config", "user.email", "test@example.com"]);
+    git(&["config", "user.name", "Test"]);
+    git(&["add", "."]);
+    git(&["commit", "--quiet", "-m", "init"]);
+
+    let venv = root.join(".venv");
+    write(
+        root,
+        ".venv/lib/python3.13/site-packages/pandas-2.2.0.dist-info/METADATA",
+        "Metadata-Version: 2.1\nName: pandas\nVersion: 2.2.0\n",
+    );
+    let other_venv = TempDir::new().unwrap();
+    for dist in ["pandas-2.2.0", "bottleneck-1.4.2"] {
+        write(
+            other_venv.path(),
+            &format!("lib/python3.13/site-packages/{dist}.dist-info/METADATA"),
+            "Metadata-Version: 2.1\n",
+        );
+    }
+
+    let direct = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "tests",
+            "--rule",
+            "pandas/missing-bottleneck",
+        ]),
+        &[0],
+    );
+    let issue = only(&direct, "issues");
+    let message = issue["message"].as_str().unwrap();
+    assert!(
+        message.contains("first at tests/metrics.py:5"),
+        "expected relative {{first}} path, got: {message}"
+    );
+    assert!(
+        !message.contains(&root.display().to_string()),
+        "leaked absolute path in message: {message}"
+    );
+
+    let cache_dir = TempDir::new().unwrap();
+    for (target, virtual_env, no_cache) in [
+        ("tests", None, true),
+        ("tests", Some(venv.as_os_str()), true),
+        ("tests", Some(other_venv.path().as_os_str()), true),
+        (".", None, true),
+        (".", Some(venv.as_os_str()), false),
+        (".", Some(venv.as_os_str()), false),
+    ] {
+        let mut cmd = Command::new(XPD);
+        cmd.current_dir(root)
+            .env("XDG_CACHE_HOME", cache_dir.path())
+            .args(["check", target, "--since", "HEAD", "--fail-on-regression"]);
+        if no_cache {
+            cmd.env("XPD_NO_CACHE", "1");
+        } else {
+            cmd.env_remove("XPD_NO_CACHE");
+        }
+        match virtual_env {
+            Some(env_path) => {
+                cmd.env("VIRTUAL_ENV", env_path);
+            }
+            None => {
+                cmd.env_remove("VIRTUAL_ENV");
+            }
+        }
+        let audit = report(&mut cmd, &[0]);
+        assert_eq!(
+            audit["regression"], false,
+            "{target} {virtual_env:?}: {audit}"
+        );
+        assert_eq!(
+            audit["check"]["new"], 0,
+            "{target} {virtual_env:?}: {audit}"
+        );
+        assert_eq!(
+            audit["check"]["resolved"], 0,
+            "{target} {virtual_env:?}: {audit}"
+        );
+        assert!(
+            audit["check"]["total"].as_u64().unwrap() >= 1
+                && audit["check"]["total"] == audit["check"]["was"],
+            "expected package check in both trees: {audit}"
+        );
+    }
+
+    fs::remove_file(root.join("pyproject.toml")).unwrap();
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "drop pyproject"]);
+    let no_pyproject = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "tests",
+            "--since",
+            "HEAD",
+            "--fail-on-regression",
+        ]),
+        &[0],
+    );
+    assert_eq!(no_pyproject["regression"], false, "{no_pyproject}");
+    assert_eq!(no_pyproject["check"]["new"], 0, "{no_pyproject}");
+    assert_eq!(no_pyproject["check"]["resolved"], 0, "{no_pyproject}");
+    assert!(
+        no_pyproject["check"]["total"].as_u64().unwrap() >= 1
+            && no_pyproject["check"]["total"] == no_pyproject["check"]["was"],
+        "{no_pyproject}"
+    );
+}
