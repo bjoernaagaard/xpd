@@ -86,5 +86,5 @@ The public code had 21 reports, and none had wrong advice.
 | 1 | a `method` beside `lags=8` |
 
 Of the 10 reports on arch's own code in the initial corpus, one was a `pytest.raises` test that passes `max_lags=2.5` to check that it
-raises; the `max_lags` check now skips calls inside `pytest.raises` and `assertRaises` blocks. The other nine were in tests and in the
+raises. The `max_lags` check now skips calls inside `pytest.raises` and `assertRaises` blocks. The other nine were in tests and in the
 documentation page on volatility forecasts.

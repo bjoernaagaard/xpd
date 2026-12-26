@@ -10,7 +10,7 @@
 
 The rule reports `set_output(...)` and `get_feature_names_out()` on a pipeline that holds
 `ColumnSelector`, `ColumnDropper`, `TypeSelector` or its deprecated subclass `PandasTypeSelector`,
-called on the pipeline itself or on a name the file assigns it to. These four classes have
+called on the pipeline itself or on a name the file assigns it to. All four classes have
 `get_feature_names` and neither of the two scikit-learn methods.
 
 The rule also checks calls chained after fitting an assigned pipeline, because `fit` returns the pipeline.
