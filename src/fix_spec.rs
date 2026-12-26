@@ -1,9 +1,6 @@
 //! Rules whose fixes change several files, and the plans that rules without a `fixPlan` get.
 
-pub(crate) use xpd_fix::plan::{
-    ArgSlotSpec, BindingTargetMode, ChainMethodMode, EvidenceKind, FixPlanKind, FixPlanSpec,
-    ReplaceTarget, RewriteTargetMode, SchemaTargetMode,
-};
+pub(crate) use xpd_fix::plan::{FixPlanKind, FixPlanSpec, ReplaceTarget};
 
 /// Python rule names whose unsafe autofixes run as cross-file workspace rewrites.
 pub(crate) const PYTHON_WORKSPACE_FIX_RULES: [&str; 5] = [

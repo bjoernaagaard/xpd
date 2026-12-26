@@ -101,47 +101,6 @@ pub(crate) fn insert_kwarg(
     insert_at_end_of_args(&args, &items, source, &binding)
 }
 
-/// Inserts `name=value` into `call` for an answered fix plan, placing it before any `**kwargs` splat.
-pub(crate) fn insert_kwarg_allowing_splat(
-    call: &Node<'_>,
-    source: &str,
-    name: &str,
-    value: &str,
-) -> Option<Replacement> {
-    let args = call.field("arguments")?;
-    if args.kind() != "argument_list" {
-        return None;
-    }
-    let items: Vec<Node<'_>> = args
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    if items.iter().any(|n| {
-        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
-    }) {
-        return None;
-    }
-    let binding = format!("{name}={value}");
-    if let Some(splat) = items.iter().find(|n| n.kind() == "dictionary_splat") {
-        let pos = splat.range().start;
-        let line_start = source[..pos].rfind('\n').map_or(0, |p| p + 1);
-        let own_line = source[line_start..pos]
-            .bytes()
-            .all(|b| b == b' ' || b == b'\t');
-        let text = if own_line {
-            let indent = line_indent(source, pos);
-            format!("{binding},\n{indent}")
-        } else {
-            format!("{binding}, ")
-        };
-        return Some(Replacement {
-            range: pos..pos,
-            text,
-        });
-    }
-    insert_at_end_of_args(&args, &items, source, &binding)
-}
-
 /// Replaces the value of an existing keyword argument `name` in `call`.
 pub(crate) fn replace_kwarg_value(call: &Node<'_>, name: &str, value: &str) -> Option<Replacement> {
     let args = call.field("arguments")?;
@@ -155,36 +114,6 @@ pub(crate) fn replace_kwarg_value(call: &Node<'_>, name: &str, value: &str) -> O
     Some(Replacement {
         range: val.range(),
         text: value.to_owned(),
-    })
-}
-
-/// Inserts a positional expression `expr` at `index` (or at the end of positional arguments).
-pub(crate) fn insert_positional_arg(
-    call: &Node<'_>,
-    source: &str,
-    index: usize,
-    expr: &str,
-) -> Option<Replacement> {
-    let args = call.field("arguments")?;
-    if args.kind() != "argument_list" {
-        return None;
-    }
-    let items: Vec<Node<'_>> = args
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    let positional_count = items
-        .iter()
-        .take_while(|n| !matches!(n.kind().as_ref(), "keyword_argument" | "dictionary_splat"))
-        .count();
-    if index >= items.len() {
-        return insert_at_end_of_args(&args, &items, source, expr);
-    }
-    let pos = index.min(positional_count);
-    let target = &items[pos];
-    Some(Replacement {
-        range: target.range().start..target.range().start,
-        text: format!("{expr}, "),
     })
 }
 

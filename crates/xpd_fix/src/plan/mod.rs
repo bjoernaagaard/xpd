@@ -4,6 +4,9 @@
 //! [`PlanAnswer`], and the fixer then makes the fix. A plan that deletes code has a
 //! `confirm_delete` hole, and [`PlanItem::confirm`] is the only source of a [`Confirm`].
 
+mod answer;
+mod ask;
+mod evidence;
 mod spec;
 
 use std::collections::BTreeMap;
@@ -16,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+pub use answer::has_import;
+pub use evidence::replace_target;
 pub use spec::{
     ArgSlotSpec, BindingTargetMode, ChainMethodMode, EvidenceKind, FixPlanKind, FixPlanSpec,
     ReplaceTarget, RewriteTargetMode, SchemaTargetMode,
