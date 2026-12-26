@@ -468,7 +468,7 @@ pub(crate) fn build_fix(
         StructuralFix::PandasConcatInLoop => {
             pandas_fixes::pandas_concat_in_loop(matched, source, index)
         }
-        StructuralFix::PandasCsvRoundTrip => pandas_fixes::pandas_csv_round_trip(matched, source),
+        StructuralFix::PandasCsvRoundTrip => pandas_fixes::pandas_csv_round_trip(matched),
         StructuralFix::PandasFilterBeforeFrame => {
             pandas_fixes::pandas_filter_before_frame(matched, source)
         }
@@ -515,7 +515,7 @@ pub(crate) fn build_fix(
             array_fixes::scipy_drop_unknown_option(node, source)
         }
         StructuralFix::NumpySliceFillSearchsorted => {
-            array_fixes::numpy_slice_fill_searchsorted(node, source)
+            array_fixes::numpy_slice_fill_searchsorted(node, source, index)
         }
         StructuralFix::NumpyAxisReduceLoop => array_fixes::numpy_axis_reduce_loop(matched, source),
         StructuralFix::NumpyIndexedSumLoop => array_fixes::numpy_indexed_sum_loop(matched, index),
