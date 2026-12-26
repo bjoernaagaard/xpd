@@ -424,87 +424,58 @@ fn parse_allowed_duplicate(entry: &dyn TableLike, file: &Path) -> Result<Allowed
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use tempfile::TempDir;
+
     use super::*;
 
-    fn parse_doc(toml_src: &str) -> toml::Toml {
-        toml_edit::Document::parse(toml_src.to_owned()).expect("valid test TOML")
+    fn temp_project(pyproject: &str) -> TempDir {
+        let dir = TempDir::new().expect("temp project");
+        fs::write(dir.path().join(PROJECT_FILE), pyproject).expect("write pyproject.toml");
+        dir
     }
 
     #[test]
     fn unknown_project_setting_omits_ignored_legacy_keys() {
-        let doc = parse_doc("[tool.xpd]\nunknown = true\n");
-        let table = toml::get(&doc, &PROJECT_TABLE)
-            .and_then(|item| item.as_table_like())
-            .expect("xpd table");
-        let err = style(
-            table,
-            Path::new("pyproject.toml"),
-            &[
-                STYLE,
-                "references",
-                "canonical-apis",
-                UNTANGLE,
-                LANGUAGES,
-                SAFE_NUMERIC,
-            ],
-            &[DOCTOR, RATCHET],
-        )
-        .expect_err("unknown setting must fail");
+        let dir = temp_project("[tool.xpd]\nunknown = true\n");
+        let err = Settings::find(dir.path()).expect_err("unknown setting must fail");
         let message = err.to_string();
-        assert!(message.contains("unknown"), "{message}");
-        assert!(message.contains("style"), "{message}");
-        assert!(message.contains("safe-numeric"), "{message}");
-        assert!(!message.contains("doctor"), "{message}");
-        assert!(!message.contains("ratchet"), "{message}");
+        let body = message
+            .split_once(": ")
+            .map_or(message.as_str(), |(_, rest)| rest);
+        assert!(body.contains("unknown"), "{message}");
+        assert!(body.contains("style"), "{message}");
+        assert!(body.contains("safe-numeric"), "{message}");
+        assert!(!body.contains("doctor"), "{message}");
+        assert!(!body.contains("ratchet"), "{message}");
     }
 
     #[test]
     fn legacy_doctor_and_ratchet_tables_remain_tolerated() {
-        let doc = parse_doc(
+        let dir = temp_project(
             "[tool.xpd]\nstyle = \"strict\"\n[tool.xpd.doctor]\nfoo = 1\n[tool.xpd.ratchet]\nbar = 2\n",
         );
-        let table = toml::get(&doc, &PROJECT_TABLE)
-            .and_then(|item| item.as_table_like())
-            .expect("xpd table");
-        let loaded = style(
-            table,
-            Path::new("pyproject.toml"),
-            &[
-                STYLE,
-                "references",
-                "canonical-apis",
-                UNTANGLE,
-                LANGUAGES,
-                SAFE_NUMERIC,
-            ],
-            &[DOCTOR, RATCHET],
-        )
-        .expect("legacy doctor and ratchet tables must remain accepted");
-        assert_eq!(loaded, Some(Style::Strict));
+        let loaded = Settings::find(dir.path())
+            .expect("legacy doctor and ratchet tables must remain accepted");
+        assert_eq!(loaded.style, Style::Strict);
     }
 
     #[test]
     fn preferred_helpers_rejects_python_keyword_segments() {
-        let valid_doc = parse_doc(
+        let valid_dir = temp_project(
             "[tool.xpd.untangle]\npreferred-helpers = [\"pkg.validators.check_nonempty\"]\n",
         );
-        let valid_table = toml::get(&valid_doc, &PROJECT_TABLE)
-            .and_then(|item| item.as_table_like())
-            .expect("xpd table");
-        let loaded = load_untangle(valid_table, Path::new("pyproject.toml"))
-            .expect("valid dotted Python identifier should load");
+        let loaded =
+            Settings::find(valid_dir.path()).expect("valid dotted Python identifier should load");
         assert_eq!(
-            loaded.preferred_helpers,
+            loaded.untangle.preferred_helpers,
             vec!["pkg.validators.check_nonempty".to_owned()]
         );
 
-        let invalid_doc =
-            parse_doc("[tool.xpd.untangle]\npreferred-helpers = [\"pkg.async.check\"]\n");
-        let invalid_table = toml::get(&invalid_doc, &PROJECT_TABLE)
-            .and_then(|item| item.as_table_like())
-            .expect("xpd table");
+        let invalid_dir =
+            temp_project("[tool.xpd.untangle]\npreferred-helpers = [\"pkg.async.check\"]\n");
         assert!(
-            load_untangle(invalid_table, Path::new("pyproject.toml")).is_err(),
+            Settings::find(invalid_dir.path()).is_err(),
             "Python keyword segment must be rejected"
         );
     }

@@ -554,6 +554,23 @@ fn read_sidecar_code_vectors(
     Ok((dims, aligned))
 }
 
+fn cached_vector<'a>(
+    existing: &BTreeMap<&str, (u64, &'a [u8])>,
+    name: &str,
+    hash: u64,
+) -> Option<&'a [u8]> {
+    let &(stored_hash, vector) = existing.get(name)?;
+    (stored_hash == hash && vector.iter().any(|&v| v != 0)).then_some(vector)
+}
+
+fn push_vector_record(data: &mut Vec<u8>, name: &str, hash: u64, vector: &[u8]) -> Result<()> {
+    data.extend(u16::try_from(name.len())?.to_le_bytes());
+    data.extend(name.as_bytes());
+    data.extend(hash.to_le_bytes());
+    data.extend(vector);
+    Ok(())
+}
+
 /// Removes stale entries from an existing `.code.vectors.bin` table when reindexing without
 /// `--write-vectors`, preserving still-current cached vectors and deleting the file when none
 /// remain.
@@ -570,28 +587,17 @@ pub(crate) fn prune_sidecar_code_vectors(
     let Ok((dims, existing)) = parse_code_vectors_map(&bytes, &label) else {
         return Ok(());
     };
-    let all_fresh = existing.iter().all(|(&name, &(stored_hash, vector))| {
-        sources.get(name).is_some_and(|source| {
-            stored_hash == text_hash(name, source) && vector.iter().any(|&v| v != 0)
-        })
-    });
-    if all_fresh {
-        return Ok(());
-    }
     let mut kept = 0_usize;
     let mut data = code_vectors_header(dims).into_bytes();
     for (name, source) in sources {
         let hash = text_hash(name, source);
-        if let Some(&(stored_hash, vector)) = existing.get(name.as_str())
-            && stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
-            data.extend(u16::try_from(name.len())?.to_le_bytes());
-            data.extend(name.as_bytes());
-            data.extend(hash.to_le_bytes());
-            data.extend(vector);
+        if let Some(vector) = cached_vector(&existing, name, hash) {
+            push_vector_record(&mut data, name, hash, vector)?;
             kept += 1;
         }
+    }
+    if kept == existing.len() {
+        return Ok(());
     }
     if kept == 0 {
         std::fs::remove_file(output_path)
@@ -2079,17 +2085,19 @@ pub(crate) fn write_vectors(path: &Path) -> Result<()> {
     .into_iter();
     let mut data = VECTORS_HEADER.to_vec();
     for (record, vector) in all.iter().zip(stored) {
-        data.extend(u16::try_from(record.name.len())?.to_le_bytes());
-        data.extend(record.name.as_bytes());
-        data.extend(record.text.to_le_bytes());
         if vector.iter().any(|&v| v != 0) {
-            data.extend(vector);
-            continue;
+            push_vector_record(&mut data, record.name, record.text, vector)?;
+        } else {
+            let vector = embedded
+                .next()
+                .context("every missing record was embedded")?;
+            push_vector_record(
+                &mut data,
+                record.name,
+                record.text,
+                &quantize_vector(&vector),
+            )?;
         }
-        let vector = embedded
-            .next()
-            .context("every missing record was embedded")?;
-        data.extend(quantize_vector(&vector));
     }
     eprintln!(
         "xpd: embedded {} records and kept {}",
@@ -2739,10 +2747,7 @@ fn write_vector_table(
     let mut missing: Vec<(&str, &str)> = Vec::new();
     for &(name, text) in pairs {
         let hash = text_hash(name, text);
-        if let Some(&(stored_hash, vector)) = existing.get(name)
-            && stored_hash == hash
-            && vector.iter().any(|&v| v != 0)
-        {
+        if let Some(vector) = cached_vector(existing, name, hash) {
             aligned.push(Some(vector));
         } else {
             aligned.push(None);
@@ -2758,16 +2763,13 @@ fn write_vector_table(
     let mut data = header.to_vec();
     for (&(name, text), cached) in pairs.iter().zip(aligned) {
         let hash = text_hash(name, text);
-        data.extend(u16::try_from(name.len())?.to_le_bytes());
-        data.extend(name.as_bytes());
-        data.extend(hash.to_le_bytes());
         if let Some(vector) = cached {
-            data.extend(vector);
+            push_vector_record(&mut data, name, hash, vector)?;
         } else {
             let vector = embedded
                 .next()
                 .with_context(|| format!("every missing {noun} record was embedded"))?;
-            data.extend(vector);
+            push_vector_record(&mut data, name, hash, &vector)?;
         }
     }
     eprintln!(
@@ -2936,10 +2938,7 @@ mod tests {
         let mut data = code_vectors_header(dims).into_bytes();
         for (name, hash, vec) in rows {
             assert_eq!(vec.len(), dims);
-            data.extend(u16::try_from(name.len()).unwrap().to_le_bytes());
-            data.extend(name.as_bytes());
-            data.extend(hash.to_le_bytes());
-            data.extend(vec);
+            push_vector_record(&mut data, name, *hash, vec).unwrap();
         }
         std::fs::write(path, data).unwrap();
     }
