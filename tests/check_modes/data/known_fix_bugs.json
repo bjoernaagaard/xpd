@@ -417,7 +417,7 @@
     "name": "scipy/legacy-interpolate#1",
     "rule": "scipy/legacy-interpolate",
     "cause": "spline smoothing defaults",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy.interpolate import UnivariateSpline\ndef f(x, y, q):\n    return UnivariateSpline(x, y)(q)\n",
     "buggy": "from scipy.interpolate import UnivariateSpline, make_splrep\ndef f(x, y, q):\n    return make_splrep(x, y)(q)\n",
     "correct": null
@@ -426,7 +426,7 @@
     "name": "scipy/legacy-interpolate#2",
     "rule": "scipy/legacy-interpolate",
     "cause": "spline interface mismatch",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy.interpolate import UnivariateSpline\ndef f(x, y, q):\n    s = UnivariateSpline(x, y, s=0)\n    return s.integral(0, 1)\n",
     "buggy": "from scipy.interpolate import UnivariateSpline, make_splrep\ndef f(x, y, q):\n    s = make_splrep(x, y, s=0)\n    return s.integral(0, 1)\n",
     "correct": null
@@ -435,7 +435,7 @@
     "name": "scipy/legacy-interpolate#3",
     "rule": "scipy/legacy-interpolate",
     "cause": "parenthesized import insertion",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy.interpolate import (interp1d)\ndef f(x, y, q):\n    g = interp1d(x, y)\n    return g(q)\n",
     "buggy": "from scipy.interpolate import (interp1d)\ndef f(x, y, q):\n    g = interp1d(x, y)\n    return g(q)\n",
     "correct": "from scipy.interpolate import (interp1d, make_interp_spline)\ndef f(x, y, q):\n    g = make_interp_spline(x, y, k=1, axis=-1)\n    return g(q)\n"
@@ -444,7 +444,7 @@
     "name": "scipy/legacy-odeint#1",
     "rule": "scipy/legacy-odeint",
     "cause": "expression precedence",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nfrom scipy.integrate import odeint\ndef f(y0, t, k):\n    return odeint(lambda y, t: -k * y, y0, t)\n",
     "buggy": "import numpy as np\nfrom scipy.integrate import odeint, solve_ivp\ndef f(y0, t, k):\n    return solve_ivp(lambda _t, _y: lambda y, t: -k * y(_y, _t), (t[0], t[-1]), np.atleast_1d(y0), t_eval=t).y.T\n",
     "correct": null
@@ -453,7 +453,7 @@
     "name": "scipy/legacy-optimize#1",
     "rule": "scipy/legacy-optimize",
     "cause": "optimizer return contract",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy.optimize import leastsq\ndef f(res, p0):\n    p, ok = leastsq(res, p0)\n    return p\n",
     "buggy": "from scipy.optimize import leastsq, least_squares\ndef f(res, p0):\n    p, ok = least_squares(res, p0).x\n    return p\n",
     "correct": null
@@ -462,7 +462,7 @@
     "name": "scipy/legacy-optimize#2",
     "rule": "scipy/legacy-optimize",
     "cause": "optimizer derivative contract",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy.optimize import fmin_l_bfgs_b\ndef f(fun, x0):\n    x, v, d = fmin_l_bfgs_b(fun, x0)\n    return x\n",
     "buggy": "from scipy.optimize import fmin_l_bfgs_b, minimize\ndef f(fun, x0):\n    x, v, d = minimize(fun, x0, method=\"L-BFGS-B\").x\n    return x\n",
     "correct": null
@@ -471,7 +471,7 @@
     "name": "scipy/solve-in-loop#1",
     "rule": "scipy/solve-in-loop",
     "cause": "hoisting across mutation",
-    "fixed": false,
+    "fixed": true,
     "input": "import numpy as np\nimport scipy.linalg\ndef f(A, bs):\n    out = []\n    for b in bs:\n        np.fill_diagonal(A, b)\n        out.append(scipy.linalg.solve(A, b))\n    return out\n",
     "buggy": "import numpy as np\nimport scipy.linalg\ndef f(A, bs):\n    out = []\n    lu = scipy.linalg.lu_factor(A)\n    for b in bs:\n        np.fill_diagonal(A, b)\n        out.append(scipy.linalg.lu_solve(lu, b))\n    return out\n",
     "correct": null
@@ -480,7 +480,7 @@
     "name": "scipy/stats-in-column-loop#1",
     "rule": "scipy/stats-in-column-loop",
     "cause": "iteration domain lost",
-    "fixed": false,
+    "fixed": true,
     "input": "from scipy import stats\ndef f(A, B):\n    return [stats.ttest_ind(A[:, j], B[:, j]).pvalue for j in range(3)]\n",
     "buggy": "from scipy import stats\ndef f(A, B):\n    return stats.ttest_ind(A, B, axis=0).pvalue.tolist()\n",
     "correct": null

@@ -115,7 +115,10 @@ fn ensure_from_import(
             && !stmt.dfs().any(|c| c.kind() == "comment")
             && !stmt.text().contains('\n')
         {
-            let pos = stmt.range().end;
+            let Some(last) = stmt.field_children("name").last() else {
+                continue;
+            };
+            let pos = last.range().end;
             return ImportPlan::Insert(Replacement {
                 range: pos..pos,
                 text: format!(", {symbol}"),
@@ -2055,6 +2058,14 @@ fn rewrite_univariate_spline(
     if pos.len() != 2 {
         return None;
     }
+    // BSpline is callable, but does not implement the UnivariateSpline API.
+    let parent = call.parent()?;
+    if parent.kind() != "call" || parent.field("function")?.range() != call.range() {
+        return None;
+    }
+    if target == "make_splrep" && find_kw(&kw, "s")?.kind() == "none" {
+        return None;
+    }
     let allowed: &[&str] = if target == "make_splrep" {
         &["w", "k", "s"]
     } else {
@@ -2343,6 +2354,9 @@ pub(super) fn scipy_legacy_odeint(
             return None;
         }
     }
+    if !matches!(pos[0].kind().as_ref(), "identifier" | "attribute") {
+        return None;
+    }
     let func_expr = pos[0].text();
     let y0_expr = pos[1].text();
     let t_expr = pos[2].text();
@@ -2416,6 +2430,19 @@ pub(super) fn scipy_legacy_optimize(
         _ => return None,
     };
     let (pos, kw) = call_args(call)?;
+    // These functions return tuples, whereas the replacement selects .x.
+    if matches!(func_name.as_str(), "leastsq" | "fmin_l_bfgs_b")
+        && call.parent()?.kind() != "expression_statement"
+    {
+        return None;
+    }
+    if func_name == "fmin_l_bfgs_b"
+        && find_kw(&kw, "approx_grad").is_none_or(|v| v.kind() != "true")
+        && find_kw(&kw, "fprime").is_none_or(|v| v.kind() == "none")
+    {
+        // The default objective returns both the value and the gradient.
+        return None;
+    }
     let arg_str = build_optimize_args(&func_name, target_fn, method, &pos, &kw)?;
     let mut edits = Vec::new();
     let root = call.root().root();
@@ -2556,6 +2583,10 @@ pub(super) fn scipy_solve_in_loop(
             )
         })
         .last()?;
+    // Other uses in the loop can mutate or rebind the matrix.
+    if pos[0].kind() != "identifier" || count_identifier_uses(&loop_node, &mat_text) != 1 {
+        return None;
+    }
     let hoist_stmt = statement_around(loop_node)?;
     let indent = indent_of(source, &hoist_stmt)?;
     let lu_var = fresh_name(index, "lu");
@@ -2790,6 +2821,9 @@ fn stats_axis_in_loop(
             is_col_names = true;
             sub_edits.push((node.range(), format!("{val}[{iter_text}]")));
         } else if subs.len() == 2 && subs[0].text() == ":" && subs[1].text() == col_var {
+            if !is_column_range(iter_expr, &val) {
+                return None;
+            }
             sub_edits.push((node.range(), val.into_owned()));
         }
     }
