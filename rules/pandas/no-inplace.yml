@@ -8,9 +8,6 @@ rule:
   has: { field: arguments, has: { matches: inplace-true } }
 constraints:
   OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }, { not: { regex: '\.(cat|str|dt|sparse|plot)$' } }] }
-utils:
-  assignable:
-    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
 rewriters:
   - id: drop-inplace
     rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
@@ -42,9 +39,6 @@ rule:
   has: { field: arguments, has: { matches: inplace-true } }
 constraints:
   OBJ: { all: [{ matches: assignable }, { not: { matches: selection } }, { not: { regex: '\.(cat|str|dt|sparse|plot)$' } }] }
-utils:
-  assignable:
-    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
 rewriters:
   - id: drop-inplace
     rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
@@ -85,9 +79,6 @@ rule:
       - all:
           - has: { field: function, kind: attribute }
           - inside: { kind: assignment, field: right }
-utils:
-  assignable:
-    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
 metadata:
   style: house
   fix: unsafe
@@ -106,9 +97,6 @@ rule:
 constraints:
   BASE: { all: [{ matches: assignable }, { not: { matches: selection } }] }
   ACC: { regex: '^(cat|str|dt|sparse|plot)$' }
-utils:
-  assignable:
-    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
 rewriters:
   - id: drop-inplace
     rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }
@@ -142,9 +130,6 @@ rule:
 constraints:
   OBJ: { kind: identifier }
   M: { regex: ^(rename|drop|dropna|fillna|ffill|bfill|sort_values|sort_index|reset_index|set_index|drop_duplicates|replace|interpolate|clip|where|mask|rename_axis|query)$ }
-utils:
-  assignable:
-    any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }]
 rewriters:
   - id: drop-inplace
     rule: { kind: keyword_argument, has: { field: name, regex: ^inplace$ } }

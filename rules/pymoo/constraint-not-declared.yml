@@ -14,21 +14,6 @@ rule:
           - not: { regex: '\bn_(ieq_)?constr\b' }
           - has: { stopBy: end, matches: keyword-only-init }
           - matches: problem-class
-utils:
-  problem-class:
-    kind: class_definition
-    all:
-      - has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-  keyword-only-init:
-    kind: call
-    all:
-      - has: { field: function, regex: '^super\(\)\.__init__$' }
-      - has: { field: arguments, has: { kind: keyword_argument } }
-      - not: { has: { field: arguments, has: { all: [{ not: { kind: keyword_argument } }, { not: { regex: '^[(),]$' } }] } } }
 metadata:
   since: "0.6"
   fix: unsafe
@@ -55,21 +40,6 @@ rule:
           - not: { regex: '\bn_eq_constr\b' }
           - has: { stopBy: end, matches: keyword-only-init }
           - matches: problem-class
-utils:
-  problem-class:
-    kind: class_definition
-    all:
-      - has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
-  keyword-only-init:
-    kind: call
-    all:
-      - has: { field: function, regex: '^super\(\)\.__init__$' }
-      - has: { field: arguments, has: { kind: keyword_argument } }
-      - not: { has: { field: arguments, has: { all: [{ not: { kind: keyword_argument } }, { not: { regex: '^[(),]$' } }] } } }
 metadata:
   since: "0.6"
   fix: unsafe

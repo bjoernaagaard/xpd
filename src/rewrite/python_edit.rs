@@ -52,7 +52,6 @@ pub(super) fn dedup_replacements(edits: Vec<Replacement>) -> Option<Vec<Replacem
     )
 }
 
-/// Returns all non-comment named children of `node`.
 pub(super) fn non_comment_children<'t>(node: &Node<'t>) -> Vec<Node<'t>> {
     node.named_children()
         .filter(|child| child.kind() != "comment")
@@ -72,23 +71,31 @@ pub(super) fn positional_args<'s, 'n>(items: &'s [Node<'n>]) -> Vec<&'s Node<'n>
         .collect()
 }
 
-/// Splits call arguments strictly, rejecting splats and inline comments inside the argument list.
-pub(super) fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let list = call.field("arguments")?;
-    let mut pos = Vec::new();
-    let mut kw = Vec::new();
-    for arg in list.named_children() {
-        match arg.kind().as_ref() {
-            "list_splat" | "dictionary_splat" | "comment" => return None,
+fn partition_call_items<'t>(
+    items: impl IntoIterator<Item = Node<'t>>,
+    reject_comments: bool,
+) -> Option<SplitArgs<'t>> {
+    let mut positional = Vec::new();
+    let mut kwargs = Vec::new();
+    for item in items {
+        match item.kind().as_ref() {
+            "list_splat" | "dictionary_splat" => return None,
+            "comment" if reject_comments => return None,
+            "comment" => {}
             "keyword_argument" => {
-                let name = arg.field("name")?.text().into_owned();
-                let val = arg.field("value")?;
-                kw.push((name, val));
+                let name = item.field("name")?.text().into_owned();
+                let value = item.field("value")?;
+                kwargs.push((name, value));
             }
-            _ => pos.push(arg),
+            _ => positional.push(item),
         }
     }
-    Some((pos, kw))
+    Some((positional, kwargs))
+}
+
+/// Splits call arguments strictly, rejecting splats and inline comments inside the argument list.
+pub(super) fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
+    partition_call_items(call.field("arguments")?.named_children(), true)
 }
 
 /// Returns all non-comment named children of `call`'s argument list.
@@ -102,21 +109,7 @@ pub(super) fn call_arg_nodes<'t>(call: &Node<'t>) -> Option<Vec<Node<'t>>> {
 
 /// Splits call arguments into positional arguments and `(name, value)` pairs, skipping comments and rejecting splats.
 pub(super) fn split_call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let items = call_arg_nodes(call)?;
-    let mut positional = Vec::new();
-    let mut kwargs = Vec::new();
-    for item in items {
-        match item.kind().as_ref() {
-            "list_splat" | "dictionary_splat" => return None,
-            "keyword_argument" => {
-                let name = item.field("name")?.text().into_owned();
-                let value = item.field("value")?;
-                kwargs.push((name, value));
-            }
-            _ => positional.push(item),
-        }
-    }
-    Some((positional, kwargs))
+    partition_call_items(call_arg_nodes(call)?, false)
 }
 
 /// Finds a keyword argument value by name in a parsed keyword argument list.
@@ -233,7 +226,11 @@ pub(super) fn full_stmt_removal_range(source: &str, stmt: &Node<'_>) -> Option<R
         return None;
     }
     let line_end = line_end_after(stmt, source)?;
-    let end = if source.as_bytes().get(line_end) == Some(&b'\n') {
+    let end = if source.as_bytes().get(line_end) == Some(&b'\r')
+        && source.as_bytes().get(line_end + 1) == Some(&b'\n')
+    {
+        line_end + 2
+    } else if source.as_bytes().get(line_end) == Some(&b'\n') {
         line_end + 1
     } else {
         line_end
@@ -393,28 +390,37 @@ pub(super) fn indent_block_text(text: &str) -> String {
         .join("\n")
 }
 
-/// Checks whether `ident` stands in a non-variable position such as an attribute or keyword name.
-pub(super) fn is_non_var_identifier(ident: &Node<'_>) -> bool {
+fn is_attr_or_kwarg_name(ident: &Node<'_>) -> bool {
     let Some(parent) = ident.parent() else {
         return false;
     };
     match parent.kind().as_ref() {
         "attribute" => parent
             .field("attribute")
-            .is_some_and(|attr| attr.range() == ident.range()),
+            .is_some_and(|attr| attr.node_id() == ident.node_id()),
         "keyword_argument" => parent
             .field("name")
-            .is_some_and(|name| name.range() == ident.range()),
-        "dotted_name" => {
-            parent.parent().is_some_and(|grand| {
-                matches!(
-                    grand.kind().as_ref(),
-                    "aliased_import" | "import_statement" | "import_from_statement"
-                )
-            }) && !is_bound(ident)
-        }
+            .is_some_and(|name| name.node_id() == ident.node_id()),
         _ => false,
     }
+}
+
+/// Checks whether `ident` stands in a non-variable position such as an attribute or keyword name.
+pub(super) fn is_non_var_identifier(ident: &Node<'_>) -> bool {
+    if is_attr_or_kwarg_name(ident) {
+        return true;
+    }
+    let Some(parent) = ident.parent() else {
+        return false;
+    };
+    parent.kind() == "dotted_name"
+        && parent.parent().is_some_and(|grand| {
+            matches!(
+                grand.kind().as_ref(),
+                "aliased_import" | "import_statement" | "import_from_statement"
+            )
+        })
+        && !is_bound(ident)
 }
 
 /// Returns whether `node` lies inside an expression that evaluates conditionally or repeatedly inside `stmt`.
@@ -443,24 +449,6 @@ pub(super) fn single_body_stmt<'t>(body: &Node<'t>) -> Option<Node<'t>> {
         return None;
     }
     Some(first)
-}
-
-/// Returns the byte range covering the entire line(s) of `stmt`, including any trailing newline.
-pub(super) fn stmt_line_range(stmt: &Node<'_>, source: &str) -> Range<usize> {
-    let start = source[..stmt.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let mut end = stmt.range().end;
-    if let Some(rest) = source.get(end..) {
-        let line_tail = rest.split('\n').next().unwrap_or("");
-        if line_tail.trim().is_empty() || line_tail.trim_start().starts_with('#') {
-            end += line_tail.len();
-            if source.as_bytes().get(end) == Some(&b'\n') {
-                end += 1;
-            }
-        }
-    }
-    start..end
 }
 
 /// Returns the end byte offset of `node`'s line when trailing text is blank or a comment.
@@ -561,27 +549,7 @@ pub(super) fn loop_has_control_escape(loop_node: &Node<'_>) -> bool {
 
 /// Whether `node` is a value-level identifier reference to `name` (not an attribute or kwarg key).
 pub(super) fn is_identifier_use(node: &Node<'_>, name: &str) -> bool {
-    if !is_identifier_named(node, name) {
-        return false;
-    }
-    let Some(parent) = node.parent() else {
-        return true;
-    };
-    if parent.kind() == "attribute"
-        && parent
-            .field("attribute")
-            .is_some_and(|a| a.node_id() == node.node_id())
-    {
-        return false;
-    }
-    if parent.kind() == "keyword_argument"
-        && parent
-            .field("name")
-            .is_some_and(|k| k.node_id() == node.node_id())
-    {
-        return false;
-    }
-    true
+    is_identifier_named(node, name) && !is_attr_or_kwarg_name(node)
 }
 
 /// Counts value-level identifier references to `name` under `root`.
@@ -913,4 +881,336 @@ pub(super) fn rename_import_alias(
         }
     }
     validate_edits(edits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::parse;
+
+    fn apply_edits(source: &str, edits: Vec<Replacement>) -> String {
+        let sorted = validate_edits(edits).expect("valid non-overlapping edits");
+        let refs: Vec<&Replacement> = sorted.iter().collect();
+        crate::text_edit::splice(source, &refs)
+    }
+
+    fn find_stmt_by_text<'t>(root: &'t crate::syntax::Root, text: &str) -> Node<'t> {
+        root.root()
+            .dfs()
+            .find(|n| {
+                matches!(n.kind().as_ref(), "expression_statement" | "for_statement")
+                    && n.text() == text
+            })
+            .unwrap_or_else(|| panic!("statement not found: {text}"))
+    }
+
+    #[test]
+    fn full_stmt_removal_range_handles_own_line_and_rejects_same_line_neighbors() {
+        let own_line = "def f():\n    a = 1  # keep\n    b = 2\n";
+        let root = parse(own_line);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        let range = full_stmt_removal_range(own_line, &stmt).expect("own line removable");
+        let mut after = own_line.to_owned();
+        after.replace_range(range, "");
+        assert_eq!(after, "def f():\n    b = 2\n");
+
+        let crlf = "def f():\r\n    a = 1\r\n    b = 2\r\n";
+        let root = parse(crlf);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        let range = full_stmt_removal_range(crlf, &stmt).expect("crlf line removable");
+        let mut after = crlf.to_owned();
+        after.replace_range(range, "");
+        assert_eq!(after, "def f():\r\n    b = 2\r\n");
+
+        let before_neighbor =
+            "def f():\n    total += 1; rng = np.random.default_rng()\n    return rng\n";
+        let root = parse(before_neighbor);
+        let stmt = find_stmt_by_text(&root, "rng = np.random.default_rng()");
+        assert_eq!(full_stmt_removal_range(before_neighbor, &stmt), None);
+
+        let after_neighbor =
+            "def f():\n    rng = np.random.default_rng(); total += 1\n    return rng\n";
+        let root = parse(after_neighbor);
+        let stmt = find_stmt_by_text(&root, "rng = np.random.default_rng()");
+        assert_eq!(full_stmt_removal_range(after_neighbor, &stmt), None);
+
+        let trailing_semi = "def f():\n    a = 1;\n    b = 2\n";
+        let root = parse(trailing_semi);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        assert_eq!(full_stmt_removal_range(trailing_semi, &stmt), None);
+
+        let multiline_before = "def f():\n    x = 1; a = (\n        2\n    )\n    return a\n";
+        let root = parse(multiline_before);
+        let stmt = find_stmt_by_text(&root, "a = (\n        2\n    )");
+        assert_eq!(full_stmt_removal_range(multiline_before, &stmt), None);
+
+        let multiline_after = "def f():\n    a = (\n        2\n    ); y = 3\n    return a\n";
+        let root = parse(multiline_after);
+        let stmt = find_stmt_by_text(&root, "a = (\n        2\n    )");
+        assert_eq!(full_stmt_removal_range(multiline_after, &stmt), None);
+    }
+
+    #[test]
+    fn delete_full_line_rejects_same_line_neighbors() {
+        let before_neighbor = "x = 1; y = 2\n";
+        let root = parse(before_neighbor);
+        let stmt = find_stmt_by_text(&root, "y = 2");
+        assert!(delete_full_line(&stmt, before_neighbor).is_none());
+
+        let after_neighbor = "x = 1; y = 2\n";
+        let root = parse(after_neighbor);
+        let stmt = find_stmt_by_text(&root, "x = 1");
+        assert!(delete_full_line(&stmt, after_neighbor).is_none());
+    }
+
+    #[test]
+    fn numpy_rng_in_loop_preserves_same_line_neighbors() {
+        let with_before = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        total += 1; rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return total, out\n";
+        let root = parse(with_before);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_before, &index).is_none());
+
+        let with_after = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng(); total += 1\n        out[i] = rng.normal()\n    return total, out\n";
+        let root = parse(with_after);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_after, &index).is_none());
+
+        let own_line = "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return out\n";
+        let root = parse(own_line);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        let edits = super::super::array_fixes::numpy_rng_in_loop(&call, own_line, &index)
+            .expect("own-line rng hoist");
+        let rewritten = apply_edits(own_line, edits);
+        assert_eq!(
+            rewritten,
+            "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    rng = np.random.default_rng()\n    for i in range(n):\n        out[i] = rng.normal()\n    return out\n"
+        );
+    }
+
+    #[test]
+    fn pandas_assign_echo_keywords_preserves_same_line_neighbors() {
+        let with_before = "import pandas as pd\ndef f(df, x):\n    x = 1; a = x + 1\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(with_before);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        assert!(
+            super::super::pandas_fixes::pandas_assign_echo_keywords(&call, with_before).is_none()
+        );
+
+        let shared_pair = "import pandas as pd\ndef f(df, x):\n    a = x + 1; b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(shared_pair);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        assert!(
+            super::super::pandas_fixes::pandas_assign_echo_keywords(&call, shared_pair).is_none()
+        );
+
+        let with_after = "import pandas as pd\ndef f(df, x):\n    a = x + 1; y = 2\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(with_after);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        let edits = super::super::pandas_fixes::pandas_assign_echo_keywords(&call, with_after)
+            .expect("unrelated trailing stmt keeps a untouched");
+        let rewritten = apply_edits(with_after, edits);
+        assert_eq!(
+            rewritten,
+            "import pandas as pd\ndef f(df, x):\n    a = x + 1; y = 2\n    return df.assign(a=a, b=x + 2, c=x + 3)\n"
+        );
+
+        let own_line = "import pandas as pd\ndef f(df, x):\n    a = x + 1\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(own_line);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        let edits = super::super::pandas_fixes::pandas_assign_echo_keywords(&call, own_line)
+            .expect("own-line assign inline");
+        let rewritten = apply_edits(own_line, edits);
+        assert_eq!(
+            rewritten,
+            "import pandas as pd\ndef f(df, x):\n    return df.assign(a=x + 1, b=x + 2, c=x + 3)\n"
+        );
+    }
+
+    #[test]
+    fn pandas_column_loop_to_long_preserves_same_line_neighbors() {
+        let with_before = "import pandas as pd\ndef f(df):\n    x = 1; parts = []\n    for c in ['a', 'b']:\n        parts.append(pd.DataFrame({'col': c, 'val': df[c]}))\n    return pd.concat(parts, ignore_index=True)\n";
+        let root = parse(with_before);
+        let loop_match = root
+            .root()
+            .find("for c in ['a', 'b']:\n        parts.append(pd.DataFrame({'col': c, 'val': df[c]}))")
+            .expect("loop match");
+        assert!(
+            super::super::pandas_fixes::pandas_column_loop_to_long(&loop_match, with_before)
+                .is_none()
+        );
+
+        let comp_same_line_after = "import pandas as pd\ndef f(df):\n    parts = [pd.DataFrame({'col': c, 'val': df[c]}) for c in ['a', 'b']]; out = pd.concat(parts, ignore_index=True)\n    return out\n";
+        let root = parse(comp_same_line_after);
+        let comp_match = root
+            .root()
+            .find("[pd.DataFrame({'col': c, 'val': df[c]}) for c in ['a', 'b']]")
+            .expect("comp match");
+        assert!(
+            super::super::pandas_fixes::pandas_column_loop_to_long(
+                &comp_match,
+                comp_same_line_after
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn call_args_and_split_call_args_preserve_comment_and_generator_policies() {
+        let commented = "f(\n    a,\n    # note\n    b=1,\n)\n";
+        let root = parse(commented);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call node");
+        assert!(call_args(&call).is_none());
+        let (pos, kw) = split_call_args(&call).expect("split_call_args skips comments");
+        assert_eq!(pos.len(), 1);
+        assert_eq!(kw.len(), 1);
+        assert_eq!(kw[0].0, "b");
+
+        let generator_call = "sum(x for x in xs)\n";
+        let root = parse(generator_call);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call node");
+        assert!(call_args(&call).is_some());
+        assert!(split_call_args(&call).is_none());
+    }
+
+    #[test]
+    fn identifier_role_helpers_keep_dotted_import_distinction() {
+        let src = "import pkg.foo as bar\nx = obj.foo + f(foo=foo)\n";
+        let root = parse(src);
+        let foos: Vec<Node<'_>> = root
+            .root()
+            .dfs()
+            .filter(|n| n.kind() == "identifier" && n.text() == "foo")
+            .collect();
+        assert_eq!(foos.len(), 4);
+        assert!(is_non_var_identifier(&foos[0]));
+        assert!(is_identifier_use(&foos[0], "foo"));
+        assert!(is_non_var_identifier(&foos[1]));
+        assert!(!is_identifier_use(&foos[1], "foo"));
+        assert!(is_non_var_identifier(&foos[2]));
+        assert!(!is_identifier_use(&foos[2], "foo"));
+        assert!(!is_non_var_identifier(&foos[3]));
+        assert!(is_identifier_use(&foos[3], "foo"));
+    }
+
+    #[test]
+    fn insert_parameter_handles_empty_trailing_comma_and_typed_kwargs() {
+        for (src, decl, expected) in [
+            (
+                "def f():\n    pass\n",
+                "random_state=None",
+                "def f(random_state=None):\n    pass\n",
+            ),
+            (
+                "def f(a,):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None):\n    pass\n",
+            ),
+            (
+                "def f(a, **kwargs):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None, **kwargs):\n    pass\n",
+            ),
+            (
+                "def f(a, **kwargs: object):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None, **kwargs: object):\n    pass\n",
+            ),
+        ] {
+            let root = parse(src);
+            let func = root
+                .root()
+                .dfs()
+                .find(|n| n.kind() == "function_definition")
+                .expect("def");
+            let edit =
+                super::super::rng_migrate::insert_parameter(&func, src, decl).expect("insert edit");
+            assert_eq!(apply_edits(src, vec![edit]), expected);
+        }
+    }
+
+    #[test]
+    fn shap_linear_masker_and_wrap_prefit_preserve_rewrites() {
+        let shap_kw =
+            "shap.LinearExplainer(model, masker=X, feature_perturbation='interventional')\n";
+        let root = parse(shap_kw);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        let edits = super::super::ml_fixes::shap_linear_masker(&call, shap_kw).expect("shap edits");
+        assert_eq!(
+            apply_edits(shap_kw, edits),
+            "shap.LinearExplainer(model, masker=shap.maskers.Independent(X))\n"
+        );
+
+        let shap_pos = "shap.LinearExplainer(model, X, feature_dependence='independent')\n";
+        let root = parse(shap_pos);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        let edits =
+            super::super::ml_fixes::shap_linear_masker(&call, shap_pos).expect("shap pos edits");
+        assert_eq!(
+            apply_edits(shap_pos, edits),
+            "shap.LinearExplainer(model, shap.maskers.Independent(X))\n"
+        );
+
+        let shap_splat =
+            "shap.LinearExplainer(model, *args, feature_perturbation='interventional')\n";
+        let root = parse(shap_splat);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        assert!(super::super::ml_fixes::shap_linear_masker(&call, shap_splat).is_none());
+
+        let cv_src = "cross_val_score(clf, scaler.fit_transform(X), y)\n";
+        let root = parse(cv_src);
+        let inner = root
+            .root()
+            .find("scaler.fit_transform(X)")
+            .expect("inner call");
+        let edits =
+            super::super::ml_fixes::wrap_prefit_in_pipeline(&inner, cv_src).expect("cv edits");
+        assert_eq!(
+            apply_edits(cv_src, edits),
+            "cross_val_score(make_pipeline(scaler, clf), X, y)\n"
+        );
+    }
 }

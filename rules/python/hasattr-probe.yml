@@ -5,7 +5,10 @@ message: Branching on hasattr($OBJ, $STR) between two attributes keeps a legacy 
 rule:
   pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
 constraints:
-  STR: { kind: string }
+  STR:
+    kind: string
+    not: { has: { any: [{ kind: interpolation }, { kind: escape_sequence }] } }
+    has: { kind: string_content, pattern: $A1 }
 fix: $OBJ.$A1
 metadata: { style: house, fix: unsafe }
 ---
@@ -19,7 +22,19 @@ rule:
   not:
     inside:
       kind: conditional_expression
-      pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
+      all:
+        - pattern: $OBJ.$A1 if hasattr($OBJ, $STR) else $OBJ.$A2
+        - has:
+            kind: call
+            all:
+              - has: { field: function, regex: '^hasattr$' }
+              - has:
+                  field: arguments
+                  has:
+                    kind: string
+                    pattern: $STR
+                    not: { has: { any: [{ kind: interpolation }, { kind: escape_sequence }] } }
+                    has: { kind: string_content, pattern: $A1 }
 constraints:
   STR: { kind: string }
 metadata:

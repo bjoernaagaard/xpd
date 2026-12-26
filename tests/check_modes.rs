@@ -11,10 +11,20 @@ mod duplicates;
 mod hardening;
 #[path = "check_modes/namedtuple.rs"]
 mod namedtuple;
+#[path = "check_modes/numpy_rules.rs"]
+mod numpy_rules;
+#[path = "check_modes/pandas_rules.rs"]
+mod pandas_rules;
+#[path = "check_modes/python_rules.rs"]
+mod python_rules;
 #[path = "check_modes/reference_surnames.rs"]
 mod reference_surnames;
 #[path = "check_modes/shallow_forwarders.rs"]
 mod shallow_forwarders;
+#[path = "check_modes/sklearn_rules.rs"]
+mod sklearn_rules;
+#[path = "check_modes/specialist_packs.rs"]
+mod specialist_packs;
 #[path = "check_modes/wayfinder.rs"]
 mod wayfinder;
 #[path = "check_modes/workspace.rs"]
@@ -361,14 +371,13 @@ fn zero_dead_zone() {
             count += 1;
         }
     }
-    if count > 0 {
-        assert!(
-            plans(root, "samples", "optimize")["total_plans"]
-                .as_u64()
-                .unwrap()
-                >= count
-        );
-    }
+    assert!(count > 0, "expected plan-only optimize issues in samples");
+    assert!(
+        plans(root, "samples", "optimize")["total_plans"]
+            .as_u64()
+            .unwrap()
+            >= count
+    );
 }
 
 #[test]

@@ -612,16 +612,7 @@ version = "0.1.0"
         "--rule",
         DUPLICATE,
     ];
-    let data = check(
-        root,
-        &[
-            "src/demo",
-            "--rule",
-            "untangle/inline-exported-expression",
-            "--rule",
-            DUPLICATE,
-        ],
-    );
+    let data = report(xpd(root).args(["check", "src/demo"]).args(rules), &[0, 1]);
     assert!(rows(&data, "issues").is_empty(), "{data}");
     report(
         xpd(root)

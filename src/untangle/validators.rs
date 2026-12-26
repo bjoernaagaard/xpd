@@ -31,13 +31,31 @@ pub(crate) enum Argument {
     Named(String),
 }
 
+/// A call target that may resolve to a project validator function.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum CalleeTarget {
+    Bare(String),
+    Imported {
+        relative: usize,
+        module: String,
+        name: String,
+    },
+}
+
+/// A `from <module> import *` directive in scope for a validator.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct StarImport {
+    relative: usize,
+    module: String,
+}
+
 /// What one function checks about one parameter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Checked {
     param: String,
     line: usize,
     guards: BTreeSet<String>,
-    calls: Vec<(String, Argument)>,
+    calls: Vec<(CalleeTarget, Argument)>,
 }
 
 /// The checks of one function or method.
@@ -48,6 +66,8 @@ pub(crate) struct Validator {
     module_level: bool,
     params: Vec<String>,
     checked: Vec<Checked>,
+    #[serde(default)]
+    star_imports: Vec<StarImport>,
 }
 
 /// One function that repeats a preferred helper.
@@ -59,14 +79,204 @@ pub(crate) struct ValidatorCopy {
     pub(crate) message: String,
 }
 
+enum ImportBinding {
+    Module {
+        relative: usize,
+        module: String,
+    },
+    Symbol {
+        relative: usize,
+        module: String,
+        name: String,
+    },
+}
+
+impl ImportBinding {
+    fn as_symbol_target(&self) -> Option<CalleeTarget> {
+        match self {
+            Self::Symbol {
+                relative,
+                module,
+                name,
+            } => Some(CalleeTarget::Imported {
+                relative: *relative,
+                module: module.clone(),
+                name: name.clone(),
+            }),
+            Self::Module { .. } => None,
+        }
+    }
+}
+
+struct FileScope {
+    imports: BTreeMap<String, ImportBinding>,
+    star_imports: Vec<StarImport>,
+    non_validator_globals: BTreeSet<String>,
+}
+
+fn join_dotted(prefix: &str, suffix: &str) -> String {
+    if prefix.is_empty() {
+        suffix.to_owned()
+    } else if suffix.is_empty() {
+        prefix.to_owned()
+    } else {
+        format!("{prefix}.{suffix}")
+    }
+}
+
+fn parse_from_module(stmt: &Node<'_>) -> Option<(usize, String)> {
+    let module = stmt.field("module_name")?;
+    if module.kind() != "relative_import" {
+        return Some((0, module.text().into_owned()));
+    }
+    let dots = module.child(0).map_or(1, |prefix| prefix.text().len());
+    let named = module
+        .children()
+        .find(|child| child.kind() == "dotted_name")
+        .map_or_else(String::new, |node| node.text().into_owned());
+    Some((dots, named))
+}
+
+fn record_import_stmt(
+    stmt: &Node<'_>,
+    imports: &mut BTreeMap<String, ImportBinding>,
+    star_imports: &mut Vec<StarImport>,
+) {
+    match &*stmt.kind() {
+        "import_statement" => {
+            for item in stmt.field_children("name") {
+                if item.kind() == "aliased_import" {
+                    if let (Some(orig), Some(alias)) = (item.field("name"), item.field("alias")) {
+                        imports.insert(
+                            alias.text().into_owned(),
+                            ImportBinding::Module {
+                                relative: 0,
+                                module: orig.text().into_owned(),
+                            },
+                        );
+                    }
+                } else {
+                    let full = item.text();
+                    if let Some(root) = full.split('.').next()
+                        && !root.is_empty()
+                    {
+                        imports.insert(
+                            root.to_owned(),
+                            ImportBinding::Module {
+                                relative: 0,
+                                module: root.to_owned(),
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        "import_from_statement" => {
+            let Some((relative, module)) = parse_from_module(stmt) else {
+                return;
+            };
+            if stmt
+                .children()
+                .any(|child| child.kind() == "wildcard_import")
+            {
+                star_imports.push(StarImport { relative, module });
+                return;
+            }
+            for item in stmt.field_children("name") {
+                let (orig, bound) = if item.kind() == "aliased_import" {
+                    let Some(orig) = item.field("name") else {
+                        continue;
+                    };
+                    let Some(alias) = item.field("alias") else {
+                        continue;
+                    };
+                    (orig.text().into_owned(), alias.text().into_owned())
+                } else {
+                    let text = item.text().into_owned();
+                    (text.clone(), text)
+                };
+                imports.insert(
+                    bound,
+                    ImportBinding::Symbol {
+                        relative,
+                        module: module.clone(),
+                        name: orig,
+                    },
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_file_scope_block(block: &Node<'_>, scope: &mut FileScope) {
+    for child in block.named_children() {
+        let unwrapped = definition(child);
+        match &*unwrapped.kind() {
+            "import_statement" | "import_from_statement" => {
+                record_import_stmt(&unwrapped, &mut scope.imports, &mut scope.star_imports);
+            }
+            "class_definition" => {
+                if let Some(name) = unwrapped.field("name") {
+                    scope.non_validator_globals.insert(name.text().into_owned());
+                }
+            }
+            "expression_statement" => {
+                for expr in unwrapped.named_children() {
+                    if expr.kind() == "assignment"
+                        && let Some(left) = expr.field("left")
+                        && left.kind() == "identifier"
+                    {
+                        scope.non_validator_globals.insert(left.text().into_owned());
+                    }
+                }
+            }
+            "if_statement" => {
+                if let Some(consequence) = unwrapped.field("consequence") {
+                    collect_file_scope_block(&consequence, scope);
+                }
+                for clause in unwrapped.named_children() {
+                    if matches!(&*clause.kind(), "elif_clause" | "else_clause")
+                        && let Some(body) =
+                            clause.field("consequence").or_else(|| clause.field("body"))
+                    {
+                        collect_file_scope_block(&body, scope);
+                    }
+                }
+            }
+            "try_statement" | "with_statement" => {
+                if let Some(body) = unwrapped.field("body") {
+                    collect_file_scope_block(&body, scope);
+                }
+                for clause in unwrapped.named_children() {
+                    if matches!(
+                        &*clause.kind(),
+                        "except_clause" | "else_clause" | "finally_clause"
+                    ) && let Some(body) = clause.named_children().find(|n| n.kind() == "block")
+                    {
+                        collect_file_scope_block(&body, scope);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The validators of one parsed Python file: its module-level functions and the methods of its
 /// module-level classes that check a parameter or pass it on.
 pub(crate) fn validators(root: &Node<'_>) -> Vec<Validator> {
+    let mut scope = FileScope {
+        imports: BTreeMap::new(),
+        star_imports: Vec::new(),
+        non_validator_globals: BTreeSet::new(),
+    };
+    collect_file_scope_block(root, &mut scope);
     let mut found = Vec::new();
     for child in root.named_children() {
         let child = definition(child);
         match &*child.kind() {
-            "function_definition" => found.extend(validator(&child, None)),
+            "function_definition" => found.extend(validator(&child, None, &scope)),
             "class_definition" => {
                 let Some(class) = child.field("name").map(|n| n.text().into_owned()) else {
                     continue;
@@ -77,7 +287,7 @@ pub(crate) fn validators(root: &Node<'_>) -> Vec<Validator> {
                 for member in body.named_children() {
                     let member = definition(member);
                     if member.kind() == "function_definition" {
-                        found.extend(validator(&member, Some(&class)));
+                        found.extend(validator(&member, Some(&class), &scope));
                     }
                 }
             }
@@ -97,20 +307,28 @@ fn definition(node: Node<'_>) -> Node<'_> {
 }
 
 /// The values a function follows, each the parameter it came from.
-struct Walk {
+struct Walk<'s> {
+    file: &'s FileScope,
     names: BTreeMap<String, usize>,
+    local_bindings: BTreeSet<String>,
+    local_imports: BTreeMap<String, ImportBinding>,
+    local_star_imports: Vec<StarImport>,
     checked: Vec<Checked>,
 }
 
-fn validator(function: &Node<'_>, class: Option<&str>) -> Option<Validator> {
+fn validator(function: &Node<'_>, class: Option<&str>, file: &FileScope) -> Option<Validator> {
     let name = function.field("name")?.text().into_owned();
     let params = parameter_names(function);
     let mut walk = Walk {
+        file,
         names: params
             .iter()
             .enumerate()
             .map(|(at, p)| (p.clone(), at))
             .collect(),
+        local_bindings: params.iter().cloned().collect(),
+        local_imports: BTreeMap::new(),
+        local_star_imports: Vec::new(),
         checked: params
             .iter()
             .map(|p| Checked {
@@ -127,6 +345,8 @@ fn validator(function: &Node<'_>, class: Option<&str>) -> Option<Validator> {
         .into_iter()
         .filter(|c| !c.guards.is_empty() || !c.calls.is_empty())
         .collect();
+    let mut star_imports = file.star_imports.clone();
+    star_imports.extend(walk.local_star_imports);
     (!checked.is_empty()).then(|| Validator {
         name: match class {
             Some(class) => format!("{class}.{name}"),
@@ -135,23 +355,91 @@ fn validator(function: &Node<'_>, class: Option<&str>) -> Option<Validator> {
         module_level: class.is_none(),
         params,
         checked,
+        star_imports,
     })
 }
 
-/// The last dotted segment of a callee, such as `asarray` for `np.asarray`.
-fn callee_name(call: &Node<'_>) -> Option<String> {
-    let function = call.field("function")?;
-    match &*function.kind() {
-        "identifier" => Some(function.text().into_owned()),
-        "attribute" => function.field("attribute").map(|a| a.text().into_owned()),
+fn is_conversion(call: &Node<'_>) -> bool {
+    let Some(function) = call.field("function") else {
+        return false;
+    };
+    let leaf = match &*function.kind() {
+        "identifier" => Some(function.text()),
+        "attribute" => function.field("attribute").map(|a| a.text()),
+        _ => None,
+    };
+    leaf.is_some_and(|name| CONVERSIONS.contains(&name.as_ref()))
+}
+
+fn dotted_identifier_chain(node: &Node<'_>) -> Option<Vec<String>> {
+    match &*node.kind() {
+        "identifier" => Some(vec![node.text().into_owned()]),
+        "attribute" => {
+            let mut parts = dotted_identifier_chain(&node.field("object")?)?;
+            parts.push(node.field("attribute")?.text().into_owned());
+            Some(parts)
+        }
         _ => None,
     }
 }
 
-impl Walk {
+impl Walk<'_> {
     fn line(&mut self, at: usize, node: &Node<'_>) {
         if self.checked[at].line == 0 {
             self.checked[at].line = node.start_pos().line() + 1;
+        }
+    }
+
+    fn resolve_callee(&self, call: &Node<'_>) -> Option<CalleeTarget> {
+        let function = call.field("function")?;
+        match &*function.kind() {
+            "identifier" => {
+                let name = function.text();
+                if let Some(binding) = self.local_imports.get(name.as_ref()) {
+                    return binding.as_symbol_target();
+                }
+                if self.local_bindings.contains(name.as_ref()) {
+                    return None;
+                }
+                if let Some(binding) = self.file.imports.get(name.as_ref()) {
+                    return binding.as_symbol_target();
+                }
+                if self.file.non_validator_globals.contains(name.as_ref())
+                    || xpd_facts::is_builtin(name.as_ref())
+                {
+                    return None;
+                }
+                Some(CalleeTarget::Bare(name.into_owned()))
+            }
+            "attribute" => {
+                let parts = dotted_identifier_chain(&function)?;
+                let (attr, receiver) = parts.split_last()?;
+                let (head, tail) = receiver.split_first()?;
+                let binding = if let Some(local) = self.local_imports.get(head.as_str()) {
+                    local
+                } else if self.local_bindings.contains(head.as_str()) {
+                    return None;
+                } else {
+                    self.file.imports.get(head.as_str())?
+                };
+                let (relative, mut module) = match binding {
+                    ImportBinding::Module { relative, module } => (*relative, module.clone()),
+                    ImportBinding::Symbol {
+                        relative,
+                        module,
+                        name,
+                    } => (*relative, join_dotted(module, name)),
+                };
+                for segment in tail {
+                    module = join_dotted(&module, segment);
+                }
+                Some(CalleeTarget::Imported {
+                    relative,
+                    module,
+                    name: attr.clone(),
+                })
+            }
+            _ => None,
         }
     }
 
@@ -195,18 +483,19 @@ impl Walk {
     /// Records the calls `call` makes with a followed value, returning the value a conversion
     /// or a checking call of it yields.
     fn call(&mut self, call: &Node<'_>) -> Option<usize> {
-        let name = callee_name(call)?;
         let passed = self.passed(call);
         let (&(first, _), _) = passed.split_first()?;
-        if CONVERSIONS.contains(&name.as_str()) {
+        if is_conversion(call) {
             return passed
                 .iter()
                 .find(|(_, a)| *a == Argument::At(0))
                 .map(|(at, _)| *at);
         }
-        for (at, argument) in passed {
-            self.line(at, call);
-            self.checked[at].calls.push((name.clone(), argument));
+        if let Some(target) = self.resolve_callee(call) {
+            for (at, argument) in passed {
+                self.line(at, call);
+                self.checked[at].calls.push((target.clone(), argument));
+            }
         }
         Some(first)
     }
@@ -219,6 +508,21 @@ impl Walk {
 
     fn statement(&mut self, statement: &Node<'_>) {
         match &*statement.kind() {
+            "import_statement" | "import_from_statement" => {
+                record_import_stmt(
+                    statement,
+                    &mut self.local_imports,
+                    &mut self.local_star_imports,
+                );
+            }
+            "function_definition" | "class_definition" | "decorated_definition" => {
+                let inner = definition(statement.clone());
+                if let Some(name) = inner.field("name") {
+                    let bound = name.text().into_owned();
+                    self.local_imports.remove(&bound);
+                    self.local_bindings.insert(bound);
+                }
+            }
             "expression_statement" => {
                 for expression in statement.named_children() {
                     self.expression(&expression);
@@ -263,6 +567,8 @@ impl Walk {
                 };
                 if left.kind() == "identifier" {
                     let name = left.text().into_owned();
+                    self.local_imports.remove(&name);
+                    self.local_bindings.insert(name.clone());
                     match value {
                         Some(at) => {
                             self.line(at, &left);
@@ -408,27 +714,108 @@ fn canonical_form(form: Form) -> Form {
 /// A validator with the module that defines it.
 struct Entry<'v> {
     module: Option<&'v str>,
+    is_init: bool,
     validator: &'v Validator,
 }
 
 /// The guards one value of one validator meets, following its calls, and the module-level
 /// functions those calls reach.
-struct Signature {
+struct Signature<'v> {
     guards: BTreeSet<String>,
-    reaches: BTreeSet<String>,
+    reaches: BTreeSet<(Option<&'v str>, &'v str)>,
 }
 
 struct Resolver<'v> {
     by_name: BTreeMap<&'v str, Vec<Entry<'v>>>,
 }
 
+fn is_init_path(path: &str) -> bool {
+    std::path::Path::new(path)
+        .file_name()
+        .is_some_and(|name| name == "__init__.py")
+}
+
+fn resolve_module_spec(
+    caller_module: Option<&str>,
+    caller_is_init: bool,
+    relative: usize,
+    module: &str,
+) -> Option<String> {
+    if relative == 0 {
+        return (!module.is_empty()).then(|| module.to_owned());
+    }
+    let caller = caller_module?;
+    let mut parts: Vec<&str> = caller.split('.').collect();
+    let pop_count = if caller_is_init {
+        relative.saturating_sub(1)
+    } else {
+        relative
+    };
+    if pop_count > parts.len() {
+        return None;
+    }
+    parts.truncate(parts.len() - pop_count);
+    let base = parts.join(".");
+    let joined = join_dotted(&base, module);
+    (!joined.is_empty()).then_some(joined)
+}
+
+fn match_module_entries<'a, 'v>(
+    entries: &'a [Entry<'v>],
+    target_module: &str,
+) -> Option<&'a Entry<'v>> {
+    if let Some(exact) = entries.iter().find(|e| e.module == Some(target_module)) {
+        return Some(exact);
+    }
+    let prefix = format!("{target_module}.");
+    let mut matches = entries
+        .iter()
+        .filter(|e| e.module.is_some_and(|m| m.starts_with(&prefix)));
+    let first = matches.next()?;
+    matches.next().is_none().then_some(first)
+}
+
 impl<'v> Resolver<'v> {
-    fn callee(&self, name: &str, module: Option<&str>) -> Option<&Entry<'v>> {
-        let entries = self.by_name.get(name)?;
-        entries
-            .iter()
-            .find(|e| e.module == module)
-            .or_else(|| entries.first())
+    fn callee(
+        &self,
+        target: &CalleeTarget,
+        module: Option<&str>,
+        is_init: bool,
+        star_imports: &[StarImport],
+    ) -> Option<&Entry<'v>> {
+        match target {
+            CalleeTarget::Imported {
+                relative,
+                module: target_mod,
+                name,
+            } => {
+                let resolved = resolve_module_spec(module, is_init, *relative, target_mod)?;
+                let entries = self.by_name.get(name.as_str())?;
+                match_module_entries(entries, &resolved)
+            }
+            CalleeTarget::Bare(name) => {
+                let entries = self.by_name.get(name.as_str())?;
+                if let Some(local) = entries.iter().find(|e| e.module == module) {
+                    return Some(local);
+                }
+                if !star_imports.is_empty() {
+                    for star in star_imports {
+                        if let Some(resolved) =
+                            resolve_module_spec(module, is_init, star.relative, &star.module)
+                            && let Some(found) = match_module_entries(entries, &resolved)
+                        {
+                            return Some(found);
+                        }
+                    }
+                    return None;
+                }
+                if entries.len() == 1 {
+                    entries.first()
+                } else {
+                    None
+                }
+            }
+        }
     }
 
     /// Whether one callee of the value already meets every guard in `guards`, so the copy is
@@ -436,6 +823,8 @@ impl<'v> Resolver<'v> {
     fn callee_covers(
         &self,
         module: Option<&str>,
+        is_init: bool,
+        star_imports: &[StarImport],
         checked: &Checked,
         guards: &BTreeSet<String>,
     ) -> bool {
@@ -448,11 +837,22 @@ impl<'v> Resolver<'v> {
                 calls: vec![call.clone()],
                 ..only_calls.clone()
             };
-            guards.is_subset(&self.signature(module, &one, CALL_DEPTH).guards)
+            guards.is_subset(
+                &self
+                    .signature(module, is_init, star_imports, &one, CALL_DEPTH)
+                    .guards,
+            )
         })
     }
 
-    fn signature(&self, module: Option<&str>, checked: &Checked, depth: usize) -> Signature {
+    fn signature(
+        &self,
+        module: Option<&str>,
+        is_init: bool,
+        star_imports: &[StarImport],
+        checked: &Checked,
+        depth: usize,
+    ) -> Signature<'v> {
         let mut signature = Signature {
             guards: checked.guards.clone(),
             reaches: BTreeSet::new(),
@@ -460,18 +860,26 @@ impl<'v> Resolver<'v> {
         if depth == 0 {
             return signature;
         }
-        for (name, argument) in &checked.calls {
-            let Some(entry) = self.callee(name, module) else {
+        for (target, argument) in &checked.calls {
+            let Some(entry) = self.callee(target, module, is_init, star_imports) else {
                 continue;
             };
-            signature.reaches.insert(name.clone());
-            let Some(target) = entry.validator.checked.iter().find(|c| match argument {
+            signature
+                .reaches
+                .insert((entry.module, entry.validator.name.as_str()));
+            let Some(target_param) = entry.validator.checked.iter().find(|c| match argument {
                 Argument::Named(param) => c.param == *param,
                 Argument::At(at) => entry.validator.params.get(*at) == Some(&c.param),
             }) else {
                 continue;
             };
-            let inner = self.signature(entry.module, target, depth - 1);
+            let inner = self.signature(
+                entry.module,
+                entry.is_init,
+                &entry.validator.star_imports,
+                target_param,
+                depth - 1,
+            );
             signature.guards.extend(inner.guards);
             signature.reaches.extend(inner.reaches);
         }
@@ -491,13 +899,18 @@ pub(crate) fn validator_copies(
     let mut resolver = Resolver {
         by_name: BTreeMap::new(),
     };
-    for &(_, module, validators) in files {
+    for &(path, module, validators) in files {
+        let is_init = is_init_path(path);
         for validator in validators.iter().filter(|v| v.module_level) {
             resolver
                 .by_name
                 .entry(validator.name.as_str())
                 .or_default()
-                .push(Entry { module, validator });
+                .push(Entry {
+                    module,
+                    is_init,
+                    validator,
+                });
         }
     }
     let mut helpers = Vec::new();
@@ -515,13 +928,20 @@ pub(crate) fn validator_copies(
         let Some(first) = entry.validator.checked.first() else {
             continue;
         };
-        let signature = resolver.signature(entry.module, first, CALL_DEPTH);
+        let signature = resolver.signature(
+            entry.module,
+            entry.is_init,
+            &entry.validator.star_imports,
+            first,
+            CALL_DEPTH,
+        );
         if signature.guards.len() >= HELPER_GUARDS {
             helpers.push((module, name, signature));
         }
     }
     let mut copies = Vec::new();
     for &(path, module, validators) in files {
+        let is_init = is_init_path(path);
         for validator in validators {
             let is_preferred = validator.module_level
                 && module.is_some_and(|m| {
@@ -530,17 +950,29 @@ pub(crate) fn validator_copies(
                         .any(|p| p.rsplit_once('.') == Some((m, &validator.name)))
                 });
             for checked in &validator.checked {
-                let signature = resolver.signature(module, checked, CALL_DEPTH);
+                let signature = resolver.signature(
+                    module,
+                    is_init,
+                    &validator.star_imports,
+                    checked,
+                    CALL_DEPTH,
+                );
                 let best = helpers
                     .iter()
-                    .filter(|(_, name, helper)| {
-                        let helper_calls_it =
-                            validator.module_level && helper.reaches.contains(&validator.name);
+                    .filter(|(helper_module, name, helper)| {
+                        let helper_calls_it = validator.module_level
+                            && helper.reaches.contains(&(module, validator.name.as_str()));
                         !is_preferred
                             && !helper_calls_it
-                            && !signature.reaches.contains(*name)
+                            && !signature.reaches.contains(&(Some(*helper_module), *name))
                             && helper.guards.is_subset(&signature.guards)
-                            && !resolver.callee_covers(module, checked, &helper.guards)
+                            && !resolver.callee_covers(
+                                module,
+                                is_init,
+                                &validator.star_imports,
+                                checked,
+                                &helper.guards,
+                            )
                     })
                     .max_by_key(|(_, _, helper)| helper.guards.len());
                 let Some((helper_module, name, helper)) = best else {

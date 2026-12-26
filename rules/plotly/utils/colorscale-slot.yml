@@ -1,0 +1,29 @@
+id: colorscale-slot
+language: python
+arguments: [FIG, PX, GO]
+utils:
+  figure: { matches: { plotly-figure: { FIG: { matches: FIG }, PX: { matches: PX }, GO: { matches: GO } } } }
+  plotly-call:
+    kind: call
+    any:
+      - matches: { new-figure: { PX: { matches: { px: { ALIAS: { matches: PX } } } }, GO: { matches: { go: { ALIAS: { matches: GO } } } } } }
+      - has: { field: function, kind: attribute, has: { field: object, any: [{ matches: { go: { ALIAS: { matches: GO } } } }, { kind: attribute, has: { field: object, matches: { go: { ALIAS: { matches: GO } } } } }] } }
+      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(update_|add_|for_each_)' } }, { has: { field: object, matches: figure } }] }
+rule:
+  any:
+    - inside:
+        kind: keyword_argument
+        field: value
+        all:
+          - has: { field: name, regex: '^(color_continuous_scale|([a-z0-9]+_)*colorscale(_(sequential|sequentialminus|diverging))?)$' }
+          - inside: { stopBy: end, matches: plotly-call }
+    - inside:
+        kind: pair
+        field: value
+        all:
+          - has: { field: key, regex: '^["'']colorscale["'']$' }
+          - inside: { stopBy: end, matches: plotly-call }
+    - inside:
+        kind: assignment
+        field: right
+        has: { field: left, kind: attribute, all: [{ has: { field: attribute, regex: '^color_continuous_scale$' } }, { has: { field: object, kind: attribute, all: [{ has: { field: attribute, regex: '^defaults$' } }, { has: { field: object, matches: { px: { ALIAS: { matches: PX } } } } }] } }] }

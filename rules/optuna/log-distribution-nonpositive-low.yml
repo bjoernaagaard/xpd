@@ -26,12 +26,6 @@ rule:
                   all:
                     - has: { field: name, regex: '^low$' }
                     - has: { field: value, matches: nonpositive-number }
-utils:
-  nonpositive-number:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
-      - { kind: unary_operator, regex: '^-' }
 metadata:
   fix: unsafe
   rewrite:
@@ -67,12 +61,6 @@ rule:
                   all:
                     - has: { field: name, regex: '^low$' }
                     - has: { field: value, matches: nonpositive-number }
-utils:
-  nonpositive-number:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: float, regex: '^0+(\.0+)?([eE][+-]?\d+)?$' }
-      - { kind: unary_operator, regex: '^-' }
 metadata:
   fix: unsafe
   rewrite:

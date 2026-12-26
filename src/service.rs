@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::{Catalog, Filters};
 use crate::fix_plan::plan::{self, AnswerBundle, PlanBundle, PlanItem};
 use crate::fix_plan::plan_apply::{self, ApplyPlanReport};
 use crate::fix_safety::Applicability;
@@ -130,7 +130,6 @@ impl Session {
             Catalog::config(&self.root, self.config.as_deref())?.as_deref(),
             None,
             settings.style,
-            LocalRuleLanguages::All,
             &self.filters,
         )
     }
@@ -182,12 +181,13 @@ impl DocumentCheck {
         if !self.analysis.found.iter().any(has_plan) {
             return Vec::new();
         }
-        plan::extract_file_plans(
+        plan::extract_file_plans_with_calls(
             &self.workspace.root,
             file,
             text,
             &self.workspace.scan_cache(),
             &self.workspace.settings,
         )
+        .0
     }
 }

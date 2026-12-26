@@ -15,8 +15,6 @@ transform:
   NEW: { replace: { source: $T2, replace: '(precision\s*=\s*[a-zA-Z]*["'']+)(?i:p|pvalue)(["'']+)', by: '${1}pvalues$2' } }
 fix: $NEW
 metadata: { fix: unsafe }
-utils:
-  lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 ---
 id: invalid-compare-precision
 language: python
@@ -28,8 +26,6 @@ rule:
     - has: { field: function, regex: '(^|\.)compare$', matches: from-linearmodels }
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^precision$' } }, { has: { field: value, kind: string, pattern: $P, all: [{ not: { has: { kind: interpolation } } }, { not: { regex: '^[a-zA-Z]*["'']+(?i:tstats|std_errors|std-errors|pvalues)["'']+$' } }, { not: { regex: '^[a-zA-Z]*["'']+(?i:se|stderr|std_err|bse|t|tstat|t-stats|p|pvalue)["'']+$' } }] } }] } }
     - not: { matches: expected-to-raise }
-utils:
-  lm-class: { any: [{ regex: '(^|\.)(PanelOLS|PooledOLS|RandomEffects|BetweenOLS|FirstDifferenceOLS|FamaMacBeth|IVLIML|IVGMMCUE|IVJIVE|AbsorbingLS|IV3SLS|IVSystemGMM|TradedFactorModel|LinearFactorModel|LinearFactorModelGMM)$' }, { all: [{ regex: '(^|\.)(OLS|IV2SLS|IVGMM|SUR)$' }, { matches: from-linearmodels }] }] }
 metadata:
   fixPlan:
     kind: chooseKwargEnum

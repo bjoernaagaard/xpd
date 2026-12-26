@@ -418,12 +418,6 @@ const ADMISSION_GATES: [&str; 5] = [
     UNCONDITIONAL_PACKAGE_CHECK_PACKS,
     ALSO_ON_PACKS,
 ];
-/// The ratchet lists enforced by `xtask check-rule-admission`.
-const XTASK_ADMISSION_LISTS: [&str; 3] = [
-    "unindexed_ast_rules",
-    "legacy_error_rules",
-    "legacy_python_overlap",
-];
 
 impl Admission {
     fn load() -> Result<Self> {
@@ -433,7 +427,7 @@ impl Admission {
         let data: Value = serde_json::from_str(&text)
             .with_context(|| format!("{RULE_ADMISSION_RATCHET} is not JSON"))?;
         let mut pinned = BTreeMap::new();
-        for key in ADMISSION_GATES.into_iter().chain(XTASK_ADMISSION_LISTS) {
+        for key in ADMISSION_GATES {
             let entries = data[key].as_array().with_context(|| {
                 format!("{RULE_ADMISSION_RATCHET}: {key} must be an array of strings")
             })?;
@@ -448,29 +442,6 @@ impl Admission {
                 );
             }
             pinned.insert(key, list);
-        }
-        if let Some(admitted) = data.get("admitted_error_rules") {
-            let entries = admitted.as_object().with_context(|| {
-                format!("{RULE_ADMISSION_RATCHET}: admitted_error_rules must be an object")
-            })?;
-            for (doc_id, entry) in entries {
-                let obj = entry.as_object().with_context(|| {
-                    format!(
-                        "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id} must be an object"
-                    )
-                })?;
-                for field in ["justification", "negative_sample"] {
-                    let val = obj.get(field).and_then(Value::as_str).with_context(|| {
-                        format!(
-                            "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id}.{field} must be a non-empty string"
-                        )
-                    })?;
-                    ensure!(
-                        !val.trim().is_empty(),
-                        "{RULE_ADMISSION_RATCHET}: admitted_error_rules.{doc_id}.{field} is empty"
-                    );
-                }
-            }
         }
         let seen = ADMISSION_GATES
             .into_iter()
@@ -672,7 +643,7 @@ fn is_markdown(path: &Path) -> bool {
     path.extension().is_some_and(|extension| extension == "md")
 }
 
-/// The `RuleSource` literals and parsed rules for the utility rules in `utils`.
+/// The `RuleSource` literals and parsed documents for the utility rules in `utils`.
 fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<String, Value>)> {
     let mut sources = Vec::new();
     let mut parsed = BTreeMap::new();
@@ -687,14 +658,16 @@ fn util_sources(module: &str, utils: &Path) -> Result<(Vec<String>, BTreeMap<Str
             .with_context(|| format!("{path}: the folder holds <utility id>.yml files"))?;
         let yaml =
             fs::read_to_string(&file).with_context(|| format!("cannot read {}", file.display()))?;
-        let documents: Vec<Value> =
+        let mut documents: Vec<Value> =
             ast_grep_config::from_multiple(&yaml).with_context(|| file.display().to_string())?;
         ensure!(
             matches!(documents.as_slice(), [document] if yaml_id(document) == Some(id)),
             "{path}: the file must hold one utility rule with the id {id:?}"
         );
-        if let Some(rule) = documents[0].get("rule") {
-            parsed.insert(id.to_owned(), rule.clone());
+        if let Some(document) = documents.pop()
+            && document.get("rule").is_some()
+        {
+            parsed.insert(id.to_owned(), document);
         }
         let include = include(&format!("/{path}"));
         sources.push(format!(

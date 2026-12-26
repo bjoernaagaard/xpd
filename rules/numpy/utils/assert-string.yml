@@ -1,0 +1,4 @@
+id: assert-string
+language: python
+rule:
+  any: [{ kind: string }, { kind: concatenated_string }]

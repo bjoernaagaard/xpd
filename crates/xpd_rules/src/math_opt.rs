@@ -360,7 +360,7 @@ fn attribute_of<'t>(node: PyNode<'t>, name: &str) -> Option<PyNode<'t>> {
         .flatten()
 }
 
-fn comparison(node: PyNode<'_>) -> Option<(PyNode<'_>, &str, PyNode<'_>)> {
+pub(crate) fn comparison(node: PyNode<'_>) -> Option<(PyNode<'_>, &str, PyNode<'_>)> {
     if node.kind() != SynKind::ComparisonOperator {
         return None;
     }

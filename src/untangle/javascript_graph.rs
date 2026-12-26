@@ -16,16 +16,12 @@ use super::javascript_symbols::{
 use super::{
     Finding,
     dependency_cycles::dependency_cycles,
-    module_graph::{self, ModuleImportEdge},
+    module_graph::{
+        self, ModuleImportEdge, ORPHANED_MIN_LOC, SINGLE_USE_MAX_LOC, SINGLE_USE_MIN_LOC,
+    },
 };
 
 const JS_EXTENSIONS: &[&str] = &["ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"];
-/// Minimum lines before a JS/TS module with zero importers is flagged as orphaned.
-const ORPHANED_MIN_LOC: usize = 10;
-/// Minimum lines for a single-use JS/TS helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MIN_LOC: usize = 20;
-/// Maximum lines for a single-use JS/TS helper module to be flagged as an inlining candidate.
-const SINGLE_USE_MAX_LOC: usize = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct Module {

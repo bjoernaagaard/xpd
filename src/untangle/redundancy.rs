@@ -37,7 +37,8 @@ const EXPLICIT_BY_RULE: &[(&str, &str)] = &[
     ("to_csv", "index"),
 ];
 
-pub(super) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
+/// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
+pub(crate) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
     EXPLICIT_BY_RULE.contains(&(callee_leaf, kw_name))
 }
 

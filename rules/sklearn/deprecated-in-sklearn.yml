@@ -664,13 +664,12 @@ severity: warning
 message: n_alphas= is deprecated since 1.9 and will be removed in 1.11. Drop alphas=None and write the number of alphas as alphas=.
 rule:
   pattern: $F($$$ARGS)
-  regex: '^[^\n]*\bn_alphas\s*='
   has:
     field: arguments
     all:
       - has: { kind: keyword_argument, has: { field: name, regex: ^n_alphas$ } }
       - has: { kind: keyword_argument, regex: '^alphas\s*=\s*None$' }
-      - not: { has: { kind: dictionary_splat } }
+      - not: { has: { any: [{ kind: dictionary_splat }, { kind: comment }, { kind: line_continuation }] } }
 constraints:
   F: { regex: '(^|\.)(lasso_path|enet_path)$' }
 rewriters:
@@ -702,19 +701,20 @@ rule:
   has: { field: name, regex: ^n_alphas$ }
   inside:
     kind: argument_list
-    has: { kind: keyword_argument, regex: '^alphas\s*=\s*None$' }
-    not: { has: { kind: dictionary_splat } }
+    all:
+      - has: { kind: keyword_argument, regex: '^alphas\s*=\s*None$' }
+      - has: { any: [{ kind: comment }, { kind: line_continuation }] }
+      - not: { has: { kind: dictionary_splat } }
     inside:
       kind: call
       field: arguments
-      not: { regex: '^[^\n]*\bn_alphas\s*=' }
       has: { field: function, regex: '(^|\.)(lasso_path|enet_path)$' }
 metadata:
   since: "1.9"
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [n_alphas]
+  fixPlan:
+    kind: replaceNode
+    target: call
+    example: "lasso_path(X, y, alphas=50)"
 ---
 id: deprecated-in-sklearn
 language: python

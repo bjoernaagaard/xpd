@@ -7,31 +7,12 @@ rule:
   all:
     - any:
         - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(bar)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
-        - all: [{ has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }, { matches: only-trace }]
+        - all: [{ has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Bar)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }, { matches: { only-trace: { GO: { pattern: $GO } } } }]
     - any:
         - all: [{ has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(y)$' } }, { has: { field: value, pattern: $V, matches: few-numbers } }] } } }, { not: { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(orientation)$' } }, { has: { field: value, regex: '^["'']h["'']$'  } }] } } } }]
         - all: [{ has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(x)$' } }, { has: { field: value, pattern: $V, matches: few-numbers } }] } } }, { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(orientation)$' } }, { has: { field: value, regex: '^["'']h["'']$'  } }] } } }]
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
     - not: { any: [{ has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(text|texttemplate|textinfo|text_auto)$' } } } }, { inside: { stopBy: end, kind: module, regex: 'textinfo|texttemplate|text_auto|textposition' } }] }
-utils:
-  few-numbers:
-    any: [{ kind: list }, { kind: tuple }]
-    all:
-      - has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, matches: number }
-      - not: { has: { nthChild: { position: 21, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
-      - not: { has: { nthChild: { position: 1, ofRule: { not: { any: [{ matches: number }, { kind: comment }, { kind: line_continuation }] } } } } }
-  number:
-    any:
-      - any: [{ kind: integer }, { kind: float }]
-      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
-  only-trace:
-    any:
-      - matches: figure-data
-      - inside: { any: [{ kind: list }, { kind: tuple }], not: { has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }, matches: figure-data }
-  figure-data:
-    any:
-      - { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } } } }
-      - inside: { kind: keyword_argument, field: value, all: [{ has: { field: name, regex: '^data$' } }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } } } }] }
 metadata: { style: house, fix: unsafe, structuralFix: plotly-small-bar-to-table, fixImports: [go] }
 ---
 id: table-for-small-data
@@ -43,27 +24,8 @@ rule:
   all:
     - any:
         - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(pie)$' } }, { has: { field: object, matches: { px: { ALIAS: { pattern: $PX } } } } }] }
-        - all: [{ has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Pie)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }, { matches: only-trace }]
+        - all: [{ has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Pie)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } }, { matches: { only-trace: { GO: { pattern: $GO } } } }]
     - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(values)$' } }, { has: { field: value, pattern: $V, matches: few-numbers } }] } }
     - not: { has: { field: arguments, has: { kind: dictionary_splat } } }
     - not: { any: [{ has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^(text|texttemplate|textinfo|text_auto)$' } } } }, { inside: { stopBy: end, kind: module, regex: 'textinfo|texttemplate|text_auto|textposition' } }] }
-utils:
-  few-numbers:
-    any: [{ kind: list }, { kind: tuple }]
-    all:
-      - has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, matches: number }
-      - not: { has: { nthChild: { position: 21, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
-      - not: { has: { nthChild: { position: 1, ofRule: { not: { any: [{ matches: number }, { kind: comment }, { kind: line_continuation }] } } } } }
-  number:
-    any:
-      - any: [{ kind: integer }, { kind: float }]
-      - { kind: unary_operator, has: { field: argument, any: [{ kind: integer }, { kind: float }] } }
-  only-trace:
-    any:
-      - matches: figure-data
-      - inside: { any: [{ kind: list }, { kind: tuple }], not: { has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }, matches: figure-data }
-  figure-data:
-    any:
-      - { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } } } }
-      - inside: { kind: keyword_argument, field: value, all: [{ has: { field: name, regex: '^data$' } }, { inside: { kind: argument_list, inside: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] } } } }] }
 metadata: { style: house, fix: unsafe, structuralFix: plotly-small-bar-to-table, fixImports: [go] }

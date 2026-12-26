@@ -1,0 +1,9 @@
+id: positive-int-literal
+language: python
+rule:
+  any:
+    - { kind: integer, regex: '^([1-9][0-9_]*|0[xXbBoO][0_]*[1-9a-fA-F][0-9a-fA-F_]*)$' }
+    - kind: unary_operator
+      all:
+        - regex: '^\+'
+        - has: { field: argument, kind: integer, regex: '^([1-9][0-9_]*|0[xXbBoO][0_]*[1-9a-fA-F][0-9a-fA-F_]*)$' }

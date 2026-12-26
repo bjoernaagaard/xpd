@@ -672,6 +672,47 @@ fn load_facts_cache(path: &Path, rules_fp: &str) -> StoredFactsCache {
         })
 }
 
+fn extract_workspace_facts_misses(
+    root: &Path,
+    misses: &[(usize, &WorkspaceEntry<'_>)],
+    tree: Tree<'_>,
+    listing: &Listing,
+    preparsed: Option<&crate::codemod::python_workspace::ParsedPythonWorkspace>,
+) -> Vec<(usize, String, WorkspaceFileFacts)> {
+    crate::scan::par_map_lpt(
+        misses,
+        |(_, entry)| entry.text.len(),
+        |&(slot, entry)| {
+            let disk = root.join(entry.path);
+            let absolute =
+                if let Some(cached) = preparsed.and_then(|ws| ws.abs_by_shown.get(entry.path)) {
+                    cached.clone()
+                } else {
+                    fs::canonicalize(&disk)
+                        .or_else(|_| std::path::absolute(&disk))
+                        .unwrap_or(disk)
+                };
+            let tracked = tree.tracked(&absolute);
+            let language = source::language_of(entry.path);
+            let reused_root = (language == ast_grep_language::SupportLang::Python)
+                .then(|| preparsed.and_then(|ws| ws.sources.get(&absolute)))
+                .flatten()
+                .filter(|tree| tree.source() == entry.text);
+            let facts = untangle::extract_workspace_file_with_root(
+                entry.shown.clone(),
+                tracked,
+                absolute,
+                language,
+                entry.text,
+                reused_root,
+                tree,
+                listing,
+            );
+            (slot, entry.key.clone(), facts)
+        },
+    )
+}
+
 fn resolve_workspace_facts_shared(
     root: &Path,
     entries: &[WorkspaceEntry<'_>],
@@ -692,29 +733,7 @@ fn resolve_workspace_facts_shared(
         }
     }
     if !misses.is_empty() {
-        let computed: Vec<(usize, String, WorkspaceFileFacts)> = crate::scan::par_map_lpt(
-            &misses,
-            |(_, entry)| entry.text.len(),
-            |&(slot, entry)| {
-                let disk = root.join(entry.path);
-                let absolute = fs::canonicalize(&disk)
-                    .or_else(|_| std::path::absolute(&disk))
-                    .unwrap_or(disk);
-                let tracked = tree.tracked(&absolute);
-                let language = source::language_of(entry.path);
-                let facts = untangle::extract_workspace_file_with_root(
-                    entry.shown.clone(),
-                    tracked,
-                    absolute,
-                    language,
-                    entry.text,
-                    None,
-                    tree,
-                    listing,
-                );
-                (slot, entry.key.clone(), facts)
-            },
-        );
+        let computed = extract_workspace_facts_misses(root, &misses, tree, listing, None);
         let mut guard = stored.write().expect("workspace facts write lock");
         if guard.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
             guard.file_facts.clear();
@@ -749,39 +768,7 @@ fn resolve_workspace_facts(
     }
     let dirty = !misses.is_empty();
     if dirty {
-        let computed: Vec<(usize, String, WorkspaceFileFacts)> = crate::scan::par_map_lpt(
-            &misses,
-            |(_, entry)| entry.text.len(),
-            |&(slot, entry)| {
-                let disk = root.join(entry.path);
-                let absolute = if let Some(cached) =
-                    preparsed.and_then(|ws| ws.abs_by_shown.get(entry.path))
-                {
-                    cached.clone()
-                } else {
-                    fs::canonicalize(&disk)
-                        .or_else(|_| std::path::absolute(&disk))
-                        .unwrap_or(disk)
-                };
-                let tracked = tree.tracked(&absolute);
-                let language = source::language_of(entry.path);
-                let reused_root = (language == ast_grep_language::SupportLang::Python)
-                    .then(|| preparsed.and_then(|ws| ws.sources.get(&absolute)))
-                    .flatten()
-                    .filter(|tree| tree.source() == entry.text);
-                let facts = untangle::extract_workspace_file_with_root(
-                    entry.shown.clone(),
-                    tracked,
-                    absolute,
-                    language,
-                    entry.text,
-                    reused_root,
-                    tree,
-                    listing,
-                );
-                (slot, entry.key.clone(), facts)
-            },
-        );
+        let computed = extract_workspace_facts_misses(root, &misses, tree, listing, preparsed);
         if let Some(cache) = stored.as_deref_mut()
             && cache.file_facts.len() + computed.len() > MAX_FACT_ENTRIES
         {

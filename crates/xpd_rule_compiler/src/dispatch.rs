@@ -178,7 +178,6 @@ fn merged(sets: impl IntoIterator<Item = Vec<AtomId>>) -> Vec<AtomId> {
     all
 }
 
-/// Whether a node of `kind` ends with its anchor.
 fn ends_with_anchor(kind: KindId) -> bool {
     [SynKind::Identifier, SynKind::Attribute, SynKind::DottedName]
         .into_iter()
@@ -288,9 +287,6 @@ impl Shared {
             found.push(atoms.intern(tail));
             if whole {
                 found.push(*member);
-            }
-            if !is_word(tail) {
-                found.push(AtomId::NO_ANCHOR);
             }
         }
         merged([found])

@@ -1,0 +1,83 @@
+id: scipy-interpolate-callee
+language: python
+arguments: [NAME, ALIAS]
+rule:
+  any:
+  - kind: attribute
+    all:
+    - has: {field: object, kind: attribute, regex: ^scipy\.interpolate$}
+    - has: {field: attribute, matches: NAME}
+  - kind: attribute
+    all:
+    - has: {field: attribute, matches: NAME}
+    - has:
+        field: object
+        kind: attribute
+        all:
+        - has: {field: attribute, regex: ^interpolate$}
+        - has: {field: object, kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_statement
+            has:
+              kind: aliased_import
+              all:
+              - has: {field: name, regex: ^scipy$}
+              - has: {field: alias, matches: ALIAS}
+  - kind: attribute
+    all:
+    - has: {field: attribute, matches: NAME}
+    - has: {field: object, kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_statement
+            has:
+              kind: aliased_import
+              all:
+              - has: {field: name, regex: ^scipy\.interpolate$}
+              - has: {field: alias, matches: ALIAS}
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy$}
+            - any:
+              - has: {kind: dotted_name, matches: ALIAS, regex: ^interpolate$}
+              - has:
+                  kind: aliased_import
+                  all:
+                  - has: {field: name, regex: ^interpolate$}
+                  - has: {field: alias, matches: ALIAS}
+  - all:
+    - {kind: identifier, matches: NAME, pattern: $F}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          stopBy: end
+          any:
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy\.interpolate$}
+            - has: {kind: dotted_name, pattern: $F}
+  - all:
+    - {kind: identifier, matches: ALIAS}
+    - inside:
+        stopBy: end
+        kind: module
+        has:
+          any:
+          - kind: import_from_statement
+            all:
+            - has: {field: module_name, regex: ^scipy\.interpolate$}
+            - has:
+                kind: aliased_import
+                all:
+                - has: {field: name, matches: NAME}
+                - has: {field: alias, matches: ALIAS}

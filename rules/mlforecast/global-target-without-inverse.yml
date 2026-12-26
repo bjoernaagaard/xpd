@@ -48,9 +48,8 @@ metadata:
   fix: unsafe
   structuralFix: mlforecast-known-inverse
   fixPlan:
-    kind: injectCallArg
-    targetKwarg: inverse_func
-    replaceExisting: true
-    defaultValue: "lambda x: x"
+    kind: replaceNode
+    target: call
+    example: "GlobalSklearnTransformer(FunctionTransformer(np.log1p, inverse_func=np.expm1))"
   holds:
     GST: { regex: '(^|\.)GlobalSklearnTransformer$' }

@@ -1,0 +1,7 @@
+id: scaler-step
+language: python
+rule:
+  kind: call
+  has:
+    field: function
+    regex: '(^|\.)(StandardScaler|RobustScaler|MinMaxScaler|MaxAbsScaler|QuantileTransformer|PowerTransformer|Normalizer|ColumnTransformer|make_column_transformer|GroupedTransformer|TfidfVectorizer|CountVectorizer|HashingVectorizer)$'

@@ -1,0 +1,7 @@
+id: select-dtypes-argument
+language: python
+rule:
+  inside:
+    stopBy: { kind: call }
+    kind: argument_list
+    inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }

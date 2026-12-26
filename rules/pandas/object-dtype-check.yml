@@ -4,19 +4,9 @@ severity: error
 message: Text columns have dtype str in pandas 3, so this comparison with object is False for them. Write pd.api.types.is_string_dtype($X).
 rule:
   pattern: $X.dtype == $O
-  not:
-    inside:
-      stopBy: { kind: function_definition }
-      kind: if_statement
-      has:
-        stopBy: end
-        any:
-          - regex: '\bis_string_dtype\b'
-          - regex: '["'']str["'']\s+in\b'
+  not: { matches: is-string-dtype-guard }
 constraints:
-  O: { matches: object-dtype }
-utils:
-  object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
+  O: { matches: object-dtype-wide }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -28,19 +18,9 @@ severity: error
 message: Text columns have dtype str in pandas 3, so this comparison with object is True for them. Write not pd.api.types.is_string_dtype($X).
 rule:
   pattern: $X.dtype != $O
-  not:
-    inside:
-      stopBy: { kind: function_definition }
-      kind: if_statement
-      has:
-        stopBy: end
-        any:
-          - regex: '\bis_string_dtype\b'
-          - regex: '["'']str["'']\s+in\b'
+  not: { matches: is-string-dtype-guard }
 constraints:
-  O: { matches: object-dtype }
-utils:
-  object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
+  O: { matches: object-dtype-wide }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -55,9 +35,7 @@ rule:
     - pattern: $X.dtypes == $O
     - pattern: $X.dtypes != $O
 constraints:
-  O: { matches: object-dtype }
-utils:
-  object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_|np\.dtype\(["'']O["'']\))$' }
+  O: { matches: object-dtype-wide }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -71,16 +49,9 @@ rule:
   all:
     - any: [{ kind: string }, { kind: identifier }, { kind: attribute }]
     - matches: object-dtype
-    - matches: select-argument
+    - matches: select-dtypes-keyword-argument
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_)$' }
-  select-argument:
-    inside:
-      kind: keyword_argument
-      has: { field: name, regex: ^(include|exclude)$ }
-      inside:
-        kind: argument_list
-        inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }
 fix: '["object", "str"]'
 metadata: { fix: unsafe }
 ---
@@ -93,17 +64,10 @@ rule:
   all:
     - any: [{ kind: string }, { kind: identifier }, { kind: attribute }]
     - matches: object-dtype
-    - inside: { any: [{ kind: list }, { kind: tuple }], matches: select-argument }
+    - inside: { any: [{ kind: list }, { kind: tuple }], matches: select-dtypes-keyword-argument }
     - not: { inside: { any: [{ kind: list }, { kind: tuple }], has: { regex: '^["'']str(ing)?["'']$' } } }
 utils:
   object-dtype: { regex: '^(object|["'']object["'']|["'']O["'']|np\.object_)$' }
-  select-argument:
-    inside:
-      kind: keyword_argument
-      has: { field: name, regex: ^(include|exclude)$ }
-      inside:
-        kind: argument_list
-        inside: { kind: call, has: { field: function, regex: \.select_dtypes$ } }
 fix: $E, "str"
 metadata: { fix: unsafe }
 ---
@@ -113,15 +77,7 @@ severity: error
 message: Text columns have dtype str in pandas 3, so is_object_dtype is False for them. Write pd.api.types.is_string_dtype($X).
 rule:
   pattern: $F($X)
-  not:
-    inside:
-      stopBy: { kind: function_definition }
-      kind: if_statement
-      has:
-        stopBy: end
-        any:
-          - regex: '\bis_string_dtype\b'
-          - regex: '["'']str["'']\s+in\b'
+  not: { matches: is-string-dtype-guard }
 constraints:
   F: { regex: '(^|\.)is_object_dtype$' }
 metadata:
@@ -151,15 +107,7 @@ severity: error
 message: Text columns have dtype str in pandas 3, so this test against object is False for them. Write pd.api.types.is_string_dtype($X).
 rule:
   pattern: $X.dtype.name == $O
-  not:
-    inside:
-      stopBy: { kind: function_definition }
-      kind: if_statement
-      has:
-        stopBy: end
-        any:
-          - regex: '\bis_string_dtype\b'
-          - regex: '["'']str["'']\s+in\b'
+  not: { matches: is-string-dtype-guard }
 constraints:
   O: { regex: '^["'']object["'']$' }
 metadata:
@@ -173,15 +121,7 @@ severity: error
 message: Text columns have dtype str in pandas 3, so this test against object is True for them. Write not pd.api.types.is_string_dtype($X).
 rule:
   pattern: $X.dtype.name != $O
-  not:
-    inside:
-      stopBy: { kind: function_definition }
-      kind: if_statement
-      has:
-        stopBy: end
-        any:
-          - regex: '\bis_string_dtype\b'
-          - regex: '["'']str["'']\s+in\b'
+  not: { matches: is-string-dtype-guard }
 constraints:
   O: { regex: '^["'']object["'']$' }
 metadata:

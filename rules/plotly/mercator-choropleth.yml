@@ -11,7 +11,7 @@ metadata:
   fix: unsafe
   rewrite:
     op: callEdit
-    setKwarg: { projection: '"natural earth"' }
+    setKwarg: { projection: '"eckert4"' }
 ---
 id: mercator-choropleth
 language: python
@@ -27,4 +27,4 @@ metadata:
   fix: unsafe
   rewrite:
     op: callEdit
-    setKwarg: { projection: '"natural earth"' }
+    setKwarg: { projection: '"eckert4"' }

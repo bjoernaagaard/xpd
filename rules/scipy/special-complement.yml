@@ -1,7 +1,7 @@
 id: special-complement
 language: python
 severity: warning
-message: Subtracting $SP.$F from 1 drops the digits of a small result and gives 0 once $F rounds to 1. In the runs that lost up to all 16 digits, and $SP.$NEW was never a digit worse. Write $SP.$NEW($$$A).
+message: Subtracting $SP.$F from 1 drops the digits of a small result and gives 0 once $F rounds to 1. In the runs, that lost up to all 16 digits while $SP.$NEW was never a digit worse. Write $SP.$NEW($$$A).
 rule: { all: [{ any: [{ pattern: 1 - $SP.$F($$$A) }, { pattern: 1.0 - $SP.$F($$$A) }, { pattern: '1. - $SP.$F($$$A)' }] }, { not: { has: { stopBy: end, kind: comment } } }] }
 constraints:
   SP: { matches: special-module }
@@ -14,28 +14,6 @@ transform:
   NEW: { replace: { source: $T4, replace: '_$', by: '' } }
 fix: $SP.$NEW($$$A)
 metadata: { fix: unsafe }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
@@ -46,28 +24,6 @@ constraints:
   SP: { matches: special-module }
 fix: $SP.betaincc($$$A)
 metadata: { fix: unsafe, since: "1.11" }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
@@ -81,33 +37,11 @@ transform:
   NEW: { replace: { source: $F, replace: 'erf$', by: erfc } }
 fix: $NEW(-$X)
 metadata: { fix: unsafe }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
 severity: warning
-message: Subtracting $F($X) from 1 drops the digits of a small result and gives 0 once it rounds to 1. In the runs that lost up to all 16 digits, and $F(-$X) was never a digit worse. Write $F(-$X).
+message: Subtracting $F($X) from 1 drops the digits of a small result and gives 0 once it rounds to 1. In the runs, that lost up to all 16 digits while $F(-$X) was never a digit worse. Write $F(-$X).
 rule: { all: [{ any: [{ pattern: 1 - $F($X) }, { pattern: 1.0 - $F($X) }, { pattern: '1. - $F($X)' }] }, { not: { has: { stopBy: end, kind: comment } } }] }
 constraints:
   F: { any: [{ kind: attribute, regex: '\.(ndtr|expit)$', has: { field: object, matches: special-module } }, { all: [{ matches: special-name }, { regex: '^(ndtr|expit)$' }] }] }
@@ -115,27 +49,6 @@ constraints:
 fix: $F(-$X)
 metadata: { fix: unsafe }
 utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
   special-name:
     all:
       - { kind: identifier, pattern: $NAME_ }
@@ -145,7 +58,7 @@ id: special-complement
 language: python
 severity: warning
 message: Subtracting scipy.special.$F from 1 drops the digits of a small result and gives 0 once $F rounds to 1. Import $NEW and call it instead.
-rule: { any: [{ pattern: 1 - $F($$$A) }, { pattern: 1.0 - $F($$$A) }, { pattern: '1. - $F($$$A)' }] }
+rule: { all: [{ any: [{ pattern: 1 - $F($$$A) }, { pattern: 1.0 - $F($$$A) }, { pattern: '1. - $F($$$A)' }] }, { not: { has: { stopBy: end, kind: comment } } }] }
 constraints:
   F: { all: [{ matches: special-name }, { regex: '^(erf|erfc|gammainc|gammaincc|betainc)$' }] }
 transform:

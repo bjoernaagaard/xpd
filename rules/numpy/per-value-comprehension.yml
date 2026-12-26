@@ -31,56 +31,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
 rewriters:
   - id: whole-array
     rule: { kind: identifier, pattern: $X }
@@ -123,56 +80,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
 rewriters:
   - id: whole-array
     rule: { kind: identifier, pattern: $X }
@@ -209,56 +123,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
   fixable:
     all:
       - has: { field: arguments, has: { kind: list_comprehension, all: [{ has: { kind: for_in_clause, has: { field: right, any: [{ kind: identifier }, { kind: attribute }], not: { regex: '\.(shape|strides)$' } } } }] } }
@@ -302,56 +173,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
 rewriters:
   - id: whole-array
     rule: { kind: identifier, pattern: $X }
@@ -394,56 +222,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
 rewriters:
   - id: whole-array
     rule: { kind: identifier, pattern: $X }
@@ -480,56 +265,13 @@ utils:
       - not: { has: { kind: for_in_clause, nthChild: 3 } }
   arithmetic:
     all:
-      - not: { any: [{ matches: not-arithmetic }, { has: { stopBy: end, matches: not-arithmetic } }] }
+      - not: { any: [{ matches: per-value-not-arithmetic }, { has: { stopBy: end, matches: per-value-not-arithmetic } }] }
       - not: { any: [{ matches: power-of-x }, { has: { stopBy: end, matches: power-of-x } }] }
   power-of-x:
     kind: binary_operator
     all:
       - has: { field: operator, regex: '^\*\*$' }
       - has: { field: right, any: [{ pattern: $X }, { has: { stopBy: end, pattern: $X } }] }
-  not-arithmetic:
-    any:
-      - kind: lambda
-      - kind: list_comprehension
-      - kind: generator_expression
-      - kind: string
-      - kind: slice
-      - kind: tuple
-      - kind: list
-      - kind: dictionary
-      - kind: subscript
-      - { kind: comparison_operator, regex: '\bin\b' }
-      - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
-      - kind: attribute
-        not: { inside: { kind: call, field: function } }
-      - kind: call
-        not: { has: { field: function, matches: elementwise-function } }
-  elementwise-function:
-    any:
-      - regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|arcsinh|arccosh|arctanh|floor|ceil|trunc|rint|round|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|isnan|isfinite|isinf|degrees|radians|deg2rad|rad2deg|logaddexp|mod|fmod|remainder)$'
-      - regex: '^math\.(sqrt|cbrt|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|asin|acos|atan|atan2|hypot|sinh|cosh|tanh|asinh|acosh|atanh|floor|ceil|trunc|fabs|pow|degrees|radians|fmod|copysign)$'
-      - regex: '^(abs|min|max)$'
-  whole-array-breaker:
-    any:
-      - kind: conditional_expression
-      - kind: boolean_operator
-      - kind: not_operator
-      - { kind: comparison_operator, has: { nthChild: 3 } }
-      - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }
-  whole-array-body:
-    has:
-      field: arguments
-      has:
-        kind: list_comprehension
-        has: { field: body, not: { any: [{ matches: whole-array-breaker }, { has: { stopBy: end, matches: whole-array-breaker } }] } }
-  loose-context:
-    any:
-      - inside: { kind: assignment, field: right }
-      - inside: { kind: augmented_assignment, field: right }
-      - inside: { kind: argument_list }
-      - inside: { kind: keyword_argument, field: value }
-      - inside: { kind: return_statement }
-      - inside: { kind: expression_list }
   fixable:
     all:
       - has: { field: arguments, has: { kind: list_comprehension, has: { kind: for_in_clause, has: { field: right, pattern: range($$$R), not: { has: { stopBy: end, kind: call, not: { regex: '^len\(' } } } } } } }

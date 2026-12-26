@@ -91,6 +91,8 @@ struct Transfer {
 #[derive(Deserialize)]
 struct Arrays {
     names: Vec<String>,
+    #[serde(default)]
+    set: Option<String>,
     #[serde(flatten)]
     transfer: Transfer,
 }
@@ -422,6 +424,15 @@ impl Output {
                 unless: Vec::new(),
                 names: functions,
             });
+        }
+        for group in &model.arrays {
+            if let Some(set) = &group.set {
+                model
+                    .sets
+                    .entry(set.clone())
+                    .or_default()
+                    .extend(group.names.iter().cloned());
+            }
         }
         let model = &model;
         let library = &model.library;

@@ -1,0 +1,7 @@
+id: routed-file
+language: python
+rule:
+  inside:
+    kind: module
+    stopBy: end
+    has: { stopBy: end, kind: keyword_argument, has: { field: name, regex: ^enable_metadata_routing$ }, not: { has: { field: value, regex: ^False$ } } }

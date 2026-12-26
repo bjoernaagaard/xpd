@@ -28,7 +28,6 @@ use serde::Deserialize;
 use xpd_lint::Linter;
 use xpd_rule_compiler::{Compiled, Compiler, RuleSource, Utilities};
 
-use super::LocalRuleLanguages;
 use crate::category::{Category, Policy, Prefixes};
 use crate::pack::{self, AlsoOnSource, Manifest, Pack, PackageCheckSource};
 use crate::pack_names::is_module_name;
@@ -189,7 +188,6 @@ pub(crate) struct LocalProject {
     /// The keys of `sgconfig.yml` that are set and that xpd does not follow.
     unsupported: Vec<UnsupportedLanguageSetting>,
     custom_languages: BTreeSet<String>,
-    languages: LocalRuleLanguages,
     packs: Vec<LocalPack>,
     /// The project's utility rules, which each of its rules can name with `matches`.
     globals: GlobalRules,
@@ -380,36 +378,19 @@ impl LocalProject {
         Self::read_within(config, bound.as_deref())
     }
 
-    /// Reads this rule project while excluding rules in languages outside the workflow.
-    pub(super) fn read_with_languages(
-        config: &Path,
-        languages: LocalRuleLanguages,
-    ) -> Result<(Self, Vec<Pack>)> {
-        let bound = project::boundary();
-        Self::read_project(config, bound.as_deref(), languages)
-    }
-
     pub(crate) fn read_within(config: &Path, boundary: Option<&Path>) -> Result<(Self, Vec<Pack>)> {
-        Self::read_project(config, boundary, LocalRuleLanguages::All)
+        Self::read_project(config, boundary)
     }
 
-    fn read_project(
-        config: &Path,
-        boundary: Option<&Path>,
-        languages: LocalRuleLanguages,
-    ) -> Result<(Self, Vec<Pack>)> {
+    fn read_project(config: &Path, boundary: Option<&Path>) -> Result<(Self, Vec<Pack>)> {
         let bound = boundary.map(absolute);
-        let (project, packs) = Self::layout(config, bound.as_deref(), languages)?;
+        let (project, packs) = Self::layout(config, bound.as_deref())?;
         project.load_rules(packs, bound.as_deref())
     }
 
     /// Reads the project file `config`, `xpd.yml` and the utility rules: everything but the
     /// rule files. Each pending pack carries its manifest and resolved placement.
-    fn layout(
-        config: &Path,
-        boundary: Option<&Path>,
-        languages: LocalRuleLanguages,
-    ) -> Result<(Self, Vec<PendingPack>)> {
+    fn layout(config: &Path, boundary: Option<&Path>) -> Result<(Self, Vec<PendingPack>)> {
         let config = ensure_within(config, boundary)?;
         let root = config
             .parent()
@@ -485,7 +466,7 @@ impl LocalProject {
             .iter()
             .map(|path| {
                 let text = fs::read_to_string(path).with_context(|| cannot_read(path))?;
-                supported_yaml(&text, &custom_languages, languages)
+                supported_yaml(&text, &custom_languages)
             })
             .collect::<Result<Vec<String>>>()?;
         let utils = util_files.iter().map(PathBuf::as_path);
@@ -506,7 +487,6 @@ impl LocalProject {
             root,
             unsupported: sg.unsupported(),
             custom_languages,
-            languages,
             manifest,
             rule_dirs,
             util_dirs,
@@ -602,7 +582,7 @@ impl LocalProject {
         pack: Option<&str>,
         compiler: Option<&mut Compiler>,
     ) -> Result<Vec<Rule>> {
-        let yaml = supported_yaml(yaml, &self.custom_languages, self.languages)?;
+        let yaml = supported_yaml(yaml, &self.custom_languages)?;
         let origin = match pack {
             Some(_) => Origin::LocalPack,
             None => Origin::Structural,
@@ -639,17 +619,11 @@ impl LocalProject {
         } else if Some(&path) == self.manifest.as_ref() {
             XpdConfig::parse(&path, text)?;
         } else if self.util_dirs.iter().any(|dir| path.starts_with(dir)) {
-            let mut sources = vec![(
-                path.clone(),
-                supported_yaml(text, &self.custom_languages, self.languages)?,
-            )];
+            let mut sources = vec![(path.clone(), supported_yaml(text, &self.custom_languages)?)];
             for saved in yaml_files(&self.util_dirs, None)? {
                 if saved != path {
                     let text = fs::read_to_string(&saved).with_context(|| cannot_read(&saved))?;
-                    sources.push((
-                        saved,
-                        supported_yaml(&text, &self.custom_languages, self.languages)?,
-                    ));
+                    sources.push((saved, supported_yaml(&text, &self.custom_languages)?));
                 }
             }
             pack::global_utils(
@@ -692,12 +666,8 @@ fn is_python(document: &serde_json::Value) -> bool {
         .is_some_and(|language: SupportLang| language == SupportLang::Python)
 }
 
-fn supported_yaml(
-    text: &str,
-    custom: &BTreeSet<String>,
-    languages: LocalRuleLanguages,
-) -> Result<String> {
-    if custom.is_empty() && languages == LocalRuleLanguages::All {
+fn supported_yaml(text: &str, custom: &BTreeSet<String>) -> Result<String> {
+    if custom.is_empty() {
         return Ok(text.to_owned());
     }
     let documents: Vec<serde_json::Value> = ast_grep_config::from_multiple(text)?;
@@ -706,12 +676,7 @@ fn supported_yaml(
         if document
             .get("language")
             .and_then(serde_json::Value::as_str)
-            .is_some_and(|language| {
-                custom.contains(language)
-                    || language
-                        .parse::<SupportLang>()
-                        .is_ok_and(|language| !languages.allows(language))
-            })
+            .is_some_and(|language| custom.contains(language))
         {
             continue;
         }

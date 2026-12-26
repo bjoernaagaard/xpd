@@ -1,0 +1,7 @@
+id: chunk-reader
+language: python
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^(pd|pandas)\.read_csv$' }
+    - has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: ^chunksize$ } } }

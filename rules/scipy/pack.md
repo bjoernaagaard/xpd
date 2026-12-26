@@ -12,7 +12,7 @@ with NumPy 2.5.5.
 | removed, deprecated | The old form raises under `python -W error`. |
 | inexact | The old form lost at least 3 decimal digits against mpmath at 50 digits, and the form to write lost fewer than 1. |
 | faster | The range over repeated runs on one core, at 1,000,000 values unless the rule says otherwise. The faster form was not slower at 1,000 values. |
-| legacy, preferred | SciPy's own source calls the old form legacy or prefers the new one. Such rules have severity info and claim nothing about speed or accuracy. |
+| legacy, preferred | SciPy's own source calls the old form legacy or prefers the new one. Such rules have severity warning and claim nothing about speed or accuracy. |
 
 A rule reports a name only when the dotted name starts with `scipy`, or when the file's own
 imports bind it from `scipy`. A form made only of NumPy names, such as `np.linalg.inv(a) @ b`, belongs to the

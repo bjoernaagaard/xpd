@@ -441,7 +441,6 @@ fn text_resource(
     .with_cache_scope(scope)
 }
 
-/// Lists all workflow prompts exposed by `xpd`.
 pub(crate) fn list_prompts() -> ListPromptsResult {
     let prompts = vec![
         Prompt::new(

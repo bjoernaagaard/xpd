@@ -63,7 +63,7 @@ metadata:
   fixImports: [permutation_importance, partial_dependence]
   fixPlan:
     kind: refactorBrief
-    contract: Replace the manual feature-ablation loop with sklearn.inspection.permutation_importance.
+    contract: Replace the manual grid-value loop with sklearn.inspection.partial_dependence or PartialDependenceDisplay.
 ---
 id: manual-importance-loop
 language: python
@@ -90,4 +90,4 @@ metadata:
   fixImports: [permutation_importance, partial_dependence]
   fixPlan:
     kind: refactorBrief
-    contract: Replace the manual feature-ablation loop with sklearn.inspection.permutation_importance.
+    contract: Replace the manual drop-and-refit loop with fippy Explainer.loco, SequentialFeatureSelector, or RFECV.

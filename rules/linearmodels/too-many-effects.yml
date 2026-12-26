@@ -11,23 +11,6 @@ rule:
     - { has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^(other_effects)$' } }, { has: { field: value, matches: effect-data } }] } } }
     - not: { matches: expected-to-raise }
 utils:
-  effect-expr:
-    any:
-      - { kind: subscript, not: { has: { field: value, regex: '^(self|cls|args|opts|options|config|cfg|conf|settings|params|kwargs)\b' } } }
-      - { kind: attribute, not: { has: { field: object, regex: '^(self|cls|args|opts|options|config|cfg|conf|settings|params|kwargs)\b' } } }
-      - { kind: call, not: { has: { field: function, regex: '(^|\.)(get|pop|setdefault|getattr)$' } } }
-  effect-data:
-    any:
-      - matches: effect-expr
-      - kind: identifier
-        pattern: $OEV
-        inside:
-          stopBy: { kind: function_definition }
-          any: [{ kind: function_definition }, { kind: module }]
-          all:
-            - has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { has: { field: right, matches: effect-expr } }] }
-            - not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { not: { has: { field: right, matches: effect-expr } } }] } }
-            - not: { has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $OEV } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $OEV } }, { kind: named_expression, has: { field: name, pattern: $OEV } }, { kind: augmented_assignment, has: { field: left, pattern: $OEV } }] } }
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 metadata:
   fix: unsafe
@@ -53,23 +36,6 @@ rule:
         - { inside: { kind: keyword_argument, has: { field: name, regex: '^formula$' }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } }
         - { inside: { kind: pair, inside: { kind: dictionary, nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, inside: { kind: argument_list, inside: { kind: call, matches: { lm-from-formula: { CLASS: { matches: lm-class } } } } } } } }
 utils:
-  effect-expr:
-    any:
-      - { kind: subscript, not: { has: { field: value, regex: '^(self|cls|args|opts|options|config|cfg|conf|settings|params|kwargs)\b' } } }
-      - { kind: attribute, not: { has: { field: object, regex: '^(self|cls|args|opts|options|config|cfg|conf|settings|params|kwargs)\b' } } }
-      - { kind: call, not: { has: { field: function, regex: '(^|\.)(get|pop|setdefault|getattr)$' } } }
-  effect-data:
-    any:
-      - matches: effect-expr
-      - kind: identifier
-        pattern: $OEV
-        inside:
-          stopBy: { kind: function_definition }
-          any: [{ kind: function_definition }, { kind: module }]
-          all:
-            - has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { has: { field: right, matches: effect-expr } }] }
-            - not: { has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $OEV } }, { not: { has: { field: right, matches: effect-expr } } }] } }
-            - not: { has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $OEV } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $OEV } }, { kind: named_expression, has: { field: name, pattern: $OEV } }, { kind: augmented_assignment, has: { field: left, pattern: $OEV } }] } }
   lm-class: { any: [{ regex: '(^|\.)(PanelOLS)$' }] }
 metadata:
   fix: unsafe

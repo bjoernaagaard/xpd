@@ -7,6 +7,7 @@ use ast_grep_language::SupportLang;
 
 use crate::report::Issue;
 use crate::rule_id::RuleId;
+use crate::syntax::{Root, parse_as};
 
 const DIRECTIVE: &str = "ast-grep-ignore";
 
@@ -42,19 +43,30 @@ impl FileSuppressions {
         if !source.contains(DIRECTIVE) {
             return Self::default();
         }
+        let root = parse_as(source, language);
+        Self::from_root(&root, language)
+    }
+
+    /// Extracts `# ast-grep-ignore` (Python) or `// ast-grep-ignore` (JS/TS/Go/Rust) directives
+    /// from an already-parsed syntax tree.
+    pub(crate) fn from_root(root: &Root, language: SupportLang) -> Self {
         let marker = match language {
             SupportLang::Python => "#",
             _ => "//",
         };
         let mut by_line: HashMap<usize, Vec<Directive>> = HashMap::new();
-        for (index, raw_line) in source.lines().enumerate() {
-            let Some(comment) = comment_tail(raw_line, marker) else {
+        for node in root.root().dfs() {
+            if !matches!(node.kind().as_ref(), "comment" | "line_comment") {
+                continue;
+            }
+            let text = node.text();
+            let Some(comment) = text.strip_prefix(marker) else {
                 continue;
             };
             let Some(rules) = parse_directive(comment) else {
                 continue;
             };
-            let line = index + 1;
+            let line = node.start_pos().line() + 1;
             by_line
                 .entry(line)
                 .or_default()
@@ -130,47 +142,6 @@ pub(crate) fn drop_consumed_unused(
     });
 }
 
-fn comment_tail<'a>(line: &'a str, marker: &str) -> Option<&'a str> {
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut escaped = false;
-    let bytes = line.as_bytes();
-    let marker_bytes = marker.as_bytes();
-    let mut idx = 0;
-    while idx < bytes.len() {
-        let ch = bytes[idx];
-        if escaped {
-            escaped = false;
-            idx += 1;
-            continue;
-        }
-        if (in_single || in_double) && ch == b'\\' {
-            escaped = true;
-            idx += 1;
-            continue;
-        }
-        if !in_double && ch == b'\'' {
-            in_single = !in_single;
-            idx += 1;
-            continue;
-        }
-        if !in_single && ch == b'"' {
-            in_double = !in_double;
-            idx += 1;
-            continue;
-        }
-        if !in_single
-            && !in_double
-            && idx + marker_bytes.len() <= bytes.len()
-            && &bytes[idx..idx + marker_bytes.len()] == marker_bytes
-        {
-            return Some(&line[idx + marker_bytes.len()..]);
-        }
-        idx += 1;
-    }
-    None
-}
-
 fn parse_directive(comment: &str) -> Option<Vec<String>> {
     let trimmed = comment.trim_start();
     let rest = trimmed.strip_prefix(DIRECTIVE)?;
@@ -188,4 +159,53 @@ fn parse_directive(comment: &str) -> Option<Vec<String>> {
         return Some(rules);
     }
     rest.starts_with(char::is_whitespace).then(Vec::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_directive_inside_python_triple_quoted_string() {
+        let src = concat!(
+            "def f():\n",
+            "    call(\n",
+            "        \"\"\"\n",
+            "# ast-grep-ignore\n",
+            "\"\"\", flag=True,\n",
+            "    )\n",
+        );
+        let sup = FileSuppressions::parse(src, SupportLang::Python);
+        let rule = RuleId::qualified("untangle", "default-argument");
+        assert_eq!(sup.matching_directive_line(4, &rule), None);
+        assert_eq!(sup.matching_directive_line(5, &rule), None);
+    }
+
+    #[test]
+    fn honors_real_python_preceding_and_inline_directives() {
+        let src = concat!(
+            "# ast-grep-ignore: untangle/default-argument\n",
+            "call(flag=True)\n",
+            "x = \"# ast-grep-ignore\"  # ast-grep-ignore: default-argument\n",
+        );
+        let sup = FileSuppressions::parse(src, SupportLang::Python);
+        let rule = RuleId::qualified("untangle", "default-argument");
+        let other = RuleId::qualified("untangle", "other-rule");
+        assert_eq!(sup.matching_directive_line(2, &rule), Some(1));
+        assert_eq!(sup.matching_directive_line(2, &other), None);
+        assert_eq!(sup.matching_directive_line(3, &rule), Some(3));
+    }
+
+    #[test]
+    fn ignores_directive_inside_multiline_template_and_raw_strings() {
+        let js_src = "const s = `\n// ast-grep-ignore\n`;\ncall();\n";
+        let js_sup = FileSuppressions::parse(js_src, SupportLang::JavaScript);
+        let rule = RuleId::qualified("optimize", "repeated-call");
+        assert_eq!(js_sup.matching_directive_line(3, &rule), None);
+
+        let rs_src = "fn f<'a>(_x: &str) { // ast-grep-ignore: repeated-call\n    let s = r#\"\n// ast-grep-ignore\n\"#;\n    let _ = s;\n}\n";
+        let rs_sup = FileSuppressions::parse(rs_src, SupportLang::Rust);
+        assert_eq!(rs_sup.matching_directive_line(1, &rule), Some(1));
+        assert_eq!(rs_sup.matching_directive_line(4, &rule), None);
+    }
 }

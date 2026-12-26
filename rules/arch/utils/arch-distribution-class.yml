@@ -1,0 +1,18 @@
+id: arch-distribution-class
+language: python
+rule:
+  any:
+    - kind: attribute
+      regex: '^arch\.univariate(\.distribution)?\.(Normal|StudentsT|SkewStudent|GeneralizedError)$'
+    - kind: identifier
+      regex: '^(Normal|StudentsT|SkewStudent|GeneralizedError)$'
+      pattern: $N
+      inside:
+        kind: module
+        stopBy: end
+        has:
+          kind: import_from_statement
+          stopBy: end
+          all:
+            - has: { field: module_name, regex: '^arch\.univariate(\.distribution)?$' }
+            - has: { stopBy: end, kind: identifier, pattern: $N }

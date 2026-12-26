@@ -665,7 +665,7 @@ metadata: { fix: unsafe, since: "1.0" }
 id: removed-in-mapie
 language: python
 severity: error
-message: $C has no method since MAPIE 1.0, and it raises TypeError. A classifier takes the score as conformity_score, which is "lac", "aps", "raps" or "top_k", and TopLabelCalibrator needs no method.
+message: $C has no method since MAPIE 1.0, and it raises TypeError. Pass conformity_score ("lac", "aps", "raps" or "top_k" for a classifier; "absolute", "gamma" or "residual_normalized" for SplitConformalRegressor).
 rule:
   pattern: $C($$$ARGS)
   has: { field: arguments, has: { kind: keyword_argument, has: { field: name, regex: '^method$' } } }
@@ -676,18 +676,14 @@ rule:
           - has: { field: function, regex: '(^|\.)(Split|Cross)ConformalClassifier$' }
           - has: { field: arguments, has: { kind: keyword_argument, regex: '^method\s*=\s*["''](lac|aps|raps|top_k)["'']$' } }
           - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, has: { field: name, regex: '^conformity_score$' } }, { kind: dictionary_splat }] } } }
-      - has: { field: function, regex: '(^|\.)TopLabelCalibrator$' }
 constraints:
-  C: { regex: '(^|\.)((Split|Cross)ConformalClassifier|SplitConformalRegressor|TopLabelCalibrator)$' }
+  C: { regex: '(^|\.)((Split|Cross)ConformalClassifier|SplitConformalRegressor)$' }
 metadata:
   since: "1.0"
   fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [method]
-    slots:
-      - name: conformity_score
-        kwarg: conformity_score
-        default: '"lac"'
+    kind: replaceNode
+    target: call
+    example: 'SplitConformalClassifier(estimator, conformity_score="lac")'
 ---
 id: removed-in-mapie
 language: python

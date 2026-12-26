@@ -20,11 +20,6 @@ def eager(path: Path) -> pl.DataFrame:
     return readings.filter(pl.col("keep")).select("row_id", "reading")
 
 
-def dynamic_projection(path: Path, columns: list[str]) -> pl.DataFrame:
-    readings = pl.read_parquet(path)
-    return readings.filter(pl.col("keep")).select(columns)
-
-
 def lazy_query(path: Path) -> pl.LazyFrame:
     return pl.scan_parquet(path).filter(pl.col("keep")).select("row_id", "reading")
 

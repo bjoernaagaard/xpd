@@ -22,7 +22,7 @@ mod queries;
 mod table;
 mod uses;
 
-pub use eval::is_modelled;
+pub use eval::{is_builtin, is_modelled};
 pub use file::{ArrayReq, FactsHost, FileFacts, Origin, RequiredDtype, Role, Step};
 pub use lattice::{
     ArrayFact, Columns, DomainFact, EstimatorFact, Grouping, Key, Names, Strength, TableFact, Truth,

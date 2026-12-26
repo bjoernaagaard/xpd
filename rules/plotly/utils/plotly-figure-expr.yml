@@ -1,0 +1,10 @@
+id: plotly-figure-expr
+language: python
+arguments: [PX, GO]
+rule:
+  any:
+    - matches: { new-figure: { PX: { matches: { px: { ALIAS: { matches: PX } } } }, GO: { matches: { go: { ALIAS: { matches: GO } } } } } }
+    - kind: call
+      all:
+        - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
+        - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { matches: PX } } } }, GO: { matches: { go: { ALIAS: { matches: GO } } } } } } }

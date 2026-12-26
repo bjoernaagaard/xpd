@@ -5,6 +5,7 @@ use std::ops::Range;
 
 use serde::Deserialize;
 
+use crate::fix_plan::plan_ops::line_indent;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
 
@@ -387,16 +388,11 @@ fn apply_upserts_and_transforms(
             });
         }
     }
-    apply_abs_and_unwraps(spec, items, &positional, edits);
+    apply_abs_and_unwraps(spec, items, edits);
     Some(())
 }
 
-fn apply_abs_and_unwraps(
-    spec: &CallEditSpec,
-    items: &[Node<'_>],
-    _positional: &[&Node<'_>],
-    edits: &mut Vec<Replacement>,
-) {
+fn apply_abs_and_unwraps(spec: &CallEditSpec, items: &[Node<'_>], edits: &mut Vec<Replacement>) {
     for kw_name in &spec.abs_kwarg {
         for kw in items.iter().filter(|n| n.kind() == "keyword_argument") {
             if kw.field("name").is_some_and(|k| k.text() == *kw_name)
@@ -675,14 +671,4 @@ fn first_comma_outside_comments(text: &str) -> Option<usize> {
         offset += line.len();
     }
     None
-}
-
-fn line_indent(source: &str, offset: usize) -> &str {
-    let line_start = source[..offset].rfind('\n').map_or(0, |pos| pos + 1);
-    let prefix = &source[line_start..offset];
-    let spaces = prefix
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-    &prefix[..spaces]
 }

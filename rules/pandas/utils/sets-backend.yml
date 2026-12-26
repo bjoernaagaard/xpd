@@ -1,0 +1,10 @@
+id: sets-backend
+language: python
+rule:
+  any:
+    - kind: assignment
+      has: { field: left, kind: attribute, regex: '(^|\.)options\.plotting\.backend$' }
+    - kind: call
+      all:
+        - has: { field: function, regex: '(^|\.)set_option$' }
+        - has: { field: arguments, regex: '^\(\s*["'']plotting\.backend["'']' }

@@ -19,6 +19,7 @@ use anyhow::{Result, anyhow, bail};
 use ast_grep_language::SupportLang;
 use toml_edit::TableLike;
 
+use crate::codemod::files::is_valid_python_identifier;
 use crate::reference_rules::ReferenceRules;
 use crate::style::Style;
 use crate::toml;
@@ -114,14 +115,13 @@ impl Settings {
                 &file,
                 &[
                     STYLE,
-                    DOCTOR,
-                    RATCHET,
                     "references",
                     "canonical-apis",
                     UNTANGLE,
                     LANGUAGES,
                     SAFE_NUMERIC,
                 ],
+                &[DOCTOR, RATCHET],
             )?
             .unwrap_or(settings.style);
             settings.safe_numeric =
@@ -145,12 +145,7 @@ fn canonical_apis(table: &dyn TableLike, file: &Path) -> Result<BTreeMap<String,
             file.display()
         );
     };
-    let valid = |name: &str| {
-        name.contains('.')
-            && name
-                .split('.')
-                .all(crate::codemod::files::is_valid_python_identifier)
-    };
+    let valid = |name: &str| name.contains('.') && name.split('.').all(is_valid_python_identifier);
     let mut apis = BTreeMap::new();
     for (external, value) in mapping.iter() {
         let internal = value.as_str().unwrap_or_default();
@@ -191,7 +186,7 @@ fn user_settings(invocation_dir: &Path) -> Result<(Option<Style>, Option<bool>)>
     match toml::read(&invocation_dir.join(&file)).map_err(|error| anyhow!(error))? {
         Some(doc) => {
             let table = doc.as_table();
-            let s = style(table, &file, &[STYLE, SAFE_NUMERIC])?;
+            let s = style(table, &file, &[STYLE, SAFE_NUMERIC], &[])?;
             let sn = load_safe_numeric(table, &file)?;
             Ok((s, sn))
         }
@@ -231,13 +226,21 @@ fn user_file() -> Option<PathBuf> {
 }
 
 /// The style that `table`, the settings table of `file`, sets. `None` when it sets none. A key
-/// outside `keys` is an error.
-fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Style>> {
+/// outside `keys` and `ignored` is an error.
+fn style(
+    table: &dyn TableLike,
+    file: &Path,
+    keys: &[&str],
+    ignored: &[&str],
+) -> Result<Option<Style>> {
     let file = file.display();
-    if let Some((key, _)) = table.iter().find(|(key, _)| !keys.contains(key)) {
+    if let Some((key, _)) = table
+        .iter()
+        .find(|(key, _)| !keys.contains(key) && !ignored.contains(key))
+    {
         bail!(
             "unknown setting in {file}: xpd has no setting named {key}. It reads {}",
-            keys.join(" and ")
+            join_list(keys)
         );
     }
     let Some(item) = table.get(STYLE) else {
@@ -258,6 +261,15 @@ fn style(table: &dyn TableLike, file: &Path, keys: &[&str]) -> Result<Option<Sty
         "invalid setting value in {file}: {STYLE} is {found}, and the allowed values are {}",
         allowed.join(" and ")
     )
+}
+
+fn join_list(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [first, second] => format!("{first} and {second}"),
+        [head @ .., last] => format!("{} and {last}", head.join(", ")),
+    }
 }
 
 /// Loads `[tool.xpd] languages = [...]` from `table` in `file`.
@@ -355,7 +367,7 @@ fn load_preferred_helpers(table: &dyn TableLike, file: &Path) -> Result<Vec<Stri
     for value in array {
         let Some(name) = value
             .as_str()
-            .filter(|s| s.split('.').count() >= 2 && s.split('.').all(is_identifier))
+            .filter(|s| s.split('.').count() >= 2 && s.split('.').all(is_valid_python_identifier))
         else {
             bail!(
                 "invalid [tool.xpd.untangle].preferred-helpers entry in {display}: each item must be a dotted `module.function` name"
@@ -366,11 +378,6 @@ fn load_preferred_helpers(table: &dyn TableLike, file: &Path) -> Result<Vec<Stri
         }
     }
     Ok(names)
-}
-
-fn is_identifier(part: &str) -> bool {
-    part.starts_with(|c: char| c.is_alphabetic() || c == '_')
-        && part.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
 fn parse_allowed_duplicate(entry: &dyn TableLike, file: &Path) -> Result<AllowedDuplicate> {
@@ -413,4 +420,63 @@ fn parse_allowed_duplicate(entry: &dyn TableLike, file: &Path) -> Result<Allowed
         names,
         reason: reason.to_owned(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn temp_project(pyproject: &str) -> TempDir {
+        let dir = TempDir::new().expect("temp project");
+        fs::write(dir.path().join(PROJECT_FILE), pyproject).expect("write pyproject.toml");
+        dir
+    }
+
+    #[test]
+    fn unknown_project_setting_omits_ignored_legacy_keys() {
+        let dir = temp_project("[tool.xpd]\nunknown = true\n");
+        let err = Settings::find(dir.path()).expect_err("unknown setting must fail");
+        let message = err.to_string();
+        let body = message
+            .split_once(": ")
+            .map_or(message.as_str(), |(_, rest)| rest);
+        assert!(body.contains("unknown"), "{message}");
+        assert!(body.contains("style"), "{message}");
+        assert!(body.contains("safe-numeric"), "{message}");
+        assert!(!body.contains("doctor"), "{message}");
+        assert!(!body.contains("ratchet"), "{message}");
+    }
+
+    #[test]
+    fn legacy_doctor_and_ratchet_tables_remain_tolerated() {
+        let dir = temp_project(
+            "[tool.xpd]\nstyle = \"strict\"\n[tool.xpd.doctor]\nfoo = 1\n[tool.xpd.ratchet]\nbar = 2\n",
+        );
+        let loaded = Settings::find(dir.path())
+            .expect("legacy doctor and ratchet tables must remain accepted");
+        assert_eq!(loaded.style, Style::Strict);
+    }
+
+    #[test]
+    fn preferred_helpers_rejects_python_keyword_segments() {
+        let valid_dir = temp_project(
+            "[tool.xpd.untangle]\npreferred-helpers = [\"pkg.validators.check_nonempty\"]\n",
+        );
+        let loaded =
+            Settings::find(valid_dir.path()).expect("valid dotted Python identifier should load");
+        assert_eq!(
+            loaded.untangle.preferred_helpers,
+            vec!["pkg.validators.check_nonempty".to_owned()]
+        );
+
+        let invalid_dir =
+            temp_project("[tool.xpd.untangle]\npreferred-helpers = [\"pkg.async.check\"]\n");
+        assert!(
+            Settings::find(invalid_dir.path()).is_err(),
+            "Python keyword segment must be rejected"
+        );
+    }
 }

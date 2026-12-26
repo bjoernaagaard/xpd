@@ -1,0 +1,4 @@
+id: first-two-plain
+language: python
+rule:
+  has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain-argument } }, { has: { nthChild: 2, matches: plain-argument } }] } }

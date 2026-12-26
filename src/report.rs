@@ -87,36 +87,28 @@ impl Issue {
         )
     }
 
-    fn to_json(&self) -> Value {
-        let mut obj = json!({
-            "package": self.id.package(),
-            "rule": self.id.name(),
-            "file": self.file.display().to_string(),
-            "line": self.position.map(|at| at.line),
-            "column": self.position.map(|at| at.column),
-            "severity": self.severity.as_str(),
-            "message": self.message,
-            "fix": self.fix.map(Applicability::as_str),
-        });
-        if let Some(plan) = self.fix_plan {
-            obj["fix_plan"] = json!(plan);
+    fn to_issue_json(&self, format_path: impl Fn(&Path) -> String) -> IssueJson {
+        IssueJson {
+            package: self.id.package().to_owned(),
+            rule: self.id.name().to_owned(),
+            file: format_path(&self.file),
+            line: self.position.map(|at| at.line),
+            column: self.position.map(|at| at.column),
+            severity: self.severity.as_str().to_owned(),
+            message: self.message.clone(),
+            fix: self.fix.map(|f| f.as_str().to_owned()),
+            fix_plan: self.fix_plan,
+            related: self
+                .related
+                .iter()
+                .map(|loc| RelatedDiagnosticJson {
+                    file: format_path(&loc.file),
+                    line: loc.position.map(|at| at.line),
+                    column: loc.position.map(|at| at.column),
+                    message: loc.message.clone(),
+                })
+                .collect(),
         }
-        if !self.related.is_empty() {
-            obj["related"] = json!(
-                self.related
-                    .iter()
-                    .map(|loc| {
-                        json!({
-                            "file": loc.file.display().to_string(),
-                            "line": loc.position.map(|at| at.line),
-                            "column": loc.position.map(|at| at.column),
-                            "message": loc.message,
-                        })
-                    })
-                    .collect::<Vec<_>>()
-            );
-        }
-        obj
     }
 }
 
@@ -282,7 +274,11 @@ impl Report {
 
     /// `fixable` counts the issues that `--fix` fixes at the `allowed` level.
     pub(crate) fn to_json(&self, allowed: Applicability) -> Value {
-        let issues: Vec<Value> = self.issues.iter().map(Issue::to_json).collect();
+        let issues: Vec<IssueJson> = self
+            .issues
+            .iter()
+            .map(|issue| issue.to_issue_json(|path| path.display().to_string()))
+            .collect();
         let fixable = self.issues.iter().filter(|i| i.fixable(allowed)).count();
         json!({"fixed": self.fixed, "fixable": fixable, "issues": issues})
     }
@@ -301,27 +297,7 @@ impl Report {
         let issues = self
             .issues
             .iter()
-            .map(|issue| IssueJson {
-                package: issue.id.package().to_owned(),
-                rule: issue.id.name().to_owned(),
-                file: shown(&issue.file),
-                line: issue.position.map(|at| at.line),
-                column: issue.position.map(|at| at.column),
-                severity: issue.severity.as_str().to_owned(),
-                message: issue.message.clone(),
-                fix: issue.fix.map(|f| f.as_str().to_owned()),
-                fix_plan: issue.fix_plan,
-                related: issue
-                    .related
-                    .iter()
-                    .map(|loc| RelatedDiagnosticJson {
-                        file: shown(&loc.file),
-                        line: loc.position.map(|at| at.line),
-                        column: loc.position.map(|at| at.column),
-                        message: loc.message.clone(),
-                    })
-                    .collect(),
-            })
+            .map(|issue| issue.to_issue_json(shown))
             .collect();
         let fixable = self.issues.iter().filter(|i| i.fixable(allowed)).count();
         CheckReportJson {

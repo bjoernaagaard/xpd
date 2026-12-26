@@ -30,9 +30,6 @@ ISSUE_TITLE = "[deps-audit] Upstream dependency and tool pin drift"
 USER_AGENT = "xpd-deps-audit/1.0 (+https://github.com/bjoernaagaard/xpd)"
 STABLE_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 ISSUE_URL_RE = re.compile(r"/issues/(\d+)$")
-CRATE_LEN_ONE = 1
-CRATE_LEN_TWO = 2
-CRATE_LEN_THREE = 3
 
 
 class AuditError(RuntimeError):
@@ -118,11 +115,11 @@ def crates_index_url(name: str) -> str:
     """Compute the crates.io sparse index URL for one crate name."""
     lower = name.lower()
     length = len(lower)
-    if length == CRATE_LEN_ONE:
+    if length == 1:
         prefix = "1"
-    elif length == CRATE_LEN_TWO:
+    elif length == 2:
         prefix = "2"
-    elif length == CRATE_LEN_THREE:
+    elif length == 3:
         prefix = f"3/{lower[0]}"
     else:
         prefix = f"{lower[:2]}/{lower[2:4]}"

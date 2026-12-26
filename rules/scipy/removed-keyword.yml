@@ -1568,10 +1568,19 @@ rule:
       field: value
       any:
       - kind: integer
-        not: {regex: ^0+$}
+        not: {regex: ^0(_*0)*$}
       - kind: float
-        not: {regex: '^0*\.0*$|^0+\.?0*([eE][-+]?\d+)?$'}
-      - {kind: unary_operator}
+        not: {regex: '^(0(_*0)*\.0(_*0)*|\.0(_*0)*|0(_*0)*\.?)([eE][-+]?\d(_*\d)*)?$'}
+      - kind: unary_operator
+        all:
+        - has: {field: operator, regex: '^[+-]$'}
+        - has:
+            field: argument
+            any:
+            - kind: integer
+              not: {regex: ^0(_*0)*$}
+            - kind: float
+              not: {regex: '^(0(_*0)*\.0(_*0)*|\.0(_*0)*|0(_*0)*\.?)([eE][-+]?\d(_*\d)*)?$'}
   inside:
     kind: argument_list
     inside:
@@ -1675,7 +1684,7 @@ rule:
           field: function
           kind: attribute
           all:
-          - has: {field: attribute, pattern: $M, regex: ^(query|query_ball_point|query_ball_tree|query_pairs|count_neighbors|sparse_distance_matrix)$}
+          - has: {field: attribute, pattern: $M, regex: ^(query|query_ball_point)$}
           - any:
             - has:
                 field: object
@@ -1765,9 +1774,6 @@ rule:
                         field: right
                         kind: call
                         has: *id001
-      - has:
-          field: function
-          has: {field: attribute, regex: ^(query|query_ball_point)$}
       - not:
           has:
             field: arguments
@@ -1821,7 +1827,7 @@ rule:
           field: function
           kind: attribute
           all:
-          - has: {field: attribute, pattern: $M, regex: ^(query|query_ball_point|query_ball_tree|query_pairs|count_neighbors|sparse_distance_matrix)$}
+          - has: {field: attribute, pattern: $M, regex: ^(query|query_ball_point)$}
           - any:
             - has:
                 field: object
@@ -1911,9 +1917,6 @@ rule:
                         field: right
                         kind: call
                         has: *id001
-      - has:
-          field: function
-          has: {field: attribute, regex: ^(query|query_ball_point)$}
       - not:
           has:
             field: arguments

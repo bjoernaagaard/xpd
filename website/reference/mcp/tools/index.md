@@ -5,6 +5,20 @@ a schema-v2 JSON sidecar under `.xpd/indexes/`. Passing `write_vectors: true` wr
 `code`, `similar_to`) and `untangle/default-argument` discover APIs and clones without importing
 target code.
 
+## Code vector freshness
+
+Local schema-v2 sidecars record an optional `code_hash` on each indexed function and class entry
+(a hex FNV-1a hash of the symbol name and source body) matching `.code.vectors.bin`.
+
+When `find` loads `.code.vectors.bin`, it skips vectors whose stored hash disagrees with
+`code_hash`. Older schema-v2 sidecars without `code_hash` remain supported and load existing
+`.code.vectors.bin` entries by symbol name.
+
+Reindexing with `write_vectors: false` (the default) prunes stale or removed entries from
+`.code.vectors.bin` while keeping current vectors, and removes the file if none remain. Re-run
+`index` with `write_vectors: true` (or CLI `xpd index <target> --write-vectors`) to embed changed
+or new symbols while reusing unchanged cached vectors.
+
 ## Example
 
 The call below indexes `samples/good.py` into a sidecar JSON index.

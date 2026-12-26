@@ -50,6 +50,86 @@ fn a_call_with_the_same_answer_is_made_once() {
             "import random\ndef f():\n    return random.random() + random.random()\n",
             vec![],
         ),
+        (
+            "same-line reassignment splits the run",
+            "import numpy as np\ndef f(x):\n    a = np.dot(x, x) + 1; x = x + 1; b = np.dot(x, x) + 2\n    return a, b\n",
+            vec![],
+        ),
+        (
+            "same-line reassignment from the first call splits the run",
+            "def f(xs):\n    xs = score(xs); return score(xs)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "same-line augmented assignment splits the run",
+            "def f(xs):\n    a = score(xs); xs += [1]; b = score(xs)\n    return a, b\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "same-line walrus assignment splits the run",
+            "def f(xs):\n    return score(xs) + (xs := xs[1:])[0] + score(xs)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
+        (
+            "same-line assignment to read variable after both calls still reports",
+            "def f(xs):\n    xs = score(xs) + score(xs)\n    return xs\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
+            "same-line assignment before both calls still reports",
+            "def f(xs):\n    xs = xs[1:]; a = score(xs); b = score(xs)\n    return a, b\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
+            "same-line assignment after both calls still reports",
+            "def f(xs):\n    a = score(xs); b = score(xs); xs = xs[1:]\n    return a, b\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
+            "same-line unrelated assignment still reports",
+            "def f(xs):\n    a = score(xs); y = 1; b = score(xs)\n    return a, y, b\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
+            "same-line effectful call between unknown calls splits the run",
+            "from ext import probe\ndef f(x, lock):\n    return probe(x) + lock.acquire() + probe(x)\n",
+            vec![],
+        ),
+        (
+            "same-line effectful calls finishing between unknown calls split the run",
+            "from ext import probe\ndef f(x, out):\n    out.write(probe(x)); out.write(probe(x))\n",
+            vec![],
+        ),
+        (
+            "same-line effectful call before both unknown calls still reports",
+            "from ext import probe\ndef f(x, lock):\n    lock.acquire(); return probe(x) + probe(x)\n",
+            vec![("repeated-call", vec![3, 3])],
+        ),
+        (
+            "same-line effectful call wrapping both unknown calls still reports",
+            "from ext import probe\ndef f(x, out):\n    out.write(probe(x) + probe(x))\n",
+            vec![("repeated-call", vec![3, 3])],
+        ),
+        (
+            "same-line effectful call between pure calls still reports",
+            "def f(xs, lock):\n    return score(xs) + lock.acquire() + score(xs)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 2])],
+        ),
+        (
+            "comment before conditional condition does not mark condition as an arm",
+            "def f(xs):\n    return (score(xs) if # why\n        score(xs) > 0 else 0)\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 3])],
+        ),
+        (
+            "line continuation before conditional condition does not mark condition as an arm",
+            "def f(xs):\n    return score(xs) if \\\n        score(xs) > 0 else 0\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![("repeated-call", vec![2, 3])],
+        ),
+        (
+            "commented conditional consequence and alternative stay mutually exclusive",
+            "def f(xs, flag):\n    return (score(xs) if # why\n        flag else # other\n        score(xs))\ndef score(xs):\n    return sum(xs) / len(xs)\n",
+            vec![],
+        ),
     ] {
         assert_eq!(optimized(source), expected, "{label}");
     }
@@ -67,6 +147,16 @@ fn a_mask_is_built_once() {
             "the frame gets another column in between",
             "def f(df):\n    a = df[df['x'] > 1].sum()\n    df['x'] = 0\n    b = df[df['x'] > 1].mean()\n    return a, b\n",
             vec![],
+        ),
+        (
+            "same-line frame mutation splits the mask run",
+            "def f(df):\n    a = df[df['x'] > 1].sum(); df['x'] = 0; b = df[df['x'] > 1].mean()\n    return a, b\n",
+            vec![],
+        ),
+        (
+            "same-line assignment to frame column after both masks still reports",
+            "def f(df):\n    df['y'] = df[df['x'] > 1].sum() + df[df['x'] > 1].mean()\n    return df\n",
+            vec![("repeated-mask", vec![2, 2])],
         ),
     ] {
         assert_eq!(optimized(source), expected, "{label}");
@@ -104,8 +194,83 @@ fn one_element_needs_no_sorted_copy() {
             vec![("materialized-for-one", vec![2])],
         ),
         ("def f(xs):\n    return sorted(xs)[:3]\n", vec![]),
+        (
+            "def f(df, n):\n    return df.sort_values('a').head(n)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(n=100)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(100)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(-5)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(1_000)\n",
+            vec![],
+        ),
+        (
+            "def f(df, k):\n    return df.sort_values('a').head(n=k)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(k=2)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(2, 3)\n",
+            vec![],
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(True)\n",
+            vec![],
+        ),
     ] {
         assert_eq!(optimized(source), expected, "{source}");
+    }
+
+    let messages = |source: &str| {
+        on_root(source, |root| {
+            (optimize::findings(&CallEffects::of(root)).into_iter())
+                .map(|found| (found.rule, found.message))
+                .collect::<Vec<_>>()
+        })
+    };
+    for (source, snippet) in [
+        (
+            "def f(df):\n    return df.sort_values('a').head()\n",
+            "only to keep 5 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(10)\n",
+            "only to keep 10 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(n=10)\n",
+            "only to keep 10 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head(n=2)\n",
+            "only to keep 2 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').head((10))\n",
+            "only to keep 10 rows",
+        ),
+        (
+            "def f(df):\n    return df.sort_values('a').tail(n=20)\n",
+            "only to keep 20 rows",
+        ),
+    ] {
+        let found = messages(source);
+        assert_eq!(found.len(), 1, "{source}");
+        assert_eq!(found[0].0, "materialized-for-one", "{source}");
+        assert!(found[0].1.contains(snippet), "{source}: {}", found[0].1);
     }
 }
 

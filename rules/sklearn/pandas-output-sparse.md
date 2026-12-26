@@ -17,8 +17,6 @@ set with `set_output` or with `set_config(transform_output="pandas")`.
 
 The unsafe fix writes `OneHotEncoder(sparse_output=False)` in a file that sets pandas output for every transformer, because the old form raises. The `set_output` form has no fix.
 
-xpd applies the replacement with `--fix --unsafe-fixes`.
-
 Each form raises "ValueError: Pandas output does not support sparse data" on scikit-learn 1.9.1.
 The rule reports `set_output(transform="pandas")` on a OneHotEncoder, or on a Pipeline,
 ColumnTransformer or FeatureUnion that holds one, in the same expression or assigned in an

@@ -1,0 +1,17 @@
+id: problem-init
+language: python
+rule:
+  kind: call
+  all:
+    - any:
+        - all:
+            - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
+            - inside:
+                stopBy: end
+                kind: class_definition
+                has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
+        - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }

@@ -1,0 +1,5 @@
+id: masks-and
+language: python
+rule:
+  kind: boolean_operator
+  all: [{ has: { field: left, matches: comparison-mask } }, { has: { field: right, matches: comparison-mask } }, { has: { field: operator, regex: '^and$' } }]

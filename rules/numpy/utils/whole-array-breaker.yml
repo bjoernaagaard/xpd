@@ -1,0 +1,9 @@
+id: whole-array-breaker
+language: python
+rule:
+  any:
+    - kind: conditional_expression
+    - kind: boolean_operator
+    - kind: not_operator
+    - { kind: comparison_operator, has: { nthChild: 3 } }
+    - { kind: call, has: { field: function, regex: '^(math\.\w+|min|max)$' } }

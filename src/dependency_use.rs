@@ -51,7 +51,8 @@ pub(crate) fn unused(
     };
     let text = fs::read_to_string(&pyproject)
         .with_context(|| format!("cannot read {}", pyproject.display()))?;
-    let doc: toml_edit::DocumentMut = text.parse().context("cannot parse pyproject.toml")?;
+    let doc: toml_edit::Document<&str> =
+        toml_edit::Document::parse(text.as_str()).context("cannot parse pyproject.toml")?;
     let declared = declared(&doc, &text);
     if declared.is_empty() {
         return Ok(Vec::new());
@@ -105,7 +106,7 @@ pub(crate) fn unused(
 
 /// The distributions `[project].dependencies` and `[project.optional-dependencies]` declare,
 /// each with the line its requirement string sits on.
-fn declared(doc: &toml_edit::DocumentMut, text: &str) -> Vec<Declared> {
+fn declared(doc: &toml_edit::Document<&str>, text: &str) -> Vec<Declared> {
     let Some(project) = doc.get("project").and_then(toml_edit::Item::as_table_like) else {
         return Vec::new();
     };
@@ -126,36 +127,32 @@ fn declared(doc: &toml_edit::DocumentMut, text: &str) -> Vec<Declared> {
             }
         }
     }
-    let start = text.find("[project]").unwrap_or(0);
     let mut out = Vec::new();
     for (table, array) in arrays {
-        for requirement in array.iter().filter_map(toml_edit::Value::as_str) {
+        for value in array {
+            let Some(requirement) = value.as_str() else {
+                continue;
+            };
             let name = requirement_name(requirement);
             if name.is_empty() {
                 continue;
             }
+            let line = value
+                .span()
+                .map_or(1, |span| text[..span.start].matches('\n').count() + 1);
             out.push(Declared {
                 name: name.to_owned(),
                 table: table.clone(),
-                line: line_of(text, start, requirement).unwrap_or(1),
+                line,
             });
         }
     }
     out
 }
 
-/// The one-based line of the first quoted `requirement` at or after byte `start`.
-fn line_of(text: &str, start: usize, requirement: &str) -> Option<usize> {
-    let at = [format!("\"{requirement}\""), format!("'{requirement}'")]
-        .iter()
-        .filter_map(|quoted| text[start..].find(quoted.as_str()))
-        .min()?;
-    Some(text[..start + at].matches('\n').count() + 1)
-}
-
 /// The distribution name at the front of a PEP 508 requirement, before extras, versions and
 /// markers.
-fn requirement_name(requirement: &str) -> &str {
+pub(crate) fn requirement_name(requirement: &str) -> &str {
     let end = requirement
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(requirement.len());
@@ -174,7 +171,7 @@ struct Evidence {
 }
 
 impl Evidence {
-    fn gather(project: &Path, doc: &toml_edit::DocumentMut) -> Result<Self> {
+    fn gather(project: &Path, doc: &toml_edit::Document<&str>) -> Result<Self> {
         let mut evidence = Self {
             modules: HashSet::new(),
             words: HashSet::new(),
@@ -300,4 +297,44 @@ fn is_identifier(name: &str) -> bool {
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::declared;
+
+    #[test]
+    fn declared_uses_array_item_span_lines() {
+        let text = "\
+[project]
+name = \"httpx\"
+keywords = [\"httpx\"]
+dependencies = [
+    \"httpx\",
+    'rich>=13',
+]
+
+[project.optional-dependencies]
+dev = [
+    \"httpx\",
+]
+";
+        let doc = toml_edit::Document::parse(text).expect("valid toml");
+        let rows: Vec<(String, String, usize)> = declared(&doc, text)
+            .into_iter()
+            .map(|dep| (dep.name, dep.table, dep.line))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("httpx".to_owned(), "[project].dependencies".to_owned(), 5),
+                ("rich".to_owned(), "[project].dependencies".to_owned(), 6),
+                (
+                    "httpx".to_owned(),
+                    "[project.optional-dependencies].dev".to_owned(),
+                    11
+                ),
+            ]
+        );
+    }
 }

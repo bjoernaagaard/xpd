@@ -1,0 +1,6 @@
+id: array-equal-string-message-method
+language: python
+rule:
+  all:
+    - pattern: "assert ($A == $B).all(), $M"
+    - has: { nthChild: 2, matches: assert-string }

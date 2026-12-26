@@ -1,0 +1,4 @@
+id: no-assert-message
+language: python
+rule:
+  not: { has: { nthChild: 2 } }

@@ -6,22 +6,6 @@ rule:
   kind: keyword_argument
   regex: '^elementwise_evaluation\s*=\s*True$'
   inside: { kind: argument_list, inside: { matches: problem-init } }
-utils:
-  problem-init:
-    kind: call
-    all:
-      - any:
-          - all:
-              - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
-              - inside:
-                  stopBy: end
-                  kind: class_definition
-                  has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-          - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
 metadata:
   since: "0.6"
   fix: unsafe
@@ -37,22 +21,6 @@ rule:
   kind: keyword_argument
   regex: '^parallelization\s*='
   inside: { kind: argument_list, inside: { matches: problem-init } }
-utils:
-  problem-init:
-    kind: call
-    all:
-      - any:
-          - all:
-              - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
-              - inside:
-                  stopBy: end
-                  kind: class_definition
-                  has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-          - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
 metadata:
   since: "0.6"
   until: "0.6.1.6"
@@ -72,22 +40,6 @@ rule:
   kind: keyword_argument
   regex: '^parallelization\s*='
   inside: { kind: argument_list, inside: { matches: problem-init } }
-utils:
-  problem-init:
-    kind: call
-    all:
-      - any:
-          - all:
-              - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
-              - inside:
-                  stopBy: end
-                  kind: class_definition
-                  has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-          - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
 metadata:
   since: "0.6.1.6"
   fixPlan:
@@ -108,22 +60,6 @@ rule:
   all:
     - has: { field: value, pattern: $V }
     - inside: { kind: argument_list, inside: { matches: problem-init }, not: { has: { kind: keyword_argument, has: { field: name, regex: '^vtype$' } } } }
-utils:
-  problem-init:
-    kind: call
-    all:
-      - any:
-          - all:
-              - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
-              - inside:
-                  stopBy: end
-                  kind: class_definition
-                  has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-          - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
 fix: vtype=$V
 metadata: { fix: unsafe, since: "0.6" }
 ---
@@ -135,22 +71,6 @@ rule:
   kind: keyword_argument
   regex: '^type_var\s*='
   inside: { kind: argument_list, inside: { matches: problem-init }, has: { kind: keyword_argument, has: { field: name, regex: '^vtype$' } } }
-utils:
-  problem-init:
-    kind: call
-    all:
-      - any:
-          - all:
-              - has: { field: function, regex: '^(super\(\)|Problem|ElementwiseProblem)\.__init__$' }
-              - inside:
-                  stopBy: end
-                  kind: class_definition
-                  has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
-          - has: { field: function, regex: '^(Problem|ElementwiseProblem)$' }
-      - inside:
-          kind: module
-          stopBy: end
-          has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }
 metadata:
   since: "0.6"
   fix: unsafe

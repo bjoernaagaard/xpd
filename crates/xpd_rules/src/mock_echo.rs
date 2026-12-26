@@ -8,6 +8,8 @@ use xpd_python::query::{
 };
 use xpd_python::{PyNode, SynField, SynKind};
 
+use crate::math_opt::comparison;
+
 /// Canonical scalar literal value used to prove equality between `return_value` and assertion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum LiteralValue {
@@ -396,18 +398,8 @@ fn prove_echo(
         return None;
     };
 
-    let comparison = assert_node
-        .named_children()
-        .next()
-        .filter(|n| n.kind() == SynKind::ComparisonOperator)?;
-    let non_comment: Vec<PyNode<'_>> = comparison
-        .children()
-        .filter(|c| c.kind() != SynKind::Comment)
-        .collect();
-    let [left, op, right] = non_comment.as_slice() else {
-        return None;
-    };
-    if op.text() != "==" {
+    let (left, op, right) = comparison(assert_node.named_children().next()?)?;
+    if op != "==" {
         return None;
     }
 
@@ -437,8 +429,8 @@ fn prove_echo(
                         .all(&literal_argument)
             })
     };
-    let matches_echo = (direct_call(*left) && literal_value(*right).as_ref() == Some(expected_lit))
-        || (direct_call(*right) && literal_value(*left).as_ref() == Some(expected_lit));
+    let matches_echo = (direct_call(left) && literal_value(right).as_ref() == Some(expected_lit))
+        || (direct_call(right) && literal_value(left).as_ref() == Some(expected_lit));
     if !matches_echo {
         return None;
     }

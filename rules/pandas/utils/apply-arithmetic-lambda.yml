@@ -1,0 +1,25 @@
+id: apply-arithmetic-lambda
+language: python
+rule:
+  any:
+    - pattern: "$S.apply(lambda $X: $BODY)"
+    - pattern: "$S.map(lambda $X: $BODY)"
+  has:
+    field: arguments
+    has:
+      kind: lambda
+      has:
+        field: body
+        any: [{ kind: binary_operator }, { kind: unary_operator }]
+        not:
+          has:
+            stopBy: end
+            not:
+              any:
+                - kind: binary_operator
+                - kind: unary_operator
+                - kind: parenthesized_expression
+                - kind: integer
+                - kind: float
+                - pattern: $X
+                - regex: '^(\+|-|\*|/|//|%|\*\*|\(|\))$'

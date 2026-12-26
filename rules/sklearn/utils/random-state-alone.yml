@@ -1,0 +1,6 @@
+id: random-state-alone
+language: python
+rule:
+  all:
+    - has: { field: arguments, has: { kind: keyword_argument, all: [{ has: { field: name, regex: '^random_state$' } }, { not: { has: { field: value, kind: none } } }] } }
+    - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument, all: [{ has: { field: name, regex: '^shuffle$' } }, { not: { has: { field: value, kind: 'false' } } }] }, { kind: dictionary_splat }, { kind: list_splat }] } } }

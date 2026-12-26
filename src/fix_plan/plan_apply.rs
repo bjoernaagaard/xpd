@@ -221,13 +221,16 @@ fn workspace_definition<'a>(node: &Node<'a>) -> Option<Node<'a>> {
     } else {
         Some(node.clone())
     }?;
+    let is_top_level = definition.parent().is_some_and(|p| {
+        p.kind() == "module"
+            || (p.kind() == "decorated_definition"
+                && p.parent().is_some_and(|gp| gp.kind() == "module"))
+    });
     (matches!(
         definition.kind().as_ref(),
         "function_definition" | "class_definition"
-    ) && definition
-        .parent()
-        .is_some_and(|p| matches!(p.kind().as_ref(), "module" | "decorated_definition")))
-    .then_some(definition)
+    ) && is_top_level)
+        .then_some(definition)
 }
 
 fn merge_rename_edits(
@@ -358,9 +361,6 @@ fn write_single_file_updates(
         if after != *before {
             updated_sources.insert(disk, after);
         }
-    }
-    for (disk, after) in &updated_sources {
-        validate_python_syntax(disk, after)?;
     }
     for (disk, after) in manifest_updates {
         let before = originals
@@ -1106,12 +1106,7 @@ fn ensure_nonoverlapping(path: &Path, edits: &[ByteEdit]) -> Result<()> {
 }
 
 fn normalized_dist_name(spec: &str) -> String {
-    let head = spec
-        .split(['=', '<', '>', '!', '~', ';', '[', ' ', '\t'])
-        .next()
-        .unwrap_or(spec)
-        .trim();
-    head.to_ascii_lowercase().replace(['_', '.'], "-")
+    crate::venv::normalized(crate::dependency_use::requirement_name(spec))
 }
 
 /// Inserts a dependency into `[project].dependencies` or `[dependency-groups].dev` in `pyproject.toml`.

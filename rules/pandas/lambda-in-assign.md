@@ -1,4 +1,4 @@
-A lambda that only reads columns, as in `assign(b=lambda d: d["a"] * 2)`, hides a simple expression. On pandas 3.1 and later write it with `pd.col`, which gave an equal frame.
+A lambda that only reads columns, as in `assign(b=lambda d: d["a"] * 2)`, hides a simple expression. On pandas 3.0 and later write it with `pd.col`, which gave an equal frame.
 
 ```diff lang="python"
 -df = df.assign(total=lambda d: d["price"] * d["units"])

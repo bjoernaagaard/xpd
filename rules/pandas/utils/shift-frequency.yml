@@ -1,0 +1,14 @@
+id: shift-frequency
+language: python
+rule:
+  any:
+    - nthChild: 2
+      inside:
+        kind: argument_list
+        inside: { kind: call, has: { field: function, regex: '\.shift$', not: { regex: '(?i)period' } } }
+    - inside:
+        kind: keyword_argument
+        has: { field: name, regex: ^freq$ }
+        inside:
+          kind: argument_list
+          inside: { kind: call, has: { field: function, regex: '\.(shift|pct_change)$', not: { regex: '(?i)period' } } }

@@ -1,0 +1,11 @@
+id: arithmetic-operand
+language: python
+rule:
+  inside:
+    any:
+      - kind: binary_operator
+      - kind: unary_operator
+      - kind: comparison_operator
+      - kind: attribute
+      - kind: subscript
+      - kind: await

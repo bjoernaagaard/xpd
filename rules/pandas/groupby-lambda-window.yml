@@ -19,33 +19,7 @@ rule:
               - has: { any: [{ kind: string }, { kind: list_splat }, { kind: dictionary_splat }] }
               - has: { nthChild: 2, not: { kind: keyword_argument } }
 constraints:
-  W: { regex: ^(cummax|cummin|shift|diff|ffill|bfill|rank|pct_change)$ }
-  G: { not: { regex: '\.(resample|rolling|expanding|ewm)\(' } }
-fix: $G.$W($$$A)
-metadata: { fix: unsafe }
----
-id: groupby-lambda-window
-language: python
-severity: warning
-message: Call $G.$W(...) directly. A lambda in transform runs in Python once per group.
-rule:
-  pattern: "$G.transform(lambda $X: $X.$W($$$A))"
-  not:
-    has:
-      field: arguments
-      has:
-        kind: lambda
-        has:
-          field: body
-          has:
-            field: arguments
-            any:
-              - has: { stopBy: end, pattern: $X }
-              - has: { kind: keyword_argument, has: { field: name, regex: ^freq$ } }
-              - has: { any: [{ kind: string }, { kind: list_splat }, { kind: dictionary_splat }] }
-              - has: { nthChild: 2, not: { kind: keyword_argument } }
-constraints:
-  W: { regex: ^(cumsum|cumprod)$ }
+  W: { regex: ^(cummax|cummin|shift|diff|ffill|bfill|rank|pct_change|cumsum|cumprod)$ }
   G: { not: { regex: '\.(resample|rolling|expanding|ewm)\(' } }
 fix: $G.$W($$$A)
 metadata: { fix: unsafe }

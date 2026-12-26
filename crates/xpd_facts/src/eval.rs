@@ -637,7 +637,8 @@ fn alias_fact<'db>(db: &'db dyn Db, definition: Definition<'db>) -> Evidence {
     eval.evidence(fact)
 }
 
-pub(crate) fn is_builtin(name: &str) -> bool {
+/// Whether `name` is a built-in Python name.
+pub fn is_builtin(name: &str) -> bool {
     is_python_builtin(name, PythonVersion::latest().minor, false)
 }
 

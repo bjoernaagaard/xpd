@@ -1,0 +1,25 @@
+id: bad-offsets-args
+language: python
+arguments: [CONSTRUCTOR]
+utils:
+  grouped-array-args:
+    kind: argument_list
+    all:
+      - not: { has: { any: [{ kind: list_splat }, { kind: dictionary_splat }] } }
+      - inside: { kind: call, has: { field: function, matches: CONSTRUCTOR } }
+rule:
+  kind: argument_list
+  inside:
+    kind: call
+    all:
+      - has: { field: function, regex: '^(np|numpy)\.array$' }
+      - any:
+          - inside:
+              kind: keyword_argument
+              field: value
+              all:
+                - has: { field: name, regex: '^indptr$' }
+                - inside: { matches: grouped-array-args }
+          - all:
+              - nthChild: { position: 2, ofRule: { not: { kind: comment } } }
+              - inside: { matches: grouped-array-args }

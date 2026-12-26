@@ -11,4 +11,4 @@ Concatenating into the same frame on every iteration repeatedly grows the result
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to append each piece to a list inside the loop and concatenate once after the loop, or edit the loop by hand when it has early exits or extra references to the accumulator.

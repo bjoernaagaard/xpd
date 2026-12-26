@@ -132,8 +132,8 @@ impl Journal {
         Ok(())
     }
 
-    /// Puts back the prior content of every file, removes the journal and returns the files.
-    fn restore(&self) -> Result<Vec<PathBuf>> {
+    /// Puts back the prior content of every file and removes the journal.
+    fn restore(self) -> Result<()> {
         let manifest = match fs::read_to_string(self.folder.join(MANIFEST)) {
             Ok(text) => serde_json::from_str::<Manifest>(&text)
                 .with_context(|| format!("{} does not parse", self.folder.display()))?,
@@ -154,9 +154,7 @@ impl Journal {
                 },
             }
         }
-        fs::remove_dir_all(&self.folder)
-            .with_context(|| format!("cannot remove {}", self.folder.display()))?;
-        Ok(manifest.files.into_keys().collect())
+        self.finish()
     }
 
     fn finish(self) -> Result<()> {

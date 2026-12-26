@@ -103,7 +103,7 @@ Index generation checks the candidate before writing under `indexes/`. After reb
 ```sh
 uv venv /var/tmp/xpd-source/venv
 uv pip install --python /var/tmp/xpd-source/venv/bin/python --no-deps scikit-lego==0.9.10
-uv run --with griffe==2.4.1 cargo xtask index /var/tmp/xpd-source/venv/lib/python3.15/site-packages --package sklego
+uv run --with griffe==2.4.1 cargo xtask index /var/tmp/xpd-source/venv/lib/python*/site-packages --package sklego
 cargo build
 cargo xtask check-preprocessing
 target/debug/xpd find --write-vectors indexes/vectors.bin

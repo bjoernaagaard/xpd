@@ -565,7 +565,6 @@ fn identifier_counts(contents: &str) -> HashMap<&str, usize> {
     counts
 }
 
-/// Adds the counts of `from` into `into`.
 fn merge_mentions(mut into: ProdAndTestMentions, from: ProdAndTestMentions) -> ProdAndTestMentions {
     for (target, source) in [(&mut into.0, from.0), (&mut into.1, from.1)] {
         for (name, count) in source {

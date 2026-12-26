@@ -1,0 +1,18 @@
+id: read-csv-python-engine
+language: python
+rule:
+  all:
+    - has: { field: name, regex: ^engine$ }
+    - has: { field: value, regex: '^["'']python["'']$' }
+  inside:
+    kind: argument_list
+    inside: { kind: call, has: { field: function, regex: '(^|\.)(read_csv|read_table)$' } }
+    not:
+      has:
+        kind: keyword_argument
+        any:
+          - has: { field: name, regex: ^skipfooter$ }
+          - all:
+              - has: { field: name, regex: ^(sep|delimiter)$ }
+              - has: { field: value, regex: '^r?["''](..+)["'']$' }
+              - not: { has: { field: value, regex: '^r?["'']\\s\+["'']$' } }

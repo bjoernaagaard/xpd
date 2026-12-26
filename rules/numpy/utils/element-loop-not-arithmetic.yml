@@ -1,0 +1,16 @@
+id: element-loop-not-arithmetic
+language: python
+rule:
+  any:
+    - kind: lambda
+    - kind: list_comprehension
+    - kind: generator_expression
+    - kind: string
+    - kind: slice
+    - kind: tuple
+    - kind: list
+    - kind: dictionary
+    - kind: subscript
+      has: { stopBy: end, kind: subscript }
+    - kind: call
+      not: { has: { field: function, matches: element-loop-elementwise-function } }

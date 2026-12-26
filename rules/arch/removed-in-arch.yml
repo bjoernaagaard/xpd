@@ -31,29 +31,8 @@ rule:
           kind: attribute
           all:
             - has: { field: attribute, regex: '^hedgehog_plot$' }
-            - has: { field: object, matches: result }
+            - has: { field: object, matches: arch-result }
   not: { matches: compat-code }
-utils:
-  model-call: { kind: call, has: { field: function, regex: '(^|\.)(arch_model|ConstantMean|ZeroMean|ARX|HARX|LS|MAMean|ARCHInMean)$' } }
-  model:
-    any:
-      - matches: model-call
-      - kind: identifier
-        pattern: $M
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
-  fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }
-  result:
-    any:
-      - matches: fit-call
-      - kind: identifier
-        pattern: $R
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
 fix: plot_type
 metadata: { fix: safe, since: "9.0" }
 ---
@@ -76,29 +55,8 @@ rule:
           kind: attribute
           all:
             - has: { field: attribute, regex: '^hedgehog_plot$' }
-            - not: { has: { field: object, matches: result } }
+            - not: { has: { field: object, matches: arch-result } }
   not: { matches: compat-code }
-utils:
-  model-call: { kind: call, has: { field: function, regex: '(^|\.)(arch_model|ConstantMean|ZeroMean|ARX|HARX|LS|MAMean|ARCHInMean)$' } }
-  model:
-    any:
-      - matches: model-call
-      - kind: identifier
-        pattern: $M
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { has: { field: right, matches: model-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $M } }, { not: { has: { field: right, matches: model-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $M } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $M } }, { kind: named_expression, has: { field: name, pattern: $M } }] } } }
-  fit-call: { kind: call, has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(fit|fix)$' } }, { has: { field: object, matches: model } }] } }
-  result:
-    any:
-      - matches: fit-call
-      - kind: identifier
-        pattern: $R
-        all:
-          - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { has: { field: right, matches: fit-call } }] } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $R } }, { not: { has: { field: right, matches: fit-call } } }] } } }
-          - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $R } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $R } }, { kind: named_expression, has: { field: name, pattern: $R } }] } } }
 fix: plot_type
 metadata:
   since: "9.0"
@@ -156,25 +114,8 @@ rule:
       kind: argument_list
       inside:
         kind: call
-        has: { field: function, pattern: $C, matches: distribution-class }
+        has: { field: function, pattern: $C, matches: arch-distribution-class }
   not: { matches: compat-code }
-utils:
-  distribution-class:
-    any:
-      - kind: attribute
-        regex: '^arch\.univariate(\.distribution)?\.(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-      - kind: identifier
-        regex: '^(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-        pattern: $N
-        inside:
-          kind: module
-          stopBy: end
-          has:
-            kind: import_from_statement
-            stopBy: end
-            all:
-              - has: { field: module_name, regex: '^arch\.univariate(\.distribution)?$' }
-              - has: { stopBy: end, kind: identifier, pattern: $N }
 fix: seed
 metadata: { fix: safe, since: "8.0" }
 ---
@@ -185,27 +126,10 @@ message: $C takes no positional argument since arch 8.0, and this call raises Ty
 rule:
   kind: call
   all:
-    - has: { field: function, pattern: $C, matches: distribution-class }
+    - has: { field: function, pattern: $C, matches: arch-distribution-class }
     - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: list_splat }] }, pattern: $A } }
     - not: { has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
   not: { matches: compat-code }
-utils:
-  distribution-class:
-    any:
-      - kind: attribute
-        regex: '^arch\.univariate(\.distribution)?\.(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-      - kind: identifier
-        regex: '^(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-        pattern: $N
-        inside:
-          kind: module
-          stopBy: end
-          has:
-            kind: import_from_statement
-            stopBy: end
-            all:
-              - has: { field: module_name, regex: '^arch\.univariate(\.distribution)?$' }
-              - has: { stopBy: end, kind: identifier, pattern: $N }
 fix: $C(seed=$A)
 metadata: { fix: safe, since: "8.0" }
 ---
@@ -216,27 +140,10 @@ message: $C takes no positional argument since arch 8.0, and this call raises Ty
 rule:
   kind: call
   all:
-    - has: { field: function, pattern: $C, matches: distribution-class }
+    - has: { field: function, pattern: $C, matches: arch-distribution-class }
     - has: { field: arguments, has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }, not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: list_splat }] } } }
     - has: { field: arguments, has: { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } }
   not: { matches: compat-code }
-utils:
-  distribution-class:
-    any:
-      - kind: attribute
-        regex: '^arch\.univariate(\.distribution)?\.(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-      - kind: identifier
-        regex: '^(Normal|StudentsT|SkewStudent|GeneralizedError)$'
-        pattern: $N
-        inside:
-          kind: module
-          stopBy: end
-          has:
-            kind: import_from_statement
-            stopBy: end
-            all:
-              - has: { field: module_name, regex: '^arch\.univariate(\.distribution)?$' }
-              - has: { stopBy: end, kind: identifier, pattern: $N }
 metadata:
   since: "8.0"
   fixPlan:
@@ -251,17 +158,10 @@ message: arch 8.0 removed get_state from the bootstraps, and this call raises At
 rule:
   kind: call
   pattern: $O.get_state()
-  has: { field: function, kind: attribute, has: { field: object, matches: resampler } }
+  has: { field: function, kind: attribute, has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } } } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.state
 metadata: { fix: safe, since: "8.0" }
 ---
@@ -272,25 +172,11 @@ message: arch 8.0 removed get_state from the bootstraps, and this call raises At
 rule:
   kind: call
   pattern: $O.get_state()
-  has: { field: function, kind: attribute, has: { field: object, matches: resampler, not: { matches: old-resampler } } }
+  has: { field: function, kind: attribute, has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } }, not: { matches: { arch-bound-call: { CALL: { matches: old-resampler-call } } } } } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  old-resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: old-resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: old-resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.state
 metadata: { fix: unsafe, since: "8.0" }
 ---
@@ -302,19 +188,12 @@ rule:
   kind: call
   pattern: $O.set_state($S)
   all:
-    - has: { field: function, kind: attribute, has: { field: object, matches: resampler } }
+    - has: { field: function, kind: attribute, has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } } } }
     - inside: { kind: expression_statement }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.state = $S
 metadata: { fix: safe, since: "8.0" }
 ---
@@ -326,27 +205,13 @@ rule:
   kind: call
   pattern: $O.set_state($S)
   all:
-    - has: { field: function, kind: attribute, has: { field: object, matches: resampler, not: { matches: old-resampler } } }
+    - has: { field: function, kind: attribute, has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } }, not: { matches: { arch-bound-call: { CALL: { matches: old-resampler-call } } } } } }
     - inside: { kind: expression_statement }
     - not: { has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  old-resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: old-resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: old-resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.state = $S
 metadata: { fix: unsafe, since: "8.0" }
 ---
@@ -361,12 +226,12 @@ rule:
     kind: attribute
     all:
       - has: { field: attribute, pattern: $A, regex: '^(seed|get_state|set_state)$' }
-      - has: { field: object, matches: resampler }
+      - has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } } }
   not:
     any:
       - matches: compat-code
       - all:
-          - has: { field: function, kind: attribute, has: { field: object, matches: bootstrap } }
+          - has: { field: function, kind: attribute, has: { field: object, matches: { arch-bound-call: { CALL: { matches: bootstrap-call } } } } }
           - any:
               - pattern: $O.get_state()
               - all:
@@ -376,20 +241,6 @@ rule:
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap|SPA|StepM|MCS|RealityCheck)$' } }
   bootstrap-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' } }
-  bootstrap:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: bootstrap-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: bootstrap-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 metadata:
   since: "8.0"
   fixPlan:
@@ -407,18 +258,11 @@ rule:
   kind: attribute
   pattern: $O.random_state
   all:
-    - has: { field: object, matches: resampler }
+    - has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } } }
     - not: { inside: { kind: call, field: function } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.generator
 metadata: { fix: safe, since: "8.0" }
 ---
@@ -430,26 +274,12 @@ rule:
   kind: attribute
   pattern: $O.random_state
   all:
-    - has: { field: object, matches: resampler, not: { matches: old-resampler } }
+    - has: { field: object, matches: { arch-bound-call: { CALL: { matches: resampler-call } } }, not: { matches: { arch-bound-call: { CALL: { matches: old-resampler-call } } } } }
     - not: { inside: { kind: call, field: function } }
   not: { matches: compat-code }
 utils:
   resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' } }
-  resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
   old-resampler-call: { kind: call, has: { field: function, regex: '(^|\.)(IIDBootstrap|IndependentSamplesBootstrap|StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap)$' } }
-  old-resampler:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: old-resampler-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: old-resampler-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 fix: $O.generator
 metadata: { fix: unsafe, since: "8.0" }
 ---
@@ -515,7 +345,6 @@ rule:
   not: { matches: compat-code }
 utils:
   cov-name: { any: [{ kind: dotted_name, regex: '^cov_nw$' }, { kind: aliased_import, has: { field: name, regex: '^cov_nw$' } }] }
-  other-name: { any: [{ kind: dotted_name, not: { regex: '^(cov_nw|arch\.utility)$' } }, { kind: aliased_import, not: { has: { field: name, regex: '^cov_nw$' } } }] }
 metadata:
   since: "8.0"
   fix: unsafe
@@ -536,28 +365,14 @@ rule:
     any:
       - all:
           - has: { field: attribute, pattern: $A, regex: '^block_size$' }
-          - has: { field: object, matches: block-bootstrap }
+          - has: { field: object, matches: { arch-bound-call: { CALL: { matches: block-call } } } }
       - all:
           - has: { field: attribute, pattern: $A, regex: '^bootstrap$' }
-          - has: { field: object, matches: comparison }
+          - has: { field: object, matches: { arch-bound-call: { CALL: { matches: comparison-call } } } }
   not: { matches: compat-code }
 utils:
   block-call: { kind: call, has: { field: function, regex: '(^|\.)(StationaryBootstrap|CircularBlockBootstrap|MovingBlockBootstrap|LocalBlockBootstrap)$' } }
-  block-bootstrap:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: block-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: block-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
   comparison-call: { kind: call, has: { field: function, regex: '(^|\.)(SPA|StepM|MCS|RealityCheck)$' } }
-  comparison:
-    kind: identifier
-    pattern: $B
-    all:
-      - inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { has: { field: right, matches: comparison-call } }] } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, kind: assignment, all: [{ has: { field: left, pattern: $B } }, { not: { has: { field: right, matches: comparison-call } } }] } } }
-      - not: { inside: { kind: module, stopBy: end, has: { stopBy: end, any: [{ any: [{ kind: parameters }, { kind: lambda_parameters }, { kind: as_pattern_target }, { kind: pattern_list }, { kind: tuple_pattern }], has: { stopBy: end, kind: identifier, pattern: $B } }, { any: [{ kind: for_statement }, { kind: for_in_clause }], has: { field: left, pattern: $B } }, { kind: named_expression, has: { field: name, pattern: $B } }] } } }
 metadata:
   since: "9.0"
   fixPlan:

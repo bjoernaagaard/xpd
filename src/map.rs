@@ -21,7 +21,6 @@ use crate::service::Session;
 use crate::source;
 use crate::untangle::{self, PythonMapFile};
 
-/// Options controlling `xpd map`.
 #[derive(Debug)]
 pub(crate) struct MapOptions {
     pub(crate) paths: Vec<PathBuf>,

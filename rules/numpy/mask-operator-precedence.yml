@@ -6,25 +6,18 @@ rule:
   kind: comparison_operator
   pattern: $ALL
   all:
-    - has: { nthChild: 1, matches: simple }
+    - has: { nthChild: 1, matches: simple-operand }
     - has:
         nthChild: 2
         kind: binary_operator
         all:
-          - has: { field: left, matches: simple }
-          - has: { field: right, matches: simple }
+          - has: { field: left, matches: simple-operand }
+          - has: { field: right, matches: simple-operand }
           - has: { field: operator, regex: '^[&|]$' }
-    - has: { nthChild: 3, matches: simple }
+    - has: { nthChild: 3, matches: simple-operand }
     - not: { has: { nthChild: 4 } }
     - not: { has: { field: operators, regex: ^(in|not in|is|is not)$ } }
     - not: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-utils:
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
 transform:
   FIXED:
     replace:
@@ -48,24 +41,17 @@ rule:
     - not: { has: { field: operators, regex: ^(in|not in|is|is not)$ } }
     - not:
         all:
-          - has: { nthChild: 1, matches: simple }
+          - has: { nthChild: 1, matches: simple-operand }
           - has:
               nthChild: 2
               kind: binary_operator
               all:
-                - has: { field: left, matches: simple }
-                - has: { field: right, matches: simple }
+                - has: { field: left, matches: simple-operand }
+                - has: { field: right, matches: simple-operand }
                 - has: { field: operator, regex: '^[&|]$' }
-          - has: { nthChild: 3, matches: simple }
+          - has: { nthChild: 3, matches: simple-operand }
           - not: { has: { nthChild: 4 } }
     - not: { inside: { stopBy: end, kind: module, has: { stopBy: end, matches: pandas-import } } }
-utils:
-  simple:
-    any:
-      - kind: identifier
-      - kind: integer
-      - { kind: float, regex: '^[\d.]+([eE]\d+)?$' }
-      - { kind: attribute, not: { has: { stopBy: end, any: [{ kind: call }, { kind: subscript }] } } }
 metadata:
   fixPlan:
     kind: replaceNode

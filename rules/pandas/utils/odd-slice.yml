@@ -1,0 +1,8 @@
+id: odd-slice
+language: python
+rule:
+  kind: call
+  has: { field: function, regex: ^slice$ }
+  any:
+    - not: { any: [{ pattern: slice($A) }, { pattern: 'slice($A, $B)' }, { pattern: 'slice($A, $B, $C)' }] }
+    - has: { field: arguments, has: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }

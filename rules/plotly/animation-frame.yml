@@ -49,12 +49,9 @@ rule:
 metadata:
   style: house
   fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [animation_frame]
-    slots:
-      - name: color
-        kwarg: color
-        default: "frame_col"
+    kind: replaceNode
+    target: statement
+    example: "fig = make_subplots(rows=1, cols=len(frames))"
 ---
 id: animation-frame
 language: python
@@ -99,12 +96,9 @@ utils:
         - { kind: list, not: { has: { nthChild: { position: 1, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } } } } }
         - { kind: attribute, has: { field: attribute, regex: '^frames$' } }
 metadata:
+  style: house
+  holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
   fixPlan:
     kind: replaceNode
     target: statement
-  style: house
-  holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } }
-  fix: unsafe
-  rewrite:
-    op: callEdit
-    deleteKwarg: [frames]
+    example: "fig = make_subplots(rows=1, cols=len(frames))"

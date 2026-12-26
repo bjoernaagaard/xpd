@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::files::{ByteEdit, collect_python_files};
 use super::python_workspace::{
     Edits, ParsedPythonWorkspace, Sources, WorkspaceIndex, edit, identifiers, imported_name, label,
-    literal_exports, project_root, reflective, top,
+    literal_exports, project_root, reflective, replace_string_content, top,
 };
 use crate::fix_plan::plan::PlanItem;
 use crate::imports::{self, ImportScope};
@@ -688,7 +688,10 @@ fn update_dunder_all_and_check_strings(
             continue;
         }
         if exports.contains(&node.range().start) {
-            edits.push(edit(&node, &node.text().replace(old, new)));
+            edits.push(
+                replace_string_content(&node, new)
+                    .context("cannot locate `__all__` string content")?,
+            );
         } else {
             let in_doc = node
                 .parent()
@@ -1048,37 +1051,26 @@ fn module_head_only_imported(tree: &Root, head: &str) -> bool {
 }
 
 fn module_binding_escapes(tree: &Root, bound: &str) -> bool {
-    if bound.contains('.') {
-        for node in tree.root().dfs() {
-            if node.kind() != "attribute" || node.text() != bound || imported_name(&node) {
-                continue;
-            }
-            let is_attr_object = node.parent().is_some_and(|p| {
-                p.kind() == "attribute"
-                    && p.field("object")
-                        .is_some_and(|obj| obj.range() == node.range())
-            });
-            if !is_attr_object {
-                return true;
-            }
-        }
+    let target_kind = if bound.contains('.') {
+        "attribute"
     } else {
-        for node in tree.root().dfs() {
-            if node.kind() != "identifier"
-                || node.text() != bound
-                || label(&node)
-                || imported_name(&node)
-            {
-                continue;
-            }
-            let is_attr_object = node.parent().is_some_and(|p| {
-                p.kind() == "attribute"
-                    && p.field("object")
-                        .is_some_and(|obj| obj.range() == node.range())
-            });
-            if !is_attr_object {
-                return true;
-            }
+        "identifier"
+    };
+    for node in tree.root().dfs() {
+        if node.kind() != target_kind
+            || node.text() != bound
+            || label(&node)
+            || imported_name(&node)
+        {
+            continue;
+        }
+        let is_attr_object = node.parent().is_some_and(|p| {
+            p.kind() == "attribute"
+                && p.field("object")
+                    .is_some_and(|obj| obj.range() == node.range())
+        });
+        if !is_attr_object {
+            return true;
         }
     }
     false

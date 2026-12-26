@@ -503,22 +503,15 @@ fn reconcile_python_workspace_issues(
         && paths.iter().any(|p| {
             std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
         });
-    if covers_root {
-        let parsed_ws =
-            crate::codemod::python_workspace::parse_python_workspace(root, files, sources);
-        if has_py_ws_candidates {
-            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
-                root, &parsed_ws, issues,
-            );
-        }
-        if has_generic_verb {
-            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
-                root, &parsed_ws, issues,
-            );
-        }
-        return keep_parsed.then_some(parsed_ws);
-    }
-    if let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) {
+    let (base, mut parsed_ws) = if covers_root {
+        (
+            root,
+            crate::codemod::python_workspace::parse_python_workspace(root, files, sources),
+        )
+    } else {
+        let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) else {
+            return None;
+        };
         let ws_files: Vec<PathBuf> = all_py
             .iter()
             .map(|p| p.strip_prefix(&ws_root).unwrap_or(p).to_path_buf())
@@ -527,27 +520,27 @@ fn reconcile_python_workspace_issues(
             .par_iter()
             .map(|p| std::fs::read_to_string(p).ok())
             .collect();
-        let mut parsed_ws = crate::codemod::python_workspace::parse_python_workspace(
-            &ws_root,
-            &ws_files,
-            &ws_sources,
+        (
+            ws_root.as_path(),
+            crate::codemod::python_workspace::parse_python_workspace(
+                &ws_root,
+                &ws_files,
+                &ws_sources,
+            ),
+        )
+    };
+    if has_py_ws_candidates {
+        crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
+            base, &parsed_ws, issues,
         );
-        if has_py_ws_candidates {
-            crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
-                &ws_root, &parsed_ws, issues,
-            );
-        }
-        if has_generic_verb {
-            crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(
-                &ws_root, &parsed_ws, issues,
-            );
-        }
-        if ws_root != root {
-            parsed_ws.abs_by_shown.clear();
-        }
-        return keep_parsed.then_some(parsed_ws);
     }
-    None
+    if has_generic_verb {
+        crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(base, &parsed_ws, issues);
+    }
+    if base != root {
+        parsed_ws.abs_by_shown.clear();
+    }
+    keep_parsed.then_some(parsed_ws)
 }
 
 fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckContext> {

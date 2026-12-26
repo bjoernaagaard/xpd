@@ -1,0 +1,18 @@
+id: dropped-argument
+language: python
+rule:
+  any:
+    - kind: keyword_argument
+      has: { field: name, regex: '^infer_datetime_format$' }
+      inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '(^|\.)to_datetime$' } } }
+    - kind: keyword_argument
+      has: { field: name, regex: '^freq$' }
+      inside: { kind: argument_list, inside: { kind: call, has: { field: function, regex: '^(pd|pandas)\.Timestamp$' } } }
+    - kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^closed$' }
+        - has: { field: value, regex: '^None$' }
+      inside:
+        kind: argument_list
+        inside: { kind: call, has: { field: function, regex: '(^|\.)(date_range|bdate_range)$' } }
+        not: { has: { kind: keyword_argument, has: { field: name, regex: '^inclusive$' } } }

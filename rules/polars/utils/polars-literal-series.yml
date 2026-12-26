@@ -1,0 +1,52 @@
+id: polars-literal-series
+language: python
+arguments:
+- VALUE
+rule:
+  kind: call
+  all:
+  - has:
+      field: function
+      matches: polars-series-ctor
+  - has:
+      field: arguments
+      has:
+        kind: list
+        all:
+        - has:
+            matches: VALUE
+        - not:
+            has:
+              all:
+              - not:
+                  matches: VALUE
+              - regex: ^[^\s\[\],#]
+        nthChild:
+          position: 1
+          ofRule:
+            not:
+              any:
+              - kind: comment
+              - kind: line_continuation
+  - not:
+      has:
+        field: arguments
+        has:
+          any:
+          - kind: keyword_argument
+            all:
+            - has:
+                field: name
+                regex: ^(dtype)$
+          - kind: keyword_argument
+            all:
+            - has:
+                field: name
+                regex: ^(values)$
+          - kind: dictionary_splat
+utils:
+  polars-series-ctor:
+    matches:
+      polars-member:
+        MEMBER:
+          regex: ^(Series)$

@@ -18,20 +18,9 @@ rule:
               - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Scatter|Scattercarpet|Scatterpolar|Scattersmith|Scatterternary)$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
               - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^update_traces$' } }, { has: { field: object, matches: figure } }] }
 utils:
-  figure-type:
-    kind: type
-    has: { kind: attribute, all: [{ has: { field: attribute, regex: '^Figure(Widget)?$' } }, { has: { field: object, matches: { go: { ALIAS: { pattern: $GO } } } } }] }
-  figure-expr:
-    any:
-      - matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } }
-      - kind: call
-        all:
-          - has: { field: function, kind: attribute, has: { field: attribute, regex: '^(update_|add_|for_each_)' } }
-          - has: { stopBy: { not: { any: [{ kind: call }, { kind: attribute }] } }, matches: { new-figure: { PX: { matches: { px: { ALIAS: { pattern: $PX } } } }, GO: { matches: { go: { ALIAS: { pattern: $GO } } } } } } }
-  figure:
-    any:
-      - matches: figure-expr
-      - { kind: identifier, pattern: $FIG }
+  figure-type: { matches: { plotly-figure-type: { GO: { pattern: $GO } } } }
+  figure-expr: { matches: { plotly-figure-expr: { PX: { pattern: $PX }, GO: { pattern: $GO } } } }
+  figure: { matches: { plotly-figure: { FIG: { pattern: $FIG }, PX: { pattern: $PX }, GO: { pattern: $GO } } } }
 fix: '"linear"'
 metadata: { style: house, fix: unsafe, holds: { FIG: { any: [{ matches: figure-expr }, { matches: figure-type }] } } }
 ---

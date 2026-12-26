@@ -1,0 +1,9 @@
+id: lgb-eval-set-manual-migration
+language: python
+rule:
+  any:
+    - {kind: dictionary_splat}
+    - {kind: list_splat}
+    - {kind: keyword_argument, has: {field: name, regex: '^eval_[Xy]$'}}
+    - nthChild: {position: 5, ofRule: {not: {any: [{kind: keyword_argument}, {kind: comment}, {kind: line_continuation}]}}}
+      not: {any: [{kind: keyword_argument}, {kind: comment}, {kind: line_continuation}]}

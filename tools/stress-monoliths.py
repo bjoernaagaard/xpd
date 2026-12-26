@@ -76,7 +76,6 @@ def build_binaries(profile: str, threads: int) -> tuple[Path, Path]:
 
 
 def parse_ok(path: Path) -> bool:
-    """Return whether `path` parses cleanly with Python's AST parser."""
     try:
         ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=str(path))
     except SyntaxError:
@@ -129,6 +128,26 @@ def scanner_json(proc: subprocess.CompletedProcess, stage: str) -> dict:
     ):
         raise ValueError(f"{stage} invalid check report rc={proc.returncode}")
     return data
+
+
+def run_two_pass_fix(
+    xpd: Path, targets: list[str], cwd: Path, env: dict[str, str]
+) -> tuple[
+    tuple[subprocess.CompletedProcess[str], dict],
+    tuple[subprocess.CompletedProcess[str], dict],
+]:
+    passes = []
+    for stage in ("pass1", "pass2"):
+        proc = subprocess.run(
+            [str(xpd), "check", *targets, "--fix", "--unsafe-fixes", "--format", "json"],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        passes.append((proc, scanner_json(proc, stage)))
+    return passes[0], passes[1]
 
 
 def copy_source(source: Path, dest: Path) -> None:
@@ -190,24 +209,7 @@ def run_cli_fix_audit(xpd: Path, repo_name: str, repo_dir: Path, threads: int) -
             raise ValueError(f"map failed or empty rc={map_proc.returncode}")
         map_ok = True
 
-        p1 = subprocess.run(
-            [str(xpd), "check", ".", "--fix", "--unsafe-fixes", "--format", "json"],
-            cwd=fixed,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        d1 = scanner_json(p1, "pass1")
-        p2 = subprocess.run(
-            [str(xpd), "check", ".", "--fix", "--unsafe-fixes", "--format", "json"],
-            cwd=fixed,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        d2 = scanner_json(p2, "pass2")
+        (p1, d1), (_, d2) = run_two_pass_fix(xpd, ["."], fixed, env)
 
         changed_files: list[str] = []
         syntax_regressions: list[str] = []
@@ -319,14 +321,13 @@ def run_static(args: argparse.Namespace) -> int:
                 ["src/pudl/helpers.py", "src/pudl/settings.py", "src/pudl/transform/eia923.py"],
                 args.threads,
             )
-            plan_fails = len(vp.get("failures", [])) if "error" not in vp else 1
+            plan_fails = len(vp.get("failures", []))
             plan_check = {
                 "plans_verified": vp.get("plans_verified"),
                 "brief_plans": vp.get("brief_plans"),
                 "elapsed_ms": vp.get("elapsed_ms"),
                 "failure_count": plan_fails,
                 "failures": vp.get("failures", []),
-                "error": vp.get("error"),
             }
             print(
                 f"  pudl plans={vp.get('plans_verified')} elapsed_ms={vp.get('elapsed_ms')} failures={plan_fails}",
@@ -407,7 +408,7 @@ class BehavioralTarget:
 def run_repo_behavioral(xpd: Path, target: BehavioralTarget, threads: int) -> dict:
     """Compare pytest outcomes before and after two-pass `xpd check --fix --unsafe-fixes`."""
     with tempfile.TemporaryDirectory(prefix="xpd-behavior-") as directory:
-        repo = Path(directory) / "source"
+        repo = Path(directory).resolve() / "source"
         copy_source(target.repo, repo)
         if not target.src_args or any(
             not (repo / path).resolve().is_relative_to(repo) or not (repo / path).exists()
@@ -438,25 +439,7 @@ def compare_copy(xpd: Path, target: BehavioralTarget, threads: int, repo: Path) 
     print(f"  {name} baseline: {len(before)} collected, {len(before_passed)} PASSED", flush=True)
 
     print(f"=== {name} xpd --fix --unsafe-fixes ({len(src_args)} targets) ===", flush=True)
-    xpd_env = capped_env(threads)
-    p1 = subprocess.run(
-        [str(xpd), "check", *src_args, "--fix", "--unsafe-fixes", "--format", "json"],
-        cwd=repo,
-        env=xpd_env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    d1 = scanner_json(p1, "pass1")
-    p2 = subprocess.run(
-        [str(xpd), "check", *src_args, "--fix", "--unsafe-fixes", "--format", "json"],
-        cwd=repo,
-        env=xpd_env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    d2 = scanner_json(p2, "pass2")
+    (_, d1), (_, d2) = run_two_pass_fix(xpd, src_args, repo, capped_env(threads))
 
     changed = [
         str(path.relative_to(repo))
@@ -714,7 +697,6 @@ def run_behavioral(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build CLI parser for `stress-monoliths.py`."""
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="mode", required=True)
 
@@ -739,7 +721,6 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    """Run the selected monolith stress-test mode."""
     drop_git_environment()
     args = build_parser().parse_args()
     if args.threads < 1:

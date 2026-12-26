@@ -7,8 +7,10 @@ use ast_grep_language::SupportLang;
 use xpd_facts::calls::{CallEffect, CallEffects};
 use xpd_python::{PyNode, SynField, SynKind};
 
+use super::python_edit::validate_edits;
 use crate::codemod::files::is_valid_python_identifier;
 use crate::fix_plan::plan::to_snake_case;
+use crate::fix_plan::plan_ops::line_indent;
 use crate::fix_safety::Applicability;
 use crate::syntax::{Node, Root, python_string_literal, same_node};
 use crate::text_edit::{Fix, Replacement};
@@ -27,7 +29,9 @@ pub(crate) fn optimize_fix(
     let effects = effects?;
     let primary_line = *lines.first()?;
     let replacements = match rule {
-        "materialized-for-one" => fix_materialized_for_one(root, src, primary_line, spans)?,
+        "materialized-for-one" => {
+            fix_materialized_for_one(root, effects, src, primary_line, spans)?
+        }
         "linear-scan-in-loop" => {
             fix_linear_scan_in_loop(root, src, primary_line, spans, used_names)?
         }
@@ -43,7 +47,6 @@ pub(crate) fn optimize_fix(
     build_fix(Applicability::Unsafe, replacements)
 }
 
-/// Collects every identifier name appearing anywhere in `root`.
 pub(crate) fn collect_identifiers(root: &Root) -> BTreeSet<String> {
     root.root()
         .dfs()
@@ -70,18 +73,8 @@ pub(crate) fn harden_fix(
     build_fix(Applicability::Unsafe, replacements)
 }
 
-fn build_fix(level: Applicability, mut replacements: Vec<Replacement>) -> Option<Fix> {
-    if replacements.is_empty() {
-        return None;
-    }
-    replacements.sort_by_key(|r| (r.range.start, r.range.end));
-    if replacements
-        .windows(2)
-        .any(|w| w[0].range.end > w[1].range.start)
-    {
-        return None;
-    }
-    Some(Fix::simple(level, replacements))
+fn build_fix(level: Applicability, replacements: Vec<Replacement>) -> Option<Fix> {
+    Some(Fix::simple(level, validate_edits(replacements)?))
 }
 
 fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
@@ -98,6 +91,7 @@ fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
 
 fn fix_materialized_for_one(
     root: &Root,
+    effects: &CallEffects<'_>,
     src: &str,
     line: usize,
     spans: &[Range<usize>],
@@ -111,7 +105,7 @@ fn fix_materialized_for_one(
             return Some(vec![rep]);
         }
         if node.kind() == "call"
-            && let Some(rep) = rewrite_sort_values_head(&node)
+            && let Some(rep) = rewrite_sort_values_head(&node, effects)
         {
             return Some(vec![rep]);
         }
@@ -128,7 +122,7 @@ fn fix_materialized_for_one(
             return Some(vec![rep]);
         }
         if node.kind() == "call"
-            && let Some(rep) = rewrite_sort_values_head(&node)
+            && let Some(rep) = rewrite_sort_values_head(&node, effects)
         {
             return Some(vec![rep]);
         }
@@ -202,12 +196,24 @@ fn rewrite_subscript_for_one(sub: &Node<'_>) -> Option<Replacement> {
     None
 }
 
-fn rewrite_sort_values_head(call: &Node<'_>) -> Option<Replacement> {
+fn bool_literal(node: &Node<'_>) -> Option<bool> {
+    let mut cur = node.clone();
+    while cur.kind() == "parenthesized_expression" {
+        let next = cur
+            .named_children()
+            .find(|child| child.kind() != "comment")?;
+        cur = next;
+    }
+    match cur.kind().as_ref() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn rewrite_sort_values_head(call: &Node<'_>, effects: &CallEffects<'_>) -> Option<Replacement> {
     let func = call.field("function").filter(|f| f.kind() == "attribute")?;
-    let head_attr = func.field("attribute")?;
-    let is_head = head_attr.text() == "head";
-    let is_tail = head_attr.text() == "tail";
-    if !is_head && !is_tail {
+    if func.field("attribute")?.text() != "head" {
         return None;
     }
     let inner = func.field("object").filter(|o| o.kind() == "call")?;
@@ -218,43 +224,52 @@ fn rewrite_sort_values_head(call: &Node<'_>) -> Option<Replacement> {
         return None;
     }
     let df = inner_fn.field("object")?;
-    let inner_args = inner.field("arguments")?;
+    let inner_args = inner
+        .field("arguments")
+        .filter(|args| args.kind() == "argument_list")?;
     let mut by_expr: Option<String> = None;
-    let mut ascending = true;
+    let mut ascending: Option<bool> = None;
+    let mut saw_keyword = false;
     for arg in inner_args
         .named_children()
         .filter(|c| c.kind() != "comment")
     {
-        if arg.kind() == "keyword_argument" {
-            let name = arg.field("name")?.text();
-            let val = arg.field("value")?;
-            if name == "by" {
-                by_expr = Some(val.text().into_owned());
-            } else if name == "ascending" {
-                ascending = val.text() != "False";
-            } else {
-                return None;
+        match arg.kind().as_ref() {
+            "keyword_argument" => {
+                saw_keyword = true;
+                let name = arg.field("name")?.text();
+                let val = arg.field("value")?;
+                match name.as_ref() {
+                    "by" if by_expr.is_none() => {
+                        by_expr = Some(val.text().into_owned());
+                    }
+                    "ascending" if ascending.is_none() => {
+                        ascending = Some(bool_literal(&val)?);
+                    }
+                    _ => return None,
+                }
             }
-        } else if by_expr.is_none() {
-            by_expr = Some(arg.text().into_owned());
-        } else {
-            return None;
+            "list_splat" | "dictionary_splat" | "generator_expression" => return None,
+            _ if !saw_keyword && by_expr.is_none() => {
+                by_expr = Some(arg.text().into_owned());
+            }
+            _ => return None,
         }
     }
     let by = by_expr?;
-    let n = call
-        .field("arguments")?
-        .named_children()
-        .find(|c| c.kind() != "comment")
-        .map_or_else(|| "5".to_owned(), |c| c.text().into_owned());
-    let method = if (is_head && ascending) || (is_tail && !ascending) {
+    let py_call = same_node(effects.root(), call)?;
+    let count = xpd_rules::optimize::head_tail_count(py_call.field(SynField::Arguments)?)?;
+    if count > xpd_rules::optimize::HEAD_TAIL_MAX {
+        return None;
+    }
+    let method = if ascending.unwrap_or(true) {
         "nsmallest"
     } else {
         "nlargest"
     };
     Some(Replacement {
         range: call.range(),
-        text: format!("{}.{method}({n}, {by})", df.text()),
+        text: format!("{}.{method}({count}, {by})", df.text()),
     })
 }
 
@@ -799,16 +814,6 @@ fn fix_flaky_python(root: &Root, src: &str, line: usize) -> Option<Vec<Replaceme
     None
 }
 
-fn line_indent(src: &str, offset: usize) -> &str {
-    let start = src[..offset].rfind('\n').map_or(0, |p| p + 1);
-    let prefix = &src[start..offset];
-    let n = prefix
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-    &prefix[..n]
-}
-
 /// Builtins a `get_<name>()` getter must not shadow when it loses its prefix.
 pub(super) const SHADOWED_BUILTINS: &[&str] = &[
     "abs",
@@ -971,5 +976,132 @@ fn fresh_local(used: &mut BTreeSet<String>, base: &str) -> String {
             return candidate;
         }
         idx += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::{accepts_python_rewrite, parse};
+    use xpd_python::SyntaxView;
+
+    fn apply_materialized_fix(src: &str) -> Option<String> {
+        let root = parse(src);
+        let view = SyntaxView::parse(src);
+        assert_eq!(view.error_count(), 0, "{src}");
+        let effects = CallEffects::of(view.root(src));
+        let findings = xpd_rules::optimize::findings(&effects);
+        let finding = findings
+            .into_iter()
+            .find(|item| item.rule == "materialized-for-one")
+            .unwrap_or_else(|| panic!("expected materialized-for-one finding for:\n{src}"));
+        let mut used_names = collect_identifiers(&root);
+        let fix = optimize_fix(
+            finding.rule,
+            &root,
+            Some(&effects),
+            src,
+            &finding.lines,
+            &finding.spans,
+            &mut used_names,
+        )?;
+        Some(fix.apply(src))
+    }
+
+    fn direct_sort_values_head(src: &str) -> Option<Replacement> {
+        let root = parse(src);
+        let view = SyntaxView::parse(src);
+        let effects = CallEffects::of(view.root(src));
+        let outer = root
+            .root()
+            .dfs()
+            .find(|node| node.kind() == "call")
+            .expect("outer call");
+        rewrite_sort_values_head(&outer, &effects)
+    }
+
+    #[test]
+    fn sort_values_head_rewrites_literal_count_and_direction() {
+        for (source, expected) in [
+            (
+                "def f(df):\n    return df.sort_values(\"x\").head()\n",
+                "def f(df):\n    return df.nsmallest(5, \"x\")\n",
+            ),
+            (
+                "def f(df):\n    return df.sort_values(\"x\").head(2)\n",
+                "def f(df):\n    return df.nsmallest(2, \"x\")\n",
+            ),
+            (
+                "def f(df):\n    return df.sort_values(\"x\").head(n=2)\n",
+                "def f(df):\n    return df.nsmallest(2, \"x\")\n",
+            ),
+            (
+                "def f(df):\n    return df.sort_values(by=\"x\", ascending=False).head(n=2)\n",
+                "def f(df):\n    return df.nlargest(2, \"x\")\n",
+            ),
+            (
+                "def f(df):\n    return df.sort_values(\"x\", ascending=(True)).head((1_0))\n",
+                "def f(df):\n    return df.nsmallest(10, \"x\")\n",
+            ),
+        ] {
+            let rewritten = apply_materialized_fix(source).expect("expected rewrite");
+            assert_eq!(rewritten, expected, "{source}");
+            assert!(
+                accepts_python_rewrite(source, &rewritten),
+                "rewrite must remain valid Python: {rewritten}"
+            );
+        }
+    }
+
+    #[test]
+    fn sort_values_tail_rewrites_are_declined() {
+        for source in [
+            "def f(df):\n    return df.sort_values(\"x\").tail(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\", ascending=False).tail(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\").tail(1)\n",
+            "def f(df):\n    return df.sort_values(\"x\", ascending=False).tail(1)\n",
+            "def f(df):\n    return df.sort_values(\"x\").tail()\n",
+            "def f(df):\n    return df.sort_values(\"x\").tail(n=2)\n",
+        ] {
+            assert!(
+                apply_materialized_fix(source).is_none(),
+                "tail rewrite must be declined: {source}"
+            );
+        }
+    }
+
+    #[test]
+    fn sort_values_head_declines_nonliteral_direction_and_unsupported_shapes() {
+        for source in [
+            "def f(df, asc):\n    return df.sort_values(\"x\", ascending=asc).head(2)\n",
+            "def f(df):\n    return df.sort_values([\"a\", \"b\"], ascending=[True, False]).head(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\", ascending=0).head(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\", na_position=\"first\").head(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\", key=abs).head(2)\n",
+            "def f(df, cols):\n    return df.sort_values(*cols).head(2)\n",
+            "def f(df, kw):\n    return df.sort_values(**kw).head(2)\n",
+            "def f(df):\n    return df.sort_values(\"x\", by=\"y\").head(2)\n",
+            "def f(df, cols):\n    return df.sort_values(c for c in cols).head(2)\n",
+            "def f(s):\n    return s.sort_values().head(2)\n",
+        ] {
+            assert!(
+                apply_materialized_fix(source).is_none(),
+                "unsafe sort_values().head() shape must be declined: {source}"
+            );
+        }
+
+        for source in [
+            "def f(df):\n    return df.sort_values(\"x\", ascending=True, ascending=False).head(2)\n",
+            "def f(df, n):\n    return df.sort_values(\"x\").head(n)\n",
+            "def f(df):\n    return df.sort_values(\"x\").head(-2)\n",
+            "def f(df):\n    return df.sort_values(\"x\").head(k=2)\n",
+            "def f(df):\n    return df.sort_values(\"x\").head(2, 3)\n",
+            "def f(df):\n    return df.sort_values(\"x\").head(100)\n",
+        ] {
+            assert!(
+                direct_sort_values_head(source).is_none(),
+                "direct rewrite_sort_values_head must reject: {source}"
+            );
+        }
     }
 }

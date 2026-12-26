@@ -148,9 +148,6 @@ pub(super) struct TopLevelDefinition {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct FunctionParameter {
     pub(super) name: String,
-    pub(super) default: bool,
-    /// The parameter can be passed by position.
-    pub(super) positional: bool,
 }
 
 /// One call site, indexed by the last part of the name it calls.
@@ -161,11 +158,6 @@ pub(super) struct ParsedCall {
     /// The first line of the statement that holds the call, where an edit of the call begins.
     #[serde(default)]
     pub(super) statement_line: usize,
-    /// The text of each argument that is a literal, and `None` for any other argument.
-    pub(super) positional: Vec<Option<String>>,
-    pub(super) keywords: Vec<(String, Option<String>)>,
-    /// The call unpacks `*args` or `**kwargs`, so its arguments cannot be matched.
-    pub(super) splat: bool,
 }
 
 /// Whether `path` is a package `__init__.py` module.
@@ -742,44 +734,25 @@ fn thin_wrapper_target(
 /// The parameters of the function `definition`. `None` when it takes `*args` or `**kwargs`.
 fn parse_parameters(definition: &Node<'_>) -> Option<Vec<FunctionParameter>> {
     let mut parameters = Vec::new();
-    let mut positional = true;
     for parameter in definition.field("parameters")?.children() {
-        let (name, default) = match parameter.kind().as_ref() {
-            "identifier" => (parameter.clone(), false),
+        let name = match parameter.kind().as_ref() {
+            "identifier" => parameter.clone(),
             "typed_parameter" => {
                 let name = parameter.child(0)?;
                 if name.kind() != "identifier" {
                     return None;
                 }
-                (name, false)
+                name
             }
-            "default_parameter" | "typed_default_parameter" => (parameter.field("name")?, true),
+            "default_parameter" | "typed_default_parameter" => parameter.field("name")?,
             "list_splat_pattern" | "dictionary_splat_pattern" => return None,
-            "keyword_separator" => {
-                positional = false;
-                continue;
-            }
             _ => continue,
         };
         parameters.push(FunctionParameter {
             name: name.text().into_owned(),
-            default,
-            positional,
         });
     }
     Some(parameters)
-}
-
-/// The text of `node` when it is a literal.
-fn literal(node: &Node<'_>) -> Option<String> {
-    let kind = node.kind();
-    let number = |node: &Node<'_>| matches!(node.kind().as_ref(), "integer" | "float");
-    let plain = matches!(
-        kind.as_ref(),
-        "integer" | "float" | "true" | "false" | "none"
-    ) || (kind == "string" && crate::syntax::python_string_literal(node).is_some())
-        || (kind == "unary_operator" && node.field("argument").is_some_and(|n| number(&n)));
-    plain.then(|| node.text().into_owned())
 }
 
 fn parse_call(node: &Node<'_>) -> Option<ParsedCall> {
@@ -795,34 +768,14 @@ fn parse_call(node: &Node<'_>) -> Option<ParsedCall> {
             item.parent()
                 .is_some_and(|parent| matches!(parent.kind().as_ref(), "module" | "block"))
         });
-    let mut call = ParsedCall {
+    node.field("arguments")?;
+    Some(ParsedCall {
         name,
         line: node_line(node),
         statement_line: statement
             .as_ref()
             .map_or_else(|| node_line(node), node_line),
-        positional: Vec::new(),
-        keywords: Vec::new(),
-        splat: false,
-    };
-    let arguments = node.field("arguments")?;
-    if arguments.kind() != "argument_list" {
-        call.positional.push(None);
-        return Some(call);
-    }
-    for argument in arguments.children().filter(Node::is_named) {
-        match argument.kind().as_ref() {
-            "comment" => {}
-            "list_splat" | "dictionary_splat" => call.splat = true,
-            "keyword_argument" => {
-                let name = argument.field("name")?.text().into_owned();
-                let value = argument.field("value").and_then(|value| literal(&value));
-                call.keywords.push((name, value));
-            }
-            _ => call.positional.push(literal(&argument)),
-        }
-    }
-    Some(call)
+    })
 }
 
 const EXCLUDED_INIT_BASES: &[&str] = &[
@@ -929,20 +882,6 @@ fn has_route_or_overload_decorator(decorated: &Node<'_>) -> bool {
         }
     }
     false
-}
-
-/// Whether `node` is an attribute name (`obj.<node>`) or keyword argument label (`f(<node>=...)`).
-fn is_attr_or_kwarg_label(node: &Node<'_>) -> bool {
-    node.parent()
-        .is_some_and(|parent| match parent.kind().as_ref() {
-            "attribute" => parent
-                .field("attribute")
-                .is_some_and(|attr| attr.range() == node.range()),
-            "keyword_argument" => parent
-                .field("name")
-                .is_some_and(|name| name.range() == node.range()),
-            _ => false,
-        })
 }
 
 /// Whether `node` sits on the write target side of an assignment statement.
@@ -1155,7 +1094,7 @@ fn collect_unread_init_for_class(
         if node.kind() == "identifier"
             && init_params.contains(node.text().as_ref())
             && !is_assignment_lhs(&node)
-            && !is_attr_or_kwarg_label(&node)
+            && super::inline_helpers::is_variable(&node)
         {
             *param_reads.entry(node.text().into_owned()).or_default() += 1;
         }

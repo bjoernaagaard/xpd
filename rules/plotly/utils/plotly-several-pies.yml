@@ -1,0 +1,79 @@
+id: plotly-several-pies
+language: python
+arguments: [FIG, V, PX, GO]
+utils:
+  go-mod: { matches: { go: { ALIAS: { matches: GO } } } }
+  figure: { matches: { plotly-figure: { FIG: { matches: FIG }, PX: { matches: PX }, GO: { matches: GO } } } }
+  loop-cell:
+    kind: call
+    has:
+      field: arguments
+      has:
+        all:
+          - any:
+              - { kind: keyword_argument, has: { field: name, regex: '^(row|col)$' } }
+              - { nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }, { kind: keyword_argument }] } } } }
+              - { nthChild: { position: 3, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }, { kind: keyword_argument }] } } } }
+          - any: [{ matches: cell-var }, { has: { stopBy: end, matches: cell-var } }]
+  cell-var:
+    kind: identifier
+    matches: V
+    not: { inside: { kind: keyword_argument, field: name } }
+    inside:
+      stopBy: end
+      kind: for_statement
+      any:
+        - has: { field: left, any: [{ matches: V }, { has: { stopBy: end, matches: V } }] }
+        - has: { field: body, has: { stopBy: end, kind: assignment, has: { field: left, any: [{ matches: V }, { has: { stopBy: end, matches: V } }] } } }
+  pie:
+    kind: call
+    has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Pie)$' } }, { has: { field: object, matches: go-mod } }] }
+  pie-added:
+    has:
+      stopBy: end
+      kind: call
+      any:
+        - all:
+            - has: { field: function, kind: attribute, all: [{ has: { field: object, matches: FIG } }, { has: { field: attribute, regex: '^add_traces?$' } }] }
+            - has: { field: arguments, has: { stopBy: end, matches: pie } }
+        - has: { field: function, kind: attribute, all: [{ has: { field: object, matches: FIG } }, { has: { field: attribute, regex: '^add_pie$' } }] }
+  takes-traces:
+    kind: call
+    any:
+      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^(Figure|FigureWidget)$' } }, { has: { field: object, matches: go-mod } }] }
+      - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^add_traces$' } }, { has: { field: object, matches: figure } }] }
+  fig-target:
+    any:
+      - matches: FIG
+      - any: [{ kind: pattern_list }, { kind: tuple_pattern }, { kind: list_pattern }]
+        has: { stopBy: end, matches: FIG, not: { inside: { any: [{ kind: attribute }, { kind: subscript }] } } }
+  binder:
+    any:
+      - any: [{ kind: assignment }, { kind: augmented_assignment }, { kind: for_statement }, { kind: for_in_clause }]
+        has: { field: left, matches: fig-target }
+      - { kind: as_pattern_target, has: { stopBy: end, matches: FIG } }
+      - { kind: named_expression, has: { field: name, matches: FIG } }
+  holds-binder: { any: [{ matches: binder }, { has: { stopBy: end, matches: binder } }] }
+rule:
+  matches: pie
+  any:
+    - any: [{ precedes: { stopBy: end, matches: pie } }, { follows: { stopBy: end, matches: pie } }]
+      inside:
+        kind: list
+        any:
+          - inside: { kind: argument_list, inside: { matches: takes-traces } }
+          - inside: { kind: keyword_argument, has: { field: name, regex: '^data$' }, inside: { kind: argument_list, inside: { matches: takes-traces } } }
+    - inside:
+        kind: argument_list
+        inside:
+          kind: call
+          all:
+            - has: { field: function, kind: attribute, all: [{ has: { field: attribute, regex: '^add_trace$' } }, { has: { field: object, kind: identifier, all: [{ matches: FIG }, { matches: figure }] } }] }
+            - any:
+                - matches: loop-cell
+                - inside:
+                    stopBy: end
+                    kind: expression_statement
+                    any:
+                      - follows: { stopBy: { matches: holds-binder }, matches: pie-added }
+                      - precedes: { stopBy: { matches: holds-binder }, matches: pie-added }
