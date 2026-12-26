@@ -239,3 +239,32 @@ fn parameterized_sklearn_utils_preserve_import_scope() {
         "{data:#}"
     );
 }
+
+#[test]
+fn group_splitters_request_groups_but_do_not_request_sample_weights() {
+    let source = r#"import sklearn
+from sklearn.model_selection import GroupKFold, cross_val_score
+sklearn.set_config(enable_metadata_routing=True)
+cross_val_score(model, X, y, groups=g, cv=GroupKFold(3))
+cross_val_score(model, X, y, params={"groups": g, "sample_weight": w}, cv=GroupKFold(3))
+"#;
+    let dir = project("", &[("routing.py", source)]);
+    let result = super::check(
+        dir.path(),
+        &[
+            "routing.py",
+            "--rule",
+            "sklearn/metadata-routing",
+            "--fix",
+            "--unsafe-fixes",
+        ],
+    );
+    assert_eq!(result["fixed"], 1);
+    assert_eq!(
+        read(dir.path(), "routing.py"),
+        source.replace("groups=g", r#"params={"groups": g}"#)
+    );
+    let issues = rows(&result, "issues");
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0]["line"], 5);
+}
