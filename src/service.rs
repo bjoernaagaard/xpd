@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters, LocalRuleLanguages};
+use crate::catalog::{Catalog, Filters};
 use crate::fix_plan::plan::{self, AnswerBundle, PlanBundle, PlanItem};
 use crate::fix_plan::plan_apply::{self, ApplyPlanReport};
 use crate::fix_safety::Applicability;
@@ -130,7 +130,6 @@ impl Session {
             Catalog::config(&self.root, self.config.as_deref())?.as_deref(),
             None,
             settings.style,
-            LocalRuleLanguages::All,
             &self.filters,
         )
     }

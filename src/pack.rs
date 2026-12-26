@@ -219,7 +219,6 @@ pub(crate) struct PackageCheckCondition {
     pub(crate) only_where: Option<ManifestRule>,
 }
 
-/// One package check of a pack.
 #[derive(Debug)]
 pub(crate) struct PackageCheck {
     /// Rule name in the report, such as `missing-pyarrow`.
@@ -287,7 +286,6 @@ pub(crate) enum Gate {
         /// The pack's module and the modules of its `alsoImports` setting.
         modules: Vec<String>,
     },
-    /// Every file.
     EveryFile,
     /// The rule of xpd itself that reports a suppression comment which silenced nothing. It
     /// is no rule to match: ast-grep's scanner reports it for a comment no selected rule used.
@@ -902,7 +900,6 @@ impl Pack {
         self.root.is_some()
     }
 
-    /// Whether the pack has a rule for files of `language`.
     fn has_rules_for(&self, language: SupportLang) -> bool {
         self.rules
             .iter()
@@ -1150,7 +1147,6 @@ struct RuleTarget {
     members: BTreeSet<String>,
     /// Names that stand alone, such as `derivative` in `derivative($$$)`.
     names: BTreeSet<String>,
-    /// Every `regex` of the rule.
     regexes: Vec<regex::Regex>,
     /// The words that the rule's regexes spell out, such as `zeros` and `brentq`.
     words: BTreeSet<String>,

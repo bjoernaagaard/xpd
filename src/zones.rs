@@ -296,6 +296,14 @@ impl EntryPoints {
         }
     }
 
+    fn merge(&mut self, other: Self) {
+        self.modules.extend(other.modules);
+        self.named_outside.extend(other.named_outside);
+        for (module, names) in other.callables {
+            self.callables.entry(module).or_default().extend(names);
+        }
+    }
+
     /// Merges identifiers and dotted specs from all texts in `texts` in parallel.
     pub(crate) fn name_outside_batch(&mut self, texts: &[&str]) {
         use rayon::prelude::*;
@@ -313,18 +321,10 @@ impl EntryPoints {
                 acc
             })
             .reduce(Self::default, |mut a, b| {
-                a.modules.extend(b.modules);
-                a.named_outside.extend(b.named_outside);
-                for (module, names) in b.callables {
-                    a.callables.entry(module).or_default().extend(names);
-                }
+                a.merge(b);
                 a
             });
-        self.modules.extend(merged.modules);
-        self.named_outside.extend(merged.named_outside);
-        for (module, names) in merged.callables {
-            self.callables.entry(module).or_default().extend(names);
-        }
+        self.merge(merged);
     }
 
     /// Whether a repository file outside the survey writes `name`.
