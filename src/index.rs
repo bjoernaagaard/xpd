@@ -123,6 +123,9 @@ pub(crate) struct Entry {
     /// `find(duplicates)` lifts pairs that share one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) recursions: Vec<String>,
+    /// Hex-encoded FNV-1a hash of the symbol name and source body, matching `.code.vectors.bin`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) code_hash: Option<String>,
     pub(crate) members: Vec<Member>,
     pub(crate) rules: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -380,6 +383,7 @@ pub(crate) fn generate(source: &Path, package: &str, version: &str) -> Result<In
             calls: Vec::new(),
             return_expression: None,
             recursions: Vec::new(),
+            code_hash: None,
         });
     }
     let mut index = Index {
@@ -468,6 +472,15 @@ pub(crate) fn sidecar_code_vectors_path(index_path: &Path) -> PathBuf {
     index_path.with_extension("code.vectors.bin")
 }
 
+/// Formats the FNV-1a hash of a symbol's name and source body for sidecar `.json` entries.
+pub(crate) fn code_hash(name: &str, source: &str) -> String {
+    format!("{:016x}", text_hash(name, source))
+}
+
+fn code_hash_matches(expected: Option<&str>, stored_hash: u64) -> bool {
+    expected.is_none_or(|hex| u64::from_str_radix(hex, 16).is_ok_and(|hash| stored_hash == hash))
+}
+
 fn code_vectors_header(dims: usize) -> String {
     format!("xpd code vectors {dims} v1\n")
 }
@@ -532,11 +545,61 @@ fn read_sidecar_code_vectors(
     let label = vectors_path.display().to_string();
     let (dims, map) = parse_code_vectors_map(&bytes, &label)?;
     for (entry, slot) in entries.iter().zip(&mut aligned) {
-        if let Some((_, vector)) = map.get(entry.name.as_str()) {
+        if let Some((stored_hash, vector)) = map.get(entry.name.as_str())
+            && code_hash_matches(entry.code_hash.as_deref(), *stored_hash)
+        {
             *slot = (*vector).to_vec();
         }
     }
     Ok((dims, aligned))
+}
+
+/// Removes stale entries from an existing `.code.vectors.bin` table when reindexing without
+/// `--write-vectors`, preserving still-current cached vectors and deleting the file when none
+/// remain.
+pub(crate) fn prune_sidecar_code_vectors(
+    sources: &BTreeMap<String, String>,
+    output_path: &Path,
+) -> Result<()> {
+    if !output_path.is_file() {
+        return Ok(());
+    }
+    let bytes = std::fs::read(output_path)
+        .with_context(|| format!("cannot read {}", output_path.display()))?;
+    let label = output_path.display().to_string();
+    let Ok((dims, existing)) = parse_code_vectors_map(&bytes, &label) else {
+        return Ok(());
+    };
+    let all_fresh = existing.iter().all(|(&name, &(stored_hash, vector))| {
+        sources.get(name).is_some_and(|source| {
+            stored_hash == text_hash(name, source) && vector.iter().any(|&v| v != 0)
+        })
+    });
+    if all_fresh {
+        return Ok(());
+    }
+    let mut kept = 0_usize;
+    let mut data = code_vectors_header(dims).into_bytes();
+    for (name, source) in sources {
+        let hash = text_hash(name, source);
+        if let Some(&(stored_hash, vector)) = existing.get(name.as_str())
+            && stored_hash == hash
+            && vector.iter().any(|&v| v != 0)
+        {
+            data.extend(u16::try_from(name.len())?.to_le_bytes());
+            data.extend(name.as_bytes());
+            data.extend(hash.to_le_bytes());
+            data.extend(vector);
+            kept += 1;
+        }
+    }
+    if kept == 0 {
+        std::fs::remove_file(output_path)
+            .with_context(|| format!("cannot remove stale {}", output_path.display()))
+    } else {
+        std::fs::write(output_path, data)
+            .with_context(|| format!("cannot write {}", output_path.display()))
+    }
 }
 
 /// Reads companion sidecar vectors aligned to `entries` by name and text hash, or all zeros when absent.
@@ -945,6 +1008,7 @@ impl Entry {
             calls: Vec::new(),
             return_expression: None,
             recursions: Vec::new(),
+            code_hash: None,
         })
     }
 }
@@ -2627,6 +2691,7 @@ pub(crate) fn find_duplicate_symbols(
                 side.calls.clear();
                 side.return_expression = None;
                 side.recursions.clear();
+                side.code_hash = None;
             }
             let (left, right) = if left.name <= right.name {
                 (left, right)
@@ -2859,4 +2924,245 @@ pub(crate) fn attach_rules(entries: &mut [Entry], packs: &[&str]) -> Result<()> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local_index::{IndexOptions, Visibility};
+    use tempfile::TempDir;
+
+    fn write_synthetic_code_vectors(path: &Path, dims: usize, rows: &[(&str, u64, Vec<u8>)]) {
+        let mut data = code_vectors_header(dims).into_bytes();
+        for (name, hash, vec) in rows {
+            assert_eq!(vec.len(), dims);
+            data.extend(u16::try_from(name.len()).unwrap().to_le_bytes());
+            data.extend(name.as_bytes());
+            data.extend(hash.to_le_bytes());
+            data.extend(vec);
+        }
+        std::fs::write(path, data).unwrap();
+    }
+
+    fn unit_vec(dims: usize, axis: usize) -> Vec<u8> {
+        let mut out = vec![0_u8; dims];
+        out[axis] = 127_i8.cast_unsigned();
+        out
+    }
+
+    fn symbol_entry(name: &str, hash: Option<String>) -> Entry {
+        Entry {
+            kind: Kind::Symbol,
+            package: "pkg".to_owned(),
+            name: name.to_owned(),
+            aliases: Vec::new(),
+            defined_in: None,
+            callable: Some(CallableKind::Function),
+            parameters: vec!["items".to_owned()],
+            parameters_written: vec!["items".to_owned()],
+            summary: String::new(),
+            keywords: Vec::new(),
+            calls: Vec::new(),
+            return_expression: None,
+            recursions: Vec::new(),
+            code_hash: hash,
+            members: Vec::new(),
+            rules: Vec::new(),
+            recipe: None,
+            categories: BTreeSet::new(),
+            workflow_role: None,
+            installed: None,
+            installed_version: None,
+        }
+    }
+
+    #[test]
+    fn read_sidecar_code_vectors_rejects_mismatched_code_hash() {
+        let dir = TempDir::new().unwrap();
+        let json_path = dir.path().join("pkg.json");
+        let old_pivot = "def pivot(items):\n    return sorted(items, reverse=True)";
+        let new_pivot = "def pivot(items):\n    return sum(items) / len(items)";
+        let order_src = "def order(items):\n    return sorted(items, reverse=True)";
+        let avg_src = "def average(items):\n    return sum(items) / len(items)";
+
+        let doc = Index {
+            schema_version: INDEX_SCHEMA,
+            package: "pkg".to_owned(),
+            version: "local".to_owned(),
+            entries: vec![
+                symbol_entry("pkg.average", Some(code_hash("pkg.average", avg_src))),
+                symbol_entry("pkg.order", Some(code_hash("pkg.order", order_src))),
+                symbol_entry("pkg.pivot", Some(code_hash("pkg.pivot", new_pivot))),
+            ],
+            recipes: None,
+            categories: IndexCategories::default(),
+        };
+        std::fs::write(&json_path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+        write_synthetic_code_vectors(
+            &sidecar_code_vectors_path(&json_path),
+            128,
+            &[
+                (
+                    "pkg.average",
+                    text_hash("pkg.average", avg_src),
+                    unit_vec(128, 1),
+                ),
+                (
+                    "pkg.order",
+                    text_hash("pkg.order", order_src),
+                    unit_vec(128, 0),
+                ),
+                (
+                    "pkg.pivot",
+                    text_hash("pkg.pivot", old_pivot),
+                    unit_vec(128, 0),
+                ),
+            ],
+        );
+
+        let library = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        assert!(
+            find_similar_symbol(&library, "pkg.pivot", None, None).is_err(),
+            "stale code vector must not load when code_hash mismatches"
+        );
+        let matches = find_similar_symbol(&library, "pkg.order", None, None).unwrap();
+        let names: Vec<&str> = matches.symbols.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, vec!["pkg.average"]);
+    }
+
+    #[test]
+    fn read_sidecar_code_vectors_preserves_legacy_v2_sidecar_without_code_hash() {
+        let dir = TempDir::new().unwrap();
+        let json_path = dir.path().join("pkg.json");
+        let doc = Index {
+            schema_version: INDEX_SCHEMA,
+            package: "pkg".to_owned(),
+            version: "local".to_owned(),
+            entries: vec![
+                symbol_entry("pkg.average", None),
+                symbol_entry("pkg.order", None),
+                symbol_entry("pkg.pivot", None),
+            ],
+            recipes: None,
+            categories: IndexCategories::default(),
+        };
+        let raw = serde_json::to_string_pretty(&doc).unwrap();
+        assert!(!raw.contains("code_hash"));
+        std::fs::write(&json_path, raw).unwrap();
+        write_synthetic_code_vectors(
+            &sidecar_code_vectors_path(&json_path),
+            128,
+            &[
+                ("pkg.average", 1, unit_vec(128, 1)),
+                ("pkg.order", 2, unit_vec(128, 0)),
+                ("pkg.pivot", 3, unit_vec(128, 1)),
+            ],
+        );
+
+        let library = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        let matches = find_similar_symbol(&library, "pkg.pivot", None, None).unwrap();
+        let names: Vec<&str> = matches.symbols.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names.first().copied(), Some("pkg.average"));
+    }
+
+    #[test]
+    fn reindex_without_write_vectors_prunes_stale_code_vectors_and_keeps_fresh() {
+        let dir = TempDir::new().unwrap();
+        let pkg_dir = dir.path().join("pkg");
+        std::fs::create_dir_all(&pkg_dir).unwrap();
+        let init_py = pkg_dir.join("__init__.py");
+        let old_pivot = "def pivot(items):\n    return sorted(items, reverse=True)";
+        let order_src = "def order(items):\n    return sorted(items, reverse=True)";
+        let avg_src = "def average(items):\n    return sum(items) / len(items)";
+        std::fs::write(
+            &init_py,
+            format!("{old_pivot}\n\n{order_src}\n\n{avg_src}\n"),
+        )
+        .unwrap();
+
+        let out_dir = dir.path().join("trial");
+        let opts = IndexOptions {
+            target: "pkg".to_owned(),
+            package: None,
+            version: None,
+            out: Some(out_dir.clone()),
+            write_vectors: false,
+            visibility: Visibility::Auto,
+        };
+        opts.run_in(dir.path()).unwrap();
+        let json_path = out_dir.join("pkg.json");
+        let code_vec_path = sidecar_code_vectors_path(&json_path);
+        write_synthetic_code_vectors(
+            &code_vec_path,
+            128,
+            &[
+                (
+                    "pkg.average",
+                    text_hash("pkg.average", avg_src),
+                    unit_vec(128, 1),
+                ),
+                (
+                    "pkg.order",
+                    text_hash("pkg.order", order_src),
+                    unit_vec(128, 0),
+                ),
+                (
+                    "pkg.pivot",
+                    text_hash("pkg.pivot", old_pivot),
+                    unit_vec(128, 0),
+                ),
+            ],
+        );
+
+        opts.run_in(dir.path()).unwrap();
+        let lib_unchanged = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        let unchanged = find_similar_symbol(&lib_unchanged, "pkg.pivot", None, None).unwrap();
+        assert_eq!(
+            unchanged.symbols.first().map(|e| e.name.as_str()),
+            Some("pkg.order")
+        );
+
+        let new_pivot = "def pivot(items):\n    return sum(items) / len(items)";
+        std::fs::write(
+            &init_py,
+            format!("{new_pivot}\n\n{order_src}\n\n{avg_src}\n"),
+        )
+        .unwrap();
+        opts.run_in(dir.path()).unwrap();
+        assert!(code_vec_path.is_file());
+        let raw_after = std::fs::read(&code_vec_path).unwrap();
+        let (_, map_after) = parse_code_vectors_map(&raw_after, "trial").unwrap();
+        assert!(!map_after.contains_key("pkg.pivot"));
+        assert!(map_after.contains_key("pkg.order"));
+        assert!(map_after.contains_key("pkg.average"));
+
+        let lib_reindexed = load(std::slice::from_ref(&json_path))
+            .unwrap()
+            .keywords_only();
+        assert!(find_similar_symbol(&lib_reindexed, "pkg.pivot", None, None).is_err());
+        let order_matches = find_similar_symbol(&lib_reindexed, "pkg.order", None, None).unwrap();
+        let order_names: Vec<&str> = order_matches
+            .symbols
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
+        assert_eq!(order_names, vec!["pkg.average"]);
+
+        std::fs::write(
+            &init_py,
+            "def pivot(items):\n    return 1\n\ndef order(items):\n    return 2\n\ndef average(items):\n    return 3\n",
+        )
+        .unwrap();
+        opts.run_in(dir.path()).unwrap();
+        assert!(
+            !code_vec_path.is_file(),
+            "stale .code.vectors.bin must be removed when no cached vectors remain valid"
+        );
+    }
 }

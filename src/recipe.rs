@@ -570,6 +570,7 @@ pub(crate) fn harvest(
                 calls: Vec::new(),
                 return_expression: None,
                 recursions: Vec::new(),
+                code_hash: None,
             });
         }
     }

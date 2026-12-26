@@ -719,6 +719,7 @@ fn find(args: FindArgs, default_format: Format) -> Result<()> {
     if try_exact && let Some(name) = query.as_deref() {
         if let Some(mut entry) = index::api(&entries, name)? {
             entry.keywords.clear();
+            entry.code_hash = None;
             if categories {
                 entry.categories =
                     entries.entry_categories(&catalog::current_categories()?, &entry);
@@ -817,6 +818,7 @@ fn print_matches(mut found: index::Matches, kind: Option<Kind>, format: Format) 
             entry.calls.clear();
             entry.return_expression = None;
             entry.recursions.clear();
+            entry.code_hash = None;
             entry.summary = first_paragraph(&entry.summary);
         }
     }
