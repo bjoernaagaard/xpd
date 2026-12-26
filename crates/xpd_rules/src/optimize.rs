@@ -14,6 +14,7 @@ use xpd_python::{PyNode, SynField, SynKind};
 
 use branches::{
     GuardFact, arms, exclusive, guard_preds_contradict, guards_of, terminating_arm_ranges,
+    unwrap_parens,
 };
 use names::{
     collect_aliases, collect_mutated_bindings, container_locals, expand_aliases, reads,
@@ -253,12 +254,56 @@ fn is_list_expr(node: PyNode<'_>) -> bool {
     }
 }
 
+/// Byte offset(s) where a write performed by `node` takes effect in evaluation order.
+fn write_positions(node: PyNode<'_>) -> (usize, Option<usize>) {
+    match node.kind() {
+        SynKind::ForStatement => (
+            node.field(SynField::Right)
+                .map_or(node.range().start, |right| right.range().end),
+            None,
+        ),
+        SynKind::ForInClause => (
+            node.range().start,
+            node.parent().map(|parent| parent.range().start),
+        ),
+        _ => (node.range().end, None),
+    }
+}
+
+/// Literal non-negative row count passed to `.head(...)` or `.tail(...)`, defaulting to 5 when
+/// called with no arguments. Returns `None` for non-literal, negative, or unrecognized counts.
+fn head_tail_count(args: PyNode<'_>) -> Option<usize> {
+    let mut non_comment = args
+        .named_children()
+        .filter(|child| child.kind() != SynKind::Comment);
+    let Some(arg) = non_comment.next() else {
+        return Some(5);
+    };
+    if non_comment.next().is_some() {
+        return None;
+    }
+    let value = if arg.kind() == SynKind::KeywordArgument {
+        if arg.field(SynField::Name)?.text() != "n" {
+            return None;
+        }
+        arg.field(SynField::Value)?
+    } else {
+        arg
+    };
+    let value = unwrap_parens(value);
+    if value.kind() != SynKind::Integer {
+        return None;
+    }
+    let cleaned: String = value.text().chars().filter(|c| *c != '_').collect();
+    cleaned.parse::<usize>().ok()
+}
+
 /// One function, with the nodes of its own scope.
 struct Function<'a, 't> {
     node: PyNode<'t>,
     name: &'t str,
     nodes: Vec<PyNode<'t>>,
-    /// Each name the function changes, with the line of the change.
+    /// Each name the function changes, with the byte position where the change takes effect.
     writes: Vec<(&'t str, usize)>,
     /// Pairs of local names that may refer to the same object (`a = b`, `for a in (b, ...):`).
     aliases: Vec<(&'t str, &'t str)>,
@@ -294,12 +339,10 @@ impl<'a, 't> Function<'a, 't> {
                 if inner.kind() == SynKind::Call {
                     names.extend(effects.mutated_arg_names(*inner));
                 }
-                let at = if matches!(inner.kind(), SynKind::Call | SynKind::ExpressionStatement) {
-                    inner.end_line()
-                } else {
-                    inner.line()
-                };
-                names.into_iter().map(move |name| (name, at))
+                let (first, second) = write_positions(*inner);
+                names.into_iter().flat_map(move |name| {
+                    std::iter::once((name, first)).chain(second.map(|pos| (name, pos)))
+                })
             })
             .collect();
         let aliases = collect_aliases(&nodes);
@@ -376,18 +419,18 @@ impl<'a, 't> Function<'a, 't> {
         &self,
         a: &[GuardFact<'t>],
         b: &[GuardFact<'t>],
-        later_line: usize,
+        later_pos: usize,
     ) -> bool {
         for ga in a {
             for gb in b {
                 if ga.var != gb.var || !guard_preds_contradict(&ga.pred, &gb.pred) {
                     continue;
                 }
-                let lo = ga.guard_line.min(gb.guard_line);
+                let lo = ga.guard_pos.min(gb.guard_pos);
                 let modified = self
                     .writes
                     .iter()
-                    .any(|(name, at)| *name == ga.root && lo <= *at && *at <= later_line);
+                    .any(|(name, at)| *name == ga.root && lo <= *at && *at <= later_pos);
                 if !modified {
                     return true;
                 }
@@ -412,10 +455,10 @@ impl<'a, 't> Function<'a, 't> {
         let read = self.effects.reads(nodes[0]);
         let mut changed: Vec<usize> = (self.writes.iter())
             .filter(|(name, _)| read.contains(name))
-            .map(|(_, line)| *line)
+            .map(|(_, pos)| *pos)
             .collect();
         if nodes[0].kind() == SynKind::Call && self.effects.call(nodes[0]) != CallEffect::Pure {
-            changed.extend(self.effectful_calls.iter().map(|call| call.line()));
+            changed.extend(self.effectful_calls.iter().map(|call| call.range().end));
         }
         let mut runs: Vec<Vec<PyNode<'t>>> = vec![Vec::new()];
         for node in nodes {
@@ -423,7 +466,8 @@ impl<'a, 't> Function<'a, 't> {
                 .last()
                 .and_then(|run| run.last())
                 .is_some_and(|before| {
-                    (changed.iter()).any(|at| before.line() <= *at && *at < node.line())
+                    (changed.iter())
+                        .any(|at| before.range().end <= *at && *at <= node.range().start)
                 });
             if split {
                 runs.push(Vec::new());
@@ -449,7 +493,7 @@ impl<'a, 't> Function<'a, 't> {
                             ) && !self.guards_contradict(
                                 &guards[first],
                                 &guards[*other],
-                                run[*other].line(),
+                                run[*other].range().start,
                             ))
                     })
                     .map(|other| (run[other].line(), run[other].range()))
@@ -834,12 +878,9 @@ impl<'a, 't> Function<'a, 't> {
                 })
                 && let Some(args) = node.field(SynField::Arguments)
             {
-                let count = args
-                    .children()
-                    .find(|child| child.is_named())
-                    .and_then(|arg| arg.text().parse::<usize>().ok())
-                    .unwrap_or(5);
-                if count <= 20 {
+                if let Some(count) = head_tail_count(args)
+                    && count <= 20
+                {
                     found.push(self.materialized_finding(
                         *node,
                         &format!(
