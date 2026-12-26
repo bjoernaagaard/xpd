@@ -144,4 +144,20 @@ mod tests {
         assert!(pandas.contains("chunksize: None = ..., "));
         assert!(stub("sklearn/svm/__init__.pyi").contains("class SVC:"));
     }
+
+    #[test]
+    fn tagged_array_groups_populate_sorted_numpy_sets() {
+        assert_eq!(sets::numpy::ELEMENTWISE.len(), 50);
+        assert!(sets::numpy::ELEMENTWISE.contains(&"power"));
+        assert!(sets::numpy::ELEMENTWISE.contains(&"clip"));
+        assert!(sets::numpy::ELEMENTWISE.contains(&"sin"));
+        assert_eq!(sets::numpy::PREDICATES.len(), 10);
+        assert!(sets::numpy::PREDICATES.contains(&"isclose"));
+        assert!(sets::numpy::PREDICATES.contains(&"logical_and"));
+        assert!(sets::numpy::PREDICATES.contains(&"isnan"));
+        let power = array_function("numpy.power", None).unwrap();
+        assert_eq!(power.array, Flag::BothArguments);
+        assert_eq!(power.ndim, NdimRule::BothArguments);
+        assert_eq!(power.dtype, DtypeRule::BothArguments);
+    }
 }

@@ -13,7 +13,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use xpd_models::sets;
-use xpd_python::query::{called_method_name, imports_of, is_label, own_nodes, root_name};
+use xpd_python::query::{called_method_name, imports_of, is_bound, is_label, own_nodes, root_name};
 use xpd_python::{PyNode, SynField, SynKind};
 
 /// Calls whose result differs from one call to the next, or that are made for their effect.
@@ -448,17 +448,15 @@ impl<'t> CallEffects<'t> {
         Some(summary)
     }
 
-    /// Records `target`'s root parameter in `facts` when `target` mutates a parameter by index.
-    fn record_mutated_param(
-        target: PyNode<'t>,
-        param_index: &HashMap<&str, usize>,
-        facts: &mut DefFacts<'t>,
-    ) {
-        if let Some(root) = root_name(target)
-            && let Some(&idx) = param_index.get(root)
-        {
-            facts.mutated_params.insert(idx);
-            facts.mutated_param_names.insert(root);
+    /// Records `target`'s root parameter in `facts` when `target` mutates a parameter.
+    fn record_mutated_param(target: PyNode<'t>, params: &ParamSlots<'t>, facts: &mut DefFacts<'t>) {
+        if let Some(root) = root_name(target) {
+            if let Some(&idx) = params.positional.get(root) {
+                facts.mutated_params.insert(idx);
+            }
+            if params.keyword.contains(root) {
+                facts.mutated_param_names.insert(root);
+            }
         }
     }
 
@@ -479,12 +477,9 @@ impl<'t> CallEffects<'t> {
             return facts;
         };
         (facts.returns_fresh, facts.return_callees) = self.body_returns_fresh(body);
-        let ordered_params = def
+        let param_slots = def
             .field(SynField::Parameters)
-            .map_or_default(|params| ordered_parameter_names(params));
-        let param_index: HashMap<_, _> = (ordered_params.iter().enumerate())
-            .map(|(idx, name)| (*name, idx))
-            .collect();
+            .map_or_else(ParamSlots::default, parameter_slots);
         if let Some(params) = def.field(SynField::Parameters) {
             facts.bound.extend(parameter_names(params));
         }
@@ -509,7 +504,7 @@ impl<'t> CallEffects<'t> {
                         if node.kind() == SynKind::AugmentedAssignment
                             || matches!(left.kind(), SynKind::Attribute | SynKind::Subscript)
                         {
-                            Self::record_mutated_param(left, &param_index, &mut facts);
+                            Self::record_mutated_param(left, &param_slots, &mut facts);
                         }
                     }
                 }
@@ -519,7 +514,7 @@ impl<'t> CallEffects<'t> {
                             facts.effect = CallEffect::Effectful;
                         }
                         if matches!(target.kind(), SynKind::Attribute | SynKind::Subscript) {
-                            Self::record_mutated_param(target, &param_index, &mut facts);
+                            Self::record_mutated_param(target, &param_slots, &mut facts);
                         }
                     }
                 }
@@ -530,7 +525,7 @@ impl<'t> CallEffects<'t> {
                         && !called_method_name(node)
                             .is_some_and(|name| PURE_METHODS.contains(&name))
                     {
-                        Self::record_mutated_param(function, &param_index, &mut facts);
+                        Self::record_mutated_param(function, &param_slots, &mut facts);
                     }
                     match self.local_def(node) {
                         Some(callee) => {
@@ -556,97 +551,347 @@ impl<'t> CallEffects<'t> {
         facts
     }
 
-    /// Whether every `return` statement in `body` yields a freshly allocated object (or a local
-    /// callee whose summary must also be fresh, returned in the second tuple element).
+    /// Whether every `return` statement in `body` yields a freshly allocated object (or local
+    /// callees whose summaries must all be fresh, returned in the second tuple element).
     fn body_returns_fresh(&self, body: PyNode<'t>) -> (bool, Vec<usize>) {
-        let nodes = own_nodes(body);
-        let mut fresh_locals = HashSet::new();
-        let mut fresh_local_callees: HashMap<&'t str, usize> = HashMap::new();
-        let mut non_fresh_locals = HashSet::new();
-        for node in &nodes {
-            if node.kind() == SynKind::Assignment
-                && let Some(left) = node
-                    .field(SynField::Left)
-                    .filter(|l| l.kind() == SynKind::Identifier)
-                && let Some(right) = node.field(SynField::Right)
-            {
-                let name = left.text();
-                if expr_allocates_fresh(right, &fresh_locals) {
-                    fresh_locals.insert(name);
-                } else if right.kind() == SynKind::Call
-                    && let Some(callee) = self.local_def(right)
+        let mut env = FreshEnv::new();
+        let mut check = ReturnCheck {
+            saw_return: false,
+            all_fresh: true,
+            return_callees: Vec::new(),
+        };
+        self.walk_fresh_block(body, &mut env, &mut check);
+        (check.saw_return && check.all_fresh, check.return_callees)
+    }
+
+    fn walk_fresh_block(
+        &self,
+        block: PyNode<'t>,
+        env: &mut FreshEnv<'t>,
+        check: &mut ReturnCheck,
+    ) -> bool {
+        for stmt in block.named_children() {
+            if self.walk_fresh_stmt(stmt, env, check) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn walk_fresh_stmt(
+        &self,
+        stmt: PyNode<'t>,
+        env: &mut FreshEnv<'t>,
+        check: &mut ReturnCheck,
+    ) -> bool {
+        match stmt.kind() {
+            SynKind::Comment | SynKind::LineContinuation => false,
+            SynKind::ExpressionStatement => {
+                if let Some(assign) = stmt
+                    .named_children()
+                    .find(|child| !is_trivia(*child))
+                    .filter(|child| child.kind() == SynKind::Assignment)
                 {
-                    fresh_local_callees.insert(name, callee);
+                    self.eval_assignment(assign, env);
                 } else {
-                    non_fresh_locals.insert(name);
+                    clear_bound_in(stmt, env);
+                }
+                false
+            }
+            SynKind::Assignment => {
+                self.eval_assignment(stmt, env);
+                false
+            }
+            SynKind::ReturnStatement => {
+                let Some(value) = stmt.named_children().find(|child| !is_trivia(*child)) else {
+                    check.all_fresh = false;
+                    return true;
+                };
+                check.saw_return = true;
+                clear_bound_in(value, env);
+                match self.expr_freshness(value, env) {
+                    LocalFreshness::Fresh => {}
+                    LocalFreshness::IfCallees(callees) => {
+                        for callee in callees {
+                            if !check.return_callees.contains(&callee) {
+                                check.return_callees.push(callee);
+                            }
+                        }
+                    }
+                    LocalFreshness::NotFresh => check.all_fresh = false,
+                }
+                true
+            }
+            SynKind::RaiseStatement | SynKind::BreakStatement | SynKind::ContinueStatement => true,
+            SynKind::IfStatement => self.walk_fresh_if(stmt, env, check),
+            SynKind::ForStatement
+            | SynKind::WhileStatement
+            | SynKind::TryStatement
+            | SynKind::WithStatement
+            | SynKind::MatchStatement => {
+                clear_bound_in(stmt, env);
+                self.walk_fresh_nested_blocks(stmt, env, check);
+                false
+            }
+            SynKind::Block => self.walk_fresh_block(stmt, env, check),
+            _ => {
+                clear_bound_in(stmt, env);
+                false
+            }
+        }
+    }
+
+    fn walk_fresh_if(
+        &self,
+        stmt: PyNode<'t>,
+        env: &mut FreshEnv<'t>,
+        check: &mut ReturnCheck,
+    ) -> bool {
+        if let Some(cond) = stmt.field(SynField::Condition) {
+            clear_bound_in(cond, env);
+        }
+        let mut live_envs = Vec::new();
+        let mut has_else = false;
+        let mut visit = |block: PyNode<'t>, base: &FreshEnv<'t>| {
+            let mut branch = base.clone();
+            if !self.walk_fresh_block(block, &mut branch, check) {
+                live_envs.push(branch);
+            }
+        };
+        if let Some(conseq) = stmt.field(SynField::Consequence) {
+            visit(conseq, env);
+        }
+        for alt in stmt.field_children(SynField::Alternative) {
+            match alt.kind() {
+                SynKind::ElifClause => {
+                    if let Some(cond) = alt.field(SynField::Condition) {
+                        clear_bound_in(cond, env);
+                    }
+                    if let Some(conseq) = alt.field(SynField::Consequence) {
+                        visit(conseq, env);
+                    }
+                }
+                SynKind::ElseClause => {
+                    has_else = true;
+                    if let Some(body) = alt.field(SynField::Body) {
+                        visit(body, env);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !has_else {
+            live_envs.push(std::mem::take(env));
+        }
+        let Some(joined) = live_envs
+            .into_iter()
+            .reduce(|left, right| join_fresh_envs(&left, &right))
+        else {
+            return true;
+        };
+        *env = joined;
+        false
+    }
+
+    fn walk_fresh_nested_blocks(
+        &self,
+        stmt: PyNode<'t>,
+        env: &FreshEnv<'t>,
+        check: &mut ReturnCheck,
+    ) {
+        let mut walk_copy = |block: PyNode<'t>| {
+            let mut branch = env.clone();
+            self.walk_fresh_block(block, &mut branch, check);
+        };
+        for child in stmt.named_children() {
+            match child.kind() {
+                SynKind::Block if stmt.kind() == SynKind::MatchStatement => {
+                    for case in child.named_children() {
+                        if let Some(conseq) = case.field(SynField::Consequence) {
+                            walk_copy(conseq);
+                        }
+                    }
+                }
+                SynKind::Block => walk_copy(child),
+                SynKind::ElseClause | SynKind::ExceptClause | SynKind::FinallyClause => {
+                    if let Some(block) = child
+                        .named_children()
+                        .find(|part| part.kind() == SynKind::Block)
+                    {
+                        walk_copy(block);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn eval_assignment(&self, node: PyNode<'t>, env: &mut FreshEnv<'t>) -> LocalFreshness {
+        let Some(right) = node.field(SynField::Right) else {
+            return LocalFreshness::NotFresh;
+        };
+        let state = if right.kind() == SynKind::Assignment {
+            self.eval_assignment(right, env)
+        } else {
+            clear_bound_in(right, env);
+            self.expr_freshness(right, env)
+        };
+        if let Some(left) = node.field(SynField::Left) {
+            if left.kind() == SynKind::Identifier {
+                set_fresh(env, left.text(), state.clone());
+            } else {
+                clear_bound_in(left, env);
+            }
+        }
+        state
+    }
+
+    fn expr_freshness(&self, expr: PyNode<'t>, env: &FreshEnv<'t>) -> LocalFreshness {
+        match expr.kind() {
+            SynKind::ParenthesizedExpression => expr
+                .named_children()
+                .find(|child| !is_trivia(*child))
+                .map_or(LocalFreshness::NotFresh, |inner| {
+                    self.expr_freshness(inner, env)
+                }),
+            SynKind::List
+            | SynKind::Dictionary
+            | SynKind::Set
+            | SynKind::ListComprehension
+            | SynKind::DictionaryComprehension
+            | SynKind::SetComprehension => LocalFreshness::Fresh,
+            SynKind::BinaryOperator
+                if expr
+                    .field(SynField::Operator)
+                    .is_some_and(|op| matches!(op.text(), "*" | "+" | "|")) =>
+            {
+                if expr
+                    .named_children()
+                    .any(|operand| self.expr_freshness(operand, env) == LocalFreshness::Fresh)
+                {
+                    LocalFreshness::Fresh
+                } else {
+                    LocalFreshness::NotFresh
                 }
             }
+            SynKind::Tuple => {
+                if expr
+                    .named_children()
+                    .any(|part| self.expr_freshness(part, env) == LocalFreshness::Fresh)
+                {
+                    LocalFreshness::Fresh
+                } else {
+                    LocalFreshness::NotFresh
+                }
+            }
+            SynKind::ConditionalExpression => {
+                let mut parts = expr.named_children().filter(|child| !is_trivia(*child));
+                match (parts.next(), parts.next(), parts.next()) {
+                    (Some(body), Some(_cond), Some(orelse)) => self
+                        .expr_freshness(body, env)
+                        .join(self.expr_freshness(orelse, env)),
+                    _ => LocalFreshness::NotFresh,
+                }
+            }
+            SynKind::Identifier => env
+                .get(expr.text())
+                .cloned()
+                .unwrap_or(LocalFreshness::NotFresh),
+            SynKind::Call => {
+                if let Some(callee) = self.local_def(expr) {
+                    LocalFreshness::IfCallees(vec![callee])
+                } else if called_method_name(expr).is_some_and(|name| {
+                    name.starts_with(char::is_uppercase) || FRESH_ALLOCATORS.contains(&name)
+                }) {
+                    LocalFreshness::Fresh
+                } else {
+                    LocalFreshness::NotFresh
+                }
+            }
+            _ => LocalFreshness::NotFresh,
         }
-        fresh_locals.retain(|name| !non_fresh_locals.contains(name));
-        let mut saw_return = false;
-        let mut all_fresh = true;
-        let mut return_callees = Vec::new();
-        for node in &nodes {
-            if node.kind() != SynKind::ReturnStatement {
-                continue;
-            }
-            let Some(value) = node.named_children().next() else {
-                all_fresh = false;
-                continue;
-            };
-            saw_return = true;
-            if expr_allocates_fresh(value, &fresh_locals) {
-                continue;
-            }
-            if value.kind() == SynKind::Call
-                && let Some(callee) = self.local_def(value)
-            {
-                return_callees.push(callee);
-                continue;
-            }
-            if value.kind() == SynKind::Identifier
-                && !non_fresh_locals.contains(value.text())
-                && let Some(&callee) = fresh_local_callees.get(value.text())
-            {
-                return_callees.push(callee);
-                continue;
-            }
-            all_fresh = false;
-        }
-        (saw_return && all_fresh, return_callees)
     }
 }
 
-/// Whether `expr` directly constructs a fresh mutable value or references a fresh local binding.
-fn expr_allocates_fresh<'t>(expr: PyNode<'t>, fresh_locals: &HashSet<&'t str>) -> bool {
-    match expr.kind() {
-        SynKind::ParenthesizedExpression => expr
-            .named_children()
-            .next()
-            .is_some_and(|inner| expr_allocates_fresh(inner, fresh_locals)),
-        SynKind::List
-        | SynKind::Dictionary
-        | SynKind::Set
-        | SynKind::ListComprehension
-        | SynKind::DictionaryComprehension
-        | SynKind::SetComprehension => true,
-        SynKind::BinaryOperator
-            if expr
-                .field(SynField::Operator)
-                .is_some_and(|op| matches!(op.text(), "*" | "+" | "|")) =>
-        {
-            expr.named_children()
-                .any(|operand| expr_allocates_fresh(operand, fresh_locals))
+fn is_trivia(node: PyNode<'_>) -> bool {
+    matches!(node.kind(), SynKind::Comment | SynKind::LineContinuation)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LocalFreshness {
+    Fresh,
+    IfCallees(Vec<usize>),
+    NotFresh,
+}
+
+impl LocalFreshness {
+    fn join(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::NotFresh, _) | (_, Self::NotFresh) => Self::NotFresh,
+            (Self::Fresh, Self::Fresh) => Self::Fresh,
+            (Self::Fresh, Self::IfCallees(callees)) | (Self::IfCallees(callees), Self::Fresh) => {
+                Self::IfCallees(callees)
+            }
+            (Self::IfCallees(mut left), Self::IfCallees(right)) => {
+                for callee in right {
+                    if !left.contains(&callee) {
+                        left.push(callee);
+                    }
+                }
+                Self::IfCallees(left)
+            }
         }
-        SynKind::Tuple | SynKind::ConditionalExpression => expr
-            .named_children()
-            .any(|part| expr_allocates_fresh(part, fresh_locals)),
-        SynKind::Identifier => fresh_locals.contains(expr.text()),
-        SynKind::Call => called_method_name(expr).is_some_and(|name| {
-            name.starts_with(char::is_uppercase) || FRESH_ALLOCATORS.contains(&name)
-        }),
-        _ => false,
     }
+}
+
+type FreshEnv<'t> = HashMap<&'t str, LocalFreshness>;
+
+fn join_fresh_envs<'t>(left: &FreshEnv<'t>, right: &FreshEnv<'t>) -> FreshEnv<'t> {
+    let mut joined = FreshEnv::new();
+    for (&name, left_state) in left {
+        if let Some(right_state) = right.get(name) {
+            let merged = left_state.clone().join(right_state.clone());
+            if merged != LocalFreshness::NotFresh {
+                joined.insert(name, merged);
+            }
+        }
+    }
+    joined
+}
+
+fn set_fresh<'t>(env: &mut FreshEnv<'t>, name: &'t str, state: LocalFreshness) {
+    if state == LocalFreshness::NotFresh {
+        env.remove(name);
+    } else {
+        env.insert(name, state);
+    }
+}
+
+fn clear_bound_in(node: PyNode<'_>, env: &mut FreshEnv<'_>) {
+    if env.is_empty() {
+        return;
+    }
+    let mut stack = vec![node];
+    while let Some(current) = stack.pop() {
+        match current.kind() {
+            SynKind::FunctionDefinition | SynKind::ClassDefinition => {
+                if let Some(name) = current.field(SynField::Name) {
+                    env.remove(name.text());
+                }
+            }
+            SynKind::Lambda => {}
+            SynKind::Identifier if is_bound(current) => {
+                env.remove(current.text());
+            }
+            _ => stack.extend(current.children()),
+        }
+    }
+}
+
+struct ReturnCheck {
+    saw_return: bool,
+    all_fresh: bool,
+    return_callees: Vec<usize>,
 }
 
 /// What one function body does on its own, before the functions it calls are known.
@@ -835,26 +1080,61 @@ fn bound_targets<'t>(target: PyNode<'t>, names: &mut HashSet<&'t str>) {
     }
 }
 
-/// Positional parameter names of a `parameters` node in declaration order.
-fn ordered_parameter_names(params: PyNode<'_>) -> Vec<&str> {
-    let mut names = Vec::new();
+#[derive(Default)]
+struct ParamSlots<'t> {
+    positional: HashMap<&'t str, usize>,
+    keyword: HashSet<&'t str>,
+}
+
+/// Positional indices and accepted keyword names of a `parameters` node.
+fn parameter_slots(params: PyNode<'_>) -> ParamSlots<'_> {
+    let mut slots = ParamSlots::default();
+    let has_pos_sep = params
+        .children()
+        .any(|child| child.kind() == SynKind::PositionalSeparator);
+    let mut past_pos_sep = !has_pos_sep;
+    let mut keyword_only = false;
+    let mut pos = 0usize;
+    let mut record = |name, keyword_only: bool, past_pos_sep: bool| {
+        if !keyword_only {
+            slots.positional.insert(name, pos);
+            pos += 1;
+        }
+        if past_pos_sep {
+            slots.keyword.insert(name);
+        }
+    };
     for child in params.children() {
         match child.kind() {
-            SynKind::Identifier => names.push(child.text()),
+            SynKind::PositionalSeparator => past_pos_sep = true,
+            SynKind::KeywordSeparator | SynKind::ListSplatPattern => keyword_only = true,
+            SynKind::DictionarySplatPattern => {}
+            SynKind::Identifier => record(child.text(), keyword_only, past_pos_sep),
             SynKind::DefaultParameter | SynKind::TypedDefaultParameter => {
                 if let Some(name) = child.field(SynField::Name) {
-                    names.push(name.text());
+                    record(name.text(), keyword_only, past_pos_sep);
                 }
             }
             SynKind::TypedParameter => {
-                if let Some(ident) = child.children().find(|n| n.kind() == SynKind::Identifier) {
-                    names.push(ident.text());
+                if child
+                    .children()
+                    .any(|n| n.kind() == SynKind::ListSplatPattern)
+                {
+                    keyword_only = true;
+                } else if child
+                    .children()
+                    .any(|n| n.kind() == SynKind::DictionarySplatPattern)
+                {
+                } else if let Some(ident) =
+                    child.children().find(|n| n.kind() == SynKind::Identifier)
+                {
+                    record(ident.text(), keyword_only, past_pos_sep);
                 }
             }
             _ => {}
         }
     }
-    names
+    slots
 }
 
 fn parameter_names(params: PyNode<'_>) -> HashSet<&str> {

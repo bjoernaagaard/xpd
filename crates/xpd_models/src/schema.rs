@@ -91,6 +91,10 @@ pub enum Flag {
     Never,
     /// The first argument, or the receiver of a method, has the property.
     Argument,
+    /// Either of the first two arguments has the property.
+    BothArguments,
+    /// Any non-`None` operand of `clip` has the property.
+    Clip,
     /// The call passes a shape.
     Shape,
 }
@@ -105,6 +109,10 @@ pub enum DtypeRule {
     Fill,
     /// The dtype that an arithmetic operation on the first two arguments gives.
     BothArguments,
+    /// The float dtype that a binary ufunc gives for the dtypes of its first two arguments.
+    PromotedBoth,
+    /// The dtype that `clip` gives from its non-`None` operands.
+    Clip,
     /// The dtype that the first argument names.
     Cast,
     /// The `dtype=` argument, without which nothing is known about the result.
@@ -116,6 +124,10 @@ pub enum NdimRule {
     Is(u8),
     Argument,
     SecondArgument,
+    /// Broadcast dimensions of the first two arguments.
+    BothArguments,
+    /// Broadcast dimensions of the non-`None` operands of `clip`.
+    Clip,
     /// The argument's, and two when that is unknown.
     ArgumentOrMatrix,
     /// The length of the shape that the first argument spells out.

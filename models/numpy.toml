@@ -16,11 +16,9 @@ names = [
   "arcsin",
   "arcsinh",
   "arctan",
-  "arctan2",
   "arctanh",
   "cbrt",
   "ceil",
-  "clip",
   "cos",
   "cosh",
   "deg2rad",
@@ -30,25 +28,15 @@ names = [
   "expm1",
   "fabs",
   "floor",
-  "fmax",
-  "fmin",
-  "fmod",
-  "hypot",
   "log",
   "log10",
   "log1p",
   "log2",
-  "logaddexp",
-  "maximum",
-  "minimum",
-  "mod",
   "negative",
   "positive",
-  "power",
   "rad2deg",
   "radians",
   "reciprocal",
-  "remainder",
   "rint",
   "round",
   "sign",
@@ -62,19 +50,61 @@ names = [
 ]
 
 [[arrays]]
+array = "both-arguments"
+dtype = "both-arguments"
+ndim = "both-arguments"
+set = "elementwise"
+names = [
+  "fmax",
+  "fmin",
+  "fmod",
+  "maximum",
+  "minimum",
+  "mod",
+  "power",
+  "remainder",
+]
+
+[[arrays]]
+array = "both-arguments"
+dtype = "promoted-both"
+ndim = "both-arguments"
+set = "elementwise"
+names = [
+  "arctan2",
+  "hypot",
+  "logaddexp",
+]
+
+[[arrays]]
+array = "clip"
+dtype = "clip"
+ndim = "clip"
+set = "elementwise"
+names = ["clip"]
+
+[[arrays]]
 dtype = "bool"
 ndim = "argument"
 finite = "always"
 set = "predicates"
 names = [
-  "isclose",
   "isfinite",
   "isinf",
   "isnan",
   "isneginf",
   "isposinf",
-  "logical_and",
   "logical_not",
+]
+
+[[arrays]]
+dtype = "bool"
+ndim = "both-arguments"
+finite = "always"
+set = "predicates"
+names = [
+  "isclose",
+  "logical_and",
   "logical_or",
   "logical_xor",
 ]
