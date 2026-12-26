@@ -174,12 +174,28 @@ fn animation_frame_go_frames_and_3d_do_not_drop_frames_or_overwrite_color() {
     let plans = go_plans["plans"].as_array().expect("plans array");
     assert_eq!(plans.len(), 3, "{go_plans}");
     for plan in plans {
-        assert_eq!(plan["kind"], "refactor-brief", "{plan}");
+        assert_eq!(plan["kind"], "replace-node", "{plan}");
+        assert_eq!(
+            plan["evidence"]["node_kind"], "expression_statement",
+            "{plan}"
+        );
         assert!(
-            plan["evidence"]["contract"]
+            plan["evidence"]["example"]
                 .as_str()
-                .expect("contract")
+                .expect("example")
                 .contains("make_subplots"),
+            "{plan}"
+        );
+        assert_eq!(
+            plan["holes"].as_array().expect("holes")[0]["kind"],
+            "python-stmt",
+            "{plan}"
+        );
+        assert!(
+            plan["candidates"]
+                .as_array()
+                .expect("candidates")
+                .is_empty(),
             "{plan}"
         );
     }
@@ -205,12 +221,28 @@ fn animation_frame_go_frames_and_3d_do_not_drop_frames_or_overwrite_color() {
     );
     let px_list = px_plans["plans"].as_array().expect("px plans array");
     assert_eq!(px_list.len(), 1, "{px_plans}");
-    assert_eq!(px_list[0]["kind"], "refactor-brief", "{px_plans}");
+    assert_eq!(px_list[0]["kind"], "replace-node", "{px_plans}");
+    assert_eq!(
+        px_list[0]["evidence"]["node_kind"], "expression_statement",
+        "{px_plans}"
+    );
     assert!(
-        px_list[0]["evidence"]["contract"]
+        px_list[0]["evidence"]["example"]
             .as_str()
-            .expect("contract")
+            .expect("example")
             .contains("make_subplots"),
+        "{px_plans}"
+    );
+    assert_eq!(
+        px_list[0]["holes"].as_array().expect("holes")[0]["kind"],
+        "python-stmt",
+        "{px_plans}"
+    );
+    assert!(
+        px_list[0]["candidates"]
+            .as_array()
+            .expect("candidates")
+            .is_empty(),
         "{px_plans}"
     );
     assert!(
