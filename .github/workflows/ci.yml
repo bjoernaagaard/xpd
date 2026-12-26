@@ -88,7 +88,7 @@ jobs:
         run: uvx zizmor==1.33.1 --no-progress .github/workflows
 
   clippy:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 45
     permissions:
       contents: read
@@ -109,7 +109,7 @@ jobs:
         run: cargo doc --locked --workspace --no-deps
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-16
     timeout-minutes: 60
     permissions:
       contents: read
@@ -135,7 +135,7 @@ jobs:
         run: cargo test --locked --workspace --doc
 
   self-check:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-16
     timeout-minutes: 60
     permissions:
       contents: read
@@ -163,7 +163,7 @@ jobs:
         run: target/debug/examples/xtask check-rule-admission
 
   check-conflicts:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 60
     permissions:
       contents: read
@@ -190,7 +190,7 @@ jobs:
         run: uv run --no-project --with ty==1.5.0 -- python3 .github/scripts/check_ty_conflicts.py --xpd target/debug/xpd
 
   check-search:
-    runs-on: ubuntu-latest
+    runs-on: ubicloud-standard-8
     timeout-minutes: 60
     permissions:
       contents: read
@@ -212,7 +212,7 @@ jobs:
         run: cargo build --locked --bin xpd
       - name: Check semantic search index
         env:
-          XPD_EMBED_THREADS: 4
+          XPD_EMBED_THREADS: 8
         run: target/debug/xpd find --check indexes/questions.json
 
   deny:
