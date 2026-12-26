@@ -1,0 +1,6 @@
+id: two-operands
+language: python
+rule:
+  all:
+    - not: { has: { nthChild: 3 } }
+    - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }

@@ -1,0 +1,10 @@
+id: simple-chain
+language: python
+rule:
+  kind: comparison_operator
+  all:
+    - has: { nthChild: 1, matches: simple-operand }
+    - has: { nthChild: 2, matches: simple-operand }
+    - has: { nthChild: 3, matches: simple-operand }
+    - not: { has: { nthChild: 4 } }
+    - not: { has: { field: operators, regex: '^(in|not in|is|is not)$' } }

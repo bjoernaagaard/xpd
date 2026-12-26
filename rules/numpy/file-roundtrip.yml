@@ -43,4 +43,4 @@ metadata:
   structuralFix: numpy-file-roundtrip
   fixPlan:
     kind: refactorBrief
-    contract: Replace text roundtrip (savetxt/loadtxt/genfromtxt) with binary np.save/np.load or direct array conversion.
+    contract: Replace raw binary roundtrip (tofile/fromfile) with np.save/np.load to preserve dtype, shape, and byte order.

@@ -1,0 +1,5 @@
+id: numpy-call
+language: python
+rule:
+  kind: call
+  has: { field: function, regex: '^(np|numpy)\.(sqrt|cbrt|square|exp|exp2|expm1|log|log2|log10|log1p|sin|cos|tan|arcsin|arccos|arctan|arctan2|hypot|sinh|cosh|tanh|floor|ceil|trunc|rint|round|around|sign|abs|absolute|fabs|power|maximum|minimum|fmax|fmin|clip|add|subtract|multiply|divide|true_divide|floor_divide|mod|remainder|diff|cumsum|cumprod|ravel|asarray|array|arange|linspace|concatenate|hstack|vstack|dot|matmul|outer|isnan|isfinite|isinf|logical_and|logical_or|logical_not|logical_xor|equal|not_equal|greater|greater_equal|less|less_equal|isclose)$' }

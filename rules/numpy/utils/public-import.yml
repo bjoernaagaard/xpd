@@ -1,0 +1,10 @@
+id: public-import
+language: python
+rule:
+  kind: import_from_statement
+  has: { field: module_name, regex: '^numpy\.core(\.(multiarray|numeric|umath|fromnumeric|numerictypes|shape_base|function_base|einsumfunc|arrayprint|getlimits))?$' }
+  not:
+    any:
+      - has: { kind: wildcard_import }
+      - has: { field: name, kind: dotted_name, regex: '^(_|normalize_axis_)' }
+      - has: { field: name, kind: aliased_import, has: { field: name, regex: '^(_|normalize_axis_)' } }

@@ -1,0 +1,8 @@
+id: rebuildable
+language: python
+rule:
+  has:
+    field: arguments
+    all:
+      - has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
+      - not: { has: { all: [{ pattern: $POS }, { not: { nthChild: 1 } }, { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }] } }] } }

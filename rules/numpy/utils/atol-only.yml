@@ -1,0 +1,7 @@
+id: atol-only
+language: python
+rule:
+  all:
+    - pattern: "assert $NP.allclose($A, $B, atol=$T)"
+    - matches: no-assert-message
+    - matches: first-two-plain

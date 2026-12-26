@@ -1,0 +1,10 @@
+id: array-equal-string-message
+language: python
+rule:
+  all:
+    - any:
+        - all:
+            - pattern: "assert $NP.array_equal($A, $B), $M"
+            - has: { nthChild: 1, has: { field: arguments, all: [{ has: { nthChild: 1, matches: plain-argument } }, { has: { nthChild: 2, matches: plain-argument } }] } }
+        - pattern: "assert $NP.all($A == $B), $M"
+    - has: { nthChild: 2, matches: assert-string }

@@ -1,0 +1,9 @@
+id: iterator
+language: python
+rule:
+  any:
+    - kind: call
+      has: { field: function, regex: '^(map|zip|filter|reversed|enumerate|iter)$' }
+    - kind: call
+      has: { field: function, kind: attribute, has: { field: attribute, regex: '^(values|items)$' } }
+      not: { has: { field: arguments, has: { nthChild: 1 } } }

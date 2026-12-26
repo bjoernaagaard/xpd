@@ -1,0 +1,7 @@
+id: allclose-string-message
+language: python
+rule:
+  all:
+    - pattern: "assert $NP.allclose($A, $B), $M"
+    - has: { nthChild: 2, any: [{ kind: string }, { kind: concatenated_string }] }
+    - matches: first-two-plain
