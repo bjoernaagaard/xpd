@@ -16,11 +16,13 @@ use super::plan_ops::{
     rewrite_call_target_details, route_sample_weight_details, scale_comparison_details,
 };
 use crate::rewrite::call_edit::target_call;
-use crate::rewrite::rng_migrate::summarize_scope;
 use crate::service::Session;
 use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
+
+use xpd_fix::rewrite::LegacyRandom;
+use xpd_python::SyntaxView;
 
 pub(crate) use crate::fix_spec::{EvidenceKind, FixPlanSpec, ReplaceTarget, SchemaTargetMode};
 pub(crate) use xpd_fix::plan::{
@@ -583,8 +585,11 @@ pub(crate) fn extract_file_plans_from_linted(
         let pos = issue
             .position
             .unwrap_or(crate::report::Position { line: 1, column: 1 });
-        let (holes, evidence, candidates) =
-            build_plan_details(spec, workspace_root, file, tree, source, &node);
+        let Some((holes, evidence, candidates)) =
+            build_plan_details(spec, workspace_root, file, tree, source, &node)
+        else {
+            continue;
+        };
         let rule_name = found.id().to_string();
         let pid = plan_id_for(&rule_name, file.path, &found.range);
         out.push(PlanItem {
@@ -634,8 +639,8 @@ fn build_plan_details(
     tree: &Root,
     source: &str,
     node: &Node<'_>,
-) -> (Vec<HoleSpec>, Value, Vec<Value>) {
-    match spec {
+) -> Option<(Vec<HoleSpec>, Value, Vec<Value>)> {
+    let details = match spec {
         FixPlanSpec::InjectCallArg {
             target_kwarg,
             positional_index,
@@ -704,7 +709,7 @@ fn build_plan_details(
             rewrite_call_target_details(node, *mode, *evidence)
         }
         FixPlanSpec::DeferImportSideEffect => defer_side_effect_details(tree, source, node),
-        FixPlanSpec::MigrateScopeRng => migrate_rng_details(node),
+        FixPlanSpec::MigrateScopeRng => migrate_rng_details(source, node)?,
         FixPlanSpec::ReplaceNode {
             choices,
             default_value,
@@ -728,7 +733,8 @@ fn build_plan_details(
         FixPlanSpec::RefactorBrief { contract, verify } => {
             refactor_brief_details(node, contract, verify.as_deref())
         }
-    }
+    };
+    Some(details)
 }
 
 /// A `remove-project-dependency` plan edits `pyproject.toml`, so a Python site only names the hole.
@@ -931,8 +937,12 @@ fn defer_side_effect_details(
     (holes, ev, candidates)
 }
 
-fn migrate_rng_details(node: &Node<'_>) -> (Vec<HoleSpec>, Value, Vec<Value>) {
-    let summary = summarize_scope(node);
+fn migrate_rng_details(
+    source: &str,
+    node: &Node<'_>,
+) -> Option<(Vec<HoleSpec>, Value, Vec<Value>)> {
+    let view = SyntaxView::parse(source);
+    let summary = LegacyRandom::around(syntax::same_node(view.root(source), node)?);
     let in_fn = summary.in_function;
     let scopes = if in_fn {
         vec!["local".to_owned(), "param".to_owned()]
@@ -964,13 +974,13 @@ fn migrate_rng_details(node: &Node<'_>) -> (Vec<HoleSpec>, Value, Vec<Value>) {
         candidates.push(json!({ "scope": "param", "seed": "0", "var_name": "rng" }));
     }
     let ev = json!({
-        "np_alias": summary.np_alias,
-        "legacy_call_count": summary.call_count,
-        "has_seed_call": summary.has_seed_call,
+        "np_alias": summary.numpy,
+        "legacy_call_count": summary.draws,
+        "has_seed_call": summary.is_seeded,
         "in_function": in_fn,
-        "existing_params": summary.existing_params,
+        "existing_params": summary.parameters,
     });
-    (holes, ev, candidates)
+    Some((holes, ev, candidates))
 }
 
 fn refactor_brief_details(

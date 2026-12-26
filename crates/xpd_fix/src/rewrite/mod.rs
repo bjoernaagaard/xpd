@@ -2,6 +2,7 @@
 
 mod call;
 mod import;
+mod rng;
 
 use ruff_diagnostics::Edit;
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use xpd_python::{PyNode, SynKind};
 
 pub use call::{ArgUpsert, CallEditSpec, KwargInsert, PositionalToKwarg};
 pub use import::ImportMoveSpec;
+pub use rng::{LegacyRandom, RngChoice, RngMigrateSpec, RngSource};
 
 use crate::build::{CallEditor, StmtEditor};
 use crate::edit::replace;

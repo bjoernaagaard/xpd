@@ -25,15 +25,17 @@ use super::plan_ops::{
 use crate::codemod::files::{
     ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, validate_python_syntax,
 };
+use crate::rewrite::algebra::replacements;
 use crate::rewrite::call_edit::{
     insert_kwarg_allowing_splat, insert_positional_arg, replace_kwarg_value, target_call,
 };
-use crate::rewrite::rng_migrate::{RngScopeMode, migrate_scope_rng_with_params};
 use crate::source::File;
 use crate::syntax::{self, Node, Root};
 use crate::text_edit::Replacement;
 use crate::workspace::Workspace;
+use xpd_fix::rewrite::{RngChoice, RngSource};
 use xpd_fix::{Consent, FixError, SafeDeletion};
+use xpd_python::SyntaxView;
 
 /// Result summary emitted by `xpd check --apply-plan`.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -884,9 +886,9 @@ fn apply_migrate_rng_plan(
     answer: &PlanAnswer,
 ) -> Result<Vec<Replacement>> {
     let scope_str = required_str(answer, "scope")?.trim();
-    let mode = match scope_str {
-        "local" => RngScopeMode::Local,
-        "param" => RngScopeMode::Param,
+    let rng_source = match scope_str {
+        "local" => RngSource::Local,
+        "param" => RngSource::Parameter,
         other => bail!("scope must be `local` or `param`, got `{other}`"),
     };
     let seed = required_str(answer, "seed")?.trim();
@@ -898,7 +900,15 @@ fn apply_migrate_rng_plan(
         .unwrap_or("rng")
         .trim();
     validate_identifier(var_name)?;
-    migrate_scope_rng_with_params(node, source, mode, seed, var_name)
+    let choice = RngChoice {
+        source: rng_source,
+        seed,
+        name: var_name,
+    };
+    let view = SyntaxView::parse(source);
+    syntax::same_node(view.root(source), node)
+        .and_then(|node| choice.edits(node))
+        .map(|edits| replacements(&edits))
         .context("scope contains unsupported legacy random construct")
 }
 

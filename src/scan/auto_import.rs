@@ -203,12 +203,7 @@ impl<'p> FixContext<'p, '_> {
             if matches!(spec, RewriteSpec::ImportMove(_)) {
                 consent = Consent::Safe(SafeDeletion::RepeatedImport);
             }
-            crate::rewrite::algebra::build_rewrite(
-                spec,
-                matched,
-                self.parsed.python_node(matched)?,
-                self.parsed.index(),
-            )?
+            crate::rewrite::algebra::build_rewrite(spec, self.parsed.python_node(matched)?)?
         } else {
             let Replacement { mut range, text } = self.template_edit(rule, matched, pack)?;
             if self.parsed.src[range.clone()] == text {

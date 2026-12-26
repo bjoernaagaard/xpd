@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use super::algebra::replacements;
 use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
 use super::python_edit::{
     block_stmts, call_arg_nodes, callee_leaf, delete_delimited_span, delete_statement_or_pass,
@@ -13,14 +14,15 @@ use super::python_edit::{
     substitute_identifier, unpack_target_names, unwrap_chained_call, upsert_kwarg, validate_edits,
     value_refs_in_scope,
 };
-use super::rng_migrate::insert_parameter;
 use super::scope::{
     body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, replace_ranges,
     scope_allows_rewrite,
 };
 use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
-use crate::syntax::{Node, keyword_arg, python_string_literal};
+use crate::syntax::{Node, keyword_arg, python_string_literal, same_node};
 use crate::text_edit::Replacement;
+use xpd_fix::build::add_parameter;
+use xpd_python::SyntaxView;
 
 /// Wraps `LinearExplainer`'s masker argument with `shap.maskers.Independent(...)` and drops deprecated kwargs.
 pub(super) fn shap_linear_masker(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {
@@ -576,7 +578,10 @@ fn pymoo_operator_random_state(
         .dfs()
         .any(|n| n.kind() == "identifier" && n.text() == "random_state");
     if !has_rs {
-        edits.push(insert_parameter(&do_fn, source, "random_state=None")?);
+        let view = SyntaxView::parse(source);
+        let function = same_node(view.root(source), &do_fn)?;
+        let parameter = add_parameter(function, "random_state=None")?;
+        edits.extend(replacements(&[parameter]));
     }
     validate_edits(edits)
 }
