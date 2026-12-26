@@ -56,6 +56,9 @@ impl OverlaySystem {
 
     /// Shows the base file at `path` again. Does nothing when `path` has no text in memory.
     pub fn clear(&self, path: &SystemPath) -> Result<()> {
+        if self.unlisted.is_file(path) {
+            self.unlisted.remove_file(path)?;
+        }
         if self.edits.is_file(path) {
             self.edits.remove_file(path)?;
             let mut dir = path.parent();
@@ -241,6 +244,11 @@ mod tests {
         system.set(ghost, "x = 1").unwrap();
         assert!(system.is_directory(SystemPath::new("/app/ghost_pkg")));
         system.clear(ghost).unwrap();
+
+        let hidden = SystemPath::new("/app/hidden.py");
+        system.set_unlisted(hidden, "text").unwrap();
+        system.clear(hidden).unwrap();
+        assert!(system.read_to_string(hidden).is_err());
         assert!(!system.is_directory(SystemPath::new("/app/ghost_pkg")));
         assert_eq!(names(&system, "/app"), ["a.py", "b.py", "new.py"]);
     }
