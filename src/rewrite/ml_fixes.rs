@@ -531,8 +531,6 @@ fn pymoo_seed_minimize_doc1(seed_call: &Node<'_>, source: &str) -> Option<Vec<Re
         if node.kind() != "call" || callee_leaf(&node).as_deref() != Some("minimize") {
             continue;
         }
-        // The rule matches the directly imported pymoo function. A qualified
-        // minimize in the same scope can use the global seed itself.
         if node.field("function")?.kind() != "identifier" {
             return None;
         }
