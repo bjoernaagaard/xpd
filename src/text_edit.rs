@@ -1,5 +1,7 @@
 //! Low-level source byte replacements, fix batches, and checked splicing primitives.
 
+#![expect(dead_code, reason = "pending owner-confirmed deletion")]
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
@@ -12,6 +14,12 @@ use crate::fix_safety::Applicability;
 pub(crate) struct Replacement {
     pub(crate) range: Range<usize>,
     pub(crate) text: String,
+}
+
+impl From<Replacement> for xpd_fix::Edit {
+    fn from(replacement: Replacement) -> Self {
+        xpd_fix::edit::replace(replacement.range, replacement.text)
+    }
 }
 
 /// One validated or proposed fix with optional deduplicated module-level imports.

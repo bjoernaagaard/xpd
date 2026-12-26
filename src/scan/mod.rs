@@ -1,7 +1,8 @@
 //! Walks paths, fixes and lints each file with the rule packs that apply to it.
 
-pub(crate) use crate::text_edit::{EditBatch, Fix, Replacement};
-use crate::text_edit::{apply_fixes, fits_after};
+use xpd_fix::edit::{range_of, text_of};
+pub(crate) use xpd_fix::{Batch, FileFix, MAX_FIX_PASSES};
+use xpd_fix::{Consent, Draft, FileSource, Layer, Settled, converge};
 
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
@@ -43,7 +44,9 @@ use crate::venv::Distributions;
 mod auto_import;
 mod canonical_api;
 mod compiled;
+pub(crate) mod consent;
 use auto_import::{FixContext, Import, imports, unbound_names};
+use consent::consent_of;
 
 /// The files under `paths` that `catalog` and `settings` select, each once: Python files,
 /// languages declared by local project rules or `[tool.xpd] languages`, and JS/TS/Go/Rust files
@@ -87,10 +90,6 @@ pub(crate) struct Scanned {
     /// What the `onlyWhere` shapes of the package checks matched.
     pub(crate) calls: Calls,
 }
-
-/// A fix can create a match for another fix, so fixing repeats until nothing changes, at
-/// most this many times per file.
-pub(crate) const MAX_FIX_PASSES: usize = 100;
 
 /// Maps `items` across Rayon workers in dynamic longest-processing-time-first order, preserving
 /// the input order in the returned vector.
@@ -1000,7 +999,7 @@ pub(crate) struct Found {
     /// The bytes of the source that the rule matched.
     pub(crate) range: Range<usize>,
     /// What the rule's fix writes for this match. `None` when the issue has no fix.
-    pub(crate) fix: Option<Fix>,
+    pub(crate) fix: Option<FileFix>,
     /// Typed-hole fix plan declared by the rule, populated only in `ReportMode::Full`.
     pub(crate) fix_plan: Option<crate::fix_spec::FixPlanSpec>,
 }
@@ -1014,7 +1013,7 @@ impl Found {
         &self.issue
     }
 
-    pub(crate) fn from_cached(issue: Issue, range: Range<usize>, fix: Option<Fix>) -> Self {
+    pub(crate) fn from_cached(issue: Issue, range: Range<usize>, fix: Option<FileFix>) -> Self {
         Self {
             issue,
             range,
@@ -1024,7 +1023,7 @@ impl Found {
     }
 
     pub(crate) fn issue(&self) -> Issue {
-        let fix = self.fix.as_ref().map(|fix| fix.level).or(self.issue.fix);
+        let fix = self.fix.as_ref().map(FileFix::level).or(self.issue.fix);
         let primary_span = self
             .issue
             .primary_span
@@ -1043,7 +1042,7 @@ impl Found {
     }
 
     pub(crate) fn into_issue(self) -> Issue {
-        let fix = self.fix.map(|fix| fix.level).or(self.issue.fix);
+        let fix = self.fix.map(|fix| fix.level()).or(self.issue.fix);
         let primary_span = self
             .issue
             .primary_span
@@ -1094,14 +1093,17 @@ pub(crate) fn accepts_rewrite(path: &Path, before: &str, after: &str) -> bool {
     crate::syntax::accepts_rewrite_as(language_of(path), before, after)
 }
 
+/// A fix added an import whose pack is not loaded.
+struct PackMissing;
+
 fn validated_batch(
     parsed: &Parsed<'_>,
     analysis: &mut Linted,
     allowed: Applicability,
     record: &mut impl FnMut(&RuleId),
 ) -> Option<(String, usize)> {
-    fn select(analysis: &Linted, allowed: Applicability) -> (EditBatch<'_>, Vec<&RuleId>) {
-        let mut batch = EditBatch::default();
+    fn select(analysis: &Linted, allowed: Applicability) -> (Batch<'_>, Vec<&RuleId>) {
+        let mut batch = Batch::default();
         let mut ids = Vec::new();
         for (found, fix) in analysis.proposals(allowed) {
             if batch.fits(fix) {
@@ -1116,7 +1118,7 @@ fn validated_batch(
         return None;
     }
     let next = batch.apply(parsed.src);
-    if parsed.accepts(&next, Some(&batch.0)) {
+    if parsed.accepts(&next, Some(batch.fixes())) {
         ids.into_iter().for_each(record);
         return Some((next, batch.len()));
     }
@@ -1126,20 +1128,20 @@ fn validated_batch(
         return None;
     }
     let next = batch.apply(parsed.src);
-    if parsed.accepts(&next, Some(&batch.0)) {
+    if parsed.accepts(&next, Some(batch.fixes())) {
         ids.into_iter().for_each(record);
         return Some((next, batch.len()));
     }
-    let mut kept = Vec::new();
+    let mut kept = Batch::default();
     let mut current = parsed.src.to_owned();
-    for (fix, id) in batch.0.into_iter().zip(ids) {
-        kept.push(fix);
-        let next = apply_fixes(parsed.src, &kept);
-        if parsed.accepts(&next, Some(&kept)) {
+    for (fix, id) in batch.fixes().iter().copied().zip(ids) {
+        let mut more = kept.clone();
+        more.push(fix);
+        let next = more.apply(parsed.src);
+        if parsed.accepts(&next, Some(more.fixes())) {
             record(id);
             current = next;
-        } else {
-            kept.pop();
+            kept = more;
         }
     }
     (!kept.is_empty()).then_some((current, kept.len()))
@@ -1219,7 +1221,7 @@ impl ScanCache<'_> {
     fn fix_inner(
         &self,
         file: File<'_>,
-        mut source: String,
+        source: String,
         allowed: Applicability,
         active_settings: &Settings,
         emit_report: FixReport,
@@ -1228,21 +1230,22 @@ impl ScanCache<'_> {
     ) -> Option<(Fixed, Linted)> {
         let language = language_of(file.path);
         let mut count = 0;
-        for _ in 0..MAX_FIX_PASSES {
+        let mut linted = Linted::default();
+        let settled = converge(source, |source| {
             if !self.catalog.packs.iter().any(|pack| {
-                pack.may_apply(&source, language)
+                pack.may_apply(source, language)
                     || (language == SupportLang::Python
                         && self.catalog.is_explicit_workflow_pack(pack))
             }) {
-                return Some((Fixed::Converged { source, count }, Linted::default()));
+                return Ok(None);
             }
-            let root = parse_as(&source, language);
-            let detected = self.detect(&source, language);
-            let parsed = Parsed::new(&source, language, &root, detected.as_ref());
+            let root = parse_as(source, language);
+            let detected = self.detect(source, language);
+            let parsed = Parsed::new(source, language, &root, detected.as_ref());
             if count > 0 && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
             }
-            let mode = self.fix_mode(allowed, &source);
+            let mode = self.fix_mode(allowed, source);
             let mut analysis =
                 analyze_parsed(file, &parsed, self, active_settings, mode, ReportMode::Full);
             let batch =
@@ -1262,34 +1265,40 @@ impl ScanCache<'_> {
                     }
                 });
             let Some((next, applied)) = batch else {
-                let linted = if emit_report == FixReport::Skip {
-                    Linted::default()
-                } else if mode == Edits::Report {
-                    analysis.in_source_order()
-                } else {
-                    analyze_parsed(
-                        file,
-                        &parsed,
-                        self,
-                        active_settings,
-                        Edits::Report,
-                        ReportMode::Full,
-                    )
-                    .in_source_order()
-                };
-                return Some((Fixed::Converged { source, count }, linted));
+                if emit_report == FixReport::Emit {
+                    linted = if mode == Edits::Report {
+                        analysis.in_source_order()
+                    } else {
+                        analyze_parsed(
+                            file,
+                            &parsed,
+                            self,
+                            active_settings,
+                            Edits::Report,
+                            ReportMode::Full,
+                        )
+                        .in_source_order()
+                    };
+                }
+                return Ok(None);
             };
             if !loaded(&next) {
-                return None;
+                return Err(PackMissing);
             }
             count += applied;
-            source = next;
-        }
-        let linted = if emit_report == FixReport::Emit {
-            self.report(file, &source, active_settings)
-        } else {
-            Linted::default()
+            Ok(Some(next))
+        });
+        let Ok(Settled { text, complete, .. }) = settled else {
+            return None;
         };
+        if complete {
+            let source = text;
+            return Some((Fixed::Converged { source, count }, linted));
+        }
+        if emit_report == FixReport::Emit {
+            linted = self.report(file, &text, active_settings);
+        }
+        let source = text;
         Some((Fixed::PassLimit { source, count }, linted))
     }
 
@@ -1430,22 +1439,20 @@ impl Linted {
     pub(crate) fn has_proposals(&self, allowed: Applicability) -> bool {
         self.found
             .iter()
-            .any(|found| found.fix.as_ref().is_some_and(|fix| fix.level <= allowed))
+            .any(|found| found.fix.as_ref().is_some_and(|fix| fix.level() <= allowed))
     }
 
-    pub(crate) fn proposals(&self, allowed: Applicability) -> Vec<(&Found, &Fix)> {
+    pub(crate) fn proposals(&self, allowed: Applicability) -> Vec<(&Found, &FileFix)> {
         let mut edits: Vec<_> = self
             .found
             .iter()
             .filter_map(|found| {
-                let fix = found.fix.as_ref().filter(|fix| fix.level <= allowed)?;
+                let fix = found.fix.as_ref().filter(|fix| fix.level() <= allowed)?;
                 Some((found, fix))
             })
             .collect();
         edits.sort_by_key(|(_, fix)| {
-            fix.replacements
-                .first()
-                .map_or(usize::MAX, |r| r.range.start)
+            (fix.own_edits().first()).map_or(usize::MAX, |edit| range_of(edit).start)
         });
         edits
     }
@@ -1523,7 +1530,7 @@ fn citation_findings(
     node: &Node<'_>,
     source: &str,
     issue: &Issue,
-    mut doc_fix: Option<Fix>,
+    mut doc_fix: Option<FileFix>,
 ) -> Vec<Found> {
     let start = node.start_pos();
     crate::reference_rules::citation_ranges(node)
@@ -1698,6 +1705,8 @@ fn analyze_parsed(
     let context = FixContext {
         parsed,
         import_offset: OnceCell::new(),
+        bundled: OnceCell::new(),
+        project: OnceCell::new(),
     };
     let mut found = Vec::new();
     let facts = FactsOf::new(&cache.facts, file.disk, src);
@@ -1826,7 +1835,7 @@ impl RustAnalyzerSink<'_> {
         rule: &Rule,
         location: AnalyzerLocation<'_>,
         message: String,
-        fix: Option<Fix>,
+        fix: Option<FileFix>,
         fix_plan: Option<crate::fix_spec::FixPlanSpec>,
     ) {
         let lines = location.lines;
@@ -2019,7 +2028,7 @@ fn append_rust_analyzer_findings(
     let optimize_pass = if matches!(edits, Edits::Apply(_))
         && found
             .iter()
-            .any(|item| item.fix.as_ref().is_some_and(|f| edits.includes(f.level)))
+            .any(|item| item.fix.as_ref().is_some_and(|f| edits.includes(f.level())))
     {
         OptimizePass::Defer
     } else {
@@ -2176,7 +2185,8 @@ fn push_optimize(
                     &finding.spans,
                     &mut used_names,
                 )
-                .filter(|f| edits.includes(f.level));
+                .filter(|draft| edits.includes(draft.level))
+                .and_then(|draft| parsed.checked_fix(draft, consent_of(pack, &rule.id)));
                 let fix_plan = fix
                     .is_none()
                     .then(|| crate::fix_spec::optimize_refactor_brief(finding.rule));
@@ -2239,7 +2249,8 @@ fn push_harden(
                     src,
                     line,
                 )
-                .filter(|f| edits.includes(f.level));
+                .filter(|draft| edits.includes(draft.level))
+                .and_then(|draft| parsed.checked_fix(draft, consent_of(pack, &rule.id)));
                 sink.push_with_fix(
                     pack,
                     rule,
@@ -2281,7 +2292,7 @@ fn push_matched_found(
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
     src: &str,
     issue: Issue,
-    fix: Option<Fix>,
+    fix: Option<FileFix>,
     mode: ReportMode,
 ) {
     if rule.id.package() == "python" && rule.id.name() == "citation-outside-references" {
@@ -2470,6 +2481,12 @@ impl<'s> Parsed<'s> {
         self.view().map(|view| view.root(self.src))
     }
 
+    /// The fix that `draft` makes, or `None` when it deletes code without `consent`.
+    fn checked_fix(&self, draft: Draft, consent: Consent<'_>) -> Option<FileFix> {
+        let source = (self.python_root()).map_or(FileSource::text(self.src), FileSource::python);
+        FileFix::new(&source, draft, consent).ok()
+    }
+
     /// The node of [`Parsed::view`] that is `node` in the tree-sitter tree.
     fn python_node(&self, node: &Node<'_>) -> Option<PyNode<'_>> {
         crate::syntax::same_node(self.python_root()?, node)
@@ -2499,7 +2516,7 @@ impl<'s> Parsed<'s> {
     /// the other languages.
     /// A fix that renames an imported name to one the file imports already would import it
     /// twice, so Python code may not repeat more imports than it did.
-    fn accepts(&self, after: &str, fixes: Option<&[&Fix]>) -> bool {
+    fn accepts(&self, after: &str, fixes: Option<&[&FileFix]>) -> bool {
         if self.language == SupportLang::Python {
             *self.python.get_or_init(|| parses_python_cells(self.src))
                 && parses_python_cells(after)
@@ -2511,22 +2528,23 @@ impl<'s> Parsed<'s> {
         }
     }
 
-    fn touches_imports(&self, fixes: &[&Fix]) -> bool {
+    fn touches_imports(&self, fixes: &[&FileFix]) -> bool {
         fixes.iter().any(|fix| {
-            !fix.imports.is_empty()
-                || fix.replacements.iter().any(|edit| {
-                    edit.text.contains("import")
-                        || self.src[edit.range.clone()].contains("import")
+            !fix.imports().is_empty()
+                || fix.own_edits().iter().any(|edit| {
+                    let range = range_of(edit);
+                    text_of(edit).contains("import")
+                        || self.src[range.clone()].contains("import")
                         || self.index().import_nodes.iter().any(|node| {
                             let statement = node.range();
-                            statement.start <= edit.range.end && edit.range.start <= statement.end
+                            statement.start <= range.end && range.start <= statement.end
                         })
                 })
         })
     }
 
     /// Validate nonoverlapping edits together, bisecting each group that does not parse.
-    fn validate<'f>(&self, fixes: impl Iterator<Item = &'f mut Option<Fix>>) {
+    fn validate<'f>(&self, fixes: impl Iterator<Item = &'f mut Option<FileFix>>) {
         let mut ordered: Vec<_> = fixes.filter(|slot| slot.is_some()).collect();
         if ordered.is_empty() {
             return;
@@ -2540,14 +2558,15 @@ impl<'s> Parsed<'s> {
             return;
         }
         ordered.sort_by_key(|slot| {
-            let r = &fix_in(slot.as_ref()).replacements[0].range;
-            (r.start, r.end)
+            let first = range_of(&fix_in(slot.as_ref()).own_edits()[0]);
+            (first.start, first.end)
         });
-        let mut layers: Vec<Vec<&mut Option<Fix>>> = Vec::new();
+        let mut layers: Vec<Vec<&mut Option<FileFix>>> = Vec::new();
         for slot in ordered {
             let fix = fix_in(slot.as_ref());
-            let fits = |layer: &&mut Vec<&mut Option<Fix>>| {
-                fits_after(layer.iter().map(|prev| fix_in(prev.as_ref())), fix)
+            let fits = |layer: &&mut Vec<&mut Option<FileFix>>| {
+                let layer: Batch<'_> = layer.iter().map(|prev| fix_in(prev.as_ref())).collect();
+                layer.fits(fix)
             };
             match layers.iter_mut().find(fits) {
                 Some(layer) => layer.push(slot),
@@ -2561,19 +2580,20 @@ impl<'s> Parsed<'s> {
         }
     }
 
-    fn enclosing_validation_slice(&self, fix: &Fix) -> Option<ValidationSlice<'s>> {
-        if !fix.imports.is_empty() || self.errors != 0 || self.language != SupportLang::Python {
+    fn enclosing_validation_slice(&self, fix: &FileFix) -> Option<ValidationSlice<'s>> {
+        if !fix.imports().is_empty() || self.errors != 0 || self.language != SupportLang::Python {
             return None;
         }
         if fix
-            .replacements
+            .own_edits()
             .iter()
-            .any(|rep| rep.text.contains("__future__"))
+            .any(|edit| text_of(edit).contains("__future__"))
         {
             return None;
         }
-        let min_start = fix.replacements.iter().map(|r| r.range.start).min()?;
-        let max_end = fix.replacements.iter().map(|r| r.range.end).max()?;
+        let ranges = || fix.own_edits().iter().map(range_of);
+        let min_start = ranges().map(|range| range.start).min()?;
+        let max_end = ranges().map(|range| range.end).max()?;
         let bytes = self.src.as_bytes();
         for child in self.root.root().children() {
             let r = child.range();
@@ -2637,13 +2657,18 @@ impl<'s> Parsed<'s> {
         None
     }
 
-    fn apply_fixes_to_slice(&self, slice: &ValidationSlice<'s>, group: &[&Fix]) -> Option<String> {
-        let mut reps: Vec<&Replacement> = group
+    fn apply_fixes_to_slice(
+        &self,
+        slice: &ValidationSlice<'s>,
+        group: &[&FileFix],
+    ) -> Option<String> {
+        let mut edits: Vec<(Range<usize>, &str)> = group
             .iter()
-            .flat_map(|fix| fix.replacements.iter())
+            .flat_map(|fix| fix.own_edits())
+            .map(|edit| (range_of(edit), text_of(edit)))
             .collect();
-        reps.sort_by_key(|r| (r.range.start, r.range.end));
-        if reps.windows(2).any(|w| w[0].range.end > w[1].range.start) {
+        edits.sort_by_key(|(range, _)| (range.start, range.end));
+        if edits.windows(2).any(|pair| pair[0].0.end > pair[1].0.start) {
             return None;
         }
         let prefix = if slice.class_indent.is_some() {
@@ -2656,10 +2681,10 @@ impl<'s> Parsed<'s> {
         edited.push_str(prefix);
         edited.push_str(&self.src[slice.range.clone()]);
         let prefix_len = prefix.len();
-        for rep in reps.into_iter().rev() {
-            let rel_start = prefix_len + rep.range.start.checked_sub(slice.range.start)?;
-            let rel_end = prefix_len + rep.range.end.checked_sub(slice.range.start)?;
-            edited.replace_range(rel_start..rel_end, &rep.text);
+        for (range, text) in edits.into_iter().rev() {
+            let rel_start = prefix_len + range.start.checked_sub(slice.range.start)?;
+            let rel_end = prefix_len + range.end.checked_sub(slice.range.start)?;
+            edited.replace_range(rel_start..rel_end, text);
         }
         if let Some(indent) = slice.class_indent {
             edited.push('\n');
@@ -2672,7 +2697,7 @@ impl<'s> Parsed<'s> {
     fn validate_slice_group(
         &self,
         slice: &ValidationSlice<'s>,
-        group: &mut [&mut Option<Fix>],
+        group: &mut [&mut Option<FileFix>],
     ) -> bool {
         let applied: Vec<_> = group.iter().map(|slot| fix_in(slot.as_ref())).collect();
         if self
@@ -2693,7 +2718,7 @@ impl<'s> Parsed<'s> {
 
     fn validate_layer_by_statements(
         &self,
-        layer: &mut [&mut Option<Fix>],
+        layer: &mut [&mut Option<FileFix>],
         layer_id: usize,
     ) -> bool {
         if self.language != SupportLang::Python || self.errors != 0 || layer.is_empty() {
@@ -2733,10 +2758,10 @@ impl<'s> Parsed<'s> {
             }
         }
         let mut all_valid = true;
-        let mut slot_refs: Vec<Option<&mut Option<Fix>>> =
+        let mut slot_refs: Vec<Option<&mut Option<FileFix>>> =
             layer.iter_mut().map(|s| Some(&mut **s)).collect();
         for (slice, indices) in by_stmt {
-            let mut stmt_slots: Vec<&mut Option<Fix>> = indices
+            let mut stmt_slots: Vec<&mut Option<FileFix>> = indices
                 .into_iter()
                 .filter_map(|i| slot_refs[i].take())
                 .collect();
@@ -2749,14 +2774,14 @@ impl<'s> Parsed<'s> {
             let len = layer.len();
             for slot in layer.iter_mut() {
                 if let Some(fix) = slot.as_mut() {
-                    fix.validated_layer = Some((layer_id, len));
+                    fix.set_layer(Layer { id: layer_id, len });
                 }
             }
         }
         true
     }
 
-    fn statement_slice_rejects(&self, fix: &Fix) -> bool {
+    fn statement_slice_rejects(&self, fix: &FileFix) -> bool {
         let Some(slice) = self.enclosing_validation_slice(fix) else {
             return false;
         };
@@ -2767,14 +2792,14 @@ impl<'s> Parsed<'s> {
             .is_some_and(|edited| !parses_python_cells(&edited))
     }
 
-    fn validate_group(&self, group: &mut [&mut Option<Fix>], whole_layer: Option<usize>) {
+    fn validate_group(&self, group: &mut [&mut Option<FileFix>], whole_layer: Option<usize>) {
         let applied: Vec<_> = group.iter().map(|slot| fix_in(slot.as_ref())).collect();
-        if self.accepts(&apply_fixes(self.src, &applied), Some(&applied)) {
+        if self.accepts(&batch_of(&applied).apply(self.src), Some(&applied)) {
             if let Some(layer_id) = whole_layer {
                 let len = group.len();
                 for slot in group.iter_mut() {
                     if let Some(fix) = slot.as_mut() {
-                        fix.validated_layer = Some((layer_id, len));
+                        fix.set_layer(Layer { id: layer_id, len });
                     }
                 }
             }
@@ -2795,7 +2820,7 @@ impl<'s> Parsed<'s> {
                 }
             }
             if dropped_any {
-                let mut surviving: Vec<&mut Option<Fix>> = group
+                let mut surviving: Vec<&mut Option<FileFix>> = group
                     .iter_mut()
                     .filter(|slot| slot.is_some())
                     .map(|slot| &mut **slot)
@@ -2818,6 +2843,10 @@ struct ValidationSlice<'s> {
     class_indent: Option<&'s str>,
 }
 
-fn fix_in(slot: Option<&Fix>) -> &Fix {
+fn batch_of<'f>(fixes: &[&'f FileFix]) -> Batch<'f> {
+    fixes.iter().copied().collect()
+}
+
+fn fix_in(slot: Option<&FileFix>) -> &FileFix {
     slot.expect("validation groups contain edits")
 }

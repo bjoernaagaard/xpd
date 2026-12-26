@@ -8,6 +8,10 @@ use xpd_wire::Severity;
 
 use crate::atoms::{AtomId, AtomTable};
 use crate::classify::{ClassificationReport, CompileTier, DocumentTier};
+use crate::fix::{
+    Expansion, LetterCase, Rewriter, Separator, Template, TemplateFix, TemplatePart, TextChange,
+    Transform, Variable,
+};
 use crate::kinds::{FieldId, KindId, KindSet};
 use crate::program::{
     AnchorEntry, CallId, CaptureId, CaptureSetId, Check, DocumentId, KindSetId, MatcherOp, MemoId,
@@ -183,7 +187,13 @@ code_struct! {
     Pattern { root_kind, node }
     TextSet { members, shortest, longest }
     TextPattern { pattern, literals, anchored }
-    RuleDocument { pack, rule, position, severity, matcher, required }
+    RuleDocument { pack, rule, position, severity, matcher, required, fix, rewriters }
+    TemplateFix { template, transforms, expand_start, expand_end }
+    Template { head, parts }
+    TemplatePart { variable, indent, tail }
+    Transform { name, source, change }
+    Expansion { then, stop }
+    Rewriter { matcher, fix }
     AnchorEntry { kind, anchor, documents }
     DocumentTier { rule, document, tier, reason }
     ClassificationReport { documents }
@@ -260,6 +270,34 @@ code_enum! {
         17 => Scope(test),
         18 => Template { body, exports },
         19 => Argument { test, exports },
+    }
+    Variable {
+        0 => One(capture),
+        1 => Many(capture),
+        2 => Made(capture),
+    }
+    TextChange {
+        0 => Replace { pattern, by },
+        1 => Substring { start, end },
+        2 => Convert { case, separators },
+        3 => Rewrite { rewriters, join },
+    }
+    LetterCase {
+        0 => Lower,
+        1 => Upper,
+        2 => Capitalize,
+        3 => Camel,
+        4 => Snake,
+        5 => Kebab,
+        6 => Pascal,
+    }
+    Separator {
+        0 => CaseChange,
+        1 => Dash,
+        2 => Dot,
+        3 => Slash,
+        4 => Space,
+        5 => Underscore,
     }
     PatternNode {
         0 => Capture { capture, named },
@@ -375,6 +413,30 @@ mod tests {
                 severity: Severity::Warning,
                 matcher: OpId(1),
                 required: vec![run],
+                fix: Some(TemplateFix {
+                    template: Template {
+                        head: "f(".to_owned(),
+                        parts: vec![TemplatePart {
+                            variable: Variable::Made(CaptureId(2)),
+                            indent: 4,
+                            tail: ")".to_owned(),
+                        }],
+                    },
+                    transforms: vec![Transform {
+                        name: CaptureId(2),
+                        source: Variable::Many(CaptureId(1)),
+                        change: TextChange::Convert {
+                            case: LetterCase::Snake,
+                            separators: Some(vec![Separator::Dash]),
+                        },
+                    }],
+                    expand_start: None,
+                    expand_end: Some(Expansion {
+                        then: OpId(0),
+                        stop: Stop::End,
+                    }),
+                }),
+                rewriters: Vec::new(),
             }],
             atoms,
             ops: vec![

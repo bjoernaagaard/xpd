@@ -8,11 +8,16 @@
 mod atoms;
 mod classify;
 mod codec;
+mod fix;
 mod kinds;
 mod program;
 
 pub use atoms::{AtomId, AtomTable};
 pub use classify::{ClassificationReport, CompileTier, DocumentTier};
+pub use fix::{
+    Expansion, LetterCase, Rewriter, Separator, Template, TemplateFix, TemplatePart, TextChange,
+    Transform, Variable, last_indent,
+};
 pub use kinds::{FieldId, KindId, KindSet};
 pub use program::{
     AnchorEntry, CallId, CaptureId, CaptureSetId, Check, DocumentId, KindSetId, MatcherOp, MemoId,

@@ -173,6 +173,16 @@ impl<'t> PyNode<'t> {
         self.spanning(range).find(|node| node.kind() == kind)
     }
 
+    /// The nodes of the file that start inside `range`, each before its children.
+    pub fn within(self, range: &Range<usize>) -> impl Iterator<Item = Self> {
+        let rows = self.view.nodes();
+        let first = rows.partition_point(|row| (row.start as usize) < range.start);
+        let end = range.end;
+        (first..rows.len())
+            .map(move |index| self.at(offset(index)))
+            .take_while(move |node| node.range().start < end)
+    }
+
     /// The nodes of the file that cover exactly `range`, from the outside in.
     pub fn spanning(self, range: &Range<usize>) -> impl Iterator<Item = Self> {
         let rows = self.view.nodes();

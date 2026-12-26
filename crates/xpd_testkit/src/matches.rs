@@ -14,6 +14,7 @@ use ast_grep_core::tree_sitter::{LanguageExt, StrDoc};
 use ast_grep_core::{Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use bit_set::BitSet;
+use xpd_fix::edit::{range_of, text_of};
 use xpd_lint::Scratch;
 use xpd_python::SyntaxView;
 use xpd_rules::bundled_linter;
@@ -32,6 +33,8 @@ pub struct Hit {
     pub start: usize,
     pub end: usize,
     pub captures: BTreeMap<String, Option<(usize, usize)>>,
+    /// The bytes that the `fix` of the document replaces, and what it writes there.
+    pub fix: Option<(usize, usize, String)>,
 }
 
 /// The bundled documents that match Python syntax, compiled by ast-grep.
@@ -127,7 +130,7 @@ impl Reference {
             {
                 let (name, config) = &self.documents[*index];
                 if let Some(found) = config.matcher.match_node(node.clone()) {
-                    hits.push(hit(name, &found));
+                    hits.push(hit(name, config, &found));
                 }
             }
         }
@@ -136,7 +139,16 @@ impl Reference {
     }
 }
 
-fn hit(name: &str, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Hit {
+fn hit(
+    name: &str,
+    config: &RuleConfig<SupportLang>,
+    found: &NodeMatch<'_, StrDoc<SupportLang>>,
+) -> Hit {
+    let fix = config.fixer.first().map(|fixer| {
+        let edit = found.make_edit(&config.matcher, fixer);
+        let text = String::from_utf8(edit.inserted_text).expect("a fix writes text");
+        (edit.position, edit.position + edit.deleted_length, text)
+    });
     let env = found.get_env();
     let captures = env
         .get_matched_variables()
@@ -161,6 +173,7 @@ fn hit(name: &str, found: &NodeMatch<'_, StrDoc<SupportLang>>) -> Hit {
         start: found.range().start,
         end: found.range().end,
         captures,
+        fix,
     }
 }
 
@@ -191,13 +204,14 @@ pub fn compiled_hits(source: &str, scratch: &mut Scratch) -> Vec<Hit> {
     let packs = linter.packs(|_| true);
     let view = SyntaxView::parse(source);
     let (matches, _) = linter.scan(&view, source, &packs, scratch);
+    let mut session = linter.session(&view, source);
     let mut hits: Vec<Hit> = matches
         .iter()
         .map(|found| {
             let document = program.document(found.document);
             let captures = found.captures.iter().map(|captured| {
                 let name = program.capture_name(captured.capture);
-                let name = if captured.multiple {
+                let name = if captured.is_multiple() {
                     format!("$$${name}")
                 } else {
                     name.to_owned()
@@ -218,6 +232,10 @@ pub fn compiled_hits(source: &str, scratch: &mut Scratch) -> Vec<Hit> {
                 start: found.start as usize,
                 end: found.end as usize,
                 captures: captures.collect(),
+                fix: session.fix(found).map(|edit| {
+                    let range = range_of(&edit);
+                    (range.start, range.end, text_of(&edit).to_owned())
+                }),
             }
         })
         .collect();

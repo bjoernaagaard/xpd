@@ -1,11 +1,16 @@
 //! Checked byte-edit application, Python syntax validation, and atomic journaled file writes.
 
-use crate::journal::Journal;
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use ast_grep_core::Language;
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
+
+use xpd_fix::{
+    Change, Consent, Edit, FileSource, FileWrite, FixError, Imports, Transaction, WorkspaceFix,
+};
+use xpd_python::SyntaxView;
+
+use crate::fix_safety::Applicability;
 
 #[derive(Debug, Clone)]
 pub(crate) struct ByteEdit {
@@ -62,6 +67,58 @@ pub(crate) fn apply_byte_edits(source: &str, mut edits: Vec<ByteEdit>) -> String
     updated
 }
 
+/// What a codemod does to one Python file.
+pub(crate) enum FileMutation<'a> {
+    Edit(&'a Path, &'a str, &'a [ByteEdit]),
+    Delete(&'a Path),
+}
+
+/// The edits of `edits` that [`apply_byte_edits`] applies, in the order of their ranges.
+fn applied_edits(edits: &[ByteEdit]) -> Vec<Edit> {
+    let mut ordered: Vec<&ByteEdit> = edits.iter().collect();
+    ordered.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| b.end.cmp(&a.end)));
+    ordered.dedup_by_key(|edit| (edit.start, edit.end));
+    let mut last_start = usize::MAX;
+    ordered.retain(|edit| {
+        let fits = edit.start <= edit.end && edit.end <= last_start;
+        if fits {
+            last_start = edit.start;
+        }
+        fits
+    });
+    (ordered.into_iter().rev())
+        .map(|edit| xpd_fix::edit::replace(edit.start..edit.end, edit.replacement.as_str()))
+        .collect()
+}
+
+/// Checks `mutations` as one unsafe fix, which may delete only what `consent` allows.
+pub(crate) fn checked_mutations(
+    mutations: &[FileMutation<'_>],
+    consent: Consent<'_>,
+) -> Result<WorkspaceFix, FixError> {
+    let views: Vec<Option<SyntaxView>> = (mutations.iter())
+        .map(|mutation| match mutation {
+            FileMutation::Edit(_, source, _) => Some(SyntaxView::parse(source)),
+            FileMutation::Delete(_) => None,
+        })
+        .collect();
+    let changes = mutations
+        .iter()
+        .zip(&views)
+        .map(|(mutation, view)| match (mutation, view) {
+            (FileMutation::Edit(path, source, edits), Some(view)) => Change::Edit {
+                path: (*path).to_owned(),
+                source: FileSource::python(view.root(source)),
+                edits: applied_edits(edits),
+                imports: Imports::default(),
+            },
+            (FileMutation::Edit(path, ..) | FileMutation::Delete(path), _) => Change::Delete {
+                path: (*path).to_owned(),
+            },
+        });
+    WorkspaceFix::new(Applicability::Unsafe, changes, consent)
+}
+
 pub(crate) fn collect_python_files(root: &Path) -> Result<Vec<PathBuf>> {
     crate::source::files_under(root, &[root.to_path_buf()], |p| {
         ast_grep_language::SupportLang::from_path(p) == Some(ast_grep_language::SupportLang::Python)
@@ -84,41 +141,16 @@ pub(crate) fn write_python_files(root: &Path, edits: &[FileEdit<'_>]) -> Result<
     write_journaled_files(root, edits)
 }
 
+/// Writes `edits` in one transaction, so that every file changes or none does.
 pub(crate) fn write_journaled_files(root: &Path, edits: &[FileEdit<'_>]) -> Result<()> {
-    let mut files = Vec::new();
-    for edit in edits {
-        let relative = edit.path.strip_prefix(root)?;
-        ensure!(
-            relative
-                .components()
-                .all(|c| matches!(c, std::path::Component::Normal(_)))
-                && edit
-                    .path
-                    .parent()
-                    .is_some_and(|p| fs::canonicalize(p).is_ok_and(|dir| dir.starts_with(root)))
-                && !edit.path.is_symlink(),
-            "edit escapes workspace: {}",
-            edit.path.display()
-        );
-        files.push(relative.to_path_buf());
-    }
-    Journal::transaction(root, &files, || {
-        for edit in edits {
-            ensure!(
-                crate::journal::read(edit.path)?.as_deref() == edit.before,
-                "file changed during planning: {}",
-                edit.path.display()
-            );
-            ensure!(
-                !fs::metadata(edit.path).is_ok_and(|m| m.permissions().readonly()),
-                "cannot write read-only file {}",
-                edit.path.display()
-            );
-            match edit.after {
-                Some(after) => crate::journal::replace(edit.path, after)?,
-                None => fs::remove_file(edit.path)?,
-            }
-        }
-        Ok(())
-    })
+    let writes = (edits.iter())
+        .map(|edit| {
+            Ok(FileWrite {
+                path: edit.path.strip_prefix(root)?,
+                before: edit.before,
+                after: edit.after,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Transaction::new(root, writes)?.commit()
 }

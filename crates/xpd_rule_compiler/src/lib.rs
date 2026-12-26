@@ -8,6 +8,7 @@
 
 mod compiler;
 mod dispatch;
+mod fix;
 mod lower;
 mod pattern;
 mod share;

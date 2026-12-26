@@ -3,6 +3,7 @@
 use xpd_wire::Severity;
 
 use crate::atoms::{AtomId, AtomTable};
+use crate::fix::{Rewriter, TemplateFix};
 use crate::kinds::{FieldId, KindId, KindSet};
 
 macro_rules! ids {
@@ -232,6 +233,8 @@ pub struct RuleDocument {
     /// Runs of [`RuleProgram::required`]. A file must hold an atom of each run, or the document
     /// cannot match in it.
     pub required: Vec<Run>,
+    pub fix: Option<TemplateFix>,
+    pub rewriters: Vec<Rewriter>,
 }
 
 /// The documents to try on a node of `kind` whose anchor is `anchor`.

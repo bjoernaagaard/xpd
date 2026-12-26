@@ -19,9 +19,18 @@ use super::python_workspace::{binds, identifiers, label, reflective, stable_targ
 
 /// One file-level workspace mutation produced by an `untangle/*` codemod.
 pub(crate) enum UntangleMutation {
-    Edit { path: PathBuf, edits: Vec<ByteEdit> },
-    ValidatedEdit { path: PathBuf, parsed: Root },
-    DeleteFile { path: PathBuf },
+    Edit {
+        path: PathBuf,
+        edits: Vec<ByteEdit>,
+    },
+    ValidatedEdit {
+        path: PathBuf,
+        edits: Vec<ByteEdit>,
+        parsed: Root,
+    },
+    DeleteFile {
+        path: PathBuf,
+    },
 }
 
 /// One planned `untangle/*` fix with its rule ID and resulting file mutations.
@@ -1284,7 +1293,7 @@ fn plan_fast_local_file_batch(
         return None;
     }
     let all_edits: Vec<ByteEdit> = combined.iter().map(|(_, e)| e.clone()).collect();
-    let next = apply_byte_edits(src, all_edits);
+    let next = apply_byte_edits(src, all_edits.clone());
     if next != src && crate::syntax::parses_python_cells(&next) {
         let parsed = crate::syntax::parse(&next);
         if !has_facade || crate::syntax::repeated_imports(&parsed) <= before.repeats {
@@ -1298,6 +1307,7 @@ fn plan_fast_local_file_batch(
                 rule: primary_rule,
                 mutations: vec![UntangleMutation::ValidatedEdit {
                     path: abs.to_path_buf(),
+                    edits: all_edits,
                     parsed,
                 }],
             });

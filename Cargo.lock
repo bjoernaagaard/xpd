@@ -2623,6 +2623,7 @@ dependencies = [
  "get-size2",
  "is-macro",
  "ruff_text_size",
+ "serde",
 ]
 
 [[package]]
@@ -4201,6 +4202,7 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "xpd_facts",
+ "xpd_fix",
  "xpd_lint",
  "xpd_models",
  "xpd_python",
@@ -4239,14 +4241,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_fix"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "faster-hex",
+ "regex-automata",
+ "ruff_diagnostics",
+ "ruff_notebook",
+ "ruff_python_stdlib",
+ "ruff_text_size",
+ "rustc-hash",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "xpd_python",
+ "xpd_rule_ir",
+ "xpd_wire",
+]
+
+[[package]]
 name = "xpd_lint"
 version = "0.0.0"
 dependencies = [
  "bit-set",
  "memchr",
  "regex-automata",
+ "ruff_diagnostics",
  "rustc-hash",
  "serde_json",
+ "xpd_fix",
  "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",
@@ -4268,6 +4294,7 @@ dependencies = [
  "memchr",
  "ruff_db",
  "ruff_python_ast",
+ "ruff_python_codegen",
  "ruff_python_parser",
  "ruff_source_file",
  "ruff_text_size",
@@ -4326,6 +4353,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "xpd_facts",
+ "xpd_fix",
  "xpd_lint",
  "xpd_python",
  "xpd_rule_ir",

@@ -1,10 +1,12 @@
 //! Python syntax and semantics for xpd.
 //!
 //! This crate is layer 3, and the only one that asks ty what code means. [`parse_python`],
-//! [`parses_python`] and [`parses_python_cells`] need only text. [`Semantics`] answers questions
-//! about one file of a [`ProjectDatabase`]. The feature `semantics` holds that half and all of ty,
-//! so that a build script can compile rules without building ty for the host.
+//! [`parses_python`] and [`parses_python_cells`] need only text. [`authoring`] holds what code that
+//! writes Python needs. [`Semantics`] answers questions about one file of a [`ProjectDatabase`].
+//! The feature `semantics` holds that half and all of ty, so that a build script can compile rules
+//! without building ty for the host.
 
+pub mod authoring;
 #[cfg(feature = "semantics")]
 mod database;
 #[cfg(feature = "semantics")]

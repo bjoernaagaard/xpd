@@ -94,7 +94,11 @@ fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
             let mut asked = 0;
             for found in modelled {
                 facts.is_foreign(&bytes(&(found.start..found.end)));
-                for captured in found.captures.iter().filter(|captured| !captured.multiple) {
+                for captured in found
+                    .captures
+                    .iter()
+                    .filter(|captured| !captured.is_multiple())
+                {
                     if let Some(range) = &captured.range {
                         facts.fact(&bytes(range));
                         asked += 1;
