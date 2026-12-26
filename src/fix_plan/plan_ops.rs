@@ -1553,7 +1553,7 @@ fn enclosing_statement_node<'t>(node: &Node<'t>) -> Option<Node<'t>> {
         })
 }
 
-fn line_indent(source: &str, offset: usize) -> &str {
+pub(crate) fn line_indent(source: &str, offset: usize) -> &str {
     let start = source[..offset].rfind('\n').map_or(0, |p| p + 1);
     let prefix = &source[start..offset];
     let n = prefix

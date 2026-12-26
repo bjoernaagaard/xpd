@@ -52,7 +52,6 @@ pub(super) fn dedup_replacements(edits: Vec<Replacement>) -> Option<Vec<Replacem
     )
 }
 
-/// Returns all non-comment named children of `node`.
 pub(super) fn non_comment_children<'t>(node: &Node<'t>) -> Vec<Node<'t>> {
     node.named_children()
         .filter(|child| child.kind() != "comment")
@@ -72,23 +71,31 @@ pub(super) fn positional_args<'s, 'n>(items: &'s [Node<'n>]) -> Vec<&'s Node<'n>
         .collect()
 }
 
-/// Splits call arguments strictly, rejecting splats and inline comments inside the argument list.
-pub(super) fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let list = call.field("arguments")?;
-    let mut pos = Vec::new();
-    let mut kw = Vec::new();
-    for arg in list.named_children() {
-        match arg.kind().as_ref() {
-            "list_splat" | "dictionary_splat" | "comment" => return None,
+fn partition_call_items<'t>(
+    items: impl IntoIterator<Item = Node<'t>>,
+    reject_comments: bool,
+) -> Option<SplitArgs<'t>> {
+    let mut positional = Vec::new();
+    let mut kwargs = Vec::new();
+    for item in items {
+        match item.kind().as_ref() {
+            "list_splat" | "dictionary_splat" => return None,
+            "comment" if reject_comments => return None,
+            "comment" => continue,
             "keyword_argument" => {
-                let name = arg.field("name")?.text().into_owned();
-                let val = arg.field("value")?;
-                kw.push((name, val));
+                let name = item.field("name")?.text().into_owned();
+                let value = item.field("value")?;
+                kwargs.push((name, value));
             }
-            _ => pos.push(arg),
+            _ => positional.push(item),
         }
     }
-    Some((pos, kw))
+    Some((positional, kwargs))
+}
+
+/// Splits call arguments strictly, rejecting splats and inline comments inside the argument list.
+pub(super) fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
+    partition_call_items(call.field("arguments")?.named_children(), true)
 }
 
 /// Returns all non-comment named children of `call`'s argument list.
@@ -102,21 +109,7 @@ pub(super) fn call_arg_nodes<'t>(call: &Node<'t>) -> Option<Vec<Node<'t>>> {
 
 /// Splits call arguments into positional arguments and `(name, value)` pairs, skipping comments and rejecting splats.
 pub(super) fn split_call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    let items = call_arg_nodes(call)?;
-    let mut positional = Vec::new();
-    let mut kwargs = Vec::new();
-    for item in items {
-        match item.kind().as_ref() {
-            "list_splat" | "dictionary_splat" => return None,
-            "keyword_argument" => {
-                let name = item.field("name")?.text().into_owned();
-                let value = item.field("value")?;
-                kwargs.push((name, value));
-            }
-            _ => positional.push(item),
-        }
-    }
-    Some((positional, kwargs))
+    partition_call_items(call_arg_nodes(call)?, false)
 }
 
 /// Finds a keyword argument value by name in a parsed keyword argument list.
@@ -397,28 +390,37 @@ pub(super) fn indent_block_text(text: &str) -> String {
         .join("\n")
 }
 
-/// Checks whether `ident` stands in a non-variable position such as an attribute or keyword name.
-pub(super) fn is_non_var_identifier(ident: &Node<'_>) -> bool {
+fn is_attr_or_kwarg_name(ident: &Node<'_>) -> bool {
     let Some(parent) = ident.parent() else {
         return false;
     };
     match parent.kind().as_ref() {
         "attribute" => parent
             .field("attribute")
-            .is_some_and(|attr| attr.range() == ident.range()),
+            .is_some_and(|attr| attr.node_id() == ident.node_id()),
         "keyword_argument" => parent
             .field("name")
-            .is_some_and(|name| name.range() == ident.range()),
-        "dotted_name" => {
-            parent.parent().is_some_and(|grand| {
-                matches!(
-                    grand.kind().as_ref(),
-                    "aliased_import" | "import_statement" | "import_from_statement"
-                )
-            }) && !is_bound(ident)
-        }
+            .is_some_and(|name| name.node_id() == ident.node_id()),
         _ => false,
     }
+}
+
+/// Checks whether `ident` stands in a non-variable position such as an attribute or keyword name.
+pub(super) fn is_non_var_identifier(ident: &Node<'_>) -> bool {
+    if is_attr_or_kwarg_name(ident) {
+        return true;
+    }
+    let Some(parent) = ident.parent() else {
+        return false;
+    };
+    parent.kind() == "dotted_name"
+        && parent.parent().is_some_and(|grand| {
+            matches!(
+                grand.kind().as_ref(),
+                "aliased_import" | "import_statement" | "import_from_statement"
+            )
+        })
+        && !is_bound(ident)
 }
 
 /// Returns whether `node` lies inside an expression that evaluates conditionally or repeatedly inside `stmt`.
@@ -547,27 +549,7 @@ pub(super) fn loop_has_control_escape(loop_node: &Node<'_>) -> bool {
 
 /// Whether `node` is a value-level identifier reference to `name` (not an attribute or kwarg key).
 pub(super) fn is_identifier_use(node: &Node<'_>, name: &str) -> bool {
-    if !is_identifier_named(node, name) {
-        return false;
-    }
-    let Some(parent) = node.parent() else {
-        return true;
-    };
-    if parent.kind() == "attribute"
-        && parent
-            .field("attribute")
-            .is_some_and(|a| a.node_id() == node.node_id())
-    {
-        return false;
-    }
-    if parent.kind() == "keyword_argument"
-        && parent
-            .field("name")
-            .is_some_and(|k| k.node_id() == node.node_id())
-    {
-        return false;
-    }
-    true
+    is_identifier_named(node, name) && !is_attr_or_kwarg_name(node)
 }
 
 /// Counts value-level identifier references to `name` under `root`.
@@ -1093,6 +1075,142 @@ mod tests {
                 comp_same_line_after
             )
             .is_none()
+        );
+    }
+
+    #[test]
+    fn call_args_and_split_call_args_preserve_comment_and_generator_policies() {
+        let commented = "f(\n    a,\n    # note\n    b=1,\n)\n";
+        let root = parse(commented);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call node");
+        assert!(call_args(&call).is_none());
+        let (pos, kw) = split_call_args(&call).expect("split_call_args skips comments");
+        assert_eq!(pos.len(), 1);
+        assert_eq!(kw.len(), 1);
+        assert_eq!(kw[0].0, "b");
+
+        let generator_call = "sum(x for x in xs)\n";
+        let root = parse(generator_call);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call node");
+        assert!(call_args(&call).is_some());
+        assert!(split_call_args(&call).is_none());
+    }
+
+    #[test]
+    fn identifier_role_helpers_keep_dotted_import_distinction() {
+        let src = "import pkg.foo as bar\nx = obj.foo + f(foo=foo)\n";
+        let root = parse(src);
+        let foos: Vec<Node<'_>> = root
+            .root()
+            .dfs()
+            .filter(|n| n.kind() == "identifier" && n.text() == "foo")
+            .collect();
+        assert_eq!(foos.len(), 4);
+        assert!(is_non_var_identifier(&foos[0]));
+        assert!(is_identifier_use(&foos[0], "foo"));
+        assert!(is_non_var_identifier(&foos[1]));
+        assert!(!is_identifier_use(&foos[1], "foo"));
+        assert!(is_non_var_identifier(&foos[2]));
+        assert!(!is_identifier_use(&foos[2], "foo"));
+        assert!(!is_non_var_identifier(&foos[3]));
+        assert!(is_identifier_use(&foos[3], "foo"));
+    }
+
+    #[test]
+    fn insert_parameter_handles_empty_trailing_comma_and_typed_kwargs() {
+        for (src, decl, expected) in [
+            (
+                "def f():\n    pass\n",
+                "random_state=None",
+                "def f(random_state=None):\n    pass\n",
+            ),
+            (
+                "def f(a,):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None):\n    pass\n",
+            ),
+            (
+                "def f(a, **kwargs):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None, **kwargs):\n    pass\n",
+            ),
+            (
+                "def f(a, **kwargs: object):\n    pass\n",
+                "random_state=None",
+                "def f(a, random_state=None, **kwargs: object):\n    pass\n",
+            ),
+        ] {
+            let root = parse(src);
+            let func = root
+                .root()
+                .dfs()
+                .find(|n| n.kind() == "function_definition")
+                .expect("def");
+            let edit =
+                super::super::rng_migrate::insert_parameter(&func, src, decl).expect("insert edit");
+            assert_eq!(apply_edits(src, vec![edit]), expected);
+        }
+    }
+
+    #[test]
+    fn shap_linear_masker_and_wrap_prefit_preserve_rewrites() {
+        let shap_kw =
+            "shap.LinearExplainer(model, masker=X, feature_perturbation='interventional')\n";
+        let root = parse(shap_kw);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        let edits = super::super::ml_fixes::shap_linear_masker(&call, shap_kw).expect("shap edits");
+        assert_eq!(
+            apply_edits(shap_kw, edits),
+            "shap.LinearExplainer(model, masker=shap.maskers.Independent(X))\n"
+        );
+
+        let shap_pos = "shap.LinearExplainer(model, X, feature_dependence='independent')\n";
+        let root = parse(shap_pos);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        let edits =
+            super::super::ml_fixes::shap_linear_masker(&call, shap_pos).expect("shap pos edits");
+        assert_eq!(
+            apply_edits(shap_pos, edits),
+            "shap.LinearExplainer(model, shap.maskers.Independent(X))\n"
+        );
+
+        let shap_splat =
+            "shap.LinearExplainer(model, *args, feature_perturbation='interventional')\n";
+        let root = parse(shap_splat);
+        let call = root
+            .root()
+            .dfs()
+            .find(|n| n.kind() == "call")
+            .expect("call");
+        assert!(super::super::ml_fixes::shap_linear_masker(&call, shap_splat).is_none());
+
+        let cv_src = "cross_val_score(clf, scaler.fit_transform(X), y)\n";
+        let root = parse(cv_src);
+        let inner = root
+            .root()
+            .find("scaler.fit_transform(X)")
+            .expect("inner call");
+        let edits =
+            super::super::ml_fixes::wrap_prefit_in_pipeline(&inner, cv_src).expect("cv edits");
+        assert_eq!(
+            apply_edits(cv_src, edits),
+            "cross_val_score(make_pipeline(scaler, clf), X, y)\n"
         );
     }
 }
