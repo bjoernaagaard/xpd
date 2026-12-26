@@ -58,6 +58,10 @@ def bad_functional_and_level(y_val, y_pred):
         functional="mode",
     )
     PinballLoss(level=90)  # xpd: invalid-functional-or-level
+    PinballLoss(level=0.)  # xpd: invalid-functional-or-level
+    PinballLoss(level=.0)  # xpd: invalid-functional-or-level
+    PinballLoss(level=1e2)  # xpd: invalid-functional-or-level
+    PinballLoss(level=1_0.0)  # xpd: invalid-functional-or-level
     compute_bias(y_val, y_pred, functional="quantile", level=0)  # xpd: invalid-functional-or-level
     plot_murphy_diagram(  # xpd: invalid-functional-or-level
         y_val, y_pred, functional="expectile", level=1.0

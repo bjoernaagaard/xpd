@@ -99,6 +99,9 @@ def raises_on_7_1():
     FirstDifferenceOLS.from_formula("lwage ~ hours + 1", data)  # xpd: first-difference-constant
     PanelOLS.from_formula("lwage ~ 1 + exper", data, entity_effects=True)  # xpd: effects-keyword-with-formula, panel-ols-without-effects
     PanelOLS.from_formula("lwage ~ 1 + exper + EntityEffects", data, time_effects=True)  # xpd: effects-keyword-with-formula
+    formula = "lwage ~ 1 + exper"
+    PanelOLS.from_formula(formula, data, entity_effects=True, other_effects=data.occupation)  # xpd: effects-keyword-with-formula
+    PanelOLS.from_formula("lwage ~ 1 + exper", data, entity_effects=True, time_effects=True)  # xpd: effects-keyword-with-formula, panel-ols-without-effects
     PanelOLS.from_formula("lwage ~ 1 + hours + EntityEffects + TimeEffects", data, other_effects=data.occupation)  # xpd: too-many-effects
     PooledOLS.from_formula("lwage ~ 1 + exper", data, weights="hours")  # xpd: weights-column-name
     IV2SLS.from_formula("lwage ~ 1 + exper", women(), weights="hours")  # xpd: weights-column-name
