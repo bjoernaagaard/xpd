@@ -962,14 +962,14 @@ async fn run_check(
     };
     let root_path = root.path().to_path_buf();
     let path_bufs: Vec<PathBuf> = resolved.iter().map(|rel| root_path.join(rel)).collect();
-    let session = Session {
-        root: root_path,
-        config: None,
-        filters: Filters {
+    let session = Session::with_filters(
+        root_path,
+        None,
+        Filters {
             rules: input.rules.unwrap_or_default(),
             severity: input.severity.map(Severity::from),
         },
-    };
+    );
     let allowed = if input.unsafe_fixes {
         Applicability::Unsafe
     } else {
@@ -1441,14 +1441,14 @@ async fn run_catalog(
 }
 
 fn execute_catalog(root: PathBuf, input: CatalogInput) -> Result<CatalogResponse> {
-    let session = Session {
+    let session = Session::with_filters(
         root,
-        config: None,
-        filters: Filters {
+        None,
+        Filters {
             rules: input.rules.unwrap_or_default(),
             severity: input.severity.map(Severity::from),
         },
-    };
+    );
     let catalog = session.catalog(input.builtin)?;
     let rules: Vec<Value> = catalog
         .entries_in(input.category, input.include_categories)?

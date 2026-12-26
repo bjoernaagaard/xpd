@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use crate::version::Version;
 
 /// A Python virtual environment folder.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Venv {
     root: PathBuf,
 }

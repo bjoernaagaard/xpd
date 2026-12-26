@@ -18,6 +18,7 @@ use crate::repo_tree::{self, Tree};
 use crate::report::{Issue, Position};
 use crate::service::Session;
 use crate::severity::Severity;
+use crate::venv::Venv;
 
 mod next_step;
 
@@ -145,7 +146,9 @@ impl Session {
             top: top.as_deref(),
             shown_from,
         };
-        let current = run_tree_audit(&resolved, current_tree)?;
+        let current_root = rules_workspace_root(&resolved, current_tree);
+        let venv = Venv::find_from(&current_root);
+        let current = run_tree_audit(&resolved, current_tree, venv.as_ref(), &current_root)?;
         let baseline = match &options.since {
             Some(commit) => {
                 let repo = top.as_deref().with_context(|| {
@@ -154,7 +157,9 @@ impl Session {
                         first_path.display()
                     )
                 })?;
-                let snapshot = at_commit(&resolved, root, repo, commit, run_tree_audit)?;
+                let snapshot = at_commit(&resolved, root, repo, commit, |paths, tree| {
+                    run_tree_audit(paths, tree, venv.as_ref(), &current_root)
+                })?;
                 Some((commit.clone(), snapshot))
             }
             None => None,
@@ -262,8 +267,15 @@ fn at_commit<T>(
     survey(&then, files).map(Some)
 }
 
-fn run_tree_audit(paths: &[PathBuf], tree: Tree<'_>) -> Result<TreeAudit> {
-    let checked = Session::new(rules_workspace_root(paths, tree)).check(paths)?;
+fn run_tree_audit(
+    paths: &[PathBuf],
+    tree: Tree<'_>,
+    venv: Option<&Venv>,
+    venv_origin: &Path,
+) -> Result<TreeAudit> {
+    let checked = Session::new(rules_workspace_root(paths, tree))
+        .with_venv(venv.cloned(), venv_origin.to_path_buf())
+        .check(paths)?;
     let (issues, severities) = summarize_issues(&checked.report.issues, tree);
     Ok(TreeAudit { issues, severities })
 }

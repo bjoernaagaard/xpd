@@ -14,7 +14,7 @@ use crate::pack;
 use crate::package_check::{self, Calls};
 use crate::report::Issue;
 use crate::scan::{self, Fixed, Linted, Scanned};
-use crate::service::Session;
+use crate::service::{Session, SessionVenv};
 use crate::settings::Settings;
 use crate::source::{File, language_of};
 use crate::style::Style;
@@ -27,6 +27,7 @@ pub(crate) struct Workspace {
     pub(crate) settings: Settings,
     pub(crate) catalog: Arc<Catalog>,
     environment: Inventory,
+    venv_origin: Option<PathBuf>,
 }
 
 impl Workspace {
@@ -290,6 +291,7 @@ impl Workspace {
             },
             catalog: Arc::new(Catalog::load(None, None, style)?),
             environment: None,
+            venv_origin: None,
         })
     }
 
@@ -330,7 +332,14 @@ impl Workspace {
         self.environment.as_ref().map_or_else(
             || Ok(Vec::new()),
             |(venv, installed)| {
-                package_check::missing(&self.catalog, venv, installed, &self.root, calls)
+                package_check::missing(
+                    &self.catalog,
+                    venv,
+                    installed,
+                    &self.root,
+                    self.venv_origin.as_deref().unwrap_or(&self.root),
+                    calls,
+                )
             },
         )
     }
@@ -353,6 +362,7 @@ struct CheckContext {
     root: PathBuf,
     settings: Settings,
     environment: Inventory,
+    venv_origin: Option<PathBuf>,
     config: Option<PathBuf>,
     catalog: Catalog,
     selected: Option<HashSet<&'static str>>,
@@ -383,6 +393,7 @@ impl CheckContext {
             settings: self.settings,
             catalog: Arc::new(self.catalog),
             environment: self.environment,
+            venv_origin: self.venv_origin,
         }
     }
 }
@@ -544,7 +555,11 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
 
     let root = session.root.clone();
     let settings = Settings::find(&root)?;
-    let environment = inventory(Venv::find_from(&root));
+    let (venv, venv_origin) = match &session.venv {
+        SessionVenv::Auto => (Venv::find_from(&root), None),
+        SessionVenv::Fixed { venv, origin } => (venv.clone(), Some(origin.clone())),
+    };
+    let environment = inventory(venv);
     let installed = distributions(&environment);
     let config = Catalog::config(&root, session.config.as_deref())?;
     let (catalog, selected) = Catalog::check_local(
@@ -568,6 +583,7 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
         root,
         settings,
         environment,
+        venv_origin,
         config,
         catalog,
         selected,
@@ -708,6 +724,7 @@ impl WorkspaceCache {
             settings,
             catalog,
             environment,
+            venv_origin: None,
         });
         Ok((
             LoadedWorkspace {
