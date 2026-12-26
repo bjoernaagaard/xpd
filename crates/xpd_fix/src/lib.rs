@@ -16,6 +16,7 @@
 pub mod build;
 pub mod edit;
 pub mod plan;
+pub mod rewrite;
 pub mod scope;
 pub mod template;
 

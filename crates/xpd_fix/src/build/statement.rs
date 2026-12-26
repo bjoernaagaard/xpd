@@ -69,7 +69,8 @@ impl<'t> StmtEditor<'t> {
         replace(self.statement.range(), self.indented(code))
     }
 
-    /// Takes the statement out with its line, or leaves `pass` when its block has nothing else.
+    /// Takes the statement out with its line and the comment at its end, or leaves `pass` when its
+    /// block has nothing else.
     /// A [`WorkspaceFix`](crate::WorkspaceFix) that only does this needs a
     /// [`Consent`](crate::Consent).
     pub fn remove(self) -> Edit {
@@ -88,8 +89,9 @@ impl<'t> StmtEditor<'t> {
         let line_end = source[range.end..]
             .find('\n')
             .map_or(source.len(), |newline| range.end + newline + 1);
+        let rest = source[range.end..line_end].trim();
         let owns_line = source[start..range.start].trim().is_empty()
-            && source[range.end..line_end].trim().is_empty();
+            && (rest.is_empty() || rest.starts_with('#'));
         if owns_line {
             delete(start..line_end)
         } else {
@@ -110,9 +112,13 @@ impl<'t> StmtEditor<'t> {
                     | SynKind::Comment
             )
         });
+        let in_lambda = (expression.ancestors())
+            .take_while(|around| *around != self.statement)
+            .any(|around| around.kind() == SynKind::Lambda);
         let scope = enclosing_scope(self.statement);
         if has_effect
             || in_comprehension(expression, self.statement)
+            || in_lambda
             || !accepts_new_names(scope)
             || !self.indent().bytes().all(|byte| byte == b' ')
         {

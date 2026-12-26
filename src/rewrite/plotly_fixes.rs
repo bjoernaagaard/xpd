@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
+use super::call_edit::{insert_kwarg, remove_kwargs, replace_kwarg_value, target_call};
 use super::python_edit::{
     call_arg_nodes, find_kw, find_kwarg_node, leaf_name, non_comment_children, split_assign_stmt,
     split_call_args, validate_edits,
@@ -361,18 +361,11 @@ pub(super) fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<
             text: "y".to_owned(),
         });
     }
-    let drop_list: Vec<String> = drop_keys
+    if drop_keys
         .iter()
-        .filter(|k| kwargs.iter().any(|(name, _)| name == *k))
-        .map(|k| (*k).to_owned())
-        .collect();
-    if !drop_list.is_empty() {
-        let drop_spec = crate::rewrite::call_edit::CallEditSpec {
-            delete_kwarg: drop_list,
-            ..Default::default()
-        };
-        let drop_edits = crate::rewrite::call_edit::apply_call_edit(&drop_spec, &call, source)?;
-        edits.extend(drop_edits);
+        .any(|key| kwargs.iter().any(|(name, _)| name == key))
+    {
+        edits.extend(remove_kwargs(&call, source, &drop_keys)?);
     }
     validate_edits(edits)
 }
