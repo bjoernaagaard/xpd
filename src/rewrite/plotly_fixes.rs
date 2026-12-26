@@ -377,11 +377,7 @@ pub(super) fn plotly_pie_to_bar(matched: &Node<'_>, source: &str) -> Option<Vec<
             edits.extend(drop_edits);
         }
     }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
+    validate_edits(edits)
 }
 
 /// Rewrites `px.bar_polar` / `go.Barpolar` into `px.bar` / `go.Bar`, bailing on polar-only kwargs.
@@ -587,6 +583,21 @@ pub(super) fn plotly_small_bar_to_table(matched: &Node<'_>) -> Option<Vec<Replac
     }])
 }
 
+/// Builds `.add_annotation(...)` at the final point of a trace with `x`, `y`, and `name` kwargs.
+fn trace_end_annotation(t_kw: &[(String, Node<'_>)]) -> Option<String> {
+    let (x, y, name) = (
+        find_kw(t_kw, "x")?,
+        find_kw(t_kw, "y")?,
+        find_kw(t_kw, "name")?,
+    );
+    Some(format!(
+        ".add_annotation(x={}[-1], y={}[-1], text={}, showarrow=False)",
+        x.text(),
+        y.text(),
+        name.text()
+    ))
+}
+
 pub(super) fn plotly_direct_line_labels(matched: &Node<'_>) -> Option<Vec<Replacement>> {
     let call = target_call(matched)?;
     let func = call.field("function")?;
@@ -604,21 +615,7 @@ pub(super) fn plotly_direct_line_labels(matched: &Node<'_>) -> Option<Vec<Replac
             let Some((_, t_kw)) = split_call_args(&item) else {
                 continue;
             };
-            if let (Some(x), Some(y), Some(name)) = (
-                find_kw(&t_kw, "x"),
-                find_kw(&t_kw, "y"),
-                find_kw(&t_kw, "name"),
-            ) {
-                annotations.push(
-                    format!(
-                        ".add_annotation(x={}[ -1 ], y={}[ -1 ], text={}, showarrow=False)",
-                        x.text(),
-                        y.text(),
-                        name.text()
-                    )
-                    .replace("[ -1 ]", "[-1]"),
-                );
-            }
+            annotations.extend(trace_end_annotation(&t_kw));
         }
         let end = call.range().end;
         let chain = format!(".update_layout(showlegend=False){}", annotations.join(""));
@@ -639,23 +636,10 @@ pub(super) fn plotly_direct_line_labels(matched: &Node<'_>) -> Option<Vec<Replac
         let trace = pos.first().filter(|n| n.kind() == "call")?;
         let (_, t_kw) = split_call_args(trace)?;
         let end = call.range().end;
-        let chain = if let (Some(x), Some(y), Some(name)) = (
-            find_kw(&t_kw, "x"),
-            find_kw(&t_kw, "y"),
-            find_kw(&t_kw, "name"),
-        ) {
-            format!(
-                ".update_layout(showlegend=False).add_annotation(x={}[-1], y={}[-1], text={}, showarrow=False)",
-                x.text(),
-                y.text(),
-                name.text()
-            )
-        } else {
-            ".update_layout(showlegend=False)".to_owned()
-        };
+        let annotation = trace_end_annotation(&t_kw).unwrap_or_default();
         return Some(vec![Replacement {
             range: end..end,
-            text: chain,
+            text: format!(".update_layout(showlegend=False){annotation}"),
         }]);
     }
     None

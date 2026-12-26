@@ -426,20 +426,17 @@ fn column_loop_fstring_assign(loop_node: &Node<'_>) -> Option<Vec<Replacement>> 
         return None;
     }
     let rhs_args = rhs_args_node.text();
-    let dst_cols = if dst_key.kind() == "identifier" && dst_key.text() == col_var {
-        iter_text.clone()
-    } else if dst_key.kind() == "string" && count_identifier_uses(&dst_key, &col_var) >= 1 {
-        format!("[{} for {col_var} in {iter_text}]", dst_key.text())
-    } else {
-        return None;
+    let cols_expr = |key: &Node<'_>| {
+        if key.kind() == "identifier" && key.text() == col_var {
+            Some(iter_text.clone())
+        } else if key.kind() == "string" && count_identifier_uses(key, &col_var) >= 1 {
+            Some(format!("[{} for {col_var} in {iter_text}]", key.text()))
+        } else {
+            None
+        }
     };
-    let src_cols = if src_key.kind() == "identifier" && src_key.text() == col_var {
-        iter_text.clone()
-    } else if src_key.kind() == "string" && count_identifier_uses(&src_key, &col_var) >= 1 {
-        format!("[{} for {col_var} in {iter_text}]", src_key.text())
-    } else {
-        return None;
-    };
+    let dst_cols = cols_expr(&dst_key)?;
+    let src_cols = cols_expr(&src_key)?;
     let align_suffix = if dst_cols == src_cols {
         String::new()
     } else if src_cols == iter_text
@@ -899,7 +896,6 @@ pub(super) fn pandas_concat_in_loop(
 
 pub(super) fn pandas_csv_round_trip(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
-    _source: &str,
 ) -> Option<Vec<Replacement>> {
     let write_call: &Node<'_> = matched;
     if write_call.kind() != "call" {
@@ -1062,19 +1058,16 @@ pub(super) fn pandas_filter_before_frame(
     }])
 }
 
-fn translate_row_filter_cond(
+fn translate_boolean_expr(
     node: &Node<'_>,
-    row_var: &str,
-    df_var: &str,
     source: &str,
+    recurse: &dyn Fn(&Node<'_>) -> Option<String>,
+    operand: &dyn Fn(&Node<'_>) -> Option<String>,
 ) -> Option<String> {
     match node.kind().as_ref() {
         "parenthesized_expression" => {
             let inner = node.named_children().next()?;
-            Some(format!(
-                "({})",
-                translate_row_filter_cond(&inner, row_var, df_var, source)?
-            ))
+            Some(format!("({})", recurse(&inner)?))
         }
         "boolean_operator" => {
             let left = node.field("left")?;
@@ -1085,14 +1078,13 @@ fn translate_row_filter_cond(
                 "or" => "|",
                 _ => return None,
             };
-            let l = translate_row_filter_cond(&left, row_var, df_var, source)?;
-            let r = translate_row_filter_cond(&right, row_var, df_var, source)?;
+            let l = recurse(&left)?;
+            let r = recurse(&right)?;
             Some(format!("({l}) {bit_op} ({r})"))
         }
         "not_operator" => {
             let arg = node.field("argument")?;
-            let inner = translate_row_filter_cond(&arg, row_var, df_var, source)?;
-            Some(format!("~({inner})"))
+            Some(format!("~({})", recurse(&arg)?))
         }
         "comparison_operator" => {
             let parts: Vec<Node<'_>> = node.named_children().collect();
@@ -1100,8 +1092,8 @@ fn translate_row_filter_cond(
                 return None;
             }
             let op = source[parts[0].range().end..parts[1].range().start].trim();
-            let l = translate_row_filter_atom(&parts[0], row_var, df_var)?;
-            let r = translate_row_filter_atom(&parts[1], row_var, df_var)?;
+            let l = operand(&parts[0])?;
+            let r = operand(&parts[1])?;
             match op {
                 "==" | "!=" | "<" | "<=" | ">" | ">=" => Some(format!("{l} {op} {r}")),
                 "in" => Some(format!("{l}.isin({r})")),
@@ -1111,6 +1103,20 @@ fn translate_row_filter_cond(
         }
         _ => None,
     }
+}
+
+fn translate_row_filter_cond(
+    node: &Node<'_>,
+    row_var: &str,
+    df_var: &str,
+    source: &str,
+) -> Option<String> {
+    translate_boolean_expr(
+        node,
+        source,
+        &|n| translate_row_filter_cond(n, row_var, df_var, source),
+        &|n| translate_row_filter_atom(n, row_var, df_var),
+    )
 }
 
 fn translate_row_filter_atom(node: &Node<'_>, row_var: &str, df_var: &str) -> Option<String> {
@@ -1154,11 +1160,11 @@ fn extract_filter_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<Node<'t>> {
     Some(subs[0].clone())
 }
 
-pub(super) fn pandas_filter_ladder(
-    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+fn rewrite_df_ladder(
+    first: &Node<'_>,
     source: &str,
+    render_step: impl Fn(&Node<'_>, &str) -> Option<String>,
 ) -> Option<Vec<Replacement>> {
-    let first: &Node<'_> = matched;
     if first.kind() != "expression_statement" {
         return None;
     }
@@ -1172,30 +1178,23 @@ pub(super) fn pandas_filter_ladder(
         .text()
         .into_owned();
     let indent = indent_of(source, first)?;
-    let mut conds = vec![extract_filter_step(first, &df_name)?];
+    let mut steps = vec![render_step(first, &df_name)?];
     let mut last_end = first.range().end;
     for next in first.next_all() {
         if next.kind() == "comment" {
             continue;
         }
-        let Some(cond) = extract_filter_step(&next, &df_name) else {
+        let Some(step) = render_step(&next, &df_name) else {
             break;
         };
-        conds.push(cond);
+        steps.push(step);
         last_end = next.range().end;
     }
-    if conds.len() < 3 {
+    if steps.len() < 3 {
         return None;
     }
     let mut lines = vec![format!("{df_name} = ("), format!("{indent}    {df_name}")];
-    for cond in &conds {
-        let step = if cond.kind() == "lambda" {
-            format!(".loc[{}]", cond.text())
-        } else {
-            let param = pick_lambda_param(cond);
-            let rewritten = substitute_identifier(cond, source, &df_name, &param);
-            format!(".loc[lambda {param}: {rewritten}]")
-        };
+    for step in steps {
         lines.push(format!("{indent}    {step}"));
     }
     lines.push(format!("{indent})"));
@@ -1203,6 +1202,22 @@ pub(super) fn pandas_filter_ladder(
         range: first.range().start..last_end,
         text: lines.join("\n"),
     }])
+}
+
+pub(super) fn pandas_filter_ladder(
+    matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+    source: &str,
+) -> Option<Vec<Replacement>> {
+    rewrite_df_ladder(matched, source, |stmt, df_name| {
+        let cond = extract_filter_step(stmt, df_name)?;
+        if cond.kind() == "lambda" {
+            Some(format!(".loc[{}]", cond.text()))
+        } else {
+            let param = pick_lambda_param(&cond);
+            let rewritten = substitute_identifier(&cond, source, df_name, &param);
+            Some(format!(".loc[lambda {param}: {rewritten}]"))
+        }
+    })
 }
 
 fn extract_col_write_step<'t>(stmt: &Node<'t>, df_name: &str) -> Option<(String, Node<'t>)> {
@@ -1727,44 +1742,9 @@ pub(super) fn pandas_reassign_ladder(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
 ) -> Option<Vec<Replacement>> {
-    let first: &Node<'_> = matched;
-    if first.kind() != "expression_statement" {
-        return None;
-    }
-    let assign = first
-        .named_children()
-        .next()
-        .filter(|n| n.kind() == "assignment")?;
-    let df_name = assign
-        .field("left")
-        .filter(|l| l.kind() == "identifier")?
-        .text()
-        .into_owned();
-    let indent = indent_of(source, first)?;
-    let mut steps = vec![extract_reassign_method_step(first, &df_name, source)?];
-    let mut last_end = first.range().end;
-    for next in first.next_all() {
-        if next.kind() == "comment" {
-            continue;
-        }
-        let Some(step) = extract_reassign_method_step(&next, &df_name, source) else {
-            break;
-        };
-        steps.push(step);
-        last_end = next.range().end;
-    }
-    if steps.len() < 3 {
-        return None;
-    }
-    let mut lines = vec![format!("{df_name} = ("), format!("{indent}    {df_name}")];
-    for step in steps {
-        lines.push(format!("{indent}    {step}"));
-    }
-    lines.push(format!("{indent})"));
-    Some(vec![Replacement {
-        range: first.range().start..last_end,
-        text: lines.join("\n"),
-    }])
+    rewrite_df_ladder(matched, source, |stmt, df_name| {
+        extract_reassign_method_step(stmt, df_name, source)
+    })
 }
 
 pub(super) fn pandas_groupby_apply_key(
@@ -2514,44 +2494,12 @@ pub(super) fn pandas_query_string(
 
 fn translate_query_expr(node: &Node<'_>, query_src: &str, pd_alias: &str) -> Option<String> {
     match node.kind().as_ref() {
-        "parenthesized_expression" => {
-            let inner = node.named_children().next()?;
-            Some(format!(
-                "({})",
-                translate_query_expr(&inner, query_src, pd_alias)?
-            ))
-        }
-        "boolean_operator" => {
-            let left = node.field("left")?;
-            let right = node.field("right")?;
-            let op = query_src[left.range().end..right.range().start].trim();
-            let bit = match op {
-                "and" => "&",
-                "or" => "|",
-                _ => return None,
-            };
-            let l = translate_query_expr(&left, query_src, pd_alias)?;
-            let r = translate_query_expr(&right, query_src, pd_alias)?;
-            Some(format!("({l}) {bit} ({r})"))
-        }
-        "not_operator" => {
-            let inner = translate_query_expr(&node.field("argument")?, query_src, pd_alias)?;
-            Some(format!("~({inner})"))
-        }
-        "comparison_operator" => {
-            let parts: Vec<Node<'_>> = node.named_children().collect();
-            if parts.len() != 2 {
-                return None;
-            }
-            let op = query_src[parts[0].range().end..parts[1].range().start].trim();
-            let l = translate_query_expr(&parts[0], query_src, pd_alias)?;
-            let r = translate_query_expr(&parts[1], query_src, pd_alias)?;
-            match op {
-                "==" | "!=" | "<" | "<=" | ">" | ">=" => Some(format!("{l} {op} {r}")),
-                "in" => Some(format!("{l}.isin({r})")),
-                "not in" => Some(format!("~{l}.isin({r})")),
-                _ => None,
-            }
+        "parenthesized_expression"
+        | "boolean_operator"
+        | "not_operator"
+        | "comparison_operator" => {
+            let recurse = |n: &Node<'_>| translate_query_expr(n, query_src, pd_alias);
+            translate_boolean_expr(node, query_src, &recurse, &recurse)
         }
         "binary_operator" => {
             let left = node.field("left")?;
@@ -2882,6 +2830,25 @@ enum RowIterKind {
     RangeLen { idx_var: String },
 }
 
+fn loop_container_from_parent<'t>(parent: &Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
+    match parent.kind().as_ref() {
+        "for_statement" => Some((parent.clone(), parent.field("left")?)),
+        "for_in_clause" => {
+            let comp = parent.parent()?;
+            if comp
+                .named_children()
+                .filter(|c| c.kind() == "for_in_clause")
+                .count()
+                != 1
+            {
+                return None;
+            }
+            Some((comp, parent.field("left")?))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn pandas_row_loop(
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
     source: &str,
@@ -2891,26 +2858,8 @@ pub(super) fn pandas_row_loop(
         (node.clone(), node.field("left")?, node.field("right")?)
     } else {
         let parent = node.parent()?;
-        match parent.kind().as_ref() {
-            "for_statement" => (
-                parent.clone(),
-                parent.field("left")?,
-                parent.field("right")?,
-            ),
-            "for_in_clause" => {
-                let comp = parent.parent()?;
-                if comp
-                    .named_children()
-                    .filter(|c| c.kind() == "for_in_clause")
-                    .count()
-                    != 1
-                {
-                    return None;
-                }
-                (comp, parent.field("left")?, parent.field("right")?)
-            }
-            _ => return None,
-        }
+        let (container, left) = loop_container_from_parent(&parent)?;
+        (container, left, parent.field("right")?)
     };
     let (df_text, kind) = classify_row_iter(&left, &right)?;
     let forbidden: Vec<String> = match &kind {
@@ -3064,22 +3013,7 @@ pub(super) fn pandas_zip_over_columns(
         return None;
     }
     let parent = zip_call.parent()?;
-    let (container, left) = match parent.kind().as_ref() {
-        "for_statement" => (parent.clone(), parent.field("left")?),
-        "for_in_clause" => {
-            let comp = parent.parent()?;
-            if comp
-                .named_children()
-                .filter(|c| c.kind() == "for_in_clause")
-                .count()
-                != 1
-            {
-                return None;
-            }
-            (comp, parent.field("left")?)
-        }
-        _ => return None,
-    };
+    let (container, left) = loop_container_from_parent(&parent)?;
     let vars: Vec<Node<'_>> = if left.kind() == "identifier" {
         vec![left]
     } else if matches!(left.kind().as_ref(), "pattern_list" | "tuple_pattern") {
@@ -3138,29 +3072,13 @@ fn is_direct_groupby_agg(obj: &Node<'_>, var_name: &str) -> bool {
     let Some(method) = func.field("attribute") else {
         return false;
     };
-    if !matches!(
-        method.text().as_ref(),
-        "agg"
-            | "aggregate"
-            | "all"
-            | "any"
-            | "count"
-            | "first"
-            | "last"
-            | "max"
-            | "mean"
-            | "median"
-            | "min"
-            | "nunique"
-            | "prod"
-            | "quantile"
-            | "sem"
-            | "size"
-            | "skew"
-            | "std"
-            | "sum"
-            | "var"
-    ) {
+    let name = method.text();
+    if !is_pandas_reduction(&name)
+        && !matches!(
+            name.as_ref(),
+            "agg" | "aggregate" | "quantile" | "sem" | "skew"
+        )
+    {
         return false;
     }
     let Some(recv) = func.field("object") else {
@@ -3292,12 +3210,5 @@ pub(super) fn pandas_repeated_reset_index(
             });
         }
     }
-    if edits.is_empty() {
-        return None;
-    }
-    edits.sort_by_key(|r| (r.range.start, r.range.end));
-    if edits.windows(2).any(|w| w[0].range.end > w[1].range.start) {
-        return None;
-    }
-    Some(edits)
+    validate_edits(edits)
 }

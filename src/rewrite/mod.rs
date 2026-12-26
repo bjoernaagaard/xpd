@@ -468,7 +468,7 @@ pub(crate) fn build_fix(
         StructuralFix::PandasConcatInLoop => {
             pandas_fixes::pandas_concat_in_loop(matched, source, index)
         }
-        StructuralFix::PandasCsvRoundTrip => pandas_fixes::pandas_csv_round_trip(matched, source),
+        StructuralFix::PandasCsvRoundTrip => pandas_fixes::pandas_csv_round_trip(matched),
         StructuralFix::PandasFilterBeforeFrame => {
             pandas_fixes::pandas_filter_before_frame(matched, source)
         }
