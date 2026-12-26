@@ -112,13 +112,6 @@ const FOLLOW_UPS: &[(Pair, &str)] = &[
 /// it out of this list.
 const KNOWN_WRONG: &[(Pair, &str)] = &[
     (
-        (
-            "feature-engineering/rolling-includes-current",
-            "feature-engineering/rolling-includes-current",
-        ),
-        "the rule also reports the shifted input that its fix writes",
-    ),
-    (
         ("mapie/risk-control-method", "mapie/risk-control-method"),
         "the new method needs confidence_level, which only the next fix adds",
     ),

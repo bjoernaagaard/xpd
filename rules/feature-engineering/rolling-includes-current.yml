@@ -4,6 +4,17 @@ severity: error
 message: Shift the declared prior-only input before a trailing rolling reduction.
 rule:
   pattern: $INPUT.rolling($$$WINDOW)
+  not:
+    any:
+      - has:
+          field: function
+          has:
+            field: object
+            pattern: $S.shift($N)
+            has: { field: arguments, has: { kind: integer, regex: '^[1-9][0-9]*$' } }
+      - has:
+          field: arguments
+          has: { kind: keyword_argument, regex: '^closed\s*=\s*["''](left|neither)["'']$' }
 metadata:
   fix: unsafe
   structuralFix: feature-eng-rolling-shift
