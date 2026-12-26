@@ -34,9 +34,5 @@ def serve() -> None:
             sys.stdout.flush()
 
 
-def main() -> None:
-    serve()
-
-
 if __name__ == "__main__":
-    main()
+    serve()
