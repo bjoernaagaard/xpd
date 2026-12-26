@@ -1431,7 +1431,21 @@ pub(super) fn cvxpy_mutate_constraints(
         }
         let new_list = match (method.as_ref(), pos.as_slice()) {
             ("append", [item]) => format!("[*{prob}.constraints, {}]", item.text()),
-            ("extend", [items]) => format!("[*{prob}.constraints, *{}]", items.text()),
+            ("extend", [items]) => {
+                let expr = items.text();
+                if matches!(
+                    items.kind().as_ref(),
+                    "boolean_operator"
+                        | "comparison_operator"
+                        | "conditional_expression"
+                        | "not_operator"
+                        | "lambda"
+                ) {
+                    format!("[*{prob}.constraints, *({expr})]")
+                } else {
+                    format!("[*{prob}.constraints, *{expr}]")
+                }
+            }
             ("clear", []) => "[]".to_owned(),
             ("insert", [idx, item]) => format!(
                 "[*{prob}.constraints[:{}], {}, *{prob}.constraints[{}:]]",
