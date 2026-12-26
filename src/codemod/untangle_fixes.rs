@@ -97,16 +97,16 @@ pub(crate) struct FeasibilityCheck<'a> {
     pub(crate) primary_idx: usize,
 }
 
+fn edit_overlaps(a: &ByteEdit, b: &ByteEdit) -> bool {
+    if a.start == a.end && b.start == b.end {
+        a.start == b.start
+    } else {
+        a.start < b.end && b.start < a.end
+    }
+}
+
 fn edits_overlap(a: &[ByteEdit], b: &[ByteEdit]) -> bool {
-    a.iter().any(|ea| {
-        b.iter().any(|eb| {
-            if ea.start == ea.end && eb.start == eb.end {
-                ea.start == eb.start
-            } else {
-                ea.start < eb.end && eb.start < ea.end
-            }
-        })
-    })
+    a.iter().any(|ea| b.iter().any(|eb| edit_overlaps(ea, eb)))
 }
 
 fn validate_edit_batch(
@@ -1233,7 +1233,7 @@ fn plan_fast_local_file_batch(
         let overlaps = edits.iter().any(|cand| {
             combined
                 .iter()
-                .any(|(_, existing)| cand.start < existing.end && existing.start < cand.end)
+                .any(|(_, existing)| edit_overlaps(cand, existing))
         });
         if !overlaps {
             for edit in edits {
@@ -1440,7 +1440,7 @@ fn push_non_overlapping(
     let overlaps = edits.iter().any(|cand| {
         entry
             .iter()
-            .any(|(_, existing)| cand.start < existing.end && existing.start < cand.end)
+            .any(|(_, existing)| edit_overlaps(cand, existing))
     });
     if !overlaps {
         for edit in edits {

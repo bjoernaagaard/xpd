@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::files::{ByteEdit, collect_python_files};
 use super::python_workspace::{
     Edits, ParsedPythonWorkspace, Sources, WorkspaceIndex, edit, identifiers, imported_name, label,
-    literal_exports, project_root, reflective, top,
+    literal_exports, project_root, reflective, replace_string_content, top,
 };
 use crate::fix_plan::plan::PlanItem;
 use crate::imports::{self, ImportScope};
@@ -688,7 +688,10 @@ fn update_dunder_all_and_check_strings(
             continue;
         }
         if exports.contains(&node.range().start) {
-            edits.push(edit(&node, &node.text().replace(old, new)));
+            edits.push(
+                replace_string_content(&node, new)
+                    .context("cannot locate `__all__` string content")?,
+            );
         } else {
             let in_doc = node
                 .parent()

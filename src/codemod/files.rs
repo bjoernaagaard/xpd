@@ -41,19 +41,38 @@ pub(crate) fn is_valid_python_identifier(name: &str) -> bool {
     chars.all(|c| c == '_' || c.is_alphanumeric()) && !KEYWORDS.contains(&name)
 }
 
-pub(crate) fn apply_byte_edits(source: &str, mut edits: Vec<ByteEdit>) -> String {
+pub(crate) fn apply_byte_edits(source: &str, edits: Vec<ByteEdit>) -> String {
     if edits.is_empty() {
         return source.to_owned();
     }
-    edits.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| b.end.cmp(&a.end)));
-    let mut seen = BTreeSet::new();
+    let mut seen_inserts = BTreeSet::new();
+    let mut indexed: Vec<(usize, ByteEdit)> = edits
+        .into_iter()
+        .enumerate()
+        .filter(|(_, edit)| {
+            edit.start != edit.end || seen_inserts.insert((edit.start, edit.replacement.clone()))
+        })
+        .collect();
+    indexed.sort_by(|(ia, a), (ib, b)| {
+        b.start
+            .cmp(&a.start)
+            .then_with(|| b.end.cmp(&a.end))
+            .then_with(|| {
+                if a.start == a.end && b.start == b.end {
+                    ib.cmp(ia)
+                } else {
+                    ia.cmp(ib)
+                }
+            })
+    });
+    let mut seen_spans = BTreeSet::new();
     let mut updated = source.to_owned();
     let mut last_start = usize::MAX;
-    for edit in edits {
-        if !seen.insert((edit.start, edit.end)) {
+    for (_, edit) in indexed {
+        if edit.start > edit.end || edit.end > source.len() || edit.end > last_start {
             continue;
         }
-        if edit.start > edit.end || edit.end > updated.len() || edit.end > last_start {
+        if edit.start != edit.end && !seen_spans.insert((edit.start, edit.end)) {
             continue;
         }
         updated.replace_range(edit.start..edit.end, &edit.replacement);

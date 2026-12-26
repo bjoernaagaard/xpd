@@ -55,6 +55,19 @@ pub(crate) fn edit(node: &Node<'_>, replacement: &str) -> ByteEdit {
     }
 }
 
+/// Replaces only the inner text of a Python string literal, keeping its prefix and quotes intact.
+pub(crate) fn replace_string_content(node: &Node<'_>, new: &str) -> Option<ByteEdit> {
+    let start_tok = node.children().find(|c| c.kind() == "string_start")?;
+    let end_tok = node.children().find(|c| c.kind() == "string_end")?;
+    let start = start_tok.range().end;
+    let end = end_tok.range().start;
+    (start <= end).then(|| ByteEdit {
+        start,
+        end,
+        replacement: new.to_owned(),
+    })
+}
+
 pub(crate) fn top(node: &Node<'_>) -> bool {
     node.parent().is_some_and(|p| p.kind() == "module")
 }
@@ -577,7 +590,7 @@ impl<'a> FilePlanCache<'a> {
             {
                 return None;
             }
-            edits.push(edit(n, &text.replace(old, new)));
+            edits.push(replace_string_content(n, new)?);
         }
         Some(())
     }
@@ -1194,7 +1207,7 @@ fn export_strings(tree: &Root, old: &str, new: &str, edits: &mut Vec<ByteEdit>) 
         {
             return None;
         }
-        edits.push(edit(&n, &n.text().replace(old, new)));
+        edits.push(replace_string_content(&n, new)?);
     }
     Some(())
 }

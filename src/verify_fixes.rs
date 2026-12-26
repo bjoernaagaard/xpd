@@ -290,20 +290,22 @@ fn verify_single_plan(
                 .found
                 .iter()
                 .any(|f| f.id().to_string() == item.rule && f.range == target);
-            let cleared = if matches!(
-                spec,
-                crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. }
-            ) {
-                occurrence_cleared
-                    && !after_linted.found.iter().any(|f| {
-                        f.id().to_string() == item.rule
-                            && matches!(
-                                f.fix_plan,
-                                Some(crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. })
-                            )
-                    })
-            } else {
-                occurrence_cleared && after_count < before_count
+            let cleared = match spec {
+                crate::fix_spec::FixPlanSpec::InsertStatementBefore { template, .. }
+                    if !template.contains("{receiver}") =>
+                {
+                    occurrence_cleared
+                        && !after_linted.found.iter().any(|f| {
+                            f.id().to_string() == item.rule
+                                && matches!(
+                                    f.fix_plan,
+                                    Some(
+                                        crate::fix_spec::FixPlanSpec::InsertStatementBefore { .. }
+                                    )
+                                )
+                        })
+                }
+                _ => occurrence_cleared && after_count < before_count,
             };
             if cleared {
                 SinglePlanOutcome {
@@ -1258,3 +1260,7 @@ impl Args {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/verify_plans.rs"]
+mod tests;

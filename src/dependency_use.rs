@@ -155,7 +155,7 @@ fn line_of(text: &str, start: usize, requirement: &str) -> Option<usize> {
 
 /// The distribution name at the front of a PEP 508 requirement, before extras, versions and
 /// markers.
-fn requirement_name(requirement: &str) -> &str {
+pub(crate) fn requirement_name(requirement: &str) -> &str {
     let end = requirement
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
         .unwrap_or(requirement.len());
