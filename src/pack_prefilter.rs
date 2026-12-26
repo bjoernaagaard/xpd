@@ -75,6 +75,7 @@ struct RuleScope<'a> {
     own_utils: Option<&'a serde_json::Map<String, Value>>,
     pack_utils: &'a BTreeMap<String, Value>,
     constraints: Option<&'a serde_json::Map<String, Value>>,
+    formal_params: Option<&'a [Value]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,6 +97,7 @@ impl<'a> RuleScope<'a> {
             own_utils: doc.get("utils").and_then(Value::as_object),
             pack_utils,
             constraints: doc.get("constraints").and_then(Value::as_object),
+            formal_params: None,
         }
     }
 
@@ -106,7 +108,15 @@ impl<'a> RuleScope<'a> {
         }
     }
 
+    fn is_formal_param(self, name: &str) -> bool {
+        self.formal_params
+            .is_some_and(|params| params.iter().any(|param| param.as_str() == Some(name)))
+    }
+
     fn resolve_match(self, name: &'a str) -> Option<ResolvedMatch<'a>> {
+        if self.is_formal_param(name) {
+            return None;
+        }
         if let Some(local) = self.own_utils.and_then(|map| map.get(name)) {
             return Some(ResolvedMatch {
                 key: ActiveUtil::Local(self.owner, name),
@@ -140,6 +150,37 @@ impl<'a> RuleScope<'a> {
                 own_utils,
                 pack_utils: self.pack_utils,
                 constraints,
+                formal_params: None,
+            },
+        })
+    }
+
+    fn resolve_call(self, name: &'a str, args: &'a Value) -> Option<ResolvedMatch<'a>> {
+        let global = self.pack_utils.get(name)?;
+        let obj = global.as_object()?;
+        let rule = obj.get("rule")?;
+        let params = obj.get("arguments").and_then(Value::as_array)?.as_slice();
+        let given = args.as_object()?;
+        if params.is_empty()
+            || given.len() != params.len()
+            || !given.keys().all(|key| {
+                params
+                    .iter()
+                    .any(|param| param.as_str() == Some(key.as_str()))
+            })
+            || !given.values().all(Value::is_object)
+        {
+            return None;
+        }
+        Some(ResolvedMatch {
+            key: ActiveUtil::Global(name),
+            node: rule,
+            scope: Self {
+                owner: Some(name),
+                own_utils: obj.get("utils").and_then(Value::as_object),
+                pack_utils: self.pack_utils,
+                constraints: obj.get("constraints").and_then(Value::as_object),
+                formal_params: Some(params),
             },
         })
     }
@@ -1114,12 +1155,26 @@ fn extract_rule_groups<'a>(
             groups.extend(extract_rule_groups(sub, scope, seen));
         }
     }
-    if let Some(name) = obj.get("matches").and_then(Value::as_str)
-        && let Some(resolved) = scope.resolve_match(name)
-        && seen.insert(resolved.key)
-    {
-        groups.extend(extract_rule_groups(resolved.node, resolved.scope, seen));
-        seen.remove(&resolved.key);
+    match obj.get("matches") {
+        Some(Value::String(name)) => {
+            if let Some(resolved) = scope.resolve_match(name)
+                && seen.insert(resolved.key)
+            {
+                groups.extend(extract_rule_groups(resolved.node, resolved.scope, seen));
+                seen.remove(&resolved.key);
+            }
+        }
+        Some(Value::Object(calls)) => {
+            for (name, args) in calls {
+                if let Some(resolved) = scope.resolve_call(name, args)
+                    && seen.insert(resolved.key)
+                {
+                    groups.extend(extract_rule_groups(resolved.node, resolved.scope, seen));
+                    seen.remove(&resolved.key);
+                }
+            }
+        }
+        _ => {}
     }
     if let Some(items) = obj.get("all").and_then(Value::as_array) {
         for sub in items {
@@ -1388,3 +1443,7 @@ fn longest_ident_segment(escaped: &str) -> Option<String> {
         .max_by_key(|seg| seg.len())
         .map(str::to_owned)
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/pack_prefilter.rs"]
+mod tests;
