@@ -1568,10 +1568,19 @@ rule:
       field: value
       any:
       - kind: integer
-        not: {regex: ^0+$}
+        not: {regex: ^0(_*0)*$}
       - kind: float
-        not: {regex: '^0*\.0*$|^0+\.?0*([eE][-+]?\d+)?$'}
-      - {kind: unary_operator}
+        not: {regex: '^(0(_*0)*\.0(_*0)*|\.0(_*0)*|0(_*0)*\.?)([eE][-+]?\d(_*\d)*)?$'}
+      - kind: unary_operator
+        all:
+        - has: {field: operator, regex: '^[+-]$'}
+        - has:
+            field: argument
+            any:
+            - kind: integer
+              not: {regex: ^0(_*0)*$}
+            - kind: float
+              not: {regex: '^(0(_*0)*\.0(_*0)*|\.0(_*0)*|0(_*0)*\.?)([eE][-+]?\d(_*\d)*)?$'}
   inside:
     kind: argument_list
     inside:

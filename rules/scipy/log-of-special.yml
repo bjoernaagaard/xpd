@@ -83,3 +83,20 @@ utils:
     all:
       - { kind: identifier, pattern: $NAME_ }
       - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.special$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
+---
+id: log-of-special
+language: python
+severity: warning
+message: scipy.special.factorial($N) overflows to inf above 170, so its log is inf there. At 200 that lost all 16 digits where scipy.special.gammaln($N + 1) lost none. Import gammaln and write gammaln($N + 1).
+rule: { all: [{ pattern: $NP.log($F($N)) }, { not: { has: { stopBy: end, kind: comment } } }] }
+constraints:
+  NP: { regex: '^(np|numpy)$' }
+  F: { all: [{ matches: special-name }, { regex: '^factorial$' }] }
+  N: { not: { any: [{ kind: boolean_operator }, { kind: not_operator }, { kind: comparison_operator }, { kind: conditional_expression }, { kind: lambda }, { kind: binary_operator, has: { field: operator, regex: '^(\||&|\^|<<|>>)$' } }] } }
+fix: gammaln($N + 1)
+metadata: { fix: unsafe }
+utils:
+  special-name:
+    all:
+      - { kind: identifier, pattern: $NAME_ }
+      - inside: { stopBy: end, kind: module, has: { kind: import_from_statement, all: [{ has: { field: module_name, regex: '^scipy\.special$' } }, { has: { kind: dotted_name, pattern: $NAME_ } }] } }
