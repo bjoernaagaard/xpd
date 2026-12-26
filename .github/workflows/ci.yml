@@ -21,6 +21,68 @@ env:
   XPD_CACHE_DIR: ${{ github.workspace }}/.xpd-cache
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      conflicts: ${{ steps.filter.outputs.conflicts }}
+      search: ${{ steps.filter.outputs.search }}
+      deny: ${{ steps.filter.outputs.deny }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            rust:
+              - '**'
+              - '!docs/**'
+              - '!website/**'
+              - '!.agents/**'
+              - '!tools/**'
+              - '!README.md'
+              - '!LICENSE*'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/astral-canary.yml'
+            conflicts:
+              - '**'
+              - '!tests/**'
+              - '!indexes/**'
+              - '!examples/**'
+              - '!docs/**'
+              - '!website/**'
+              - '!.agents/**'
+              - '!tools/**'
+              - '!README.md'
+              - '!LICENSE*'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/astral-canary.yml'
+            search:
+              - '**'
+              - '!tests/**'
+              - '!samples/**'
+              - '!examples/**'
+              - '!.github/scripts/**'
+              - '!docs/**'
+              - '!website/**'
+              - '!.agents/**'
+              - '!tools/**'
+              - '!README.md'
+              - '!LICENSE*'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/astral-canary.yml'
+            deny:
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'deny.toml'
+              - '.github/workflows/ci.yml'
+              - 'crates/**/Cargo.toml'
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -88,6 +150,8 @@ jobs:
         run: uvx zizmor==1.33.1 --no-progress .github/workflows
 
   clippy:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -109,6 +173,8 @@ jobs:
         run: cargo doc --locked --workspace --no-deps
 
   build:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -138,6 +204,8 @@ jobs:
           if-no-files-found: error
 
   test-crates:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -161,6 +229,8 @@ jobs:
         run: cargo test --locked --workspace --exclude xpd --doc
 
   test-xpd:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -188,6 +258,8 @@ jobs:
         run: cargo test --locked -p xpd --doc
 
   test-clones:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -217,7 +289,8 @@ jobs:
         run: cargo nextest run --locked -p xpd --test code_clone_discovery --partition hash:${{ matrix.shard }}/2 --no-fail-fast
 
   self-check:
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.rust == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -242,7 +315,8 @@ jobs:
         run: target/debug/examples/xtask check-rule-admission
 
   check-conflicts:
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.conflicts == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -268,7 +342,8 @@ jobs:
         run: uv run --python 3.13 --no-project --with ty==1.5.0 -- python3 .github/scripts/check_ty_conflicts.py --xpd target/debug/xpd
 
   check-search:
-    needs: [build]
+    needs: [changes, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (github.event_name != 'pull_request' || needs.changes.outputs.search == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -293,6 +368,8 @@ jobs:
         run: target/debug/xpd find --check indexes/questions.json
 
   deny:
+    needs: [changes]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.deny == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -317,7 +394,7 @@ jobs:
 
   required:
     if: always()
-    needs: [lint, clippy, build, test-crates, test-xpd, test-clones, self-check, check-conflicts, check-search, deny]
+    needs: [changes, lint, clippy, build, test-crates, test-xpd, test-clones, self-check, check-conflicts, check-search, deny]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
