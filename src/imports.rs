@@ -6,6 +6,7 @@
 //! of the package. A rule that reports what a file leaves unset reads these modules first.
 
 use std::collections::{HashSet, VecDeque};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -77,7 +78,7 @@ fn from_module<'p>(
 /// and each module it imports unconditionally at module level that is in the same project.
 fn loaded_by(path: &Path, root: &Root) -> Vec<PathBuf> {
     let package = path.parent().unwrap_or(Path::new(""));
-    let top = import_root(package, Path::is_file);
+    let top = import_root(package, is_disk_file_exact);
     let mut loaded: Vec<PathBuf> = (package.ancestors())
         .take_while(|folder| *folder != top)
         .map(|folder| folder.join(INIT))
@@ -460,6 +461,48 @@ fn parts(name: &Node<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Whether `dir` contains an entry whose exact on-disk name is `name`.
+fn dir_has_exact_name(dir: &Path, name: &OsStr) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return true;
+    };
+    entries.flatten().any(|entry| entry.file_name() == name)
+}
+
+/// Parent directory of `path`, using `.` when `path` has no directory prefix.
+fn parent_dir(path: &Path) -> &Path {
+    path.parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+}
+
+/// Checks that `path`'s file name (and parent package folder for `__init__.py`) matches exact
+/// directory entries reported by `dir_contains`.
+pub(crate) fn exact_leaf_entry(
+    path: &Path,
+    mut dir_contains: impl FnMut(&Path, &OsStr) -> bool,
+) -> bool {
+    let Some(file_name) = path.file_name() else {
+        return true;
+    };
+    let parent = parent_dir(path);
+    if !dir_contains(parent, file_name) {
+        return false;
+    }
+    if file_name == OsStr::new(INIT)
+        && let Some(pkg_name) = parent.file_name()
+    {
+        return dir_contains(parent_dir(parent), pkg_name);
+    }
+    true
+}
+
+/// Whether `path` is a regular file on disk whose file name (and parent package folder for
+/// `__init__.py`) matches the exact on-disk entry case.
+pub(crate) fn is_disk_file_exact(path: &Path) -> bool {
+    path.is_file() && exact_leaf_entry(path, dir_has_exact_name)
+}
+
 /// The files that importing the module `parts` from the folder `base` runs: the `__init__.py`
 /// of each package on the way, and the module itself. Empty for a module that is not below
 /// `base`, such as one of the standard library.
@@ -467,14 +510,25 @@ fn module_files(base: &Path, parts: &[String]) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut folder = base.to_path_buf();
     for (nth, part) in parts.iter().enumerate() {
-        let file = folder.join(format!("{part}.py"));
-        folder.push(part);
-        let init = folder.join(INIT);
-        if init.is_file() {
+        let file_name = format!("{part}.py");
+        let file = folder.join(&file_name);
+        let sub = folder.join(part);
+        let init = sub.join(INIT);
+        if init.is_file()
+            && dir_has_exact_name(&folder, OsStr::new(part))
+            && dir_has_exact_name(&sub, OsStr::new(INIT))
+        {
             files.push(init);
-        } else if nth + 1 == parts.len() && file.is_file() {
+            folder = sub;
+        } else if nth + 1 == parts.len()
+            && file.is_file()
+            && dir_has_exact_name(&folder, OsStr::new(&file_name))
+        {
             files.push(file);
-        } else if !folder.is_dir() {
+            break;
+        } else if sub.is_dir() && dir_has_exact_name(&folder, OsStr::new(part)) {
+            folder = sub;
+        } else {
             break;
         }
     }
@@ -483,9 +537,14 @@ fn module_files(base: &Path, parts: &[String]) -> Vec<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::path::Path;
 
-    use super::{ImportScope, imported_with};
+    use tempfile::TempDir;
+
+    use super::{ImportScope, imported_with, is_disk_file_exact};
+    use crate::repo_tree::Tree;
+    use crate::repo_tree::gix_source::Listing;
     use crate::syntax;
 
     fn scopes_for(source: &str) -> Vec<(String, ImportScope)> {
@@ -575,5 +634,75 @@ mod tests {
                 "{label}"
             );
         }
+    }
+
+    #[test]
+    fn case_mismatched_symbol_resolves_to_package_init_not_lowercase_module() {
+        let dir = TempDir::new().expect("create temp dir");
+        let files = [
+            ("pkg/__init__.py", ""),
+            ("pkg/delta/__init__.py", "from pkg.delta.d import D\n"),
+            (
+                "pkg/delta/d.py",
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    from pkg.epsilon import E\n",
+            ),
+            ("pkg/epsilon/__init__.py", "from pkg.epsilon.e import E\n"),
+            ("pkg/epsilon/e.py", "from pkg.delta import D\n"),
+            (
+                "pkg/util.py",
+                "def make_z() -> object:\n    from pkg.zeta import Z\n    return Z\n",
+            ),
+            ("pkg/zeta/__init__.py", "from pkg.zeta.z import Z\n"),
+            ("pkg/zeta/z.py", "from pkg.util import make_z\n"),
+        ];
+        for (rel, content) in files {
+            let path = dir.path().join(rel);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).expect("create parent dirs");
+            }
+            fs::write(path, content).expect("write fixture file");
+        }
+        let root = fs::canonicalize(dir.path()).expect("canonicalize tempdir");
+        let listing = Listing::of(
+            std::slice::from_ref(&root),
+            Tree {
+                top: Some(&root),
+                shown_from: None,
+            },
+            Some(&root),
+            "HEAD",
+        )
+        .expect("build disk listing");
+
+        assert!(!listing.exists(&root.join("pkg/epsilon/E.py")));
+        assert!(listing.exists(&root.join("pkg/epsilon/e.py")));
+        assert!(!listing.exists(&root.join("pkg/Epsilon/__init__.py")));
+        assert!(!is_disk_file_exact(&root.join("pkg/epsilon/E.py")));
+        assert!(is_disk_file_exact(&root.join("pkg/epsilon/e.py")));
+
+        let delta_path = root.join("pkg/delta/d.py");
+        let delta_src = fs::read_to_string(&delta_path).expect("read delta/d.py");
+        let delta_imports = imported_with(&delta_path, &syntax::parse(&delta_src), |candidate| {
+            listing.exists(candidate)
+        });
+        assert_eq!(delta_imports.len(), 1);
+        assert_eq!(
+            delta_imports[0].module,
+            root.join("pkg/epsilon/__init__.py")
+        );
+        assert_eq!(delta_imports[0].name.as_deref(), Some("E"));
+        assert_eq!(delta_imports[0].line, 4);
+        assert_eq!(delta_imports[0].scope, ImportScope::TypeChecking);
+
+        let util_path = root.join("pkg/util.py");
+        let util_src = fs::read_to_string(&util_path).expect("read util.py");
+        let util_imports = imported_with(&util_path, &syntax::parse(&util_src), |candidate| {
+            listing.exists(candidate)
+        });
+        assert_eq!(util_imports.len(), 1);
+        assert_eq!(util_imports[0].module, root.join("pkg/zeta/__init__.py"));
+        assert_eq!(util_imports[0].name.as_deref(), Some("Z"));
+        assert_eq!(util_imports[0].line, 2);
+        assert_eq!(util_imports[0].scope, ImportScope::Deferred);
     }
 }

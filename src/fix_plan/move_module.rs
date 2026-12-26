@@ -361,8 +361,9 @@ pub(crate) fn resolve_from_target(
     module_node: &Node<'_>,
 ) -> Option<String> {
     if let Some(statement) = module_node.parent()
-        && let Some(target) = imports::resolve_from_module(file, &statement, &Path::is_file)
-        && let Some(name) = imports::module_name(&target, Path::is_file)
+        && let Some(target) =
+            imports::resolve_from_module(file, &statement, &imports::is_disk_file_exact)
+        && let Some(name) = imports::module_name(&target, imports::is_disk_file_exact)
         && module_node.kind() == "relative_import"
     {
         return Some(name);

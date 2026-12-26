@@ -6,10 +6,11 @@
 //! without what `.ignore` files leave out, sorted and without repeats. A path that names a file
 //! is kept as it is, as the walk keeps a file it is given.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Mutex, RwLock};
 
 use rayon::prelude::*;
 
@@ -23,10 +24,14 @@ pub(crate) struct Listing {
     origin: Origin,
 }
 
+type DirEntriesCache = RwLock<HashMap<PathBuf, Option<HashSet<OsString>>>>;
+
 #[derive(Debug)]
 enum Origin {
     Disk {
         top: Option<PathBuf>,
+        roots: Vec<PathBuf>,
+        dir_entries: DirEntriesCache,
     },
     /// The files of a commit, each stored by its path in the copy of the commit.
     Commit {
@@ -55,6 +60,8 @@ impl Listing {
         Ok(Self {
             origin: Origin::Disk {
                 top: top.map(Path::to_path_buf),
+                roots: collect_disk_roots(paths, tree, top),
+                dir_entries: RwLock::new(HashMap::new()),
             },
         })
     }
@@ -98,10 +105,13 @@ impl Listing {
         }
     }
 
-    /// Whether a regular file exists at `path` in the surveyed tree or commit.
+    /// Whether a regular file exists at `path` in the surveyed tree or commit, matching on-disk
+    /// directory entries case-sensitively so case-insensitive filesystems do not alias names.
     pub(crate) fn exists(&self, path: &Path) -> bool {
         match &self.origin {
-            Origin::Disk { .. } => path.is_file(),
+            Origin::Disk {
+                roots, dir_entries, ..
+            } => disk_file_exists_exact(path, roots, dir_entries),
             Origin::Commit {
                 source,
                 commit,
@@ -126,8 +136,8 @@ impl Listing {
     pub(crate) fn repo_texts(&self, wanted: impl Fn(&Path) -> bool) -> Vec<(String, String)> {
         const LARGEST: usize = 2 * 1024 * 1024;
         match &self.origin {
-            Origin::Disk { top: None } => Vec::new(),
-            Origin::Disk { top: Some(top) } => (walked_repo_files(top).into_iter())
+            Origin::Disk { top: None, .. } => Vec::new(),
+            Origin::Disk { top: Some(top), .. } => (walked_repo_files(top).into_iter())
                 .filter(|path| wanted(path))
                 .collect::<Vec<_>>()
                 .into_par_iter()
@@ -150,13 +160,98 @@ impl Listing {
     /// Reads a UTF-8 file at `rel_path` below the repository top, from disk or the surveyed commit.
     pub(crate) fn repo_file(&self, rel_path: &str) -> Option<String> {
         match &self.origin {
-            Origin::Disk { top } => {
+            Origin::Disk { top, .. } => {
                 let root = top.as_deref().unwrap_or_else(|| Path::new("."));
                 fs::read_to_string(root.join(rel_path)).ok()
             }
             Origin::Commit { source, commit, .. } => source.read_file_at(commit, rel_path),
         }
     }
+}
+
+fn collect_disk_roots(paths: &[PathBuf], tree: Tree<'_>, top: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    for candidate in [top, tree.top, tree.shown_from]
+        .into_iter()
+        .flatten()
+        .chain(paths.iter().map(PathBuf::as_path))
+    {
+        let dir = if candidate.is_dir() {
+            candidate
+        } else if let Some(parent) = candidate.parent() {
+            parent
+        } else {
+            continue;
+        };
+        if !dir.as_os_str().is_empty() && !roots.iter().any(|existing| existing == dir) {
+            roots.push(dir.to_path_buf());
+        }
+        if let Ok(canon) = fs::canonicalize(dir)
+            && !roots.contains(&canon)
+        {
+            roots.push(canon);
+        }
+    }
+    roots
+}
+
+fn disk_file_exists_exact(path: &Path, roots: &[PathBuf], dir_entries: &DirEntriesCache) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    if let Some((base, rel)) = roots
+        .iter()
+        .filter_map(|root| {
+            path.strip_prefix(root)
+                .ok()
+                .map(|rel| (root.as_path(), rel))
+        })
+        .max_by_key(|(root, _)| root.components().count())
+    {
+        return exact_relative_components(base, rel, dir_entries);
+    }
+    crate::imports::exact_leaf_entry(path, |dir, name| dir_contains_exact(dir, name, dir_entries))
+}
+
+fn exact_relative_components(base: &Path, rel: &Path, dir_entries: &DirEntriesCache) -> bool {
+    let mut dir = base.to_path_buf();
+    for component in rel.components() {
+        match component {
+            Component::CurDir => {}
+            Component::Normal(name) => {
+                if !dir_contains_exact(&dir, name, dir_entries) {
+                    return false;
+                }
+                dir.push(name);
+            }
+            Component::ParentDir => {
+                if !dir.pop() {
+                    return false;
+                }
+            }
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    true
+}
+
+fn dir_contains_exact(dir: &Path, name: &OsStr, dir_entries: &DirEntriesCache) -> bool {
+    if let Ok(guard) = dir_entries.read()
+        && let Some(cached) = guard.get(dir)
+    {
+        return cached.as_ref().is_none_or(|names| names.contains(name));
+    }
+    let loaded = fs::read_dir(dir).ok().map(|entries| {
+        entries
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect::<HashSet<OsString>>()
+    });
+    let present = loaded.as_ref().is_none_or(|names| names.contains(name));
+    if let Ok(mut guard) = dir_entries.write() {
+        guard.entry(dir.to_path_buf()).or_insert(loaded);
+    }
+    present
 }
 
 pub(crate) use commit::GixSource;
