@@ -24,9 +24,6 @@ pub trait Recheck {
     /// The findings in the file `path` with the content `text`. A checker of whole projects also
     /// returns the findings that this text causes in the file through other files.
     fn findings(&self, path: &Path, text: &str) -> Vec<Finding>;
-
-    /// `text` after the fixes of `rule`, or `None` when they leave it as it is.
-    fn refix(&self, path: &Path, text: &str, rule: &str) -> Option<String>;
 }
 
 /// Why a fix is wrong.
@@ -34,12 +31,11 @@ pub trait Recheck {
 pub enum Rejection {
     /// The new text does not parse.
     Syntax { path: PathBuf, error: String },
-    /// The diagnostic that the fix is for is still there.
+    /// The diagnostic that the fix is for is still there, or another one of its rule replaced it.
+    /// The fix can then apply again without an end.
     NotCleared { path: PathBuf, rule: String },
     /// The file has more findings of `rule` than before.
     Introduced { path: PathBuf, rule: String },
-    /// The same fix changes the text again.
-    NotIdempotent { path: PathBuf, rule: String },
 }
 
 impl fmt::Display for Rejection {
@@ -53,9 +49,6 @@ impl fmt::Display for Rejection {
             }
             Self::Introduced { path, rule } => {
                 write!(formatter, "{} has a new {rule}", path.display())
-            }
-            Self::NotIdempotent { path, rule } => {
-                write!(formatter, "{rule} fixes {} again", path.display())
             }
         }
     }
@@ -87,69 +80,91 @@ impl<'r> Verifier<'r> {
         Self { recheck }
     }
 
-    /// Checks the fix of `origin`, which turns each `before` into its `after`. The first file is
-    /// the one that holds `origin`. A file without an `after` is deleted, so nothing in it counts.
+    /// What is wrong with the fix of `origin`, which turns each `before` into its `after`. The first
+    /// file is the one that holds `origin`. A file without an `after` is deleted, so nothing in it
+    /// counts.
     ///
-    /// A new finding rejects the fix when it is at least as severe as `origin`.
+    /// A new finding rejects the fix when it is at least as severe as `origin`. A fix that passes
+    /// leaves fewer findings of its own rule, so it cannot apply again and again.
     pub fn verify(
         &self,
         origin: &Finding,
         files: &[(&Path, &str, Option<&str>)],
-    ) -> Result<(), Rejection> {
+    ) -> Vec<Rejection> {
+        let mut rejections = Vec::new();
         for (index, &(path, before, after)) in files.iter().enumerate() {
             let Some(after) = after else { continue };
-            check_syntax(path, before, after)?;
-            let now = self.recheck.findings(path, after);
-            if index == 0 {
-                let place = moved(&origin.range, before, after);
-                let stays = now
-                    .iter()
-                    .any(|finding| finding.rule == origin.rule && finding.range == place);
-                if stays {
-                    return Err(Rejection::NotCleared {
-                        path: path.to_owned(),
-                        rule: origin.rule.clone(),
-                    });
-                }
+            if let Some(rejection) = check_syntax(path, before, after) {
+                rejections.push(rejection);
+                continue;
             }
-            let mut counts: BTreeMap<&str, isize> = BTreeMap::new();
             let earlier = self.recheck.findings(path, before);
+            let now = self.recheck.findings(path, after);
+            let mut counts: BTreeMap<&str, (isize, Severity)> = BTreeMap::new();
             for finding in &earlier {
-                *counts.entry(&finding.rule).or_default() -= 1;
+                let entry = counts.entry(&finding.rule).or_insert((0, Severity::Off));
+                entry.0 -= 1;
             }
             for finding in &now {
-                let count = counts.entry(&finding.rule).or_default();
-                *count += 1;
-                if *count > 0 && finding.severity >= origin.severity {
-                    return Err(Rejection::Introduced {
-                        path: path.to_owned(),
-                        rule: finding.rule.clone(),
-                    });
-                }
+                let entry = counts.entry(&finding.rule).or_insert((0, Severity::Off));
+                entry.0 += 1;
+                entry.1 = entry.1.max(finding.severity);
             }
-            if self.recheck.refix(path, after, &origin.rule).is_some() {
-                return Err(Rejection::NotIdempotent {
+            let own = counts.get(origin.rule.as_str()).map_or(0, |count| count.0);
+            if index == 0 && own <= 0 && (own == 0 || stays(origin, &earlier, &now, before, after))
+            {
+                rejections.push(Rejection::NotCleared {
                     path: path.to_owned(),
                     rule: origin.rule.clone(),
                 });
             }
+            let introduced = (counts.iter())
+                .filter(|(_, (more, severity))| *more > 0 && *severity >= origin.severity);
+            rejections.extend(introduced.map(|(rule, _)| Rejection::Introduced {
+                path: path.to_owned(),
+                rule: (*rule).to_owned(),
+            }));
         }
-        Ok(())
+        rejections
     }
 }
 
+/// Whether `origin` is among the findings `now`. When the fix removes one of two equal lines, the
+/// texts do not show which one, so a finding with the same text that is gone counts as `origin`.
+fn stays(
+    origin: &Finding,
+    earlier: &[Finding],
+    now: &[Finding],
+    before: &str,
+    after: &str,
+) -> bool {
+    let still = |finding: &Finding| {
+        let place = moved(&finding.range, before, after);
+        (now.iter()).any(|other| other.rule == origin.rule && other.range == place)
+    };
+    let twin_is_gone = || {
+        earlier.iter().any(|other| {
+            other.rule == origin.rule
+                && other.range != origin.range
+                && before[other.range.clone()] == before[origin.range.clone()]
+                && !still(other)
+        })
+    };
+    still(origin) && !twin_is_gone()
+}
+
 /// A Python file must parse after a fix. One that did not parse before may stay that way.
-fn check_syntax(path: &Path, before: &str, after: &str) -> Result<(), Rejection> {
+fn check_syntax(path: &Path, before: &str, after: &str) -> Option<Rejection> {
     let is_python = path.extension().is_some_and(|extension| {
         ["py", "pyi", "ipynb"]
             .iter()
             .any(|known| extension == *known)
     });
     if !is_python || parses_python_cells(after) || !parses_python_cells(before) {
-        return Ok(());
+        return None;
     }
     let error = parse_python(after).err().unwrap_or_default();
-    Err(Rejection::Syntax {
+    Some(Rejection::Syntax {
         path: path.to_owned(),
         error,
     })
@@ -159,7 +174,7 @@ fn check_syntax(path: &Path, before: &str, after: &str) -> Result<(), Rejection>
 mod tests {
     use super::*;
 
-    /// Reports each `bad`, each `worse` and each `note`, and can turn `loop` into `loop loop`.
+    /// Reports each `bad`, each `worse` and each `note`.
     struct Words;
 
     impl Recheck for Words {
@@ -179,14 +194,9 @@ mod tests {
                 })
                 .collect()
         }
-
-        fn refix(&self, _: &Path, text: &str, _: &str) -> Option<String> {
-            text.contains("loop")
-                .then(|| text.replace("loop", "loop loop"))
-        }
     }
 
-    fn verify(before: &str, after: &str) -> Result<(), Rejection> {
+    fn verify(before: &str, after: &str) -> Vec<Rejection> {
         let origin = (Words.findings(Path::new("a.py"), before))
             .into_iter()
             .find(|finding| finding.rule == "bad")
@@ -197,42 +207,50 @@ mod tests {
 
     #[test]
     fn a_fix_that_clears_its_finding_passes() {
-        assert_eq!(verify("x = bad\n", "x = good\n"), Ok(()));
-        assert_eq!(verify("x = bad, bad\n", "x = good, bad\n"), Ok(()));
-        assert_eq!(verify("x = bad\n", "x = note\n"), Ok(()));
-        assert_eq!(verify("%ls\nx = bad\n", "%ls\nx = good\n"), Ok(()));
-        assert_eq!(verify("x = = bad\n", "x = = good\n"), Ok(()));
+        for (before, after) in [
+            ("x = bad\n", "x = good\n"),
+            ("x = bad, bad\n", "x = good, bad\n"),
+            ("x = bad\n", "x = note\n"),
+            ("%ls\nx = bad\n", "%ls\nx = good\n"),
+            ("x = = bad\n", "x = = good\n"),
+            ("x = bad\nx = bad\n", "x = bad\n"),
+        ] {
+            assert_eq!(verify(before, after), [], "{before:?} -> {after:?}");
+        }
     }
 
     #[test]
     fn each_kind_of_wrong_fix_is_rejected() {
         let path = || PathBuf::from("a.py");
+        let not_cleared = || Rejection::NotCleared {
+            path: path(),
+            rule: "bad".to_owned(),
+        };
+        let introduced = |rule: &str| Rejection::Introduced {
+            path: path(),
+            rule: rule.to_owned(),
+        };
         assert!(matches!(
-            verify("x = bad\n", "x = = good\n"),
-            Err(Rejection::Syntax { .. })
+            verify("x = bad\n", "x = = good\n")[..],
+            [Rejection::Syntax { .. }]
         ));
-        assert_eq!(
-            verify("x = bad\n", "y = 1\nx = bad\n"),
-            Err(Rejection::NotCleared {
-                path: path(),
-                rule: "bad".to_owned()
-            })
-        );
-        for rule in ["bad", "worse"] {
+        for (before, after) in [
+            ("x = bad\n", "y = 1\nx = bad\n"),
+            ("x = bad, 1\n", "x = 1, bad\n"),
+        ] {
             assert_eq!(
-                verify("x = bad, 1\n", &format!("x = 12, {rule}, {rule}\n")),
-                Err(Rejection::Introduced {
-                    path: path(),
-                    rule: rule.to_owned()
-                })
+                verify(before, after),
+                [not_cleared()],
+                "{before:?} -> {after:?}"
             );
         }
         assert_eq!(
-            verify("x = bad\n", "x = loop\n"),
-            Err(Rejection::NotIdempotent {
-                path: path(),
-                rule: "bad".to_owned()
-            })
+            verify("x = bad\n", "x = 12, bad, bad\n"),
+            [introduced("bad")]
+        );
+        assert_eq!(
+            verify("x = bad\n", "x = worse, bad\n"),
+            [not_cleared(), introduced("worse")]
         );
     }
 
@@ -245,10 +263,10 @@ mod tests {
         ];
         let verify = |files: &[_]| Verifier::new(&Words).verify(origin, files);
         assert!(matches!(
-            verify(&files),
-            Err(Rejection::Introduced { path, .. }) if path == Path::new("b.py")
+            &verify(&files)[..],
+            [Rejection::Introduced { path, .. }] if path == Path::new("b.py")
         ));
         files[1].2 = None;
-        assert_eq!(verify(&files), Ok(()));
+        assert_eq!(verify(&files), []);
     }
 }

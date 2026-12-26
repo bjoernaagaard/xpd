@@ -1398,6 +1398,8 @@ enum PythonHint {
 pub(crate) enum ReportMode {
     /// Compute autofixes, syntax validation, labels, and package-check calls.
     Full,
+    /// Compute every finding of [`Self::Full`], but no fixes, plans, or package-check calls.
+    AllFindings,
     /// Compute only issue IDs, positions, severities, and messages for ledger surveys.
     FindingsOnly,
 }
@@ -1730,13 +1732,13 @@ fn analyze_parsed(
     }
     cross_file |= facts.cross_files();
     let mut optimize_deferred = false;
-    if mode == ReportMode::Full {
+    if mode != ReportMode::FindingsOnly {
         optimize_deferred =
             append_rust_analyzer_findings(file, parsed, catalog, settings, edits, &mut found);
-        if matches!(edits, Edits::Report) {
-            parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
-            ensure_fallback_plans(language, &mut found);
-        }
+    }
+    if mode == ReportMode::Full && matches!(edits, Edits::Report) {
+        parsed.validate(found.iter_mut().map(|finding| &mut finding.fix));
+        ensure_fallback_plans(language, &mut found);
     }
     Linted {
         found,
