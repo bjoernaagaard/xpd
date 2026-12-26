@@ -1,0 +1,23 @@
+id: stats-module-attr
+language: python
+rule:
+  any:
+    - has: { field: object, regex: '^scipy\.stats$' }
+    - all:
+        - has: { field: object, pattern: $S.stats }
+        - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $S } }] } } }
+    - all:
+        - has: { field: object, pattern: $M }
+        - inside:
+            stopBy: end
+            kind: module
+            has:
+              any:
+                - kind: import_statement
+                  has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.stats$' } }, { has: { field: alias, pattern: $M } }] }
+                - kind: import_from_statement
+                  all:
+                    - has: { field: module_name, regex: '^scipy$' }
+                    - any:
+                        - has: { kind: dotted_name, pattern: $M, regex: '^stats$' }
+                        - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^stats$' } }, { has: { field: alias, pattern: $M } }] }
