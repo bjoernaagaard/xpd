@@ -11,4 +11,4 @@ Use a Polars expression to compute a reduction over rows. A column sum ran 1,279
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to replace `sum` over `df.iter_rows()` with a Polars column sum (`df.to_series(i).sum()` or `df["col"].sum()`), or rewrite other row reductions as expressions by hand.

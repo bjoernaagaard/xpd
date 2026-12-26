@@ -982,14 +982,21 @@ rule:
               all:
               - has:
                   field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|collect_async|explain|show_graph)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|collect_async|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all|collect_all_async)$
   - not:
       matches: polars-compatibility-guard
 fix: engine="streaming"
@@ -998,149 +1005,6 @@ metadata:
   holds:
     R:
       matches: polars-lazyframe
-  fix: unsafe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for streaming on this call. Pass engine="streaming" to request streaming or engine="in-memory" to request in-memory execution.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        regex: ^(streaming)$
-    - has:
-        field: value
-        kind: 'false'
-    - inside:
-        kind: argument_list
-        all:
-        - not:
-            has:
-              kind: keyword_argument
-              has:
-                field: name
-                regex: ^(engine)$
-        - inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|collect_async|explain|show_graph)$
-  - not:
-      matches: polars-compatibility-guard
-fix: engine="in-memory"
-metadata:
-  since: '2.0'
-  holds:
-    R:
-      matches: polars-lazyframe
-  fix: unsafe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for streaming on this call. Pass engine="streaming" to request streaming or engine="in-memory" to request in-memory execution.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        regex: ^(streaming)$
-    - any:
-      - not:
-          has:
-            field: value
-            any:
-            - kind: 'true'
-            - kind: 'false'
-      - inside:
-          kind: argument_list
-          has:
-            kind: keyword_argument
-            has:
-              field: name
-              regex: ^(engine)$
-    - inside:
-        kind: argument_list
-        inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|collect_async|explain|show_graph)$
-  - not:
-      matches: polars-compatibility-guard
-metadata:
-  fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [streaming]
-    slots:
-      - name: engine
-        kwarg: engine
-        default: '"streaming"'
-  since: '2.0'
-  holds:
-    R:
-      matches: polars-lazyframe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for streaming on this call. Pass engine="streaming" to request streaming or engine="in-memory" to request in-memory execution.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        regex: ^(streaming)$
-    - has:
-        field: value
-        kind: 'true'
-    - inside:
-        kind: argument_list
-        all:
-        - not:
-            has:
-              kind: keyword_argument
-              has:
-                field: name
-                regex: ^(engine)$
-        - inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all|collect_all_async)$
-  - not:
-      matches: polars-compatibility-guard
-fix: engine="streaming"
-metadata:
-  since: '2.0'
-  holds:
     F:
       matches: polars-member-any
   fix: unsafe
@@ -1173,18 +1037,29 @@ rule:
               all:
               - has:
                   field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all|collect_all_async)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|collect_async|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all|collect_all_async)$
   - not:
       matches: polars-compatibility-guard
 fix: engine="in-memory"
 metadata:
   since: '2.0'
   holds:
+    R:
+      matches: polars-lazyframe
     F:
       matches: polars-member-any
   fix: unsafe
@@ -1221,12 +1096,21 @@ rule:
               all:
               - has:
                   field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all|collect_all_async)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|collect_async|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all|collect_all_async)$
   - not:
       matches: polars-compatibility-guard
 metadata:
@@ -1239,6 +1123,8 @@ metadata:
         default: '"streaming"'
   since: '2.0'
   holds:
+    R:
+      matches: polars-lazyframe
     F:
       matches: polars-member-any
 ---
@@ -2196,14 +2082,21 @@ rule:
               all:
               - has:
                   field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|explain|show_graph)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all)$
   - not:
       matches: polars-compatibility-guard
 fix: optimizations=pl.QueryOptFlags($KEY=$V)
@@ -2212,194 +2105,6 @@ metadata:
   holds:
     R:
       matches: polars-lazyframe
-  fix: unsafe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for $KEY on this call. Pass optimizations=pl.QueryOptFlags(...)
-  to configure query optimization.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        all:
-        - pattern: $KEY
-        - regex: ^(no_optimization)$
-    - has:
-        field: value
-        kind: 'true'
-    - not:
-        follows:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - not:
-        precedes:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - inside:
-        kind: argument_list
-        all:
-        - not:
-            has:
-              kind: keyword_argument
-              has:
-                field: name
-                regex: ^(optimizations)$
-        - inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|explain|show_graph)$
-  - not:
-      matches: polars-compatibility-guard
-fix: optimizations=pl.QueryOptFlags.none()
-metadata:
-  since: '2.0'
-  holds:
-    R:
-      matches: polars-lazyframe
-  fix: unsafe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for $KEY on this call. Pass optimizations=pl.QueryOptFlags(...)
-  to configure query optimization.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        all:
-        - pattern: $KEY
-        - regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - any:
-      - follows:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-      - precedes:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-      - inside:
-          kind: argument_list
-          has:
-            kind: keyword_argument
-            has:
-              field: name
-              regex: ^(optimizations)$
-      - all:
-        - has:
-            field: name
-            regex: ^(no_optimization)$
-        - not:
-            has:
-              field: value
-              kind: 'true'
-    - inside:
-        kind: argument_list
-        inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  kind: attribute
-                  all:
-                  - has:
-                      field: object
-                      pattern: $R
-                  - has:
-                      field: attribute
-                      regex: ^(collect|explain|show_graph)$
-  - not:
-      matches: polars-compatibility-guard
-metadata:
-  fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [no_optimization, type_coercion, predicate_pushdown, projection_pushdown, simplify_expression, slice_pushdown, comm_subplan_elim, comm_subexpr_elim, cluster_with_columns, collapse_joins, _eager, _type_check, _check_order]
-    slots:
-      - name: optimizations
-        kwarg: optimizations
-        default: "pl.QueryOptFlags()"
-  since: '2.0'
-  holds:
-    R:
-      matches: polars-lazyframe
----
-id: polars-removed-parameter
-language: python
-severity: error
-message: Polars 2.1.0 raises ArgumentRemovedError for $KEY on this call. Pass optimizations=pl.QueryOptFlags(...)
-  to configure query optimization.
-rule:
-  all:
-  - kind: keyword_argument
-    all:
-    - has:
-        field: name
-        all:
-        - pattern: $KEY
-        - regex: ^(type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - has:
-        field: value
-        pattern: $V
-    - not:
-        follows:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - not:
-        precedes:
-          kind: keyword_argument
-          has:
-            field: name
-            regex: ^(no_optimization|type_coercion|predicate_pushdown|projection_pushdown|simplify_expression|slice_pushdown|comm_subplan_elim|comm_subexpr_elim|cluster_with_columns|collapse_joins|_eager|_type_check|_check_order)$
-    - inside:
-        kind: argument_list
-        all:
-        - not:
-            has:
-              kind: keyword_argument
-              has:
-                field: name
-                regex: ^(optimizations)$
-        - inside:
-              kind: call
-              all:
-              - has:
-                  field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all)$
-  - not:
-      matches: polars-compatibility-guard
-fix: optimizations=pl.QueryOptFlags($KEY=$V)
-metadata:
-  since: '2.0'
-  holds:
     F:
       matches: polars-member-any
   fix: unsafe
@@ -2447,18 +2152,29 @@ rule:
               all:
               - has:
                   field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all)$
   - not:
       matches: polars-compatibility-guard
 fix: optimizations=pl.QueryOptFlags.none()
 metadata:
   since: '2.0'
   holds:
+    R:
+      matches: polars-lazyframe
     F:
       matches: polars-member-any
   fix: unsafe
@@ -2510,12 +2226,21 @@ rule:
               all:
               - has:
                   field: function
-                  all:
-                  - pattern: $F
-                  - matches:
-                      polars-member:
-                        MEMBER:
-                          regex: ^(collect_all)$
+                  any:
+                  - kind: attribute
+                    all:
+                    - has:
+                        field: attribute
+                        regex: ^(collect|explain|show_graph)$
+                    - has:
+                        field: object
+                        pattern: $R
+                  - all:
+                    - pattern: $F
+                    - matches:
+                        polars-member:
+                          MEMBER:
+                            regex: ^(collect_all)$
   - not:
       matches: polars-compatibility-guard
 metadata:
@@ -2528,6 +2253,8 @@ metadata:
         default: "pl.QueryOptFlags()"
   since: '2.0'
   holds:
+    R:
+      matches: polars-lazyframe
     F:
       matches: polars-member-any
 ---

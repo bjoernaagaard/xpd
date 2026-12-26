@@ -11,4 +11,4 @@ Three collect calls produced the same three frames as collect_all in the probe.
 
 ## How to fix it
 
-Edit the code using the replacement in the example.
+Use `xpd check --fix --unsafe-fixes` to rewrite simple `for` loops and list comprehensions into `pl.collect_all`, or edit more complex loops by hand.
