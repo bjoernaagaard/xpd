@@ -233,7 +233,11 @@ pub(super) fn full_stmt_removal_range(source: &str, stmt: &Node<'_>) -> Option<R
         return None;
     }
     let line_end = line_end_after(stmt, source)?;
-    let end = if source.as_bytes().get(line_end) == Some(&b'\n') {
+    let end = if source.as_bytes().get(line_end) == Some(&b'\r')
+        && source.as_bytes().get(line_end + 1) == Some(&b'\n')
+    {
+        line_end + 2
+    } else if source.as_bytes().get(line_end) == Some(&b'\n') {
         line_end + 1
     } else {
         line_end
@@ -443,24 +447,6 @@ pub(super) fn single_body_stmt<'t>(body: &Node<'t>) -> Option<Node<'t>> {
         return None;
     }
     Some(first)
-}
-
-/// Returns the byte range covering the entire line(s) of `stmt`, including any trailing newline.
-pub(super) fn stmt_line_range(stmt: &Node<'_>, source: &str) -> Range<usize> {
-    let start = source[..stmt.range().start]
-        .rfind('\n')
-        .map_or(0, |pos| pos + 1);
-    let mut end = stmt.range().end;
-    if let Some(rest) = source.get(end..) {
-        let line_tail = rest.split('\n').next().unwrap_or("");
-        if line_tail.trim().is_empty() || line_tail.trim_start().starts_with('#') {
-            end += line_tail.len();
-            if source.as_bytes().get(end) == Some(&b'\n') {
-                end += 1;
-            }
-        }
-    }
-    start..end
 }
 
 /// Returns the end byte offset of `node`'s line when trailing text is blank or a comment.
@@ -913,4 +899,200 @@ pub(super) fn rename_import_alias(
         }
     }
     validate_edits(edits)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::syntax::parse;
+
+    fn apply_edits(source: &str, edits: Vec<Replacement>) -> String {
+        let sorted = validate_edits(edits).expect("valid non-overlapping edits");
+        let refs: Vec<&Replacement> = sorted.iter().collect();
+        crate::text_edit::splice(source, &refs)
+    }
+
+    fn find_stmt_by_text<'t>(root: &'t crate::syntax::Root, text: &str) -> Node<'t> {
+        root.root()
+            .dfs()
+            .find(|n| {
+                matches!(n.kind().as_ref(), "expression_statement" | "for_statement")
+                    && n.text() == text
+            })
+            .unwrap_or_else(|| panic!("statement not found: {text}"))
+    }
+
+    #[test]
+    fn full_stmt_removal_range_handles_own_line_and_rejects_same_line_neighbors() {
+        let own_line = "def f():\n    a = 1  # keep\n    b = 2\n";
+        let root = parse(own_line);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        let range = full_stmt_removal_range(own_line, &stmt).expect("own line removable");
+        let mut after = own_line.to_owned();
+        after.replace_range(range, "");
+        assert_eq!(after, "def f():\n    b = 2\n");
+
+        let crlf = "def f():\r\n    a = 1\r\n    b = 2\r\n";
+        let root = parse(crlf);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        let range = full_stmt_removal_range(crlf, &stmt).expect("crlf line removable");
+        let mut after = crlf.to_owned();
+        after.replace_range(range, "");
+        assert_eq!(after, "def f():\r\n    b = 2\r\n");
+
+        let before_neighbor =
+            "def f():\n    total += 1; rng = np.random.default_rng()\n    return rng\n";
+        let root = parse(before_neighbor);
+        let stmt = find_stmt_by_text(&root, "rng = np.random.default_rng()");
+        assert_eq!(full_stmt_removal_range(before_neighbor, &stmt), None);
+
+        let after_neighbor =
+            "def f():\n    rng = np.random.default_rng(); total += 1\n    return rng\n";
+        let root = parse(after_neighbor);
+        let stmt = find_stmt_by_text(&root, "rng = np.random.default_rng()");
+        assert_eq!(full_stmt_removal_range(after_neighbor, &stmt), None);
+
+        let trailing_semi = "def f():\n    a = 1;\n    b = 2\n";
+        let root = parse(trailing_semi);
+        let stmt = find_stmt_by_text(&root, "a = 1");
+        assert_eq!(full_stmt_removal_range(trailing_semi, &stmt), None);
+
+        let multiline_before = "def f():\n    x = 1; a = (\n        2\n    )\n    return a\n";
+        let root = parse(multiline_before);
+        let stmt = find_stmt_by_text(&root, "a = (\n        2\n    )");
+        assert_eq!(full_stmt_removal_range(multiline_before, &stmt), None);
+
+        let multiline_after = "def f():\n    a = (\n        2\n    ); y = 3\n    return a\n";
+        let root = parse(multiline_after);
+        let stmt = find_stmt_by_text(&root, "a = (\n        2\n    )");
+        assert_eq!(full_stmt_removal_range(multiline_after, &stmt), None);
+    }
+
+    #[test]
+    fn delete_full_line_rejects_same_line_neighbors() {
+        let before_neighbor = "x = 1; y = 2\n";
+        let root = parse(before_neighbor);
+        let stmt = find_stmt_by_text(&root, "y = 2");
+        assert!(delete_full_line(&stmt, before_neighbor).is_none());
+
+        let after_neighbor = "x = 1; y = 2\n";
+        let root = parse(after_neighbor);
+        let stmt = find_stmt_by_text(&root, "x = 1");
+        assert!(delete_full_line(&stmt, after_neighbor).is_none());
+    }
+
+    #[test]
+    fn numpy_rng_in_loop_preserves_same_line_neighbors() {
+        let with_before = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        total += 1; rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return total, out\n";
+        let root = parse(with_before);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_before, &index).is_none());
+
+        let with_after = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng(); total += 1\n        out[i] = rng.normal()\n    return total, out\n";
+        let root = parse(with_after);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_after, &index).is_none());
+
+        let own_line = "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return out\n";
+        let root = parse(own_line);
+        let index = FileIndex::new(&root);
+        let call = root
+            .root()
+            .find("np.random.default_rng()")
+            .expect("call match");
+        let edits = super::super::array_fixes::numpy_rng_in_loop(&call, own_line, &index)
+            .expect("own-line rng hoist");
+        let rewritten = apply_edits(own_line, edits);
+        assert_eq!(
+            rewritten,
+            "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    rng = np.random.default_rng()\n    for i in range(n):\n        out[i] = rng.normal()\n    return out\n"
+        );
+    }
+
+    #[test]
+    fn pandas_assign_echo_keywords_preserves_same_line_neighbors() {
+        let with_before = "import pandas as pd\ndef f(df, x):\n    x = 1; a = x + 1\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(with_before);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        assert!(
+            super::super::pandas_fixes::pandas_assign_echo_keywords(&call, with_before).is_none()
+        );
+
+        let shared_pair = "import pandas as pd\ndef f(df, x):\n    a = x + 1; b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(shared_pair);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        assert!(
+            super::super::pandas_fixes::pandas_assign_echo_keywords(&call, shared_pair).is_none()
+        );
+
+        let with_after = "import pandas as pd\ndef f(df, x):\n    a = x + 1; y = 2\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(with_after);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        let edits = super::super::pandas_fixes::pandas_assign_echo_keywords(&call, with_after)
+            .expect("unrelated trailing stmt keeps a untouched");
+        let rewritten = apply_edits(with_after, edits);
+        assert_eq!(
+            rewritten,
+            "import pandas as pd\ndef f(df, x):\n    a = x + 1; y = 2\n    return df.assign(a=a, b=x + 2, c=x + 3)\n"
+        );
+
+        let own_line = "import pandas as pd\ndef f(df, x):\n    a = x + 1\n    b = x + 2\n    c = x + 3\n    return df.assign(a=a, b=b, c=c)\n";
+        let root = parse(own_line);
+        let call = root
+            .root()
+            .find("df.assign(a=a, b=b, c=c)")
+            .expect("assign match");
+        let edits = super::super::pandas_fixes::pandas_assign_echo_keywords(&call, own_line)
+            .expect("own-line assign inline");
+        let rewritten = apply_edits(own_line, edits);
+        assert_eq!(
+            rewritten,
+            "import pandas as pd\ndef f(df, x):\n    return df.assign(a=x + 1, b=x + 2, c=x + 3)\n"
+        );
+    }
+
+    #[test]
+    fn pandas_column_loop_to_long_preserves_same_line_neighbors() {
+        let with_before = "import pandas as pd\ndef f(df):\n    x = 1; parts = []\n    for c in ['a', 'b']:\n        parts.append(pd.DataFrame({'col': c, 'val': df[c]}))\n    return pd.concat(parts, ignore_index=True)\n";
+        let root = parse(with_before);
+        let loop_match = root
+            .root()
+            .find("for c in ['a', 'b']:\n        parts.append(pd.DataFrame({'col': c, 'val': df[c]}))")
+            .expect("loop match");
+        assert!(
+            super::super::pandas_fixes::pandas_column_loop_to_long(&loop_match, with_before)
+                .is_none()
+        );
+
+        let comp_same_line_after = "import pandas as pd\ndef f(df):\n    parts = [pd.DataFrame({'col': c, 'val': df[c]}) for c in ['a', 'b']]; out = pd.concat(parts, ignore_index=True)\n    return out\n";
+        let root = parse(comp_same_line_after);
+        let comp_match = root
+            .root()
+            .find("[pd.DataFrame({'col': c, 'val': df[c]}) for c in ['a', 'b']]")
+            .expect("comp match");
+        assert!(
+            super::super::pandas_fixes::pandas_column_loop_to_long(
+                &comp_match,
+                comp_same_line_after
+            )
+            .is_none()
+        );
+    }
 }
