@@ -372,7 +372,7 @@
     "name": "polars/polars-groupby-join-over#1",
     "rule": "polars/polars-groupby-join-over",
     "cause": "Polars aggregate schema",
-    "fixed": false,
+    "fixed": true,
     "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.join(df.group_by(\"g\").agg(pl.col(\"x\").mean()), on=\"g\")\n",
     "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns(pl.col(\"x\").mean().over(\"g\"))\n",
     "correct": null
@@ -381,7 +381,7 @@
     "name": "polars/polars-groupby-join-over#2",
     "rule": "polars/polars-groupby-join-over",
     "cause": "Polars aggregate schema",
-    "fixed": false,
+    "fixed": true,
     "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.join(df.group_by(\"g\").agg([pl.col(\"x\").mean().alias(\"m\")]), on=\"g\")\n",
     "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns(([pl.col(\"x\").mean().alias(\"m\")]).over(\"g\"))\n",
     "correct": null
@@ -390,7 +390,7 @@
     "name": "polars/polars-sequential-with-columns#1",
     "rule": "polars/polars-sequential-with-columns",
     "cause": "intervening column dependency",
-    "fixed": false,
+    "fixed": true,
     "input": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns((pl.col(\"x\") * 2).alias(\"y\")).with_columns((pl.col.y + 1).alias(\"z\"))\n",
     "buggy": "import polars as pl\ndef f(df: pl.DataFrame):\n    return df.with_columns((pl.col(\"x\") * 2).alias(\"y\"), (pl.col.y + 1).alias(\"z\"))\n",
     "correct": null
@@ -399,7 +399,7 @@
     "name": "polars/polars-sql-frame-globals#1",
     "rule": "polars/polars-sql-frame-globals",
     "cause": "SQL tokenization",
-    "fixed": false,
+    "fixed": true,
     "input": "import polars as pl\ndef f(t):\n    return pl.sql(\"SELECT a -- from old\\nFROM t\")\n",
     "buggy": "import polars as pl\ndef f(t):\n    return pl.SQLContext(frames={\"old\": old}).execute(\"SELECT a -- from old\\nFROM t\")\n",
     "correct": null
