@@ -338,16 +338,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -983,16 +980,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -1628,16 +1622,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -2273,16 +2264,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -2918,16 +2906,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -3673,16 +3658,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -4480,16 +4462,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -5177,16 +5156,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -5822,16 +5798,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -6467,16 +6440,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -7112,16 +7082,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -7867,16 +7834,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -8564,16 +8528,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -9319,16 +9280,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -10016,16 +9974,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -10771,16 +10726,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -11468,16 +11420,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -12113,16 +12062,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end
@@ -12758,16 +12704,13 @@ rule:
           kind: delete_statement
   - not:
       matches: compat-code
-  - any:
-    - kind: identifier
+  - has:
+      stopBy: end
+      kind: identifier
       pattern: $ROOT
-    - has:
-        stopBy: end
-        kind: identifier
-        pattern: $ROOT
-        inside:
-          kind: attribute
-          field: object
+      inside:
+        kind: attribute
+        field: object
   - not:
       inside:
         stopBy: end

@@ -14,28 +14,6 @@ transform:
   NEW: { replace: { source: $T4, replace: '_$', by: '' } }
 fix: $SP.$NEW($$$A)
 metadata: { fix: unsafe }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
@@ -46,28 +24,6 @@ constraints:
   SP: { matches: special-module }
 fix: $SP.betaincc($$$A)
 metadata: { fix: unsafe, since: "1.11" }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
@@ -81,28 +37,6 @@ transform:
   NEW: { replace: { source: $F, replace: 'erf$', by: erfc } }
 fix: $NEW(-$X)
 metadata: { fix: unsafe }
-utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
 ---
 id: special-complement
 language: python
@@ -115,27 +49,6 @@ constraints:
 fix: $F(-$X)
 metadata: { fix: unsafe }
 utils:
-  special-module:
-    any:
-      - { kind: attribute, regex: '^scipy\.special$' }
-      - all:
-          - { kind: attribute, pattern: $SCIPY_.special }
-          - inside: { stopBy: end, kind: module, has: { kind: import_statement, has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy$' } }, { has: { field: alias, pattern: $SCIPY_ } }] } } }
-      - all:
-          - { kind: identifier, pattern: $MOD_ }
-          - inside:
-              stopBy: end
-              kind: module
-              has:
-                any:
-                  - kind: import_statement
-                    has: { kind: aliased_import, all: [{ has: { field: name, regex: '^scipy\.special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
-                  - kind: import_from_statement
-                    all:
-                      - has: { field: module_name, regex: '^scipy$' }
-                      - any:
-                          - has: { kind: dotted_name, pattern: $MOD_, regex: '^special$' }
-                          - has: { kind: aliased_import, all: [{ has: { field: name, regex: '^special$' } }, { has: { field: alias, pattern: $MOD_ } }] }
   special-name:
     all:
       - { kind: identifier, pattern: $NAME_ }
