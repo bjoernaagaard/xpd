@@ -10,75 +10,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(interp1d)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(interp1d)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(interp1d)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(interp1d)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(interp1d)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^interp1d$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^interp1d$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^interp1d$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -92,75 +28,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(Rbf)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(Rbf)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(Rbf)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(Rbf)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(Rbf)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^Rbf$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^Rbf$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^Rbf$}}
 metadata: { since: '1.7', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
@@ -172,75 +44,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(UnivariateSpline)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(UnivariateSpline)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(UnivariateSpline)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(UnivariateSpline)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(UnivariateSpline)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^UnivariateSpline$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^UnivariateSpline$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^UnivariateSpline$}}
 metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
@@ -253,75 +61,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(InterpolatedUnivariateSpline)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(InterpolatedUnivariateSpline)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(InterpolatedUnivariateSpline)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(InterpolatedUnivariateSpline)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(InterpolatedUnivariateSpline)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^InterpolatedUnivariateSpline$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^InterpolatedUnivariateSpline$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^InterpolatedUnivariateSpline$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -335,75 +79,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(LSQUnivariateSpline)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(LSQUnivariateSpline)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(LSQUnivariateSpline)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(LSQUnivariateSpline)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(LSQUnivariateSpline)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^LSQUnivariateSpline$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^LSQUnivariateSpline$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^LSQUnivariateSpline$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -417,75 +97,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splrep)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splrep)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splrep)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splrep)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splrep)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splrep$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splrep$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splrep$}}
 metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
@@ -497,75 +113,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splprep)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splprep)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splprep)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splprep)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splprep)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splprep$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splprep$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splprep$}}
 metadata: { since: '1.15', fix: unsafe, structuralFix: scipy-legacy-interpolate }
 ---
 id: legacy-interpolate
@@ -578,75 +130,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splev)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splev)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splev)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splev)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splev)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splev$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splev$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splev$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -660,75 +148,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splint)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splint)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splint)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splint)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splint)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splint$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splint$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splint$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -742,75 +166,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(sproot)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(sproot)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(sproot)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(sproot)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(sproot)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^sproot$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^sproot$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^sproot$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -824,75 +184,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(spalde)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(spalde)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(spalde)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(spalde)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(spalde)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^spalde$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^spalde$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^spalde$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -906,75 +202,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splder)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splder)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splder)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splder)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splder)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splder$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splder$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splder$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate
@@ -988,75 +220,11 @@ rule:
   all:
   - has:
       field: function
-      any:
-      - {regex: ^scipy\.interpolate\.(splantider)$, pattern: scipy.interpolate.$F}
-      - all:
-        - {regex: \.interpolate\.(splantider)$, pattern: $R.interpolate.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy$}
-                  - has: {field: alias, pattern: $R}
-      - all:
-        - {regex: \.(splantider)$, pattern: $R.$F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_statement
-                has:
-                  kind: aliased_import
-                  all:
-                  - has: {field: name, regex: ^scipy\.interpolate$}
-                  - has: {field: alias, pattern: $R}
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy$}
-                - any:
-                  - has: {kind: dotted_name, pattern: $R, regex: ^interpolate$}
-                  - has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^interpolate$}
-                      - has: {field: alias, pattern: $R}
-      - all:
-        - {kind: identifier, regex: ^(splantider)$, pattern: $F}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              stopBy: end
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has: {kind: dotted_name, pattern: $F}
-      - all:
-        - {kind: identifier, pattern: $F_AS}
-        - inside:
-            stopBy: end
-            kind: module
-            has:
-              any:
-              - kind: import_from_statement
-                all:
-                - has: {field: module_name, regex: ^scipy\.interpolate$}
-                - has:
-                    kind: aliased_import
-                    all:
-                    - has: {field: name, pattern: $F, regex: ^(splantider)$}
-                    - has: {field: alias, pattern: $F_AS}
-constraints:
-  F: {regex: ^splantider$}
+      matches:
+        scipy-interpolate-callee:
+          NAME: {regex: ^splantider$}
+          ALIAS: {pattern: $ALIAS}
+  - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^splantider$}}
 metadata:
   fix: unsafe
   structuralFix: scipy-legacy-interpolate

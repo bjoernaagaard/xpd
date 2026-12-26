@@ -17,73 +17,9 @@ rule:
       all:
       - has:
           field: function
-          any:
-          - {regex: ^scipy\.optimize\.(minimize)$, pattern: scipy.optimize.$F}
-          - all:
-            - {regex: \.optimize\.(minimize)$, pattern: $R.optimize.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy$}
-                      - has: {field: alias, pattern: $R}
-          - all:
-            - {regex: \.(minimize)$, pattern: $R.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy\.optimize$}
-                      - has: {field: alias, pattern: $R}
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy$}
-                    - any:
-                      - has: {kind: dotted_name, pattern: $R, regex: ^optimize$}
-                      - has:
-                          kind: aliased_import
-                          all:
-                          - has: {field: name, regex: ^optimize$}
-                          - has: {field: alias, pattern: $R}
-          - all:
-            - {kind: identifier, regex: ^(minimize)$, pattern: $F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has: {kind: dotted_name, pattern: $F}
-          - all:
-            - {kind: identifier, pattern: $F_AS}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has:
-                        kind: aliased_import
-                        all:
-                        - has: {field: name, pattern: $F, regex: ^(minimize)$}
-                        - has: {field: alias, pattern: $F_AS}
+          matches:
+            scipy-optimize-minimize:
+              ALIAS: {pattern: $ALIAS}
       - has:
           field: arguments
           has:
@@ -91,8 +27,8 @@ rule:
             all:
             - has: {field: name, regex: ^method$}
             - has: {field: value, pattern: $METH}
+      - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^minimize$}}
 constraints:
-  F: {regex: ^minimize$}
   METH: {regex: '(?i)^[''\"](nelder\-mead|powell|cobyla|cobyqa)[''\"]$'}
 metadata:
   fix: unsafe
@@ -119,73 +55,9 @@ rule:
       all:
       - has:
           field: function
-          any:
-          - {regex: ^scipy\.optimize\.(minimize)$, pattern: scipy.optimize.$F}
-          - all:
-            - {regex: \.optimize\.(minimize)$, pattern: $R.optimize.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy$}
-                      - has: {field: alias, pattern: $R}
-          - all:
-            - {regex: \.(minimize)$, pattern: $R.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy\.optimize$}
-                      - has: {field: alias, pattern: $R}
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy$}
-                    - any:
-                      - has: {kind: dotted_name, pattern: $R, regex: ^optimize$}
-                      - has:
-                          kind: aliased_import
-                          all:
-                          - has: {field: name, regex: ^optimize$}
-                          - has: {field: alias, pattern: $R}
-          - all:
-            - {kind: identifier, regex: ^(minimize)$, pattern: $F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has: {kind: dotted_name, pattern: $F}
-          - all:
-            - {kind: identifier, pattern: $F_AS}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has:
-                        kind: aliased_import
-                        all:
-                        - has: {field: name, pattern: $F, regex: ^(minimize)$}
-                        - has: {field: alias, pattern: $F_AS}
+          matches:
+            scipy-optimize-minimize:
+              ALIAS: {pattern: $ALIAS}
       - has:
           field: arguments
           has:
@@ -193,8 +65,8 @@ rule:
             all:
             - has: {field: name, regex: ^method$}
             - has: {field: value, pattern: $METH}
+      - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^minimize$}}
 constraints:
-  F: {regex: ^minimize$}
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](newton\-cg|dogleg|trust\-ncg|trust\-constr|trust\-krylov|trust\-exact)[''\"]$'}
@@ -223,73 +95,9 @@ rule:
       all:
       - has:
           field: function
-          any:
-          - {regex: ^scipy\.optimize\.(minimize)$, pattern: scipy.optimize.$F}
-          - all:
-            - {regex: \.optimize\.(minimize)$, pattern: $R.optimize.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy$}
-                      - has: {field: alias, pattern: $R}
-          - all:
-            - {regex: \.(minimize)$, pattern: $R.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy\.optimize$}
-                      - has: {field: alias, pattern: $R}
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy$}
-                    - any:
-                      - has: {kind: dotted_name, pattern: $R, regex: ^optimize$}
-                      - has:
-                          kind: aliased_import
-                          all:
-                          - has: {field: name, regex: ^optimize$}
-                          - has: {field: alias, pattern: $R}
-          - all:
-            - {kind: identifier, regex: ^(minimize)$, pattern: $F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has: {kind: dotted_name, pattern: $F}
-          - all:
-            - {kind: identifier, pattern: $F_AS}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has:
-                        kind: aliased_import
-                        all:
-                        - has: {field: name, pattern: $F, regex: ^(minimize)$}
-                        - has: {field: alias, pattern: $F_AS}
+          matches:
+            scipy-optimize-minimize:
+              ALIAS: {pattern: $ALIAS}
       - has:
           field: arguments
           has:
@@ -297,8 +105,8 @@ rule:
             all:
             - has: {field: name, regex: ^method$}
             - has: {field: value, pattern: $METH}
+      - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^minimize$}}
 constraints:
-  F: {regex: ^minimize$}
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](newton\-cg|trust\-ncg|trust\-constr|trust\-krylov)[''\"]$'}
@@ -327,73 +135,9 @@ rule:
       all:
       - has:
           field: function
-          any:
-          - {regex: ^scipy\.optimize\.(minimize)$, pattern: scipy.optimize.$F}
-          - all:
-            - {regex: \.optimize\.(minimize)$, pattern: $R.optimize.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy$}
-                      - has: {field: alias, pattern: $R}
-          - all:
-            - {regex: \.(minimize)$, pattern: $R.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy\.optimize$}
-                      - has: {field: alias, pattern: $R}
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy$}
-                    - any:
-                      - has: {kind: dotted_name, pattern: $R, regex: ^optimize$}
-                      - has:
-                          kind: aliased_import
-                          all:
-                          - has: {field: name, regex: ^optimize$}
-                          - has: {field: alias, pattern: $R}
-          - all:
-            - {kind: identifier, regex: ^(minimize)$, pattern: $F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has: {kind: dotted_name, pattern: $F}
-          - all:
-            - {kind: identifier, pattern: $F_AS}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has:
-                        kind: aliased_import
-                        all:
-                        - has: {field: name, pattern: $F, regex: ^(minimize)$}
-                        - has: {field: alias, pattern: $F_AS}
+          matches:
+            scipy-optimize-minimize:
+              ALIAS: {pattern: $ALIAS}
       - has:
           field: arguments
           has:
@@ -401,8 +145,8 @@ rule:
             all:
             - has: {field: name, regex: ^method$}
             - has: {field: value, pattern: $METH}
+      - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^minimize$}}
 constraints:
-  F: {regex: ^minimize$}
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](cobyla|cobyqa|slsqp|trust\-constr)[''\"]$'}
@@ -431,73 +175,9 @@ rule:
       all:
       - has:
           field: function
-          any:
-          - {regex: ^scipy\.optimize\.(minimize)$, pattern: scipy.optimize.$F}
-          - all:
-            - {regex: \.optimize\.(minimize)$, pattern: $R.optimize.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy$}
-                      - has: {field: alias, pattern: $R}
-          - all:
-            - {regex: \.(minimize)$, pattern: $R.$F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_statement
-                    has:
-                      kind: aliased_import
-                      all:
-                      - has: {field: name, regex: ^scipy\.optimize$}
-                      - has: {field: alias, pattern: $R}
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy$}
-                    - any:
-                      - has: {kind: dotted_name, pattern: $R, regex: ^optimize$}
-                      - has:
-                          kind: aliased_import
-                          all:
-                          - has: {field: name, regex: ^optimize$}
-                          - has: {field: alias, pattern: $R}
-          - all:
-            - {kind: identifier, regex: ^(minimize)$, pattern: $F}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  stopBy: end
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has: {kind: dotted_name, pattern: $F}
-          - all:
-            - {kind: identifier, pattern: $F_AS}
-            - inside:
-                stopBy: end
-                kind: module
-                has:
-                  any:
-                  - kind: import_from_statement
-                    all:
-                    - has: {field: module_name, regex: ^scipy\.optimize$}
-                    - has:
-                        kind: aliased_import
-                        all:
-                        - has: {field: name, pattern: $F, regex: ^(minimize)$}
-                        - has: {field: alias, pattern: $F_AS}
+          matches:
+            scipy-optimize-minimize:
+              ALIAS: {pattern: $ALIAS}
       - has:
           field: arguments
           has:
@@ -505,8 +185,8 @@ rule:
             all:
             - has: {field: name, regex: ^method$}
             - has: {field: value, pattern: $METH}
+      - inside: {stopBy: end, kind: module, has: {stopBy: end, regex: ^minimize$}}
 constraints:
-  F: {regex: ^minimize$}
   METH:
     regex: ^['\"]
     not: {regex: '(?i)^[''\"](nelder\-mead|powell|l\-bfgs\-b|cobyla|cobyqa|slsqp|tnc|trust\-constr)[''\"]$'}
