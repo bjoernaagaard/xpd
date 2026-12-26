@@ -7,10 +7,7 @@ rule:
   all:
   - has:
       field: function
-      matches:
-        polars-member:
-          MEMBER:
-            regex: ^(Series)$
+      matches: polars-series-ctor
   - has:
       field: arguments
       has:
@@ -47,3 +44,9 @@ rule:
                 field: name
                 regex: ^(values)$
           - kind: dictionary_splat
+utils:
+  polars-series-ctor:
+    matches:
+      polars-member:
+        MEMBER:
+          regex: ^(Series)$
