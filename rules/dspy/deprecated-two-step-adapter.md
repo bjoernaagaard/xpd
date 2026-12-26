@@ -11,4 +11,4 @@ Calls to `TwoStepAdapter(...)` through a module attribute or direct import in fi
 
 ## How to fix it
 
-Use `dspy.JSONAdapter()` for models that support structured outputs, or `dspy.XMLAdapter()` for models that do not.
+Use `dspy.JSONAdapter()` for models that support structured outputs, or `dspy.XMLAdapter()` for models that do not. `xpd check --fix --unsafe-fixes` replaces `TwoStepAdapter` with `dspy.JSONAdapter` and removes the positional or keyword `extraction_model` argument so it is not passed as `callbacks`; calls with `*args` emit a `replace-node` fix plan instead.

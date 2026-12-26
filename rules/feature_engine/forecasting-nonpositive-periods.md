@@ -11,4 +11,4 @@ Calls to `LagFeatures` or `WindowFeatures` with `periods` set to `0`, a negative
 
 ## How to fix it
 
-Use strictly positive integer lags (`periods >= 1`) so forecasting features only depend on past observations.
+Use strictly positive integer lags (`periods >= 1`) so forecasting features only depend on past observations. `xpd check --fix --unsafe-fixes` sets a nonpositive scalar `periods` to `1` and drops zero or negative entries from a list while preserving its positive lags; lists without a positive integer literal (or with comments or splats) emit a `replace-node` fix plan instead.
