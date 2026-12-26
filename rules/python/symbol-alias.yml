@@ -28,15 +28,17 @@ rule:
           - has: { field: right, regex: '^[A-Z][A-Z0-9_]*$' }
     - not:
         inside:
-          stopBy: end
-          kind: module
-          has:
-            kind: expression_statement
-            has:
-              kind: assignment
-              all:
-                - has: { field: left, kind: identifier, pattern: $RIGHT }
-                - not: { has: { field: right, kind: identifier } }
+          kind: expression_statement
+          all:
+            - inside: { kind: module }
+            - follows:
+                stopBy: end
+                kind: expression_statement
+                has:
+                  kind: assignment
+                  all:
+                    - has: { field: left, kind: identifier, pattern: $RIGHT }
+                    - not: { has: { field: right, kind: identifier } }
 metadata:
   fix: unsafe
   workspaceFix: true

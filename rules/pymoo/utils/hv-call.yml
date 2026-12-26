@@ -1,0 +1,10 @@
+id: hv-call
+language: python
+rule:
+  kind: call
+  all:
+    - has: { field: function, regex: '^(HV|Hypervolume)$' }
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.indicators\.hv\s+import\b[^#]*\b(HV|Hypervolume)\b' }

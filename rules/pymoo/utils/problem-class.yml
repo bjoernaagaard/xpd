@@ -1,0 +1,10 @@
+id: problem-class
+language: python
+rule:
+  kind: class_definition
+  all:
+    - has: { field: superclasses, has: { kind: identifier, regex: '^(Problem|ElementwiseProblem)$' } }
+    - inside:
+        kind: module
+        stopBy: end
+        has: { stopBy: end, kind: import_from_statement, regex: '^from\s+pymoo\.core\.problem\s+import\b[^#]*\b(Problem|ElementwiseProblem)\b' }

@@ -24,14 +24,6 @@ The rule reports a function, class or variable at module level whose name starts
 
 The rule leaves alone the cases in the list:
 
-## How to fix it
-
-Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
-
-`__all__` says in one place which names callers may import, and `from module import *`, type
-checkers and documentation tools all read it. An underscore says the same thing once per name
-and makes every use of the name harder to read.
-
 - A method or attribute of a class, such as `def _load(self)`, and a name inside a function.
 - `_` alone, and names with two leading underscores such as `__all__` and `__version__`.
 - `_T = TypeVar("_T")`, and the same for `ParamSpec` and `TypeVarTuple`. A type variable is
@@ -39,3 +31,11 @@ and makes every use of the name harder to read.
   typing documentation write it with an underscore. On Python 3.12, `def first[T](xs: list[T]) -> T` needs no module level name.
 - A file that imports `hamilton`, where an underscore tells Hamilton that a function is not a
   node.
+
+## How to fix it
+
+Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check --plan` / MCP `fix_plan` when a site needs a refactor brief.
+
+`__all__` says in one place which names callers may import, and `from module import *`, type
+checkers and documentation tools all read it. An underscore says the same thing once per name
+and makes every use of the name harder to read.

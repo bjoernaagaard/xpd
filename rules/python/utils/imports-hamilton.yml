@@ -1,0 +1,12 @@
+id: imports-hamilton
+language: python
+rule:
+  inside:
+    stopBy: end
+    kind: module
+    has:
+      any:
+        - kind: import_statement
+          has: { stopBy: end, kind: dotted_name, regex: ^hamilton(\.|$) }
+        - kind: import_from_statement
+          has: { field: module_name, regex: ^hamilton(\.|$) }
