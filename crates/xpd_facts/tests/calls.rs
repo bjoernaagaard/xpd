@@ -99,6 +99,31 @@ fn a_call_changes_the_arguments_that_the_body_changes() {
         let found = ask(source, "f(a, y=b)").mutated;
         assert_eq!(found, changed, "{source}");
     }
+    for (source, call, changed) in [
+        (
+            "def f(a, *args, b=None):\n    b[0] = 1\n\n\nf(x, y, b=z)\n",
+            "f(x, y, b=z)",
+            vec!["z"],
+        ),
+        (
+            "def f(a, *args: object, b: list = []):\n    b.append(1)\n\n\nf(x, y, b=z)\n",
+            "f(x, y, b=z)",
+            vec!["z"],
+        ),
+        (
+            "def f(a, *, b):\n    b[0] = 1\n\n\nf(x, b=z)\n",
+            "f(x, b=z)",
+            vec!["z"],
+        ),
+        (
+            "def f(a, /, **kw):\n    a[0] = 1\n\n\nf(x, a=y)\n",
+            "f(x, a=y)",
+            vec!["x"],
+        ),
+    ] {
+        let found = ask(source, call).mutated;
+        assert_eq!(found, changed, "{source}");
+    }
 }
 
 #[test]
@@ -110,8 +135,53 @@ fn a_factory_gives_each_caller_its_own_object() {
         ("return g()", true),
         ("return x", false),
         ("if x:\n        return []\n    return x", false),
+        ("return [] if x else CACHE", false),
+        ("flag = []\n    return CACHE if flag else OTHER", false),
+        ("return [] if x else {}", true),
+        ("return ([] if x else {}, CACHE)", true),
+        ("return ([], CACHE)", true),
+        ("return g() if x else stale()", false),
+        ("return g() if x else []", true),
+        (
+            "if x:\n        y = g()\n    else:\n        y = stale()\n    return y",
+            false,
+        ),
+        (
+            "if x:\n        y = g()\n    else:\n        y = other_fresh()\n    return y",
+            true,
+        ),
+        ("y = stale()\n    y = g()\n    return y", true),
+        ("y = g()\n    y = stale()\n    return y", false),
+        ("y = []\n    z = y\n    return z", true),
+        ("if x:\n        y = []\n    return y", false),
+        (
+            "y = []\n    for item in x:\n        if item:\n            y = x\n            break\n    return y",
+            false,
+        ),
+        (
+            "y = []\n    for item in x:\n        if item:\n            return y\n        y = x\n        continue\n    return []",
+            false,
+        ),
+        (
+            "a = []\n    b = []\n    c = []\n    for _ in x:\n        c = b\n        b = a\n        a = x\n    return c",
+            false,
+        ),
+        (
+            "a = []\n    b = []\n    for item in x:\n        if item:\n            return b\n        b = a\n        a = x\n    return []",
+            false,
+        ),
+        (
+            "y = []\n    for item in x:\n        y.append(item)\n    return y",
+            true,
+        ),
+        (
+            "y = []\n    try:\n        y = x\n        maybe()\n    except Exception:\n        return y\n    return []",
+            false,
+        ),
     ] {
-        let source = format!("def g():\n    return []\n\n\ndef f(x):\n    {body}\n\n\nf(a)\n");
+        let source = format!(
+            "def g():\n    return []\n\n\ndef other_fresh():\n    return {{}}\n\n\ndef stale():\n    return CACHE\n\n\ndef f(x):\n    {body}\n\n\nf(a)\n"
+        );
         let found = ask(&source, "f(a)").returns_fresh;
         assert_eq!(found, fresh, "{source}");
     }

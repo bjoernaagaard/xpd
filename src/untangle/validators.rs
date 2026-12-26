@@ -23,68 +23,6 @@ const HELPER_GUARDS: usize = 2;
 const CALL_DEPTH: usize = 4;
 /// Calls that convert an array-like without checking it.
 const CONVERSIONS: &[&str] = &["asarray", "array", "asanyarray", "ascontiguousarray"];
-/// Built-in callables that a bare unimported call must not resolve to a project validator.
-const PYTHON_BUILTINS: &[&str] = &[
-    "abs",
-    "all",
-    "any",
-    "ascii",
-    "bin",
-    "bool",
-    "bytearray",
-    "bytes",
-    "callable",
-    "chr",
-    "complex",
-    "dict",
-    "dir",
-    "divmod",
-    "enumerate",
-    "eval",
-    "exec",
-    "filter",
-    "float",
-    "format",
-    "frozenset",
-    "getattr",
-    "hasattr",
-    "hash",
-    "hex",
-    "id",
-    "input",
-    "int",
-    "isinstance",
-    "issubclass",
-    "iter",
-    "len",
-    "list",
-    "map",
-    "max",
-    "memoryview",
-    "min",
-    "next",
-    "object",
-    "oct",
-    "open",
-    "ord",
-    "pow",
-    "print",
-    "range",
-    "repr",
-    "reversed",
-    "round",
-    "set",
-    "setattr",
-    "slice",
-    "sorted",
-    "str",
-    "sum",
-    "super",
-    "tuple",
-    "type",
-    "vars",
-    "zip",
-];
 
 /// How a call passes the checked value: by position or by keyword.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -467,7 +405,7 @@ impl Walk<'_> {
                     return binding.as_symbol_target();
                 }
                 if self.file.non_validator_globals.contains(name.as_ref())
-                    || PYTHON_BUILTINS.contains(&name.as_ref())
+                    || xpd_facts::is_builtin(name.as_ref())
                 {
                     return None;
                 }
