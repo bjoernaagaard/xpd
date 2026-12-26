@@ -12,7 +12,6 @@ mod pandas_fixes;
 mod plotly_fixes;
 mod python_edit;
 mod python_fixes;
-pub(crate) mod rng_migrate;
 pub(crate) mod scope;
 mod stats_fixes;
 

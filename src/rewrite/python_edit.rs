@@ -1125,42 +1125,6 @@ mod tests {
     }
 
     #[test]
-    fn insert_parameter_handles_empty_trailing_comma_and_typed_kwargs() {
-        for (src, decl, expected) in [
-            (
-                "def f():\n    pass\n",
-                "random_state=None",
-                "def f(random_state=None):\n    pass\n",
-            ),
-            (
-                "def f(a,):\n    pass\n",
-                "random_state=None",
-                "def f(a, random_state=None):\n    pass\n",
-            ),
-            (
-                "def f(a, **kwargs):\n    pass\n",
-                "random_state=None",
-                "def f(a, random_state=None, **kwargs):\n    pass\n",
-            ),
-            (
-                "def f(a, **kwargs: object):\n    pass\n",
-                "random_state=None",
-                "def f(a, random_state=None, **kwargs: object):\n    pass\n",
-            ),
-        ] {
-            let root = parse(src);
-            let func = root
-                .root()
-                .dfs()
-                .find(|n| n.kind() == "function_definition")
-                .expect("def");
-            let edit =
-                super::super::rng_migrate::insert_parameter(&func, src, decl).expect("insert edit");
-            assert_eq!(apply_edits(src, vec![edit]), expected);
-        }
-    }
-
-    #[test]
     fn shap_linear_masker_and_wrap_prefit_preserve_rewrites() {
         let shap_kw =
             "shap.LinearExplainer(model, masker=X, feature_perturbation='interventional')\n";
