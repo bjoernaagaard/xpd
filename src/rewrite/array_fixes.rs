@@ -1623,8 +1623,6 @@ pub(super) fn polars_groupby_join_over(
     }
     let mut out_args = Vec::new();
     for expr in &agg_pos {
-        // An unnamed aggregation can overwrite its input column. A list of
-        // expressions cannot take .over() as a unit.
         if expr.kind() != "call" || leaf_name(&expr.field("function")?)? != "alias" {
             return None;
         }
