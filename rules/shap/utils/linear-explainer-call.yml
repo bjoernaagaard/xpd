@@ -1,0 +1,17 @@
+id: linear-explainer-call
+language: python
+rule:
+  kind: call
+  all:
+    - has:
+        field: function
+        any:
+          - { kind: identifier, regex: '^LinearExplainer$' }
+          - { kind: attribute, has: { field: attribute, regex: '^LinearExplainer$' } }
+    - has:
+        field: arguments
+        has:
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: '^feature_perturbation$' }
+            - not: { has: { field: value, kind: none } }

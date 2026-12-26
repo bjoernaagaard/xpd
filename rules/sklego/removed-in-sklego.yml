@@ -167,9 +167,6 @@ rule:
 metadata:
   since: "0.7"
   fixPlan:
-    kind: replaceCallArgs
-    deleteKwargs: [decay]
-    slots:
-      - name: decay_kwargs
-        kwarg: decay_kwargs
-        default: '{"decay": 0.99}'
+    kind: replaceNode
+    target: call
+    example: 'DecayEstimator(model, decay_func="exponential", decay_kwargs={"decay_rate": 0.99})'

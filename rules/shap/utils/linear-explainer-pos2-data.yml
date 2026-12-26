@@ -1,0 +1,11 @@
+id: linear-explainer-pos2-data
+language: python
+rule:
+  has:
+    field: arguments
+    all:
+      - not: { has: { kind: list_splat } }
+      - not: { has: { kind: keyword_argument, has: { field: name, regex: '^masker$' } } }
+      - has:
+          nthChild: { position: 2, ofRule: { not: { any: [{ kind: comment }, { kind: line_continuation }] } } }
+          not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { regex: 'maskers\.' }] }

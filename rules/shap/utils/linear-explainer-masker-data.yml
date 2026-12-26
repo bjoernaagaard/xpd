@@ -1,0 +1,10 @@
+id: linear-explainer-masker-data
+language: python
+rule:
+  has:
+    field: arguments
+    has:
+      kind: keyword_argument
+      all:
+        - has: { field: name, regex: '^masker$' }
+        - has: { field: value, not: { regex: 'maskers\.' } }
