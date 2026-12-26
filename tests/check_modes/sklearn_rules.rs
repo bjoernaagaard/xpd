@@ -1,4 +1,5 @@
-use super::{only, project, read, report, rows, write, xpd};
+use super::{file, only, project, read, report, rows, xpd};
+use std::fmt::Write as _;
 
 const SCORER_REWRITES: &[(&str, &str)] = &[
     ("\"brier_score_loss\"", "\"neg_brier_score\""),
@@ -21,90 +22,87 @@ const SCORER_REWRITES: &[(&str, &str)] = &[
 
 #[test]
 fn unknown_scoring_name_fixes_clear_and_retain_valid_names() {
-    let dir = project("", &[]);
-    let root = dir.path();
-    let rule = "sklearn/unknown-scoring-name";
-
+    let mut bad_source = String::from("from sklearn.model_selection import cross_val_score\n");
+    let mut expected_bad = String::from("from sklearn.model_selection import cross_val_score\n");
     for (bad, expected) in SCORER_REWRITES {
-        let source = format!(
-            "from sklearn.model_selection import cross_val_score\ncross_val_score(model, X, y, scoring={bad})\n"
-        );
-        write(root, "scoring.py", &source);
-        let fixed = report(
-            xpd(root).env_remove("VIRTUAL_ENV").args([
-                "check",
-                "scoring.py",
-                "--rule",
-                rule,
-                "--fix",
-                "--unsafe-fixes",
-            ]),
-            &[0],
-        );
-        assert_eq!(fixed["fixed"], 1, "expected one fix for {bad}: {fixed}");
-        let rewritten = read(root, "scoring.py");
-        assert!(
-            rewritten.contains(&format!("scoring={expected}")),
-            "expected {bad} -> {expected}, got:\n{rewritten}"
-        );
-        let recheck = report(
-            xpd(root)
-                .env_remove("VIRTUAL_ENV")
-                .args(["check", "scoring.py", "--rule", rule]),
-            &[0],
-        );
-        assert!(
-            rows(&recheck, "issues").is_empty(),
-            "expected zero diagnostics after fixing {bad} -> {expected}, got: {recheck:#}"
-        );
+        writeln!(bad_source, "cross_val_score(model, X, y, scoring={bad})").unwrap();
+        writeln!(
+            expected_bad,
+            "cross_val_score(model, X, y, scoring={expected})"
+        )
+        .unwrap();
     }
-
-    write(
-        root,
-        "scoring.py",
-        r#"from sklearn.metrics import get_scorer
+    let good_source = r#"from sklearn.metrics import get_scorer
 from sklearn.model_selection import cross_val_score, cross_validate
 cross_val_score(model, X, y, scoring="neg_brier_score")
 cross_validate(model, X, y, scoring=["accuracy", "roc_auc", "d2_brier_score"])
 get_scorer("neg_mean_squared_error")
-"#,
-    );
-    let data = report(
-        xpd(root)
-            .env_remove("VIRTUAL_ENV")
-            .args(["check", "scoring.py", "--rule", rule]),
+"#;
+    let dir = project("", &[("bad.py", &bad_source), ("good.py", good_source)]);
+    let root = dir.path();
+    let rule = "sklearn/unknown-scoring-name";
+
+    let fixed = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "bad.py",
+            "good.py",
+            "--rule",
+            rule,
+            "--fix",
+            "--unsafe-fixes",
+        ]),
         &[0],
     );
-    assert!(
-        rows(&data, "issues").is_empty(),
-        "valid scorer names should not report diagnostics: {data:#}"
+    assert_eq!(
+        fixed["fixed"],
+        SCORER_REWRITES.len(),
+        "expected {} fixes: {fixed}",
+        SCORER_REWRITES.len()
     );
+    assert!(
+        rows(&fixed, "issues").is_empty(),
+        "expected zero diagnostics after fix and on valid scorer names: {fixed:#}"
+    );
+    assert_eq!(read(root, "bad.py"), expected_bad);
+    assert_eq!(read(root, "good.py"), good_source);
 }
 
 #[test]
 fn multiline_lasso_and_enet_path_preserves_n_alphas() {
-    let dir = project("", &[]);
+    let lasso = "from sklearn.linear_model import lasso_path\nlasso_path(\n    X,\n    y,\n    n_alphas=50,\n    alphas=None,\n)\n";
+    let enet = "from sklearn.linear_model import enet_path\nenet_path(\n    X,\n    y,\n    n_alphas=50,\n    alphas=None,\n)\n";
+    let commented = "from sklearn.linear_model import lasso_path\nlasso_path(\n    X,\n    y,\n    # keep 50 alphas\n    n_alphas=50,\n    alphas=None,\n)\n";
+    let dir = project(
+        "",
+        &[
+            ("lasso.py", lasso),
+            ("enet.py", enet),
+            ("commented.py", commented),
+        ],
+    );
     let root = dir.path();
     let rule = "sklearn/deprecated-in-sklearn";
 
-    for func in ["lasso_path", "enet_path"] {
-        let source = format!(
-            "from sklearn.linear_model import {func}\n{func}(\n    X,\n    y,\n    n_alphas=50,\n    alphas=None,\n)\n"
-        );
-        write(root, "paths.py", &source);
-        let fixed = report(
-            xpd(root).env_remove("VIRTUAL_ENV").args([
-                "check",
-                "paths.py",
-                "--rule",
-                rule,
-                "--fix",
-                "--unsafe-fixes",
-            ]),
-            &[0],
-        );
-        assert_eq!(fixed["fixed"], 1, "expected safe fix for {func}: {fixed}");
-        let rewritten = read(root, "paths.py");
+    let fixed = report(
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "lasso.py",
+            "enet.py",
+            "commented.py",
+            "--rule",
+            rule,
+            "--fix",
+            "--unsafe-fixes",
+        ]),
+        &[0],
+    );
+    assert_eq!(fixed["fixed"], 2, "expected 2 safe fixes: {fixed}");
+    let remaining: Vec<_> = rows(&fixed, "issues").iter().map(file).collect();
+    assert_eq!(remaining, ["commented.py"], "{fixed:#}");
+
+    for (name, func) in [("lasso.py", "lasso_path"), ("enet.py", "enet_path")] {
+        let rewritten = read(root, name);
         assert!(
             rewritten.contains(&format!("{func}(X, y, alphas=50)")),
             "expected alphas=50 preserved for {func}, got:\n{rewritten}"
@@ -113,41 +111,21 @@ fn multiline_lasso_and_enet_path_preserves_n_alphas() {
             !rewritten.contains("alphas=100") && !rewritten.contains("n_alphas"),
             "must not fall back to alphas=100 or leave n_alphas for {func}:\n{rewritten}"
         );
-        let recheck = report(
-            xpd(root)
-                .env_remove("VIRTUAL_ENV")
-                .args(["check", "paths.py", "--rule", rule]),
-            &[0],
-        );
-        assert!(
-            rows(&recheck, "issues").is_empty(),
-            "expected clean recheck for {func}, got: {recheck:#}"
-        );
     }
-
-    let commented = "from sklearn.linear_model import lasso_path\nlasso_path(\n    X,\n    y,\n    # keep 50 alphas\n    n_alphas=50,\n    alphas=None,\n)\n";
-    write(root, "paths.py", commented);
-    let fixed = report(
-        xpd(root).env_remove("VIRTUAL_ENV").args([
-            "check",
-            "paths.py",
-            "--rule",
-            rule,
-            "--fix",
-            "--unsafe-fixes",
-        ]),
-        &[0],
-    );
-    assert_eq!(fixed["fixed"], 0, "{fixed}");
     assert_eq!(
-        read(root, "paths.py"),
+        read(root, "commented.py"),
         commented,
         "commented call must not drop n_alphas=50"
     );
+
     let plan_data = report(
-        xpd(root)
-            .env_remove("VIRTUAL_ENV")
-            .args(["check", "paths.py", "--plan", "--rule", rule]),
+        xpd(root).env_remove("VIRTUAL_ENV").args([
+            "check",
+            "commented.py",
+            "--plan",
+            "--rule",
+            rule,
+        ]),
         &[0],
     );
     assert_eq!(only(&plan_data, "plans")["kind"], "replace-node");
@@ -215,50 +193,49 @@ def loco(df, groups, features, est):
 
 #[test]
 fn parameterized_sklearn_utils_preserve_import_scope() {
-    let dir = project("", &[]);
-    let root = dir.path();
-
-    for (name, rule, source, expected_count, exit_code) in [
-        (
-            "non_sklearn_mse.py",
+    let dir = project(
+        "",
+        &[
+            (
+                "non_sklearn_mse.py",
+                "from sklearn.metrics import accuracy_score\nfrom torchmetrics import mean_squared_error\nmean_squared_error(y_true, y_pred, squared=False)\n",
+            ),
+            (
+                "sklearn_mse.py",
+                "from sklearn.metrics import RocCurveDisplay, accuracy_score, mean_squared_error\nmean_squared_error(y_true, y_pred, squared=False)\n",
+            ),
+            (
+                "non_sklearn_pipe.py",
+                "from sklearn.pipeline import make_union\nfrom xfeat import Pipeline\nPipeline([a(), b()])\n",
+            ),
+            (
+                "sklearn_pipe.py",
+                "from sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_union, Pipeline\nPipeline([a(), b()])\n",
+            ),
+        ],
+    );
+    let data = report(
+        xpd(dir.path()).env_remove("VIRTUAL_ENV").args([
+            "check",
+            ".",
+            "--rule",
             "sklearn/removed-metric-api",
-            "from sklearn.metrics import accuracy_score\nfrom torchmetrics import mean_squared_error\nmean_squared_error(y_true, y_pred, squared=False)\n",
-            0,
-            0,
-        ),
-        (
-            "sklearn_mse.py",
-            "sklearn/removed-metric-api",
-            "from sklearn.metrics import RocCurveDisplay, accuracy_score, mean_squared_error\nmean_squared_error(y_true, y_pred, squared=False)\n",
-            1,
-            1,
-        ),
-        (
-            "non_sklearn_pipe.py",
+            "--rule",
             "sklearn/pipeline-step-form",
-            "from sklearn.pipeline import make_union\nfrom xfeat import Pipeline\nPipeline([a(), b()])\n",
-            0,
-            0,
-        ),
-        (
-            "sklearn_pipe.py",
-            "sklearn/pipeline-step-form",
-            "from sklearn.preprocessing import StandardScaler\nfrom sklearn.pipeline import make_union, Pipeline\nPipeline([a(), b()])\n",
-            1,
-            1,
-        ),
-    ] {
-        write(root, name, source);
-        let data = report(
-            xpd(root)
-                .env_remove("VIRTUAL_ENV")
-                .args(["check", name, "--rule", rule]),
-            &[exit_code],
-        );
-        assert_eq!(
-            rows(&data, "issues").len(),
-            expected_count,
-            "{name}: {data:#}"
-        );
-    }
+        ]),
+        &[1],
+    );
+    let mut hits: Vec<_> = rows(&data, "issues")
+        .iter()
+        .map(|issue| (file(issue), issue["rule"].as_str().unwrap()))
+        .collect();
+    hits.sort_unstable();
+    assert_eq!(
+        hits,
+        [
+            ("sklearn_mse.py", "removed-metric-api"),
+            ("sklearn_pipe.py", "pipeline-step-form"),
+        ],
+        "{data:#}"
+    );
 }

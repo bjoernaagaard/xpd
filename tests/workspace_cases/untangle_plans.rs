@@ -14,7 +14,7 @@ const PYPROJECT: &str = "[project]
 name = \"demo\"
 version = \"0.1.0\"
 dependencies = [
-  \"numpy>=2\",
+  \"editpkg>=2\",
   \"httpx>=0.29\",
 ]
 ";
@@ -45,10 +45,10 @@ fn unused_dependency_plan_clears_on_relint() {
     fs::write(root.join("pyproject.toml"), PYPROJECT).expect("write pyproject.toml");
     fs::create_dir_all(root.join("pkg")).expect("create pkg");
     fs::write(root.join("pkg/__init__.py"), "").expect("write __init__.py");
-    fs::write(root.join("pkg/core.py"), "import numpy\n").expect("write core.py");
+    fs::write(root.join("pkg/core.py"), "import editpkg\n").expect("write core.py");
     let site = root.join(".venv/lib/python3.13/site-packages");
     for (dist_info, name, contents) in [
-        ("numpy-2.5.5.dist-info", "top_level.txt", "numpy\n"),
+        ("editpkg-2.5.5.dist-info", "top_level.txt", "editpkg\n"),
         ("httpx-0.29.0.dist-info", "RECORD", "httpx/__init__.py,,\n"),
     ] {
         fs::create_dir_all(site.join(dist_info)).expect("create dist-info");
@@ -85,7 +85,7 @@ fn unused_dependency_plan_clears_on_relint() {
     );
     let edited = fs::read_to_string(root.join("pyproject.toml")).expect("read pyproject.toml");
     assert!(
-        edited.contains("\"numpy>=2\"") && !edited.contains("httpx"),
+        edited.contains("\"editpkg>=2\"") && !edited.contains("httpx"),
         "unused-dependency plan boundary mismatch: only the httpx line must go, got {edited:?}"
     );
 

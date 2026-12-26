@@ -10,8 +10,16 @@ use serde_json::Value;
 mod field_cases;
 #[path = "workspace_cases/optimize_fixtures.rs"]
 mod optimize_fixtures;
+#[path = "workspace_cases/untangle_common.rs"]
+mod untangle_common;
 #[path = "workspace_cases/untangle_external.rs"]
 mod untangle_external;
+#[path = "workspace_cases/untangle_plans.rs"]
+mod untangle_plans;
+#[path = "workspace_cases/untangle_sweep.rs"]
+mod untangle_sweep;
+#[path = "workspace_cases/untangle_tach_retirement.rs"]
+mod untangle_tach_retirement;
 
 fn write(root: &Path, name: &str, body: &str) {
     let path = root.join(name);
@@ -23,26 +31,6 @@ fn checked(command: &mut Command) -> String {
     let out = command.output().unwrap();
     assert!(out.status.success(), "{command:?}: {out:?}");
     String::from_utf8(out.stdout).unwrap()
-}
-
-fn commit(root: &Path) {
-    for args in [
-        &["init", "-q"][..],
-        &["add", "-A"],
-        &["commit", "-qm", "fixture", "--no-gpg-sign"],
-    ] {
-        checked(
-            Command::new("git")
-                .current_dir(root)
-                .args([
-                    "-c",
-                    "user.name=check",
-                    "-c",
-                    "user.email=check@example.invalid",
-                ])
-                .args(args),
-        );
-    }
 }
 
 fn xpd(root: &Path) -> Command {
@@ -152,7 +140,7 @@ fn project_rules_run_in_both_engines() {
             "job.py:6 unused-suppression",
         ]
     );
-    let catalog = checked(xpd(root).args(["catalog", "--format", "json"]));
+    let catalog = checked(xpd(root).args(["catalog", "--rule", "local", "--format", "json"]));
     let catalog: Vec<Value> = serde_json::from_str(&catalog).unwrap();
     let engine = |rule: &str| {
         let mut entries = catalog.iter();

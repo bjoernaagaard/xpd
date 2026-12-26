@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use ast_grep_config::{
@@ -14,6 +14,7 @@ use ast_grep_core::tree_sitter::{LanguageExt, StrDoc};
 use ast_grep_core::{Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use bit_set::BitSet;
+use rayon::prelude::*;
 use xpd_lint::Scratch;
 use xpd_python::SyntaxView;
 use xpd_rules::bundled_linter;
@@ -34,9 +35,15 @@ pub struct Hit {
     pub captures: BTreeMap<String, Option<(usize, usize)>>,
 }
 
+struct Document {
+    pack_id: Option<usize>,
+    name: String,
+    config: RuleConfig<SupportLang>,
+}
+
 /// The bundled documents that match Python syntax, compiled by ast-grep.
 pub struct Reference {
-    documents: Vec<(String, RuleConfig<SupportLang>)>,
+    documents: Vec<Document>,
     /// The positions of the documents that can match a kind of node, by the id of the kind.
     by_kind: Vec<Vec<usize>>,
 }
@@ -69,36 +76,57 @@ fn utilities(pack: &Path) -> GlobalRules {
 impl Reference {
     /// Compiles every document in `rules`.
     pub fn load(rules: &Path) -> Self {
-        let mut documents = Vec::new();
-        for entry in fs::read_dir(rules).into_iter().flatten().flatten() {
-            let folder = entry.path();
-            if !folder.is_dir() {
-                continue;
-            }
-            let pack = entry.file_name().to_string_lossy().into_owned();
-            let globals = utilities(&folder);
-            for (rule, yaml) in yaml_files(&folder) {
-                if rule == "pack" {
-                    continue;
-                }
-                let configs = ast_grep_config::from_multiple(&yaml).expect("bundled rules parse");
-                let configs: Vec<SerializableRuleConfig<SupportLang>> = configs;
-                for (position, config) in configs.into_iter().enumerate() {
-                    let name = format!("{pack}/{rule}#{position}");
-                    let config = RuleConfig::try_from(config, &globals)
-                        .unwrap_or_else(|error| panic!("{name}: {error}"));
-                    let metadata = serde_json::to_value(&config.metadata);
-                    let metadata = metadata.expect("bundled metadata is plain data");
-                    if metadata["rustAnalyzer"] != true {
-                        documents.push((name, config));
+        let mut folders: Vec<(String, PathBuf)> = fs::read_dir(rules)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| {
+                let folder = entry.path();
+                folder
+                    .is_dir()
+                    .then(|| (entry.file_name().to_string_lossy().into_owned(), folder))
+            })
+            .collect();
+        folders.sort();
+        let program = bundled_linter().program();
+        let documents: Vec<Document> = folders
+            .into_par_iter()
+            .flat_map(|(pack, folder)| {
+                let pack_id = program
+                    .packs
+                    .iter()
+                    .position(|name| name.as_str() == pack.as_str());
+                let globals = utilities(&folder);
+                let mut pack_documents = Vec::new();
+                for (rule, yaml) in yaml_files(&folder) {
+                    if rule == "pack" {
+                        continue;
+                    }
+                    let configs =
+                        ast_grep_config::from_multiple(&yaml).expect("bundled rules parse");
+                    let configs: Vec<SerializableRuleConfig<SupportLang>> = configs;
+                    for (position, config) in configs.into_iter().enumerate() {
+                        let name = format!("{pack}/{rule}#{position}");
+                        let config = RuleConfig::try_from(config, &globals)
+                            .unwrap_or_else(|error| panic!("{name}: {error}"));
+                        let metadata = serde_json::to_value(&config.metadata);
+                        let metadata = metadata.expect("bundled metadata is plain data");
+                        if metadata["rustAnalyzer"] != true {
+                            pack_documents.push(Document {
+                                pack_id,
+                                name,
+                                config,
+                            });
+                        }
                     }
                 }
-            }
-        }
+                pack_documents
+            })
+            .collect();
         let mut by_kind: Vec<Vec<usize>> = Vec::new();
-        for (index, (name, config)) in documents.iter().enumerate() {
-            let kinds = config.matcher.potential_kinds();
-            for kind in &kinds.unwrap_or_else(|| panic!("{name} names no kind")) {
+        for (index, document) in documents.iter().enumerate() {
+            let kinds = document.config.matcher.potential_kinds();
+            for kind in &kinds.unwrap_or_else(|| panic!("{} names no kind", document.name)) {
                 by_kind.resize(by_kind.len().max(kind + 1), Vec::new());
                 by_kind[kind].push(index);
             }
@@ -116,6 +144,17 @@ impl Reference {
 
     /// The matches in `source`, sorted.
     pub fn hits(&self, source: &str) -> Vec<Hit> {
+        self.hits_matching(source, |_| true)
+    }
+
+    /// The matches of `packs` in `source`, sorted.
+    pub fn hits_for_packs(&self, source: &str, packs: &BitSet) -> Vec<Hit> {
+        self.hits_matching(source, |document| {
+            document.pack_id.is_some_and(|id| packs.contains(id))
+        })
+    }
+
+    fn hits_matching(&self, source: &str, include: impl Fn(&Document) -> bool) -> Vec<Hit> {
         let document = SupportLang::Python.ast_grep(source);
         let mut hits = Vec::new();
         for node in document.root().dfs() {
@@ -125,9 +164,12 @@ impl Reference {
                 .into_iter()
                 .flatten()
             {
-                let (name, config) = &self.documents[*index];
-                if let Some(found) = config.matcher.match_node(node.clone()) {
-                    hits.push(hit(name, &found));
+                let candidate = &self.documents[*index];
+                if !include(candidate) {
+                    continue;
+                }
+                if let Some(found) = candidate.config.matcher.match_node(node.clone()) {
+                    hits.push(hit(&candidate.name, &found));
                 }
             }
         }
@@ -186,11 +228,16 @@ pub fn gated_packs(source: &str) -> BitSet {
 
 /// The matches that the compiled engine finds in `source`, sorted.
 pub fn compiled_hits(source: &str, scratch: &mut Scratch) -> Vec<Hit> {
+    let packs = bundled_linter().packs(|_| true);
+    compiled_hits_for_packs(source, &packs, scratch)
+}
+
+/// The matches of `packs` that the compiled engine finds in `source`, sorted.
+pub fn compiled_hits_for_packs(source: &str, packs: &BitSet, scratch: &mut Scratch) -> Vec<Hit> {
     let linter = bundled_linter();
     let program = linter.program();
-    let packs = linter.packs(|_| true);
     let view = SyntaxView::parse(source);
-    let (matches, _) = linter.scan(&view, source, &packs, scratch);
+    let (matches, _) = linter.scan(&view, source, packs, scratch);
     let mut hits: Vec<Hit> = matches
         .iter()
         .map(|found| {

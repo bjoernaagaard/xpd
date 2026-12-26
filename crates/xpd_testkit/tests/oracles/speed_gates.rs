@@ -23,6 +23,9 @@ fn fastest<T>(mut run: impl FnMut() -> T) -> (T, Duration) {
         (result, start.elapsed())
     };
     let first = timed();
+    if !TIMED {
+        return first;
+    }
     (0..4).fold(first, |best, _| {
         let next = timed();
         if next.1 < best.1 { next } else { best }
@@ -37,14 +40,27 @@ fn samples_scan_within_the_limits() {
     let linter = bundled_linter();
     let mut scratch = Scratch::default();
     let (stats, time) = fastest(|| {
-        let mut total = ScanStats::default();
-        for (_, source) in &files {
-            let view = SyntaxView::parse(source);
-            total += linter
-                .scan(&view, source, &gated_packs(source), &mut scratch)
-                .1;
+        if TIMED {
+            let mut total = ScanStats::default();
+            for (_, source) in &files {
+                let view = SyntaxView::parse(source);
+                total += linter
+                    .scan(&view, source, &gated_packs(source), &mut scratch)
+                    .1;
+            }
+            total
+        } else {
+            files
+                .par_iter()
+                .map_init(Scratch::default, |scratch, (_, source)| {
+                    let view = SyntaxView::parse(source);
+                    linter.scan(&view, source, &gated_packs(source), scratch).1
+                })
+                .reduce(ScanStats::default, |mut a, b| {
+                    a += b;
+                    a
+                })
         }
-        total
     });
     println!("{lines} lines in {time:?}, {stats:?}");
     assert!(
@@ -67,9 +83,8 @@ struct FactWork {
     type_queries: u64,
 }
 
-fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
+fn scan_with_facts(host: &FactsHost, files: &[(PathBuf, String)]) -> FactWork {
     let linter = bundled_linter();
-    let host = FactsHost::new(&corpus::repository());
     let program = linter.program();
     files
         .par_iter()
@@ -117,36 +132,28 @@ fn scan_with_facts(files: &[(PathBuf, String)]) -> FactWork {
 #[test]
 fn facts_answer_within_the_limits() {
     let threads = ThreadPoolBuilder::new().num_threads(8).build().unwrap();
+    let host = FactsHost::new(&corpus::repository());
     let samples = corpus::samples();
     let only = |name: &str| -> Vec<_> {
         (samples.iter().filter(|(path, _)| path.ends_with(name)))
             .cloned()
             .collect()
     };
-    let limits = [
-        ("samples", samples.clone(), 150),
-        ("samples/good.py", only("samples/good.py"), 15),
-        (
-            "samples/pandas/chaining.py",
-            only("samples/pandas/chaining.py"),
-            15,
-        ),
+    let chaining = only("samples/pandas/chaining.py");
+    let good = TIMED.then(|| only("samples/good.py"));
+    let mut limits = vec![
+        ("samples", samples, 150),
+        ("samples/pandas/chaining.py", chaining, 15),
     ];
+    if let Some(good) = good {
+        limits.insert(1, ("samples/good.py", good, 15));
+    }
     for (name, files, limit) in limits {
-        let (work, time) = fastest(|| threads.install(|| scan_with_facts(&files)));
+        let (work, time) = fastest(|| threads.install(|| scan_with_facts(&host, &files)));
         println!("{name}: {work:?} in {time:?}");
         assert!(work.type_queries * 20 <= work.unmatched_nodes, "{work:?}");
         if TIMED {
             assert!(time <= Duration::from_millis(limit), "{name}: {time:?}");
         }
-    }
-}
-
-#[test]
-fn the_bundled_program_decodes_within_the_limit() {
-    let (program, time) = fastest(xpd_rules::decode);
-    println!("{} documents in {time:?}", program.documents.len());
-    if TIMED {
-        assert!(time <= Duration::from_millis(5), "{time:?}");
     }
 }

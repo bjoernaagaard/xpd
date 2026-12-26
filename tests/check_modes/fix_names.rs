@@ -2,21 +2,8 @@
 //! `repeated-call`, `repeated-mask` and `loop-invariant-call` used to emit
 //! `cached_val`, `mask_val` and `invariant_val`, names that say nothing about the value.
 
-use std::fs;
-use std::path::Path;
-use std::process::{Command, Output};
-
-use tempfile::TempDir;
-
-fn xpd(root: &Path, args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_xpd"))
-        .current_dir(root)
-        .env("XPD_NO_CACHE", "1")
-        .env_remove("VIRTUAL_ENV")
-        .args(args)
-        .output()
-        .expect("run xpd")
-}
+use super::{TempDir, read, write, xpd};
+use std::collections::BTreeMap;
 
 /// (row, rule, source, expected hoisted assignment)
 const ROWS: &[(&str, &str, &str, &str)] = &[
@@ -72,30 +59,34 @@ const ROWS: &[(&str, &str, &str, &str)] = &[
 
 #[test]
 fn hoisting_fix_names_boundary_table() {
+    let dir = TempDir::new().expect("create temp workspace");
+    let root = dir.path();
+    let mut by_rule: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (idx, &(_, rule, source, _)) in ROWS.iter().enumerate() {
+        let name = format!("case_{idx}.py");
+        write(root, &name, source);
+        by_rule.entry(rule).or_default().push(name);
+    }
+    let mut stdouts: BTreeMap<&str, String> = BTreeMap::new();
+    for (rule, files) in by_rule {
+        let out = xpd(root)
+            .env_remove("VIRTUAL_ENV")
+            .args(["check", "--rule", rule, "--fix", "--unsafe-fixes"])
+            .args(&files)
+            .output()
+            .expect("run xpd");
+        stdouts.insert(rule, String::from_utf8_lossy(&out.stdout).into_owned());
+    }
     let mut failures = Vec::new();
-    for (row, rule, source, expected) in ROWS {
-        let dir = TempDir::new().expect("create temp workspace");
-        let root = dir.path();
-        fs::write(root.join("sample.py"), source).expect("write sample.py");
-        let out = xpd(
-            root,
-            &[
-                "check",
-                "sample.py",
-                "--rule",
-                rule,
-                "--fix",
-                "--unsafe-fixes",
-            ],
-        );
-        let fixed = fs::read_to_string(root.join("sample.py")).expect("read sample.py");
+    for (idx, &(row, rule, _, expected)) in ROWS.iter().enumerate() {
+        let fixed = read(root, &format!("case_{idx}.py"));
         let generic = ["cached_val", "mask_val", "invariant_val"]
             .iter()
             .any(|name| fixed.contains(name));
         if generic || !fixed.contains(expected) {
             failures.push(format!(
                 "{row}: expected `{expected}`\n--- fixed source ---\n{fixed}--- xpd stdout ---\n{}",
-                String::from_utf8_lossy(&out.stdout)
+                stdouts[rule]
             ));
         }
     }
@@ -185,31 +176,35 @@ fn comprehension_fix_names_boundary_table() {
             .into_iter()
             .find(|name| fixed.contains(name))
     };
+    let dir = TempDir::new().expect("create temp workspace");
+    let root = dir.path();
+    let mut by_rule: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (idx, &(_, rule, source, _)) in COMPREHENSION_ROWS.iter().enumerate() {
+        let name = format!("case_{idx}.py");
+        write(root, &name, source);
+        by_rule.entry(rule).or_default().push(name);
+    }
+    let mut stdouts: BTreeMap<&str, String> = BTreeMap::new();
+    for (rule, files) in by_rule {
+        let out = xpd(root)
+            .env_remove("VIRTUAL_ENV")
+            .args(["check", "--rule", rule, "--fix", "--unsafe-fixes"])
+            .args(&files)
+            .output()
+            .expect("run xpd");
+        stdouts.insert(rule, String::from_utf8_lossy(&out.stdout).into_owned());
+    }
     let mut failures = Vec::new();
-    for (row, rule, source, expected) in COMPREHENSION_ROWS {
-        let dir = TempDir::new().expect("create temp workspace");
-        let root = dir.path();
-        fs::write(root.join("sample.py"), source).expect("write sample.py");
-        let out = xpd(
-            root,
-            &[
-                "check",
-                "sample.py",
-                "--rule",
-                rule,
-                "--fix",
-                "--unsafe-fixes",
-            ],
-        );
-        let fixed = fs::read_to_string(root.join("sample.py")).expect("read sample.py");
+    for (idx, &(row, rule, source, expected)) in COMPREHENSION_ROWS.iter().enumerate() {
+        let fixed = read(root, &format!("case_{idx}.py"));
         let wrong = match expected {
             Some(expected) => !fixed.contains(expected),
-            None => fixed != *source,
+            None => fixed != source,
         };
         if wrong || placeholder(&fixed).is_some() {
             failures.push(format!(
                 "{row}: expected {expected:?}\n--- fixed source ---\n{fixed}--- xpd stdout ---\n{}",
-                String::from_utf8_lossy(&out.stdout)
+                stdouts[rule]
             ));
         }
     }

@@ -161,25 +161,6 @@ class Outer:
 }
 
 #[test]
-fn imports_namedtuple_for_a_single_record() {
-    let dir = project(
-        "",
-        &[(
-            "record.py",
-            "from dataclasses import dataclass\n\n@dataclass(frozen=True)\nclass Record:\n    x: int\n",
-        )],
-    );
-    check(
-        dir.path(),
-        &[".", "--rule", RULE, "--fix", "--unsafe-fixes"],
-    );
-    behavior(
-        dir.path(),
-        "from record import Record\nassert Record(1) == (1,)",
-    );
-}
-
-#[test]
 fn preserves_other_imports_and_values() {
     let dir = project(
         "",

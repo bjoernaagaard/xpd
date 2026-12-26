@@ -4,8 +4,6 @@
 //! on ast-grep and tree-sitter, because it compares the engine with them. The tree oracle compares
 //! [`SyntaxView`](xpd_python::SyntaxView) with the grammar, and the match oracle compares the
 //! matches of the bundled documents.
-//!
-//! Set `XPD_ORACLE_CORPUS` to a folder to also run the oracles on its Python files.
 
 pub mod corpus;
 pub mod matches;

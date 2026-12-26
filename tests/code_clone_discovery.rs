@@ -5,7 +5,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -126,8 +126,8 @@ fn xpd_bin() -> &'static str {
     env!("CARGO_BIN_EXE_xpd")
 }
 
-fn write_fixture(root: &Path) {
-    for (rel, content) in CLONE_FIXTURE_FILES {
+fn write_files(root: &Path, files: &[(&str, &str)]) {
+    for &(rel, content) in files {
         let dest = root.join(rel);
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).expect("create fixture parent dir");
@@ -186,130 +186,152 @@ fn assert_outranks_negatives(label: &str, names: &[String], expected_any: &[&str
     }
 }
 
-fn mcp_call(root: &Path, tool_name: &str, arguments: &Value) -> Value {
-    let mut child = Command::new(xpd_bin())
-        .args(["mcp", "--root", root.to_str().expect("utf8 root")])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn xpd mcp");
-
-    let mut stdin = child.stdin.take().expect("mcp stdin");
-    let stdout = child.stdout.take().expect("mcp stdout");
-    let mut reader = BufReader::new(stdout);
-
-    let init = json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-03-26",
-            "capabilities": {},
-            "clientInfo": {"name": "clone-test", "version": "1.0"}
-        }
-    });
-    let initialized = json!({
-        "jsonrpc": "2.0",
-        "method": "notifications/initialized"
-    });
-    let call = json!({
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {
-            "name": tool_name,
-            "arguments": arguments
-        }
-    });
-
-    writeln!(stdin, "{init}").expect("write mcp initialize");
-    stdin.flush().expect("flush mcp initialize");
-
-    let mut line = String::new();
-    let mut initialized_ok = false;
-    while reader.read_line(&mut line).expect("read mcp init line") > 0 {
-        if let Ok(parsed) = serde_json::from_str::<Value>(&line)
-            && parsed.get("id") == Some(&json!(1))
-        {
-            initialized_ok = true;
-            break;
-        }
-        line.clear();
-    }
-    assert!(initialized_ok, "no MCP initialize response for {tool_name}");
-
-    for msg in [&initialized, &call] {
-        writeln!(stdin, "{msg}").expect("write mcp jsonrpc");
-    }
-    stdin.flush().expect("flush mcp stdin");
-
-    line.clear();
-    let mut found = None;
-    while reader.read_line(&mut line).expect("read mcp line") > 0 {
-        if let Ok(parsed) = serde_json::from_str::<Value>(&line)
-            && parsed.get("id") == Some(&json!(2))
-        {
-            found = Some(parsed);
-            break;
-        }
-        line.clear();
-    }
-    drop(stdin);
-    let output = child.wait_with_output().expect("wait mcp");
-    let response = found.unwrap_or_else(|| {
-        panic!(
-            "no MCP response for {tool_name}; stderr={}",
-            String::from_utf8_lossy(&output.stderr)
-        )
-    });
-    assert!(
-        response.get("error").is_none(),
-        "MCP tool {tool_name} returned protocol error: {response}"
-    );
-    response["result"]["structuredContent"].clone()
+struct McpSession {
+    child: Option<Child>,
+    stdin: Option<ChildStdin>,
+    reader: BufReader<ChildStdout>,
+    next_id: u64,
 }
 
-#[test]
-fn slice2_private_symbols_indexed_and_ranked_for_hat_matrix_query() {
-    let dir = TempDir::new().expect("temp dir");
-    write_fixture(dir.path());
-    let out = dir.path().join(".xpd/indexes");
-    let out_str = out.to_str().expect("utf8 out");
+impl McpSession {
+    fn start(root: &Path) -> Self {
+        let mut child = Command::new(xpd_bin())
+            .args(["mcp", "--root", root.to_str().expect("utf8 root")])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .expect("spawn xpd mcp");
 
-    let summary = run_xpd(
-        dir.path(),
-        &[
-            "index",
-            "pkg",
-            "--package",
-            "pkg",
-            "--write-vectors",
-            "-o",
-            out_str,
-            "--format",
-            "json",
-        ],
+        let mut stdin = child.stdin.take().expect("mcp stdin");
+        let stdout = child.stdout.take().expect("mcp stdout");
+        let mut reader = BufReader::new(stdout);
+
+        let init = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {},
+                "clientInfo": {"name": "clone-test", "version": "1.0"}
+            }
+        });
+        writeln!(stdin, "{init}").expect("write mcp initialize");
+        stdin.flush().expect("flush mcp initialize");
+
+        let mut line = String::new();
+        let mut initialized_ok = false;
+        while reader.read_line(&mut line).expect("read mcp init line") > 0 {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&line)
+                && parsed.get("id") == Some(&json!(1))
+            {
+                initialized_ok = true;
+                break;
+            }
+            line.clear();
+        }
+        assert!(initialized_ok, "no MCP initialize response");
+
+        let initialized = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/initialized"
+        });
+        writeln!(stdin, "{initialized}").expect("write mcp initialized");
+        stdin.flush().expect("flush mcp initialized");
+
+        Self {
+            child: Some(child),
+            stdin: Some(stdin),
+            reader,
+            next_id: 2,
+        }
+    }
+
+    fn call(&mut self, tool_name: &str, arguments: &Value) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        let request = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": "tools/call",
+            "params": {
+                "name": tool_name,
+                "arguments": arguments
+            }
+        });
+        let stdin = self.stdin.as_mut().expect("mcp stdin open");
+        writeln!(stdin, "{request}").expect("write mcp jsonrpc");
+        stdin.flush().expect("flush mcp stdin");
+
+        let mut line = String::new();
+        let mut found = None;
+        while self.reader.read_line(&mut line).expect("read mcp line") > 0 {
+            if let Ok(parsed) = serde_json::from_str::<Value>(&line)
+                && parsed.get("id") == Some(&json!(id))
+            {
+                found = Some(parsed);
+                break;
+            }
+            line.clear();
+        }
+        let response = found.unwrap_or_else(|| panic!("no MCP response for {tool_name} (id={id})"));
+        assert!(
+            response.get("error").is_none(),
+            "MCP tool {tool_name} returned protocol error: {response}"
+        );
+        assert_ne!(
+            response["result"].get("isError").and_then(Value::as_bool),
+            Some(true),
+            "MCP tool {tool_name} returned tool error: {response}"
+        );
+        response["result"]["structuredContent"].clone()
+    }
+
+    fn close(mut self) {
+        drop(self.stdin.take());
+        if let Some(mut child) = self.child.take() {
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for McpSession {
+    fn drop(&mut self) {
+        drop(self.stdin.take());
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn verify_slice2_and_slice3(root: &Path, session: &mut McpSession) {
+    write_files(root, CLONE_FIXTURE_FILES);
+    let summary = session.call(
+        "index",
+        &json!({
+            "target": "pkg",
+            "package": "pkg",
+            "write_vectors": true
+        }),
     );
     assert!(
         summary["entries"].as_u64().unwrap_or(0) >= 12,
         "expected private and public definitions in local index, got {summary}"
     );
+    assert!(
+        summary["code_vectors"].as_str().is_some(),
+        "expected code_vectors sidecar path in index summary, got {summary}"
+    );
 
-    let found = run_xpd(
-        dir.path(),
-        &[
-            "find",
-            "diagonal of the hat matrix leverage",
-            "--package",
-            "pkg",
-            "--index",
-            out_str,
-            "--limit",
-            "8",
-            "--format",
-            "json",
-        ],
+    let found = session.call(
+        "find",
+        &json!({
+            "query": "diagonal of the hat matrix leverage",
+            "package": "pkg",
+            "limit": 8
+        }),
     );
     let names = symbol_names(&found);
     let rank = rank_of(
@@ -319,20 +341,6 @@ fn slice2_private_symbols_indexed_and_ranked_for_hat_matrix_query() {
     assert!(
         rank.is_some_and(|pos| pos < 3),
         "expected _projection_leverage in top 3 for hat-matrix query, got {names:?}"
-    );
-}
-
-fn index_fixture(root: &Path) -> (String, Value) {
-    index_package(root, CLONE_FIXTURE_FILES, "pkg")
-}
-
-#[test]
-fn slice3_code_retrieval_pairs_concept_copies_above_negatives() {
-    let dir = TempDir::new().expect("temp dir");
-    let (out_str, summary) = index_fixture(dir.path());
-    assert!(
-        summary["code_vectors"].as_str().is_some(),
-        "expected code_vectors sidecar path in index summary, got {summary}"
     );
 
     let code_cases: &[(&str, &str, &[&str])] = &[
@@ -371,38 +379,22 @@ fn slice3_code_retrieval_pairs_concept_copies_above_negatives() {
     ];
 
     for (label, snippet, expected_homes) in code_cases {
-        let found = run_xpd(
-            dir.path(),
-            &[
-                "find",
-                "--code",
-                snippet,
-                "--package",
-                "pkg",
-                "--index",
-                &out_str,
-                "--limit",
-                "12",
-                "--format",
-                "json",
-            ],
+        let found = session.call(
+            "find",
+            &json!({
+                "code": snippet,
+                "package": "pkg",
+                "limit": 12
+            }),
         );
         let names = symbol_names(&found);
         assert_outranks_negatives(label, &names, expected_homes);
     }
 }
 
-#[test]
-fn slice4_nearest_definition_find_cli_and_mcp() {
-    let dir = TempDir::new().expect("temp dir");
-    let (out_str, summary) = index_fixture(dir.path());
-    assert!(
-        summary["code_vectors"].as_str().is_some(),
-        "expected code_vectors sidecar path in index summary, got {summary}"
-    );
-
+fn verify_slice4(root: &Path, out_str: &str, session: &mut McpSession) {
     let similar = run_xpd(
-        dir.path(),
+        root,
         &[
             "find",
             "--similar-to",
@@ -410,7 +402,7 @@ fn slice4_nearest_definition_find_cli_and_mcp() {
             "--package",
             "pkg",
             "--index",
-            &out_str,
+            out_str,
             "--limit",
             "12",
             "--format",
@@ -433,8 +425,7 @@ fn slice4_nearest_definition_find_cli_and_mcp() {
         ],
     );
 
-    let mcp_found = mcp_call(
-        dir.path(),
+    let mcp_found = session.call(
         "find",
         &json!({
             "code": "level_error = np.sqrt(np.sum((design @ covariance) * design, axis=1).clip(min=0.0))",
@@ -449,8 +440,7 @@ fn slice4_nearest_definition_find_cli_and_mcp() {
         &["pkg.nonparametric.sandwich.linear_prediction_se"],
     );
 
-    let mcp_similar = mcp_call(
-        dir.path(),
+    let mcp_similar = session.call(
         "find",
         &json!({
             "similar_to": "pkg.nonparametric.bandwidth.bandwidth_smoother_leverage",
@@ -472,20 +462,16 @@ fn slice4_nearest_definition_find_cli_and_mcp() {
     );
 }
 
-#[test]
-fn slice5_pairwise_duplicates_find_cli_and_mcp() {
-    let dir = TempDir::new().expect("temp dir");
-    let (out_str, _summary) = index_fixture(dir.path());
-
+fn verify_slice5(root: &Path, out_str: &str, session: &mut McpSession) {
     let cli_dups = run_xpd(
-        dir.path(),
+        root,
         &[
             "find",
             "--duplicates",
             "--package",
             "pkg",
             "--index",
-            &out_str,
+            out_str,
             "--min-similarity",
             "0.5",
             "--limit",
@@ -531,21 +517,21 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "expected leverage clone pair in CLI --duplicates output, got {cli_dups}"
     );
 
-    let pair_key = |pair: &serde_json::Value| {
+    let pair_key = |pair: &Value| {
         (
             pair["left"]["name"].as_str().unwrap_or("").to_owned(),
             pair["right"]["name"].as_str().unwrap_or("").to_owned(),
         )
     };
     let unpaged = run_xpd(
-        dir.path(),
+        root,
         &[
             "find",
             "--duplicates",
             "--package",
             "pkg",
             "--index",
-            &out_str,
+            out_str,
             "--min-similarity",
             "0.5",
             "--limit",
@@ -573,14 +559,14 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
     loop {
         let offset_arg = offset.to_string();
         let page = run_xpd(
-            dir.path(),
+            root,
             &[
                 "find",
                 "--duplicates",
                 "--package",
                 "pkg",
                 "--index",
-                &out_str,
+                out_str,
                 "--min-similarity",
                 "0.5",
                 "--limit",
@@ -614,14 +600,14 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
     let module = "pkg.nonparametric.bandwidth";
     let under = |name: &str| name == module || name.starts_with(&format!("{module}."));
     let filtered = run_xpd(
-        dir.path(),
+        root,
         &[
             "find",
             "--duplicates",
             "--package",
             "pkg",
             "--index",
-            &out_str,
+            out_str,
             "--min-similarity",
             "0.5",
             "--limit",
@@ -652,14 +638,14 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "--module keeps exactly the pairs with a side under it"
     );
     let sibling = run_xpd(
-        dir.path(),
+        root,
         &[
             "find",
             "--duplicates",
             "--package",
             "pkg",
             "--index",
-            &out_str,
+            out_str,
             "--min-similarity",
             "0.5",
             "--module",
@@ -674,8 +660,7 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "a module prefix matches whole segments only: {sibling}"
     );
 
-    let mcp_dups = mcp_call(
-        dir.path(),
+    let mcp_dups = session.call(
         "find",
         &json!({
             "duplicates": "cross-module",
@@ -716,8 +701,7 @@ fn slice5_pairwise_duplicates_find_cli_and_mcp() {
         "expected leverage clone pair in MCP cross-module duplicates, got {mcp_dups}"
     );
 
-    let mcp_page = mcp_call(
-        dir.path(),
+    let mcp_page = session.call(
         "find",
         &json!({
             "duplicates": "all",
@@ -828,35 +812,25 @@ const CALL_CLONE_FIXTURE_FILES: &[(&str, &str)] = &[
     ),
 ];
 
-fn index_package(root: &Path, files: &[(&str, &str)], package: &str) -> (String, Value) {
-    for (rel, content) in files {
-        let dest = root.join(rel);
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent).expect("create fixture dir");
-        }
-        fs::write(&dest, content).expect("write fixture file");
-    }
-    let out = root.join(".xpd/indexes");
-    let out_str = out.to_str().expect("utf8 out").to_owned();
-    let summary = run_xpd(
-        root,
-        &[
-            "index",
-            package,
-            "--package",
-            package,
-            "--write-vectors",
-            "-o",
-            &out_str,
-            "--format",
-            "json",
-        ],
+fn index_package_via_mcp(
+    root: &Path,
+    session: &mut McpSession,
+    files: &[(&str, &str)],
+    package: &str,
+) {
+    write_files(root, files);
+    let summary = session.call(
+        "index",
+        &json!({
+            "target": package,
+            "package": package,
+            "write_vectors": true
+        }),
     );
-    (out_str, summary)
-}
-
-fn index_call_fixture(root: &Path) -> String {
-    index_package(root, CALL_CLONE_FIXTURE_FILES, "calls").0
+    assert!(
+        summary["code_vectors"].as_str().is_some(),
+        "expected code_vectors for {package}, got {summary}"
+    );
 }
 
 fn package_pairs(root: &Path, index: &str, package: &str, min_similarity: &str) -> Vec<Value> {
@@ -911,12 +885,10 @@ fn pair_names(pair: &Value) -> (String, String) {
     )
 }
 
-#[test]
-fn slice6_call_sequence_evidence_lifts_duplicate_scores() {
-    let dir = TempDir::new().expect("temp dir");
-    let index = index_call_fixture(dir.path());
+fn verify_slice6(root: &Path, index: &str, session: &mut McpSession) {
+    index_package_via_mcp(root, session, CALL_CLONE_FIXTURE_FILES, "calls");
 
-    let sidecar_path = Path::new(&index).join("calls.json");
+    let sidecar_path = Path::new(index).join("calls.json");
     let mut sidecar: Value =
         serde_json::from_str(&fs::read_to_string(&sidecar_path).expect("read sidecar"))
             .expect("sidecar JSON");
@@ -948,16 +920,19 @@ fn slice6_call_sequence_evidence_lifts_duplicate_scores() {
     for entry in sidecar["entries"].as_array_mut().expect("entries") {
         entry.as_object_mut().expect("entry object").remove("calls");
     }
-    let plain_dir = dir.path().join("sidecar_written_before_calls");
+    let plain_dir = root.join("sidecar_written_before_calls");
     fs::create_dir_all(&plain_dir).expect("plain dir");
-    for file in fs::read_dir(&index).expect("index dir") {
+    for file in fs::read_dir(index).expect("index dir") {
         let file = file.expect("index file").path();
-        fs::copy(&file, plain_dir.join(file.file_name().expect("name"))).expect("copy");
+        let file_name = file.file_name().expect("name");
+        if file_name.to_string_lossy().starts_with("calls.") {
+            fs::copy(&file, plain_dir.join(file_name)).expect("copy");
+        }
     }
     fs::write(plain_dir.join("calls.json"), sidecar.to_string()).expect("write plain sidecar");
 
-    let lifted = duplicate_pairs(dir.path(), &index);
-    let plain = duplicate_pairs(dir.path(), plain_dir.to_str().expect("utf8"));
+    let lifted = duplicate_pairs(root, index);
+    let plain = duplicate_pairs(root, plain_dir.to_str().expect("utf8"));
     let plain_score: std::collections::HashMap<(String, String), f64> = plain
         .iter()
         .map(|pair| {
@@ -1124,11 +1099,9 @@ def _hedged_profit_net_cover(price, residual_demand, marginal_cost, contract_pri
     ),
 ];
 
-#[test]
-fn slice7_equal_return_expressions_lift_duplicate_scores() {
-    let dir = TempDir::new().expect("temp dir");
-    let (index, _) = index_package(dir.path(), ALGEBRA_FIXTURE_FILES, "algebra");
-    let entries = sidecar_entries(&index, "algebra");
+fn verify_slice7(root: &Path, index: &str, session: &mut McpSession) {
+    index_package_via_mcp(root, session, ALGEBRA_FIXTURE_FILES, "algebra");
+    let entries = sidecar_entries(index, "algebra");
     let contract = "algebra.structural.contract_bidding";
     let helpers = "algebra.structural._helpers";
     assert_eq!(
@@ -1157,7 +1130,7 @@ fn slice7_equal_return_expressions_lift_duplicate_scores() {
         "private functions record return expressions too"
     );
 
-    let pairs = package_pairs(dir.path(), &index, "algebra", "0.3");
+    let pairs = package_pairs(root, index, "algebra", "0.3");
     let pair = |a: &str, b: &str| {
         pairs
             .iter()
@@ -1342,11 +1315,9 @@ def option_values(payoff, transition, discount):
     ),
 ];
 
-#[test]
-fn slice8_recursion_tags_pair_smoother_copies() {
-    let dir = TempDir::new().expect("temp dir");
-    let (index, _) = index_package(dir.path(), RECURSION_FIXTURE_FILES, "recur");
-    let entries = sidecar_entries(&index, "recur");
+fn verify_slice8(root: &Path, index: &str, session: &mut McpSession) {
+    index_package_via_mcp(root, session, RECURSION_FIXTURE_FILES, "recur");
+    let entries = sidecar_entries(index, "recur");
     let smoother = "backward:t+1:seed[-1]<-[-1]:reduce(last)";
     let rows: [(&str, &str, &[&str]); 7] = [
         (
@@ -1395,7 +1366,7 @@ fn slice8_recursion_tags_pair_smoother_copies() {
         assert_eq!(tags, expected, "{row}: {symbol}");
     }
 
-    let pairs = package_pairs(dir.path(), &index, "recur", "0.85");
+    let pairs = package_pairs(root, index, "recur", "0.85");
     let smoothers = [
         "recur.balancing.regime_switching.smooth_balancing_prices",
         "recur.derivatives.spike_regime_spot.SpikeRegimeParameters",
@@ -1425,4 +1396,22 @@ fn slice8_recursion_tags_pair_smoother_copies() {
             "forward filters never take the smoother lift: {pair}"
         );
     }
+}
+
+#[test]
+fn code_clone_discovery_slices() {
+    let dir = TempDir::new().expect("temp dir");
+    let root = dir.path();
+    let out = root.join(".xpd/indexes");
+    let out_str = out.to_str().expect("utf8 out").to_owned();
+    let mut session = McpSession::start(root);
+
+    verify_slice2_and_slice3(root, &mut session);
+    verify_slice4(root, &out_str, &mut session);
+    verify_slice5(root, &out_str, &mut session);
+    verify_slice6(root, &out_str, &mut session);
+    verify_slice7(root, &out_str, &mut session);
+    verify_slice8(root, &out_str, &mut session);
+
+    session.close();
 }

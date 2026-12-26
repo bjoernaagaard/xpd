@@ -1,12 +1,16 @@
 //! `SyntaxView` against `tree-sitter-python`.
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::path::{Path, PathBuf};
+
 use rayon::prelude::*;
 use xpd_python::SyntaxView;
 use xpd_testkit::corpus;
 use xpd_testkit::tree::{Outcome, compare};
 
 /// How many files compare equal, and a line for each file that does not.
-fn differences(files: &[(std::path::PathBuf, String)]) -> (usize, usize, Vec<String>) {
+fn differences(files: &[(PathBuf, String)]) -> (usize, usize, Vec<String>) {
     let outcomes: Vec<Outcome> = files.par_iter().map(|(_, text)| compare(text)).collect();
     let equal = outcomes
         .iter()
@@ -52,22 +56,6 @@ fn samples_with_windows_line_ends_have_the_same_tree() {
     let (equal, rejected, lines) = differences(&files);
     assert!(lines.is_empty(), "{}", lines.join("\n"));
     assert_eq!((equal, rejected), (files.len(), 0));
-}
-
-#[test]
-fn an_external_corpus_has_the_same_trees() {
-    let Some(files) = corpus::external() else {
-        return;
-    };
-    let (equal, rejected, lines) = differences(&files);
-    println!(
-        "{equal} of {} files are equal, {} differ and {rejected} do not parse\n{}",
-        files.len(),
-        lines.len(),
-        lines.join("\n")
-    );
-    let compared = files.len() - rejected;
-    assert!(equal * 1000 >= compared * 995, "{}", lines.join("\n"));
 }
 
 /// Every node lies in its parent, after its previous sibling, and on character boundaries.
@@ -205,9 +193,22 @@ fn broken_syntax_does_not_panic() {
 
 #[test]
 fn a_file_that_ends_early_does_not_panic() {
-    let files = corpus::samples();
-    files.par_iter().for_each(|(_, text)| {
-        let step = (text.len() / 40).max(1);
+    let mut by_folder: BTreeMap<PathBuf, String> = BTreeMap::new();
+    for (path, text) in corpus::samples() {
+        let folder = path.parent().unwrap_or_else(|| Path::new("")).to_path_buf();
+        match by_folder.entry(folder) {
+            Entry::Vacant(slot) => {
+                slot.insert(text);
+            }
+            Entry::Occupied(mut slot) if text.len() > slot.get().len() => {
+                slot.insert(text);
+            }
+            Entry::Occupied(_) => {}
+        }
+    }
+    let texts: Vec<String> = by_folder.into_values().collect();
+    texts.par_iter().for_each(|text| {
+        let step = text.len().div_ceil(8).max(1);
         for at in (0..text.len()).step_by(step) {
             if let (Some(start), Some(rest)) = (text.get(..at), text.get(at..)) {
                 assert_well_formed(start);

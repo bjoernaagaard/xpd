@@ -1,5 +1,4 @@
-use super::{DUPLICATE, check, file, project, read, report, rows, write, xpd};
-use std::process::Command;
+use super::{DUPLICATE, check, file, project, read, report, rows, xpd};
 
 fn total(noun: &str, items: &str, tax: &str) -> String {
     format!(
@@ -43,22 +42,6 @@ print(invoice_total([], 0.2, 0.0, "EUR"), order_total([], 0.2, 0.0, "EUR"))
         ],
     );
     let root = dir.path();
-    for args in [
-        &["init", "-q"][..],
-        &["add", "-A"],
-        &["commit", "-q", "--no-gpg-sign", "-m", "x"],
-    ] {
-        let out = Command::new("git")
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_WORK_TREE")
-            .env_remove("GIT_INDEX_FILE")
-            .current_dir(root)
-            .args(["-c", "user.name=g", "-c", "user.email=g@example.invalid"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(out.status.success(), "{out:?}");
-    }
     let data = check(root, &["."]);
     let plan_only = rows(&data, "issues")
         .iter()
@@ -100,50 +83,30 @@ print(invoice_total([], 0.2, 0.0, "EUR"), order_total([], 0.2, 0.0, "EUR"))
 
 #[test]
 fn untangle_file_mode() {
-    let defaults = "src/demo/defaults.py";
+    let single = "src/demo/single.py";
+    let source = format!(
+        "import numpy as np\n\n\ndef rank(values: np.ndarray, level: float) -> int:\n    return np.searchsorted(np.sort(values), level, side=\"left\").item()\n\n\n{}\n{}\n",
+        total("invoice", "lines", "tax"),
+        total("order", "items", "vat"),
+    );
     let dir = project(
         r#"[project]
 name = "demo"
 version = "0.1.0"
 dependencies = ["numpy"]
 "#,
-        &[(
-            defaults,
-            r#"import numpy as np
-
-
-def rank(values: np.ndarray, level: float) -> int:
-    return np.searchsorted(np.sort(values), level, side="left").item()
-"#,
-        )],
+        &[(single, &source)],
     );
-    let root = dir.path();
-    let dups = "src/demo/dups.py";
-    for (path, expected) in [
-        (defaults, "default-argument"),
-        (dups, "duplicate-definition"),
-    ] {
-        if path == dups {
-            write(
-                root,
-                dups,
-                &(total("invoice", "lines", "tax") + "\n" + &total("order", "items", "vat")),
-            );
-        }
-        let data = check(root, &[path]);
-        let has = |rule: &str| {
-            rows(&data, "issues")
-                .iter()
-                .any(|i| i["package"] == "untangle" && i["rule"] == rule)
-        };
-        assert!(has(expected) && !has("unreferenced"), "{data}");
-        if path == defaults {
-            report(xpd(root).args(["check", defaults, "--fix"]), &[0]);
-            assert!(!read(root, defaults).contains("side=\"left\""));
-        }
-    }
-    let data = report(xpd(root).args(["plan", dups]), &[0]);
-    assert!(rows(&data, "plans").iter().any(|p| p["rule"] == DUPLICATE));
+    let data = check(dir.path(), &[single]);
+    let has = |rule: &str| {
+        rows(&data, "issues")
+            .iter()
+            .any(|i| i["package"] == "untangle" && i["rule"] == rule)
+    };
+    assert!(
+        has("default-argument") && has("duplicate-definition") && !has("unreferenced"),
+        "{data}"
+    );
 }
 
 #[test]

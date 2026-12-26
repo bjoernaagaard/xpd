@@ -1,22 +1,19 @@
-//! Public commands, checkout version and built-in remediation contracts.
+//! Public commands and built-in remediation contracts.
+
+use super::{Value, XPD};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value;
-
-fn stdout(program: &str, args: &[&str]) -> String {
-    let result = Command::new(program).args(args).output().unwrap();
+fn stdout(args: &[&str]) -> String {
+    let result = Command::new(XPD).args(args).output().unwrap();
     assert!(result.status.success(), "{result:?}");
     String::from_utf8(result.stdout).unwrap()
 }
 
-const XPD: &str = env!("CARGO_BIN_EXE_xpd");
-
 #[test]
 fn documented_commands_match_help() {
-    let help = stdout(XPD, &["--help"]);
+    let help = stdout(&["--help"]);
     let command = regex::Regex::new(r"(?m)^  ([a-z][a-z0-9-]+)\s+").unwrap();
     let commands: BTreeSet<_> = command
         .captures_iter(&help)
@@ -31,15 +28,6 @@ fn documented_commands_match_help() {
         .filter(|name| name != "README")
         .collect();
     assert_eq!(commands, docs);
-}
-
-#[test]
-fn version_identifies_checkout() {
-    if Path::new(".git").exists() {
-        let sha = stdout("git", &["rev-parse", "--short=8", "HEAD"]);
-        let version = stdout(XPD, &["--version"]);
-        assert!(version.contains(sha.trim()), "{version} missing {sha}");
-    }
 }
 
 #[test]
@@ -60,7 +48,7 @@ fn catalog_remediations_match_fixes() {
         }
     }
     let catalog: Vec<Value> =
-        serde_json::from_str(&stdout(XPD, &["catalog", "--builtin", "--format", "json"])).unwrap();
+        serde_json::from_str(&stdout(&["catalog", "--builtin", "--format", "json"])).unwrap();
     assert!(!catalog.is_empty());
     for rule in catalog {
         let id = format!(

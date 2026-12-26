@@ -10,8 +10,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-mod untangle_common;
-use untangle_common::{rule_hits, run_check, write_files};
+use super::untangle_common::{rule_hits, run_check, write_files};
 
 const SWEEP_PYPROJECT: &str = "[project]
 name = \"demo\"

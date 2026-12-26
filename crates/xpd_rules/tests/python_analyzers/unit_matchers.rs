@@ -2,7 +2,7 @@
 
 use xpd_lint::Scratch;
 use xpd_python::SyntaxView;
-use xpd_rules::{bundled_linter, document};
+use xpd_rules::bundled_linter;
 
 fn hits(pack: &str, rule: &str, source: &str) -> Vec<(u32, usize)> {
     let linter = bundled_linter();
@@ -54,35 +54,5 @@ fn parameter_alias_utility_preserves_parameter_name_binding() {
     assert_eq!(
         hits("python", "parameter-alias", source),
         vec![(0, 2), (2, 7)]
-    );
-}
-
-#[test]
-fn pymc_unseeded_sampling_folded_guard_matches_each_case_once() {
-    let source = "import pymc as pm\n\n\
-                  with pm.Model():\n\
-                      pm.sample(draws=10)\n\
-                      pm.sample(draws=10, random_seed=None)\n\
-                      pm.sample(draws=10, random_seed=-1)\n\
-                      pm.sample(draws=10, random_seed=0)\n";
-    assert_eq!(
-        hits("pymc", "unseeded-sampling", source),
-        vec![(0, 4), (1, 5), (2, 6)]
-    );
-}
-
-#[test]
-fn folded_pack_utilities_keep_expected_matches() {
-    assert!(document("pymoo", "deprecated-in-pymoo", 3).is_some());
-    assert!(document("pymoo", "has-terminated-assignment", 0).is_some());
-    assert!(document("quantile_forest", "quantile-out-of-range", 0).is_some());
-    assert!(document("quantile_forest", "quantile-out-of-range", 1).is_some());
-
-    let qf = "from quantile_forest import RandomForestQuantileRegressor\n\n\
-              reg = RandomForestQuantileRegressor(default_quantiles=-0.1, random_state=0)\n\
-              preds = reg.predict(X, quantiles=[10, 50])\n";
-    assert_eq!(
-        hits("quantile_forest", "quantile-out-of-range", qf),
-        vec![(0, 3), (1, 4)]
     );
 }

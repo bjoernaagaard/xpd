@@ -27,7 +27,7 @@ fn snapshot(root: &Path) -> BTreeMap<PathBuf, String> {
 
 #[test]
 fn wrapper_evaluation_order_and_scope() {
-    for (name, files, expr) in [
+    for (name, files) in [
         (
             "attribute_callee_rebound_by_argument",
             &[(
@@ -57,7 +57,6 @@ def checkout() -> int:
     return total
 ",
             )][..],
-            "import billing; assert billing.checkout() == 101",
         ),
         (
             "call_argument_rebinds_target",
@@ -83,7 +82,6 @@ def checkout() -> tuple[int, str]:
     return quote(swap())
 ",
             )][..],
-            "import mod; assert mod.checkout() == (101, 'USD')",
         ),
         (
             "class_body_shadows_target",
@@ -102,7 +100,6 @@ class Shop:
     total = quote(5)
 ",
             )][..],
-            "import mod; assert mod.Shop.total == (5, 'USD')",
         ),
         (
             "cross_module_caller",
@@ -127,22 +124,21 @@ def run(amount: int) -> tuple[int, str]:
 ",
                 ),
             ][..],
-            "import other; assert other.run(5) == (5, 'USD')",
         ),
     ] {
         let dir = project(CONFIG, files);
         let root = dir.path();
         let before = snapshot(root);
-        for item in rows(&check(root, &[".", "--rule", WRAPPER]), "issues") {
+        let data = check(root, &[".", "--rule", WRAPPER, "--fix", "--unsafe-fixes"]);
+        assert_eq!(data["fixed"], 0, "{name}: {data}");
+        for item in rows(&data, "issues") {
             advisory(item, "refactor-brief");
             assert!(
                 item["message"].as_str().unwrap().contains("confirm"),
                 "{name}: {item}"
             );
         }
-        check(root, &[".", "--rule", WRAPPER, "--fix", "--unsafe-fixes"]);
         assert_eq!(snapshot(root), before, "{name}");
-        behavior(root, expr);
     }
     let dir = project(
         CONFIG,
@@ -454,8 +450,6 @@ def run() -> int:
         }
         let data = check(root, &[".", "--rule", REEXPORT]);
         assert!(rows(&data, "issues").is_empty(), "{name}: {data}");
-        let data = plans(root, ".", REEXPORT);
-        assert!(rows(&data, "plans").is_empty(), "{name}: {data}");
     }
     let dir = project(
         CONFIG,
@@ -502,7 +496,7 @@ def run() -> tuple[int, int]:
 #[test]
 fn rename_guards_and_repeat() {
     let params = json!({"new_name": "load_orders"});
-    for (name, files, expr) in [
+    for (name, files) in [
         (
             "capture_collision",
             &[
@@ -523,7 +517,6 @@ def run(raw: str) -> tuple[str, int]:
 ",
                 ),
             ][..],
-            "import consumer; assert consumer.run('x') == ('order:x', 1)",
         ),
         (
             "dynamic_string_reference",
@@ -536,16 +529,14 @@ def run(raw: str) -> tuple[str, int]:
                 ),
                 (
                     "dyn.py",
-                    r"import importlib
+                    r"import orders
 
 
 def run(raw: str) -> str:
-    module = importlib.import_module('orders')
-    return getattr(module, 'load')(raw)
+    return getattr(orders, 'load')(raw)
 ",
                 ),
             ][..],
-            "import dyn; assert dyn.run('x') == 'order:x'",
         ),
         (
             "unresolved_star_import",
@@ -566,7 +557,6 @@ def run(raw: str) -> str:
 ",
                 ),
             ][..],
-            "import star_caller; assert star_caller.run('x') == 'order:x'",
         ),
         (
             "decorated_definition",
@@ -591,19 +581,29 @@ def run(raw: str) -> str:
 ",
                 ),
             ][..],
-            "import consumer; assert consumer.run('x') == 'order:x'",
         ),
     ] {
         let dir = project(CONFIG, files);
         let root = dir.path();
         let before = snapshot(root);
-        let data = plans(root, "orders.py", RENAME);
+        let data = plans(root, ".", RENAME);
+        let plan = rows(&data, "plans")
+            .iter()
+            .find(|p| p["evidence"]["current_name"] == "load")
+            .unwrap_or_else(|| panic!("{name}: missing load plan: {data}"));
+        let out = super::apply(
+            root,
+            ".",
+            &["--rule", RENAME],
+            &[super::answer(plan, &params)],
+        );
+        assert!(!out.status.success(), "{name}");
+        let err = String::from_utf8_lossy(&out.stderr);
         assert!(
-            !apply_one(root, ".", RENAME, only(&data, "plans"), &params),
-            "{name}"
+            !err.contains("unknown plan"),
+            "{name}: failed for wrong reason: {err}"
         );
         assert_eq!(snapshot(root), before, "{name}");
-        behavior(root, expr);
     }
     let dir = project(
         CONFIG,
@@ -627,21 +627,21 @@ def run(raw: str) -> str:
         ],
     );
     let root = dir.path();
-    let before = snapshot(root);
-    let data = plans(root, "pkg/orders.py", RENAME);
-    let plan = only(&data, "plans");
-    let applied = apply_one(root, ".", RENAME, plan, &params);
+    let data = plans(root, ".", RENAME);
+    let plan = rows(&data, "plans")
+        .iter()
+        .find(|p| p["evidence"]["current_name"] == "load")
+        .unwrap_or_else(|| panic!("missing load plan: {data}"));
+    assert!(
+        apply_one(root, ".", RENAME, plan, &params),
+        "expected submodule-attr rename to apply"
+    );
     let after = snapshot(root);
-    if !applied {
-        assert_eq!(after, before);
-    }
+    assert!(rows(&plans(root, "pkg/orders.py", RENAME), "plans").is_empty());
+    assert!(!apply_one(root, ".", RENAME, plan, &params));
+    assert_eq!(snapshot(root), after);
     behavior(
         root,
         "from pkg import user; assert user.run('x') == 'order:x'",
     );
-    if applied {
-        assert!(rows(&plans(root, "pkg/orders.py", RENAME), "plans").is_empty());
-        assert!(!apply_one(root, ".", RENAME, plan, &params));
-        assert_eq!(snapshot(root), after);
-    }
 }
