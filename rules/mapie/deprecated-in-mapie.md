@@ -27,7 +27,7 @@ The rule skips expected-error and expected-warning checks such as `pytest.raises
 
 `xpd check --fix` applies the fix of this rule.
 
-The safe fix writes `BinaryRisk` for `BinaryClassificationRisk`, and `aggregate_point_predictions=` for `aggregate_predictions=` and for `ensemble=` on a `JackknifeAfterBootstrapRegressor`. `update` has no fix, because the call of `adapt_conformal_inference` is a new statement.
+The safe fix writes `BinaryRisk` for `BinaryClassificationRisk`, and `aggregate_point_predictions=` for `aggregate_predictions=` and for `ensemble=` on a `JackknifeAfterBootstrapRegressor`. `update` emits a `replace-node` fix plan via `xpd check --plan`, because calling `adapt_conformal_inference` introduces a new statement.
 
 The fixes are safe. A controller built with `BinaryRisk` picked the same thresholds and gave the
 same predictions as one built with `BinaryClassificationRisk`, and the intervals with the new

@@ -1332,6 +1332,18 @@
     "python/wildcard-import"
   ],
   "admitted_error_rules": {
+    "rules/effector/find-regions-feature-conflict.yml#1": {
+      "justification": "Split from #0 for effector .find_regions(...) calls passing neither feature nor features (or only explicit None values, without *args/**kwargs), which unconditionally raise ValueError in effector; emits an inject-call-arg fix plan to supply feature=.",
+      "negative_sample": "samples/effector/valid_regions.py"
+    },
+    "rules/feature_engine/forecasting-nonpositive-periods.yml#1": {
+      "justification": "Split from #0 for LagFeatures(periods=[...]) literal lists containing proven nonpositive integer literals alongside positive integer literals (with no unknown expressions, comments, or splats), which raise ValueError in feature_engine; auto-fixes by dropping only the nonpositive integer literals while preserving positive lags.",
+      "negative_sample": "samples/feature_engine/valid_forecasting.py"
+    },
+    "rules/feature_engine/forecasting-nonpositive-periods.yml#2": {
+      "justification": "Split from #0 for LagFeatures and WindowFeatures periods=[...] lists containing a proven nonpositive integer literal that cannot be safely auto-fixed (no positive integer literal, unknown expressions/comments/splats, or WindowFeatures which requires a scalar int), all of which raise ValueError in feature_engine; emits a replace-node fix plan.",
+      "negative_sample": "samples/feature_engine/valid_forecasting.py"
+    },
     "rules/numpy/weighted-quantile-method.yml#0": {
       "justification": "The call passes weights= and a string method= other than \"inverted_cdf\"; NumPy 2 raises ValueError for every such method (checked on NumPy 2.5.5) and NumPy 1 has no weights= keyword.",
       "negative_sample": "samples/numpy/weighted-quantiles.py"

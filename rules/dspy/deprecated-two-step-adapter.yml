@@ -10,7 +10,13 @@ rule:
         any:
           - { kind: identifier, regex: '^TwoStepAdapter$' }
           - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
-    - not: { has: { field: arguments, has: { kind: list_splat } } }
+    - not:
+        has:
+          field: arguments
+          has:
+            any:
+              - kind: list_splat
+              - kind: dictionary_splat
 metadata:
   fix: unsafe
   fixImports: [dspy]
@@ -32,7 +38,12 @@ rule:
         any:
           - { kind: identifier, regex: '^TwoStepAdapter$' }
           - { kind: attribute, has: { field: attribute, regex: '^TwoStepAdapter$' } }
-    - has: { field: arguments, has: { kind: list_splat } }
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: list_splat
+            - kind: dictionary_splat
 metadata:
   fixPlan:
     kind: replaceNode

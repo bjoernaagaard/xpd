@@ -52,7 +52,7 @@ The rule also skips expected-warning checks such as `pytest.warns`.
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes `numpy.typing` for `mapie._typing`, because on MAPIE 0.9.2 `ArrayLike` and `NDArray` of `mapie._typing` are the objects of `numpy.typing`. The unsafe fix writes `mapie.metrics.regression`, `mapie.metrics.classification` or `mapie.metrics.calibration` for `mapie.metrics` when every imported name is in that module, `confidence_level=1 - alpha` for `alpha=` on a constructor, on `TimeSeriesRegressor.predict`, on `regression_mwi_score` and on `coverage_width_based` when the value is a number or a name, `fit_params={"sample_weight": w}` for `sample_weight=w`, `update` for `partial_fit`, and one stacked array for the two bounds given to `regression_coverage_score` and `regression_mean_width_score`. A list of numbers given as `alpha=` on a constructor or on `TimeSeriesRegressor.predict` becomes `confidence_level=` with 1 minus each number, `fit_conformalize` replaces `fit` on a cross or jackknife object, `method=` becomes `conformity_score=` on a classifier when its value is `"lac"`, `"aps"`, `"raps"` or `"top_k"`, and `method=` is taken out of `TopLabelCalibrator`, which drops the comments between the arguments. The removed classes and modules, `alpha=` on `predict_interval`, `predict_set` and `predict`, `cv=` and the other values of `method` have no fix, because the rewrite reaches other calls or the message names more than one. No release ran an unsafe fix's old and new form side by side, except `sample_weight=` and `fit_params=` on `TimeSeriesRegressor.fit` in 1.4.0, which ignored `sample_weight=` and gave other values, and `partial_fit` and `update` in 1.1.0, which are two methods.
+The safe fix writes `numpy.typing` for `mapie._typing`, because on MAPIE 0.9.2 `ArrayLike` and `NDArray` of `mapie._typing` are the objects of `numpy.typing`. The unsafe fix writes `mapie.metrics.regression`, `mapie.metrics.classification` or `mapie.metrics.calibration` for `mapie.metrics` when every imported name is in that module, `confidence_level=1 - alpha` for `alpha=` on a constructor, on `TimeSeriesRegressor.predict`, on `regression_mwi_score` and on `coverage_width_based` when the value is a number or a name, `fit_params={"sample_weight": w}` for `sample_weight=w`, `update` for `partial_fit`, and one stacked array for the two bounds given to `regression_coverage_score` and `regression_mean_width_score`. A list of numbers given as `alpha=` on a constructor or on `TimeSeriesRegressor.predict` becomes `confidence_level=` with 1 minus each number, `alpha=` is removed from `predict_interval`, `predict_set`, and `predict` on MAPIE 1 classes, `fit_conformalize` replaces `fit` on a cross or jackknife object, `method=` becomes `conformity_score=` on a classifier when its value is `"lac"`, `"aps"`, `"raps"` or `"top_k"`, and `method=` is taken out of `TopLabelCalibrator`, which drops the comments between the arguments. The removed classes and modules, mixed or `_v2` `mapie.metrics` imports, non-literal/non-name `alpha=` expressions, `cv=`, and the other values of `method=` emit explicit fix plans via `xpd check --plan` (`replace-node`, `replace-call-args`, or `choose-kwarg-enum`), because the rewrite reaches other calls or requires choosing an option. No release ran an unsafe fix's old and new form side by side, except `sample_weight=` and `fit_params=` on `TimeSeriesRegressor.fit` in 1.4.0, which ignored `sample_weight=` and gave other values, and `partial_fit` and `update` in 1.1.0, which are two methods.
 
 The forms around `partial_fit` and `sample_weight` changed in the following releases:
 
@@ -65,13 +65,14 @@ The forms around `partial_fit` and `sample_weight` changed in the following rele
 
 The fix `confidence_level=1 - alpha` is written only for a number or a name. `alpha=[0.05, 0.2]`
 was common in 0.x code, and `1 - [0.05, 0.2]` raises TypeError, so a list of numbers gets
-`confidence_level=[1 - 0.05, 1 - 0.2]`. Another expression is reported without a fix, because the
-file does not show whether it is one number or a list. `confidence_level=[0.95, 0.8]` gave
-intervals of shape (3, 2, 2) for 3 rows.
+`confidence_level=[1 - 0.05, 1 - 0.2]`. Another expression emits a `replace-call-args` fix plan
+via `xpd check --plan`, because the file does not show whether it is one number or a list.
+`confidence_level=[0.95, 0.8]` gave intervals of shape (3, 2, 2) for 3 rows.
 
 `predict(X, alpha=0.1)` raised TypeError on each of the split, cross, jackknife and quantile
-classes. Their level is set in the constructor, so the `predict` document has no fix. `fit` raised
-AttributeError on `CrossConformalRegressor`, `CrossConformalClassifier` and
+classes. Their level is set in the constructor; the unsafe fix removes `alpha=` from
+`predict_interval`, `predict_set`, and `predict`, so move `confidence_level` to the constructor.
+`fit` raised AttributeError on `CrossConformalRegressor`, `CrossConformalClassifier` and
 `JackknifeAfterBootstrapRegressor`, on 1.0.1 and on 1.6.0. The rule reports it on a name that the
 file assigns from one of the three and from nothing else. `CrossConformalizedQuantileRegressor` has
 a `fit` on 1.6.0 and is left alone.

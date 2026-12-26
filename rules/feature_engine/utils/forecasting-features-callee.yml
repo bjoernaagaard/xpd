@@ -1,0 +1,6 @@
+id: forecasting-features-callee
+language: python
+rule:
+  any:
+    - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
+    - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }

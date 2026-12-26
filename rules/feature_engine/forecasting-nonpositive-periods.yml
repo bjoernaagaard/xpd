@@ -5,23 +5,14 @@ message: LagFeatures and WindowFeatures require periods >= 1 to prevent contempo
 rule:
   kind: call
   all:
-    - has:
-        field: function
-        any:
-          - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
-          - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
+    - has: { field: function, matches: forecasting-features-callee }
     - has:
         field: arguments
         has:
           kind: keyword_argument
           all:
             - has: { field: name, regex: '^periods$' }
-            - has: { field: value, matches: nonpositive-int }
-utils:
-  nonpositive-int:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: unary_operator, regex: '^-' }
+            - has: { field: value, matches: nonpositive-int-literal }
 metadata:
   fix: unsafe
   rewrite:
@@ -35,35 +26,13 @@ message: LagFeatures and WindowFeatures require periods >= 1 to prevent contempo
 rule:
   kind: list
   pattern: '[$$$ITEMS]'
-  all:
-    - has: { matches: nonpositive-int }
-    - has: { kind: integer, regex: '^[1-9][0-9_]*$' }
-    - not: { has: { any: [{ kind: comment }, { kind: line_continuation }, { kind: list_splat }] } }
-    - inside:
-        kind: keyword_argument
-        field: value
-        all:
-          - has: { field: name, regex: '^periods$' }
-          - inside:
-              kind: argument_list
-              inside:
-                kind: call
-                has:
-                  field: function
-                  any:
-                    - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
-                    - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
-utils:
-  nonpositive-int:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: unary_operator, regex: '^-' }
+  matches: fixable-lag-periods-list
 rewriters:
   - id: drop
-    rule: { matches: nonpositive-int }
+    rule: { matches: nonpositive-int-literal }
     fix: ""
   - id: keep
-    rule: { pattern: $ITEM, not: { matches: nonpositive-int } }
+    rule: { pattern: $ITEM, matches: positive-int-literal }
     fix: "$ITEM, "
 transform:
   KEPT:
@@ -81,32 +50,10 @@ message: LagFeatures and WindowFeatures require periods >= 1 to prevent contempo
 rule:
   kind: list
   all:
-    - has: { matches: nonpositive-int }
-    - not:
-        all:
-          - has: { kind: integer, regex: '^[1-9][0-9_]*$' }
-          - not: { has: { any: [{ kind: comment }, { kind: line_continuation }, { kind: list_splat }] } }
-    - inside:
-        kind: keyword_argument
-        field: value
-        all:
-          - has: { field: name, regex: '^periods$' }
-          - inside:
-              kind: argument_list
-              inside:
-                kind: call
-                has:
-                  field: function
-                  any:
-                    - { kind: identifier, regex: '^(LagFeatures|WindowFeatures)$' }
-                    - { kind: attribute, has: { field: attribute, regex: '^(LagFeatures|WindowFeatures)$' } }
-utils:
-  nonpositive-int:
-    any:
-      - { kind: integer, regex: '^0+$' }
-      - { kind: unary_operator, regex: '^-' }
+    - matches: forecasting-periods-list
+    - not: { matches: fixable-lag-periods-list }
 metadata:
   fixPlan:
     kind: replaceNode
     target: kwargValue
-    example: "[1, 7]"
+    example: "1"
