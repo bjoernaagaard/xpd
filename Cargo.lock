@@ -4160,7 +4160,7 @@ dependencies = [
 
 [[package]]
 name = "xpd"
-version = "12.4.0"
+version = "12.4.1"
 dependencies = [
  "annotate-snippets",
  "anstream",
