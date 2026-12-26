@@ -2381,7 +2381,7 @@ fn renamed_storage_path_text(path_node: &Node<'_>, exts: &[&str]) -> String {
         return path_node.text().into_owned();
     }
     let full_src = path_node.root().source();
-    replace_ranges(&full_src, path_node.range(), &sub_edits)
+    replace_ranges(full_src, path_node.range(), &sub_edits)
 }
 
 fn collect_paired_storage_reads(

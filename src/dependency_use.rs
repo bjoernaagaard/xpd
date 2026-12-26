@@ -129,7 +129,7 @@ fn declared(doc: &toml_edit::Document<&str>, text: &str) -> Vec<Declared> {
     }
     let mut out = Vec::new();
     for (table, array) in arrays {
-        for value in array.iter() {
+        for value in array {
             let Some(requirement) = value.as_str() else {
                 continue;
             };

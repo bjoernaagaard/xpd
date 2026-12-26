@@ -81,7 +81,7 @@ fn partition_call_items<'t>(
         match item.kind().as_ref() {
             "list_splat" | "dictionary_splat" => return None,
             "comment" if reject_comments => return None,
-            "comment" => continue,
+            "comment" => {}
             "keyword_argument" => {
                 let name = item.field("name")?.text().into_owned();
                 let value = item.field("value")?;
