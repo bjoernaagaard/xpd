@@ -307,12 +307,12 @@ impl TableFact {
             .keys
             .iter()
             .filter_map(|key| {
-                let same = other
-                    .keys
-                    .iter()
-                    .find(|same| same.columns == key.columns && same.library == key.library)?;
+                let strength = (other.keys.iter())
+                    .filter(|same| same.columns == key.columns && same.library == key.library)
+                    .map(|same| same.strength)
+                    .max()?;
                 Some(Key {
-                    strength: key.strength.min(same.strength),
+                    strength: key.strength.min(strength),
                     ..key.clone()
                 })
             })

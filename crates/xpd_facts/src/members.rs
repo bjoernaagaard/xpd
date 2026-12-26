@@ -23,6 +23,45 @@ impl Located<'_> {
     };
 }
 
+/// What a class says about one of its methods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, salsa::SalsaValue)]
+enum Found<'db> {
+    /// The body of the class defines it.
+    Own(Definition<'db>),
+    Inherited(Definition<'db>),
+    /// Neither the class nor a class above it has the name.
+    Absent,
+    /// Code that was not read, or a value that is no `def`, can decide.
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, salsa::SalsaValue)]
+struct LocatedMethod<'db> {
+    found: Found<'db>,
+    reach: Reach,
+}
+
+impl LocatedMethod<'_> {
+    const UNKNOWN: Self = Self {
+        found: Found::Unknown,
+        reach: Reach::FILE,
+    };
+}
+
+/// Whether `base` is a class of the standard library that gives its subclasses no method.
+fn adds_no_method(base: &Expr) -> bool {
+    let base = match base {
+        Expr::Subscript(generic) => &*generic.value,
+        base => base,
+    };
+    let name = match base {
+        Expr::Name(name) => name.id.as_str(),
+        Expr::Attribute(attribute) => attribute.attr.as_str(),
+        _ => return false,
+    };
+    matches!(name, "object" | "ABC" | "Generic" | "Protocol")
+}
+
 /// A name in the body of a class.
 #[salsa::interned(debug)]
 struct Member<'db> {
@@ -103,12 +142,15 @@ fn returns_receiver<'db>(db: &'db dyn Db, definition: Definition<'db>) -> bool {
 }
 
 /// The method that a call of `member` runs, which can come from a base class.
-#[salsa::tracked(returns(copy), cycle_result = |_, _, _| Located::NOWHERE)]
-fn method_of_class<'db>(db: &'db dyn Db, member: Member<'db>) -> Located<'db> {
+#[salsa::tracked(returns(copy), cycle_result = |_, _, _| LocatedMethod::UNKNOWN)]
+fn method_of_class<'db>(db: &'db dyn Db, member: Member<'db>) -> LocatedMethod<'db> {
     let class = *member.class(db);
     let eval = Eval::new(db, class.file(db));
-    let method = eval.find_method(class, member.name(db));
-    eval.located(method)
+    let found = eval.find_method(class, member.name(db));
+    LocatedMethod {
+        found,
+        reach: eval.reach(),
+    }
 }
 
 /// What the type hint of the field `member` says.
@@ -225,37 +267,57 @@ impl<'db> Eval<'db> {
         classes.all(|class| class == Some(first)).then_some(first)
     }
 
-    fn find_method(&self, class: Definition<'db>, name: &Name) -> Option<Definition<'db>> {
+    fn find_method(&self, class: Definition<'db>, name: &Name) -> Found<'db> {
         let Source::Class(class) = self.source(class) else {
-            return None;
+            return Found::Unknown;
         };
-        let own = class
-            .body
-            .iter()
-            .rev()
-            .find_map(|statement| match statement {
-                Stmt::FunctionDef(function) if function.name.id == *name => Some(function),
-                _ => None,
-            });
-        if let Some(function) = own {
-            return self.sem.function_definition(function);
+        let own = (class.body.iter().rev()).find_map(|statement| match statement {
+            Stmt::FunctionDef(function) if function.name.id == *name => {
+                Some(self.sem.function_definition(function))
+            }
+            Stmt::Assign(assign)
+                if (assign.targets.iter()).any(|target| code::is_name(target, name)) =>
+            {
+                Some(None)
+            }
+            Stmt::AnnAssign(field)
+                if field.value.is_some() && code::is_name(&field.target, name) =>
+            {
+                Some(None)
+            }
+            _ => None,
+        });
+        if let Some(own) = own {
+            return own.map_or(Found::Unknown, Found::Own);
         }
-        for base in class.bases() {
-            let Some(base) = self.class_at(base) else {
-                continue;
-            };
-            let member = Member::new(self.db, base, name.clone());
-            if let Some(method) = self.arrive(method_of_class(self.db, member)) {
-                return Some(method);
+        let mut inherited = None;
+        for base in class.bases().iter().filter(|base| !adds_no_method(base)) {
+            let found = self.class_at(base).map_or(Found::Unknown, |base| {
+                let located = method_of_class(self.db, Member::new(self.db, base, name.clone()));
+                self.widen(located.reach);
+                located.found
+            });
+            match (found, inherited) {
+                (Found::Absent, _) => {}
+                (Found::Own(method), None) => return Found::Inherited(method),
+                (Found::Inherited(method), None) => inherited = Some(method),
+                (Found::Own(method) | Found::Inherited(method), Some(first)) if method == first => {
+                }
+                _ => return Found::Unknown,
             }
         }
-        None
+        inherited.map_or(Found::Absent, Found::Inherited)
     }
 
     /// The method `name` of the project that a call on `receiver` runs.
     pub(crate) fn own_method(&self, receiver: &Expr, name: &str) -> Option<Definition<'db>> {
         let member = Member::new(self.db, self.class_of_value(receiver)?, Name::new(name));
-        self.arrive(method_of_class(self.db, member))
+        let located = method_of_class(self.db, member);
+        self.widen(located.reach);
+        match located.found {
+            Found::Own(method) | Found::Inherited(method) => Some(method),
+            Found::Absent | Found::Unknown => None,
+        }
     }
 
     pub(crate) fn returns_receiver(&self, method: Definition<'db>) -> bool {

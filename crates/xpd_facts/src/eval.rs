@@ -122,15 +122,16 @@ impl<'db> Eval<'db> {
         finder.visit_body(self.module());
         let found = finder.found?;
         let text = source_text(self.db, self.file);
-        let wraps = |range: TextRange| {
-            (text.as_str()[range].lines())
+        let count = |range: TextRange, paren: char| {
+            let code = (text.as_str().get(range.to_std_range())?.lines())
                 .map(|line| line.split('#').next().unwrap_or(line))
                 .flat_map(str::chars)
-                .all(|sign| sign.is_whitespace() || matches!(sign, '(' | ')' | '\\'))
+                .filter(|sign| !sign.is_whitespace() && *sign != '\\');
+            code.map(|sign| (sign == paren).then_some(1usize)).sum()
         };
-        let before = TextRange::new(range.start(), found.start());
-        let after = TextRange::new(found.end(), range.end());
-        (wraps(before) && wraps(after)).then_some(found)
+        let before: Option<usize> = count(TextRange::new(range.start(), found.start()), '(');
+        let after = count(TextRange::new(found.end(), range.end()), ')');
+        (before.is_some() && before == after).then_some(found)
     }
 
     pub(crate) fn alias_at(&self, range: TextRange) -> Option<(Name, Definition<'db>)> {

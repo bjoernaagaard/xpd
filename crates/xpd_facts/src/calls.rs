@@ -13,7 +13,10 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use xpd_models::sets;
-use xpd_python::query::{called_method_name, imports_of, is_bound, is_label, own_nodes, root_name};
+use xpd_python::query::{
+    called_method_name, code_children, imports_of, is_bound, is_label, is_parameter_name,
+    own_nodes, root_name,
+};
 use xpd_python::{PyNode, SynField, SynKind};
 
 /// Calls whose result differs from one call to the next, or that are made for their effect.
@@ -38,6 +41,9 @@ const PURE_NUMPY_FUNCS: &[&str] = sets::numpy::PURE_FUNCTIONS;
 
 /// `SciPy` special functions and normal-distribution methods with no effect.
 const PURE_SCIPY: &[&str] = sets::scipy::PURE_FUNCTIONS;
+
+/// Pure calls whose result may be, or may share memory with, an object that they were given.
+const MAY_ALIAS: &[&str] = &["max", "min", "ravel", "reshape", "squeeze", "transpose"];
 
 /// How much a call does besides return its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -78,7 +84,17 @@ struct Summary<'t> {
 #[derive(Debug, Default)]
 struct ScopeNames<'t> {
     defs: HashMap<&'t str, Vec<usize>>,
+    /// The imported names, each with what it stands for.
+    imports: HashMap<&'t str, String>,
     other: HashSet<&'t str>,
+}
+
+/// What a name stands for where it is read.
+enum Binding {
+    Import(String),
+    Other,
+    /// Nothing in the file binds it, or only the module does.
+    Unbound,
 }
 
 /// The effects of the calls of one Python file. Scopes, random-generator names and function
@@ -86,7 +102,6 @@ struct ScopeNames<'t> {
 /// file calls, such as a test, is never summarized.
 pub struct CallEffects<'t> {
     root: PyNode<'t>,
-    imports: HashMap<&'t str, String>,
     defs: HashMap<usize, PyNode<'t>>,
     scopes: RefCell<HashMap<u32, Rc<ScopeNames<'t>>>>,
     rng_names: RefCell<HashMap<usize, Rc<HashSet<&'t str>>>>,
@@ -95,11 +110,10 @@ pub struct CallEffects<'t> {
 }
 
 impl<'t> CallEffects<'t> {
-    /// Reads the imports and the function definitions of the file whose syntax is `root`.
+    /// Reads the function definitions of the file whose syntax is `root`.
     pub fn of(root: PyNode<'t>) -> Self {
         let mut effects = Self {
             root,
-            imports: HashMap::new(),
             defs: HashMap::new(),
             scopes: RefCell::default(),
             rng_names: RefCell::default(),
@@ -107,16 +121,8 @@ impl<'t> CallEffects<'t> {
             visiting: RefCell::default(),
         };
         for node in root.dfs() {
-            match node.kind() {
-                SynKind::ImportStatement | SynKind::ImportFromStatement => {
-                    for (bound, target) in imports_of(node) {
-                        effects.imports.insert(bound, target);
-                    }
-                }
-                SynKind::FunctionDefinition => {
-                    effects.defs.insert(node.range().start, node);
-                }
-                _ => {}
+            if node.kind() == SynKind::FunctionDefinition {
+                effects.defs.insert(node.range().start, node);
             }
         }
         effects
@@ -180,20 +186,41 @@ impl<'t> CallEffects<'t> {
             }
             let mut out = Vec::new();
             let mut pos = 0usize;
-            for arg in arguments.named_children() {
-                if arg.kind() == SynKind::KeywordArgument {
-                    if arg
-                        .field(SynField::Name)
-                        .is_some_and(|n| summary.mutated_param_names.contains(n.text()))
-                        && let Some(val) = arg.field(SynField::Value)
-                    {
-                        out.extend(root_name(val));
+            let mut after_splat = false;
+            for arg in code_children(arguments) {
+                match arg.kind() {
+                    SynKind::KeywordArgument => {
+                        if arg
+                            .field(SynField::Name)
+                            .is_some_and(|n| summary.mutated_param_names.contains(n.text()))
+                            && let Some(val) = arg.field(SynField::Value)
+                        {
+                            out.extend(root_name(val));
+                        }
                     }
-                } else {
-                    if summary.mutated_params.contains(&pos) {
-                        out.extend(root_name(arg));
+                    SynKind::DictionarySplat => {
+                        if !summary.mutated_param_names.is_empty() {
+                            out.extend(code_children(arg).next().and_then(root_name));
+                        }
                     }
-                    pos += 1;
+                    kind => {
+                        let splat = kind == SynKind::ListSplat;
+                        after_splat |= splat;
+                        let changed = if after_splat {
+                            summary.mutated_params.iter().any(|param| *param >= pos)
+                        } else {
+                            summary.mutated_params.contains(&pos)
+                        };
+                        if changed {
+                            let value = if splat {
+                                code_children(arg).next()
+                            } else {
+                                Some(arg)
+                            };
+                            out.extend(value.and_then(root_name));
+                        }
+                        pos += usize::from(!after_splat);
+                    }
                 }
             }
             return out;
@@ -229,16 +256,10 @@ impl<'t> CallEffects<'t> {
                 .local_summary(call)
                 .map_or(CallEffect::Unknown, |summary| summary.effect);
         }
-        if self.shadowed(call, name) {
-            return CallEffect::Unknown;
-        }
-        if let Some(target) = self.imports.get(name) {
-            return pure_symbol(target);
-        }
-        if PURE_BUILTINS.contains(&name) {
-            CallEffect::Pure
-        } else {
-            CallEffect::Unknown
+        match self.binding(call, name) {
+            Binding::Import(target) => pure_symbol(&target),
+            Binding::Unbound if PURE_BUILTINS.contains(&name) => CallEffect::Pure,
+            Binding::Unbound | Binding::Other => CallEffect::Unknown,
         }
     }
 
@@ -249,7 +270,7 @@ impl<'t> CallEffects<'t> {
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_'));
         if dotted
             && let Some(root) = root_name(function)
-            && let Some(module) = self.imports.get(&root)
+            && let Binding::Import(module) = self.binding(function, root)
         {
             let rest = text.strip_prefix(root).unwrap_or("");
             return pure_symbol(&format!("{module}{rest}"));
@@ -371,31 +392,48 @@ impl<'t> CallEffects<'t> {
             .field(SynField::Function)
             .filter(|f| f.kind() == SynKind::Identifier)?;
         let name = function.text();
+        if comprehension_binds(function) {
+            return None;
+        }
         for scope in call
             .ancestors()
             .filter(|above| matches!(above.kind(), SynKind::FunctionDefinition | SynKind::Module))
         {
             let names = self.scope(scope);
+            let other = names.other.contains(name)
+                || (scope.kind() != SynKind::Module && names.imports.contains_key(name));
             match names.defs.get(name) {
-                Some(starts) if starts.len() == 1 && !names.other.contains(name) => {
-                    return Some(starts[0]);
-                }
+                Some(starts) if starts.len() == 1 && !other => return Some(starts[0]),
                 Some(_) => return None,
-                None if names.other.contains(name) => return None,
+                None if other => return None,
                 None => {}
             }
         }
         None
     }
 
-    /// Whether a scope around `call` binds `name` to something other than an import.
-    fn shadowed(&self, call: PyNode<'t>, name: &str) -> bool {
-        call.ancestors()
+    /// What `name` stands for at `node`, found scope by scope from the inside out. A binding of
+    /// the module counts only when it is an import.
+    fn binding(&self, node: PyNode<'t>, name: &str) -> Binding {
+        if around_comprehensions(node).any(|clause| binds_in_clause(clause, name)) {
+            return Binding::Other;
+        }
+        for scope in node
+            .ancestors()
             .filter(|above| above.kind() == SynKind::FunctionDefinition)
-            .any(|scope| {
-                let names = self.scope(scope);
-                names.other.contains(name) || names.defs.contains_key(name)
-            })
+        {
+            let names = self.scope(scope);
+            if names.other.contains(name) || names.defs.contains_key(name) {
+                return Binding::Other;
+            }
+            if let Some(target) = names.imports.get(name) {
+                return Binding::Import(target.clone());
+            }
+        }
+        match self.scope(self.root).imports.get(name) {
+            Some(target) => Binding::Import(target.clone()),
+            None => Binding::Unbound,
+        }
     }
 
     /// The summary of the function defined at byte `start`, read on first use. A function that
@@ -448,9 +486,13 @@ impl<'t> CallEffects<'t> {
         Some(summary)
     }
 
-    /// Records `target`'s root parameter in `facts` when `target` mutates a parameter.
-    fn record_mutated_param(target: PyNode<'t>, params: &ParamSlots<'t>, facts: &mut DefFacts<'t>) {
-        if let Some(root) = root_name(target) {
+    /// Records in `facts` that the body mutates `root` when that is a parameter.
+    fn record_mutated_param(
+        root: Option<&'t str>,
+        params: &ParamSlots<'t>,
+        facts: &mut DefFacts<'t>,
+    ) {
+        if let Some(root) = root {
             if let Some(&idx) = params.positional.get(root) {
                 facts.mutated_params.insert(idx);
             }
@@ -484,10 +526,13 @@ impl<'t> CallEffects<'t> {
             facts.bound.extend(parameter_names(params));
         }
         let names = self.scope(def);
-        facts
-            .bound
-            .extend(names.other.iter().chain(names.defs.keys()).copied());
-        let owned = owned_locals(body);
+        facts.bound.extend(
+            (names.other.iter())
+                .chain(names.defs.keys())
+                .chain(names.imports.keys())
+                .copied(),
+        );
+        let owned = self.owned_locals(body);
         for node in own_nodes(body) {
             match node.kind() {
                 SynKind::GlobalStatement
@@ -504,7 +549,7 @@ impl<'t> CallEffects<'t> {
                         if node.kind() == SynKind::AugmentedAssignment
                             || matches!(left.kind(), SynKind::Attribute | SynKind::Subscript)
                         {
-                            Self::record_mutated_param(left, &param_slots, &mut facts);
+                            Self::record_mutated_param(root_name(left), &param_slots, &mut facts);
                         }
                     }
                 }
@@ -514,7 +559,7 @@ impl<'t> CallEffects<'t> {
                             facts.effect = CallEffect::Effectful;
                         }
                         if matches!(target.kind(), SynKind::Attribute | SynKind::Subscript) {
-                            Self::record_mutated_param(target, &param_slots, &mut facts);
+                            Self::record_mutated_param(root_name(target), &param_slots, &mut facts);
                         }
                     }
                 }
@@ -525,11 +570,16 @@ impl<'t> CallEffects<'t> {
                         && !called_method_name(node)
                             .is_some_and(|name| PURE_METHODS.contains(&name))
                     {
-                        Self::record_mutated_param(function, &param_slots, &mut facts);
+                        Self::record_mutated_param(root_name(function), &param_slots, &mut facts);
                     }
                     match self.local_def(node) {
                         Some(callee) => {
-                            facts.callees.push(callee);
+                            if !facts.callees.contains(&callee) {
+                                facts.callees.push(callee);
+                            }
+                            for name in self.mutated_arg_names(node) {
+                                Self::record_mutated_param(Some(name), &param_slots, &mut facts);
+                            }
                             if node.field(SynField::Function).is_some_and(|function| {
                                 self.flagged(node, function, function.text())
                             }) {
@@ -541,7 +591,7 @@ impl<'t> CallEffects<'t> {
                 }
                 SynKind::Identifier if !is_label(node) => {
                     let name = node.text();
-                    if !facts.bound.contains(name) {
+                    if !facts.bound.contains(name) && !comprehension_binds(node) {
                         facts.free_reads.insert(name);
                     }
                 }
@@ -549,6 +599,61 @@ impl<'t> CallEffects<'t> {
             }
         }
         facts
+    }
+
+    /// Local names of `body` bound only to values built in it, which no caller can see: a new
+    /// call result, a literal, a comprehension or an arithmetic expression.
+    fn owned_locals(&self, body: PyNode<'t>) -> HashSet<&'t str> {
+        let mut owned = HashSet::new();
+        let mut aliased = HashSet::new();
+        for node in own_nodes(body) {
+            if node.kind() != SynKind::Identifier || !is_bound(node) {
+                continue;
+            }
+            let built = match node.parent().map(|parent| (parent, parent.kind())) {
+                Some((assignment, SynKind::Assignment)) => (assignment.field(SynField::Right))
+                    .is_some_and(|value| self.builds_own_value(value)),
+                Some((
+                    _,
+                    SynKind::AugmentedAssignment | SynKind::DeleteStatement | SynKind::ForInClause,
+                )) => continue,
+                _ => false,
+            };
+            if built {
+                owned.insert(node.text());
+            } else {
+                aliased.insert(node.text());
+            }
+        }
+        owned.retain(|name| !aliased.contains(name));
+        owned
+    }
+
+    fn builds_own_value(&self, value: PyNode<'t>) -> bool {
+        match value.kind() {
+            SynKind::Call if self.local_def(value).is_some() => self.returns_fresh(value),
+            SynKind::Call => {
+                called_method_name(value).is_none_or(|name| !MAY_ALIAS.contains(&name))
+            }
+            kind => matches!(
+                kind,
+                SynKind::List
+                    | SynKind::Dictionary
+                    | SynKind::Set
+                    | SynKind::Tuple
+                    | SynKind::ListComprehension
+                    | SynKind::DictionaryComprehension
+                    | SynKind::SetComprehension
+                    | SynKind::BinaryOperator
+                    | SynKind::UnaryOperator
+                    | SynKind::Integer
+                    | SynKind::Float
+                    | SynKind::String
+                    | SynKind::True
+                    | SynKind::False
+                    | SynKind::NoneLiteral
+            ),
+        }
     }
 
     /// Whether every `return` statement in `body` yields a freshly allocated object (or local
@@ -1028,8 +1133,7 @@ fn scope_names(node: PyNode<'_>) -> ScopeNames<'_> {
                     match kind {
                         SynKind::Assignment
                         | SynKind::AugmentedAssignment
-                        | SynKind::ForStatement
-                        | SynKind::ForInClause => {
+                        | SynKind::ForStatement => {
                             if let Some(left) = child.field(SynField::Left) {
                                 bound_targets(left, &mut names.other);
                             }
@@ -1049,12 +1153,8 @@ fn scope_names(node: PyNode<'_>) -> ScopeNames<'_> {
                                 names.other.insert(target.text());
                             }
                         }
-                        SynKind::ImportStatement | SynKind::ImportFromStatement
-                            if node.kind() != SynKind::Module =>
-                        {
-                            for (bound, _) in imports_of(child) {
-                                names.other.insert(bound);
-                            }
+                        SynKind::ImportStatement | SynKind::ImportFromStatement => {
+                            names.imports.extend(imports_of(child));
                         }
                         _ => {}
                     }
@@ -1064,6 +1164,47 @@ fn scope_names(node: PyNode<'_>) -> ScopeNames<'_> {
         }
     }
     names
+}
+
+/// The comprehension clauses that bind names for `node`, which stands in their comprehension.
+/// The first iterable of a comprehension runs outside it.
+fn around_comprehensions(node: PyNode<'_>) -> impl Iterator<Item = PyNode<'_>> {
+    node.ancestors()
+        .take_while(|above| !matches!(above.kind(), SynKind::Block | SynKind::Module))
+        .filter(|above| {
+            matches!(
+                above.kind(),
+                SynKind::ListComprehension
+                    | SynKind::DictionaryComprehension
+                    | SynKind::SetComprehension
+                    | SynKind::GeneratorExpression
+            )
+        })
+        .flat_map(move |comprehension| {
+            let clauses: Vec<_> = (comprehension.children())
+                .filter(|child| child.kind() == SynKind::ForInClause)
+                .collect();
+            let outside = (clauses.first())
+                .and_then(|clause| clause.field(SynField::Right))
+                .is_some_and(|first| {
+                    let (first, own) = (first.range(), node.range());
+                    first.start <= own.start && own.end <= first.end
+                });
+            if outside { Vec::new() } else { clauses }
+        })
+}
+
+fn binds_in_clause(clause: PyNode<'_>, name: &str) -> bool {
+    let mut names = HashSet::new();
+    if let Some(left) = clause.field(SynField::Left) {
+        bound_targets(left, &mut names);
+    }
+    names.contains(name)
+}
+
+/// Whether a comprehension around `identifier` binds its name.
+fn comprehension_binds(identifier: PyNode<'_>) -> bool {
+    around_comprehensions(identifier).any(|clause| binds_in_clause(clause, identifier.text()))
 }
 
 fn bound_targets<'t>(target: PyNode<'t>, names: &mut HashSet<&'t str>) {
@@ -1138,72 +1279,11 @@ fn parameter_slots(params: PyNode<'_>) -> ParamSlots<'_> {
 }
 
 fn parameter_names(params: PyNode<'_>) -> HashSet<&str> {
-    let mut names = HashSet::new();
-    for child in params.children() {
-        match child.kind() {
-            SynKind::Identifier => {
-                names.insert(child.text());
-            }
-            SynKind::DefaultParameter | SynKind::TypedDefaultParameter => {
-                if let Some(name) = child.field(SynField::Name) {
-                    names.insert(name.text());
-                }
-            }
-            SynKind::TypedParameter
-            | SynKind::ListSplatPattern
-            | SynKind::DictionarySplatPattern => {
-                if let Some(ident) = child.children().find(|n| n.kind() == SynKind::Identifier) {
-                    names.insert(ident.text());
-                }
-            }
-            _ => {}
-        }
-    }
-    names
-}
-
-/// Local names of `body` bound only to values built in it, which no caller can see: a call
-/// result, a literal, a comprehension or an arithmetic expression.
-fn owned_locals(body: PyNode<'_>) -> HashSet<&str> {
-    let mut owned = HashSet::new();
-    let mut aliased = HashSet::new();
-    for node in own_nodes(body) {
-        if node.kind() == SynKind::Assignment
-            && let Some(left) = node
-                .field(SynField::Left)
-                .filter(|l| l.kind() == SynKind::Identifier)
-        {
-            let built = node.field(SynField::Right).is_some_and(|right| {
-                matches!(
-                    right.kind(),
-                    SynKind::Call
-                        | SynKind::List
-                        | SynKind::Dictionary
-                        | SynKind::Set
-                        | SynKind::Tuple
-                        | SynKind::ListComprehension
-                        | SynKind::DictionaryComprehension
-                        | SynKind::SetComprehension
-                        | SynKind::BinaryOperator
-                        | SynKind::UnaryOperator
-                        | SynKind::Integer
-                        | SynKind::Float
-                        | SynKind::String
-                        | SynKind::True
-                        | SynKind::False
-                        | SynKind::NoneLiteral
-                )
-            });
-            let name = left.text();
-            if built {
-                owned.insert(name);
-            } else {
-                aliased.insert(name);
-            }
-        }
-    }
-    owned.retain(|name| !aliased.contains(name));
-    owned
+    params
+        .dfs()
+        .filter(|node| node.kind() == SynKind::Identifier && is_parameter_name(*node))
+        .map(PyNode::text)
+        .collect()
 }
 
 /// Whether assigning to or deleting `target` changes an object that the caller can see.
