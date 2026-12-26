@@ -22,7 +22,7 @@ Run `xpd check --fix --unsafe-fixes` to apply the automatic fix, or `xpd check -
 
 Two columns encoded by one `HashingEncoder()` gave 8 output columns in all, and the rows `(x, y)`
 and `(y, x)` got the same code. The encoder therefore also loses which column a value came from.
-The unsafe fix sets `n_components=1024`; it is unsafe because the right number depends on how many distinct values the columns
+The unsafe fix sets `n_components=1024`. It is unsafe because the right number depends on how many distinct values the columns
 hold. A call that passes the number by position, a call inside `isinstance`, and
 `HashingEncoder().hashing_trick(...)`, which takes the number as `N`, are left alone.
 

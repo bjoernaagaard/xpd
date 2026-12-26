@@ -1,4 +1,4 @@
-These forms were removed from category_encoders, so the call raises on 2.11.2. Use the replacement that the message names.
+category_encoders removed the reported forms, so the call raises on 2.11.2. Use the replacement that the message names.
 
 ```diff lang="python"
 -encoder = ce.OneHotEncoder(impute_missing=True)
@@ -15,7 +15,7 @@ The rule skips compatibility and error-handling paths such as `pytest.raises`, `
 
 `xpd check --fix --unsafe-fixes` applies the fixes of this rule. Check the result, because an unsafe fix can change what the code does.
 
-The safe fix writes `list(...)` around `feature_names_out_` and `get_feature_names_out()` before `index` and `count`, which gave the same values on 2.6.4 and on 2.6.0, where the names were a list. The unsafe fix writes the two renamed names in `category_encoders.utils`, because the old mixin is another class and `get_categorical_cols` also names category and string columns, `handle_missing="value"` for `impute_missing=True` in a call without `handle_missing`, which no release took beside `impute_missing`, and dropping `randomized=` from a `LeaveOneOutEncoder` that has `sigma` or says `randomized=False`, because on 1.3.0 `sigma` alone added no noise. The remaining forms—including `LeaveOneOutEncoder(randomized=True)` without `sigma`, other `impute_missing=` forms, contrast `intercept` drops, and mutating methods `remove`, `append`, `extend`, `insert`, and `pop` (where wrapping a copy in `list(...)` would not mutate anything read afterwards)—are not rewritten automatically and instead provide a fix plan via `xpd check --plan`.
+The safe fix writes `list(...)` around `feature_names_out_` and `get_feature_names_out()` before `index` and `count`, which gave the same values on 2.6.4 and on 2.6.0, where the names were a list. The unsafe fix writes the two renamed names in `category_encoders.utils`, because the old mixin is another class and `get_categorical_cols` also names category and string columns, `handle_missing="value"` for `impute_missing=True` in a call without `handle_missing`, which no release took beside `impute_missing`, and dropping `randomized=` from a `LeaveOneOutEncoder` that has `sigma` or says `randomized=False`, because on 1.3.0 `sigma` alone added no noise. The remaining forms emit a fix plan via `xpd check --plan` instead of an automatic rewrite. They include `LeaveOneOutEncoder(randomized=True)` without `sigma`, other `impute_missing=` forms, contrast `intercept` drops, and the mutating methods `remove`, `append`, `extend`, `insert`, and `pop` (wrapping a copy in `list(...)` would not mutate anything read afterwards).
 
 | Old form | Removed in | On 2.11.2 | Write instead |
 | --- | --- | --- | --- |

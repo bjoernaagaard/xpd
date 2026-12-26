@@ -70,7 +70,7 @@ via `xpd check --plan`, because the file does not show whether it is one number 
 `confidence_level=[0.95, 0.8]` gave intervals of shape (3, 2, 2) for 3 rows.
 
 `predict(X, alpha=0.1)` raised TypeError on each of the split, cross, jackknife and quantile
-classes. Their level is set in the constructor; the unsafe fix removes `alpha=` from
+classes. Their level is set in the constructor. The unsafe fix removes `alpha=` from
 `predict_interval`, `predict_set`, and `predict`, so move `confidence_level` to the constructor.
 `fit` raised AttributeError on `CrossConformalRegressor`, `CrossConformalClassifier` and
 `JackknifeAfterBootstrapRegressor`, on 1.0.1 and on 1.6.0. The rule reports it on a name that the
