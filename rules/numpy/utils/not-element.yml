@@ -1,0 +1,4 @@
+id: not-element
+language: python
+rule:
+  any: [{ kind: slice }, { kind: subscript }, { kind: call }, { kind: tuple }, { kind: list }, { kind: dictionary }]

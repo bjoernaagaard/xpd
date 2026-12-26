@@ -4,15 +4,9 @@ severity: error
 message: $NP.$N was an alias of the builtin $NEW and is gone since NumPy 1.24. Write $NEW.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(int|float|complex|object|str|unicode)$' }
@@ -27,15 +21,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.$NEW, which is the same type.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N:
@@ -63,15 +51,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.$NEW.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(NaN|NAN|Inf|Infinity|infty|PINF)$' }
@@ -87,15 +69,9 @@ severity: error
 message: $NP.PZERO was removed in NumPy 2. Write 0.0.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(PZERO)$' }
@@ -108,22 +84,10 @@ severity: error
 message: $NP.NINF was removed in NumPy 2. Write -$NP.inf.
 rule:
   all:
-    - matches: numpy-name
-      not: { matches: tight-operand }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
+    - not: { matches: tight-operand }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
-  tight-operand:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: binary_operator, field: left, has: { field: operator, regex: '^\*\*$' } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(NINF)$' }
@@ -136,22 +100,10 @@ severity: error
 message: $NP.NZERO was removed in NumPy 2. Write -0.0.
 rule:
   all:
-    - matches: numpy-name
-      not: { matches: tight-operand }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
+    - not: { matches: tight-operand }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
-  tight-operand:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: binary_operator, field: left, has: { field: operator, regex: '^\*\*$' } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(NZERO)$' }
@@ -164,21 +116,10 @@ severity: error
 message: $NP.NINF was removed in NumPy 2. Write (-$NP.inf).
 rule:
   all:
-    - all: [{ matches: numpy-name }, { matches: tight-operand }]
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
+    - matches: tight-operand
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
-  tight-operand:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: binary_operator, field: left, has: { field: operator, regex: '^\*\*$' } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(NINF)$' }
@@ -191,21 +132,10 @@ severity: error
 message: $NP.NZERO was removed in NumPy 2. Write (-0.0).
 rule:
   all:
-    - all: [{ matches: numpy-name }, { matches: tight-operand }]
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
+    - matches: tight-operand
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
-  tight-operand:
-    any:
-      - inside: { kind: attribute, field: object }
-      - inside: { kind: subscript, field: value }
-      - inside: { kind: call, field: function }
-      - inside: { kind: binary_operator, field: left, has: { field: operator, regex: '^\*\*$' } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(NZERO)$' }
@@ -218,15 +148,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.$NEW, which takes the same arguments.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N:
@@ -252,15 +176,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.exceptions.$N, which is the same class.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N:
@@ -274,15 +192,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.exceptions.$N, which is the same class.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N:
@@ -313,15 +225,9 @@ severity: error
 message: $NP.$N was removed in NumPy 2. Write $NP.$NEW, which takes the same arguments.
 rule:
   all:
-    - { matches: numpy-name }
+    - pattern: $NP.$N
+      not: { inside: { kind: assignment, field: left } }
     - not: { matches: compat-code }
-utils:
-  numpy-name:
-    kind: attribute
-    all:
-      - has: { field: object, pattern: $NP }
-      - has: { field: attribute, pattern: $N }
-    not: { inside: { kind: assignment, field: left } }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   N: { regex: '^(trapz|byte_bounds)$' }
@@ -511,18 +417,9 @@ severity: error
 message: NumPy 2 no longer has these names in numpy. Write $NEW.
 rule:
   all:
-    - matches: moved-import
+    - matches: moved-exception-import
       pattern: $S
     - not: { matches: compat-code }
-utils:
-  moved-import:
-    kind: import_from_statement
-    not: { regex: '\n' }
-    all:
-      - has: { field: module_name, regex: '^numpy$' }
-      - not: { has: { kind: wildcard_import } }
-      - not: { has: { kind: dotted_name, not: { regex: '^(numpy|AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } }
-      - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } } }
 transform:
   NEW: { replace: { source: $S, replace: '^from\s+numpy\s+import', by: 'from numpy.exceptions import' } }
 fix: $NEW
@@ -543,17 +440,8 @@ rule:
             kind: aliased_import
             field: name
             inside: { kind: import_from_statement, has: { field: module_name, regex: '^numpy$' } }
-    - not: { inside: { stopBy: end, kind: import_from_statement, matches: moved-import } }
+    - not: { inside: { stopBy: end, kind: import_from_statement, matches: moved-exception-import } }
     - not: { matches: compat-code }
-utils:
-  moved-import:
-    kind: import_from_statement
-    not: { regex: '\n' }
-    all:
-      - has: { field: module_name, regex: '^numpy$' }
-      - not: { has: { kind: wildcard_import } }
-      - not: { has: { kind: dotted_name, not: { regex: '^(numpy|AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } }
-      - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } } }
 metadata:
   since: "1.25"
   fix: unsafe
@@ -567,20 +455,11 @@ severity: error
 message: NumPy 2 no longer has numpy.$N. Write $NEW.
 rule:
   all:
-    - matches: moved-import
+    - matches: moved-numpy-2-import
       pattern: $S
       has: { field: name, any: [{ kind: dotted_name, pattern: $N }, { kind: aliased_import, has: { field: name, pattern: $N } }] }
       not: { has: { nthChild: 3 } }
     - not: { matches: compat-code }
-utils:
-  moved-import:
-    kind: import_from_statement
-    not: { regex: '\n' }
-    all:
-      - has: { field: module_name, regex: '^numpy$' }
-      - not: { has: { kind: wildcard_import } }
-      - not: { has: { kind: dotted_name, not: { regex: '^(numpy|RankWarning|byte_bounds)$' } } }
-      - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(RankWarning|byte_bounds)$' } } } }
 transform:
   T1: { replace: { source: $S, replace: '^from\s+numpy\s+import(\s+RankWarning\b)', by: 'from numpy.exceptions import$1' } }
   NEW: { replace: { source: $T1, replace: '^from\s+numpy\s+import(\s+byte_bounds\b)', by: 'from numpy.lib.array_utils import$1' } }
@@ -602,17 +481,8 @@ rule:
             kind: aliased_import
             field: name
             inside: { kind: import_from_statement, has: { field: module_name, regex: '^numpy$' } }
-    - not: { inside: { stopBy: end, kind: import_from_statement, all: [{ matches: moved-import }, { not: { has: { nthChild: 3 } } }] } }
+    - not: { inside: { stopBy: end, kind: import_from_statement, all: [{ matches: moved-numpy-2-import }, { not: { has: { nthChild: 3 } } }] } }
     - not: { matches: compat-code }
-utils:
-  moved-import:
-    kind: import_from_statement
-    not: { regex: '\n' }
-    all:
-      - has: { field: module_name, regex: '^numpy$' }
-      - not: { has: { kind: wildcard_import } }
-      - not: { has: { kind: dotted_name, not: { regex: '^(numpy|RankWarning|byte_bounds)$' } } }
-      - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(RankWarning|byte_bounds)$' } } } }
 transform:
   H1: { replace: { source: $N, replace: '^RankWarning$', by: Import it from numpy.exceptions. } }
   H2: { replace: { source: $H1, replace: '^trapz$', by: Import trapezoid instead. } }
@@ -649,20 +519,9 @@ message: NumPy 2 removed these names from numpy.lib. Import them from numpy, whe
 rule:
   all:
     - pattern: from numpy.lib import $$$NAMES
-      has: { any: [{ matches: moved-name }, { kind: aliased_import, has: { field: name, matches: moved-name } }] }
-      not: { matches: keeps-a-name }
+      has: { any: [{ matches: moved-lib-name }, { kind: aliased_import, has: { field: name, matches: moved-lib-name } }] }
+      not: { matches: keeps-lib-name }
     - not: { matches: compat-code }
-utils:
-  moved-name:
-    kind: dotted_name
-    regex: '^(angle|append|apply_along_axis|apply_over_axes|array_split|asarray_chkfinite|average|bartlett|bincount|blackman|broadcast_arrays|broadcast_shapes|broadcast_to|c_|column_stack|common_type|copy|corrcoef|cov|delete|diag|diag_indices|diag_indices_from|diagflat|diff|digitize|dsplit|dstack|ediff1d|emath|expand_dims|extract|eye|fill_diagonal|fix|flip|fliplr|flipud|fromregex|genfromtxt|get_include|gradient|hamming|hanning|histogram|histogram2d|histogram_bin_edges|histogramdd|hsplit|i0|imag|index_exp|info|insert|interp|intersect1d|iscomplex|iscomplexobj|isin|isneginf|isposinf|isreal|isrealobj|issubdtype|iterable|ix_|kaiser|kron|load|loadtxt|mask_indices|median|meshgrid|mgrid|mintypecode|nan_to_num|nanargmax|nanargmin|nancumprod|nancumsum|nanmax|nanmean|nanmedian|nanmin|nanpercentile|nanprod|nanquantile|nanstd|nansum|nanvar|ndenumerate|ndindex|ogrid|packbits|pad|percentile|piecewise|place|poly|poly1d|polyadd|polyder|polydiv|polyfit|polyint|polymul|polysub|polyval|put_along_axis|quantile|r_|ravel_multi_index|real|real_if_close|roots|rot90|s_|save|savetxt|savez|savez_compressed|select|setdiff1d|setxor1d|show_runtime|sinc|sort_complex|split|take_along_axis|tile|tri|tril|tril_indices|tril_indices_from|trim_zeros|triu|triu_indices|triu_indices_from|typename|union1d|unique|unpackbits|unravel_index|unwrap|vander|vectorize|vsplit)$'
-  keeps-a-name:
-    has:
-      any:
-        - kind: dotted_name
-          not: { any: [{ inside: { kind: import_from_statement, field: module_name } }, { matches: moved-name }] }
-        - { kind: aliased_import, not: { has: { field: name, matches: moved-name } } }
-        - kind: wildcard_import
 fix: from numpy import $$$NAMES
 metadata: { fix: safe }
 ---
@@ -672,28 +531,18 @@ severity: error
 message: NumPy 2 removed $N from numpy.lib. Import it from numpy, where it is the same function.
 rule:
   all:
-    - matches: moved-name
+    - matches: moved-lib-name
       pattern: $N
       any:
-        - inside: { kind: import_from_statement, all: [{ matches: lib-import }, { matches: keeps-a-name }] }
+        - inside: { kind: import_from_statement, all: [{ matches: lib-import }, { matches: keeps-lib-name }] }
         - inside:
             kind: aliased_import
             field: name
-            inside: { kind: import_from_statement, all: [{ matches: lib-import }, { matches: keeps-a-name }] }
+            inside: { kind: import_from_statement, all: [{ matches: lib-import }, { matches: keeps-lib-name }] }
     - not: { matches: compat-code }
 utils:
   lib-import:
     has: { field: module_name, regex: '^numpy\.lib$' }
-  moved-name:
-    kind: dotted_name
-    regex: '^(angle|append|apply_along_axis|apply_over_axes|array_split|asarray_chkfinite|average|bartlett|bincount|blackman|broadcast_arrays|broadcast_shapes|broadcast_to|c_|column_stack|common_type|copy|corrcoef|cov|delete|diag|diag_indices|diag_indices_from|diagflat|diff|digitize|dsplit|dstack|ediff1d|emath|expand_dims|extract|eye|fill_diagonal|fix|flip|fliplr|flipud|fromregex|genfromtxt|get_include|gradient|hamming|hanning|histogram|histogram2d|histogram_bin_edges|histogramdd|hsplit|i0|imag|index_exp|info|insert|interp|intersect1d|iscomplex|iscomplexobj|isin|isneginf|isposinf|isreal|isrealobj|issubdtype|iterable|ix_|kaiser|kron|load|loadtxt|mask_indices|median|meshgrid|mgrid|mintypecode|nan_to_num|nanargmax|nanargmin|nancumprod|nancumsum|nanmax|nanmean|nanmedian|nanmin|nanpercentile|nanprod|nanquantile|nanstd|nansum|nanvar|ndenumerate|ndindex|ogrid|packbits|pad|percentile|piecewise|place|poly|poly1d|polyadd|polyder|polydiv|polyfit|polyint|polymul|polysub|polyval|put_along_axis|quantile|r_|ravel_multi_index|real|real_if_close|roots|rot90|s_|save|savetxt|savez|savez_compressed|select|setdiff1d|setxor1d|show_runtime|sinc|sort_complex|split|take_along_axis|tile|tri|tril|tril_indices|tril_indices_from|trim_zeros|triu|triu_indices|triu_indices_from|typename|union1d|unique|unpackbits|unravel_index|unwrap|vander|vectorize|vsplit)$'
-  keeps-a-name:
-    has:
-      any:
-        - kind: dotted_name
-          not: { any: [{ inside: { kind: import_from_statement, field: module_name } }, { matches: moved-name }] }
-        - { kind: aliased_import, not: { has: { field: name, matches: moved-name } } }
-        - kind: wildcard_import
 metadata:
   fix: unsafe
   rewrite:
@@ -1010,13 +859,6 @@ rule:
     - not: { matches: compat-code }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  rebuildable:
-    has:
-      field: arguments
-      all:
-        - has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-        - not: { has: { all: [{ pattern: $POS }, { not: { nthChild: 1 } }, { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }] } }] } }
 rewriters:
   - id: drop
     rule: { any: [{ kind: comment }, { kind: line_continuation }, { kind: keyword_argument, has: { field: name, regex: ^newshape$ } }] }
@@ -1046,13 +888,6 @@ rule:
     - not: { matches: compat-code }
 constraints:
   NP: { regex: '^(np|numpy)$' }
-utils:
-  rebuildable:
-    has:
-      field: arguments
-      all:
-        - has: { nthChild: 1, not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-        - not: { has: { all: [{ pattern: $POS }, { not: { nthChild: 1 } }, { not: { any: [{ kind: keyword_argument }, { kind: dictionary_splat }, { kind: comment }] } }] } }
 metadata:
   fixPlan:
     kind: replaceNode
@@ -1187,22 +1022,6 @@ rule:
     - pattern: $NP.array($X, copy=False)
     - not: { matches: compat-code }
     - not: { matches: copy-test }
-utils:
-  copy-test:
-    any:
-      - inside:
-          kind: with_statement
-          stopBy: end
-          has: { kind: with_clause, regex: 'raises\(' }
-      - inside:
-          kind: function_definition
-          stopBy: end
-          has:
-            stopBy: end
-            kind: keyword_argument
-            all:
-              - has: { field: name, regex: ^copy$ }
-              - has: { field: value, regex: ^True$ }
 constraints:
   NP: { regex: '^(np|numpy)$' }
 fix: $NP.asarray($X)
@@ -1217,22 +1036,6 @@ rule:
     - pattern: $NP.array($X, dtype=$D, copy=False)
     - not: { matches: compat-code }
     - not: { matches: copy-test }
-utils:
-  copy-test:
-    any:
-      - inside:
-          kind: with_statement
-          stopBy: end
-          has: { kind: with_clause, regex: 'raises\(' }
-      - inside:
-          kind: function_definition
-          stopBy: end
-          has:
-            stopBy: end
-            kind: keyword_argument
-            all:
-              - has: { field: name, regex: ^copy$ }
-              - has: { field: value, regex: ^True$ }
 constraints:
   NP: { regex: '^(np|numpy)$' }
 fix: $NP.asarray($X, dtype=$D)
@@ -1258,22 +1061,6 @@ rule:
           - pattern: $NP.array($X, dtype=$D, copy=False)
     - not: { matches: compat-code }
     - not: { matches: copy-test }
-utils:
-  copy-test:
-    any:
-      - inside:
-          kind: with_statement
-          stopBy: end
-          has: { kind: with_clause, regex: 'raises\(' }
-      - inside:
-          kind: function_definition
-          stopBy: end
-          has:
-            stopBy: end
-            kind: keyword_argument
-            all:
-              - has: { field: name, regex: ^copy$ }
-              - has: { field: value, regex: ^True$ }
 constraints:
   NP: { regex: '^(np|numpy)$' }
 rewriters:

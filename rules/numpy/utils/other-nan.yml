@@ -1,0 +1,4 @@
+id: other-nan
+language: python
+rule:
+  regex: '^(math\.nan|float\(\s*["''](nan|NaN|NAN)["'']\s*\))$'

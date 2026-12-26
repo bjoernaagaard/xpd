@@ -1,0 +1,10 @@
+id: loose-context
+language: python
+rule:
+  any:
+    - inside: { kind: assignment, field: right }
+    - inside: { kind: augmented_assignment, field: right }
+    - inside: { kind: argument_list }
+    - inside: { kind: keyword_argument, field: value }
+    - inside: { kind: return_statement }
+    - inside: { kind: expression_list }

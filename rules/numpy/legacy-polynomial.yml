@@ -86,10 +86,11 @@ metadata: { fix: unsafe }
 id: legacy-polynomial
 language: python
 severity: warning
-message: $NP.polyder is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyder($PC[::-1])[::-1], because the new functions take coefficients from degree zero up.
-rule: { pattern: "$NP.polyder($C)" }
+message: $NP.$F is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.$F($PC[::-1])[::-1], because the new functions take coefficients from degree zero up.
+rule: { pattern: "$NP.$F($C)" }
 constraints:
   NP: { regex: '^(np|numpy)$' }
+  F: { regex: '^(polyder|polyint)$' }
   C: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
 rewriters:
   - id: tight
@@ -100,27 +101,7 @@ rewriters:
     fix: ($K)
 transform:
   PC: { rewrite: { source: $C, rewriters: [tight, wrap] } }
-fix: $NP.polynomial.polynomial.polyder($PC[::-1])[::-1]
-metadata: { fix: unsafe }
----
-id: legacy-polynomial
-language: python
-severity: warning
-message: $NP.polyint is part of NumPy's legacy polynomial API. Write $NP.polynomial.polynomial.polyint($PC[::-1])[::-1], because the new functions take coefficients from degree zero up.
-rule: { pattern: "$NP.polyint($C)" }
-constraints:
-  NP: { regex: '^(np|numpy)$' }
-  C: { not: { any: [{ kind: keyword_argument }, { kind: list_splat }, { kind: dictionary_splat }] } }
-rewriters:
-  - id: tight
-    rule: { pattern: $K, any: [{ kind: identifier }, { kind: attribute }, { kind: subscript }, { kind: call }, { kind: parenthesized_expression }, { kind: list }, { kind: tuple }] }
-    fix: $K
-  - id: wrap
-    rule: { pattern: $K }
-    fix: ($K)
-transform:
-  PC: { rewrite: { source: $C, rewriters: [tight, wrap] } }
-fix: $NP.polynomial.polynomial.polyint($PC[::-1])[::-1]
+fix: $NP.polynomial.polynomial.$F($PC[::-1])[::-1]
 metadata: { fix: unsafe }
 ---
 id: legacy-polynomial

@@ -1,0 +1,6 @@
+id: comparison-mask
+language: python
+rule:
+  any:
+    - { kind: comparison_operator, matches: two-operands }
+    - { kind: parenthesized_expression, has: { kind: comparison_operator, matches: two-operands } }

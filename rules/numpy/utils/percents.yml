@@ -1,0 +1,7 @@
+id: percents
+language: python
+rule:
+  any:
+    - matches: percent
+    - { kind: list, has: { matches: percent } }
+    - { kind: tuple, has: { matches: percent } }

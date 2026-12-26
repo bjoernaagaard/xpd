@@ -1,0 +1,19 @@
+id: per-value-not-arithmetic
+language: python
+rule:
+  any:
+    - kind: lambda
+    - kind: list_comprehension
+    - kind: generator_expression
+    - kind: string
+    - kind: slice
+    - kind: tuple
+    - kind: list
+    - kind: dictionary
+    - kind: subscript
+    - { kind: comparison_operator, regex: '\bin\b' }
+    - { kind: binary_operator, has: { field: operator, regex: '^@$' } }
+    - kind: attribute
+      not: { inside: { kind: call, field: function } }
+    - kind: call
+      not: { has: { field: function, matches: per-value-elementwise-function } }

@@ -6,16 +6,6 @@ rule: { pattern: $NP.linalg.eig($M) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   M: { matches: symmetric }
-utils:
-  symmetric:
-    any:
-      - pattern: $X @ $X.T
-      - pattern: $X.T @ $X
-      - pattern: $Q.dot($X, $X.T)
-      - pattern: $Q.dot($X.T, $X)
-      - pattern: $X + $X.T
-      - pattern: $Q.cov($$$A)
-      - pattern: $Q.corrcoef($$$A)
 fix: $NP.linalg.eigh($M)
 metadata: { fix: unsafe }
 ---
@@ -27,15 +17,5 @@ rule: { pattern: $NP.linalg.eigvals($M) }
 constraints:
   NP: { regex: '^(np|numpy)$' }
   M: { matches: symmetric }
-utils:
-  symmetric:
-    any:
-      - pattern: $X @ $X.T
-      - pattern: $X.T @ $X
-      - pattern: $Q.dot($X, $X.T)
-      - pattern: $Q.dot($X.T, $X)
-      - pattern: $X + $X.T
-      - pattern: $Q.cov($$$A)
-      - pattern: $Q.corrcoef($$$A)
 fix: $NP.linalg.eigvalsh($M)
 metadata: { fix: unsafe }

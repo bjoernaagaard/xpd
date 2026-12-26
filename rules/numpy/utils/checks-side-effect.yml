@@ -1,0 +1,16 @@
+id: checks-side-effect
+language: python
+rule:
+  any:
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: block
+        inside: { kind: try_statement, field: body }
+    - inside:
+        stopBy: { kind: function_definition }
+        kind: with_statement
+        has: { kind: with_clause, regex: '(raises|warns|catch_warnings|deprecated_call|suppress_warnings|assert_)' }
+    - inside:
+        stopBy: end
+        kind: function_definition
+        has: { field: name, regex: '^(time|peakmem|mem|track)_' }

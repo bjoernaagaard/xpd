@@ -1,0 +1,10 @@
+id: moved-exception-import
+language: python
+rule:
+  kind: import_from_statement
+  not: { regex: '\n' }
+  all:
+    - has: { field: module_name, regex: '^numpy$' }
+    - not: { has: { kind: wildcard_import } }
+    - not: { has: { kind: dotted_name, not: { regex: '^(numpy|AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } }
+    - not: { has: { kind: aliased_import, not: { has: { field: name, regex: '^(AxisError|ComplexWarning|VisibleDeprecationWarning|TooHardError|ModuleDeprecationWarning|DTypePromotionError)$' } } } }

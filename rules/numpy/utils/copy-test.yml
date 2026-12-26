@@ -1,0 +1,17 @@
+id: copy-test
+language: python
+rule:
+  any:
+    - inside:
+        kind: with_statement
+        stopBy: end
+        has: { kind: with_clause, regex: 'raises\(' }
+    - inside:
+        kind: function_definition
+        stopBy: end
+        has:
+          stopBy: end
+          kind: keyword_argument
+          all:
+            - has: { field: name, regex: ^copy$ }
+            - has: { field: value, regex: ^True$ }
