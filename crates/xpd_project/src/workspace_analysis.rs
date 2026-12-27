@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use xpd_graph::{
-    FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding, LanguageBackend, Zone,
-    classify_file_zone,
+    FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding, LanguageBackend,
+    PythonBackend, Zone, classify_file_zone,
 };
 use xpd_lang_treesitter::JavaScriptBackend;
 use xpd_python::SyntaxView;
@@ -17,8 +17,7 @@ use xpd_rules::workspace::{default_args, inline_expressions, inline_helpers, val
 use crate::discovery::Listing;
 use crate::git_tree::Tree;
 use crate::graph::{
-    ExtractedFileFacts, collect_python_entry_points, evaluate_graph, extract_file_facts,
-    resolve_python_modules,
+    ExtractedFileFacts, evaluate_listed_graph, extract_file_facts, python_file_facts_from_view,
 };
 use crate::native_symbols;
 use crate::python_modules::module_name;
@@ -54,7 +53,7 @@ impl WorkspaceFileFacts {
         is_python: bool,
         text: &str,
         listing: &Listing,
-    ) -> Self {
+    ) -> (Self, Option<SyntaxView>) {
         let mut file = Self {
             shown,
             absolute,
@@ -64,9 +63,10 @@ impl WorkspaceFileFacts {
             helper_forms: inline_helpers::FileForms::default(),
             expressions: inline_expressions::FileExpressions::default(),
         };
+        let mut view = None;
         if is_python {
-            let view = SyntaxView::parse(text);
-            let root = view.root(text);
+            let parsed = SyntaxView::parse(text);
+            let root = parsed.root(text);
             let module = module_name(&file.absolute, |path| listing.exists(path));
             file.defaults = Some(default_args::extract_default_arg_facts(
                 root,
@@ -78,8 +78,9 @@ impl WorkspaceFileFacts {
                 file.helper_forms = inline_helpers::file_forms(root);
                 file.expressions = inline_expressions::file_expressions(root);
             }
+            view = Some(parsed);
         }
-        file
+        (file, view)
     }
 }
 
@@ -95,16 +96,30 @@ pub fn extract_workspace_file(
     tree: Tree<'_>,
     listing: &Listing,
 ) -> WorkspaceFileFacts {
-    let mut file = WorkspaceFileFacts::local(shown, absolute, is_python, text, listing);
-    file.graph = extract_file_facts(
-        &file.shown,
-        tree.tracked(&file.absolute).as_deref(),
-        &file.absolute,
-        notebook_json.unwrap_or(text),
-        tree.top.or(tree.shown_from),
-        &|path| listing.exists(path),
-        &|path| std::fs::read_to_string(path).ok(),
-    );
+    let (mut file, view) = WorkspaceFileFacts::local(shown, absolute, is_python, text, listing);
+    let tracked = tree.tracked(&file.absolute);
+    file.graph = if notebook_json.is_none()
+        && PythonBackend.supports_path(&file.absolute)
+        && let Some(view) = view.as_ref()
+    {
+        Some(python_file_facts_from_view(
+            &file.shown,
+            tracked.as_deref(),
+            &file.absolute,
+            text,
+            view,
+        ))
+    } else {
+        extract_file_facts(
+            &file.shown,
+            tracked.as_deref(),
+            &file.absolute,
+            notebook_json.unwrap_or(text),
+            tree.top.or(tree.shown_from),
+            &|path| listing.exists(path),
+            &|path| std::fs::read_to_string(path).ok(),
+        )
+    };
     file
 }
 
@@ -142,15 +157,10 @@ pub fn evaluate_workspace_graph(
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let mut findings = local_findings(&files, listing, defaults, options, index)?;
     let extracted: Vec<_> = files.into_iter().filter_map(|file| file.graph).collect();
-    let exists = |path: &Path| listing.exists(path);
-    let entry_points =
-        collect_python_entry_points(&resolve_python_modules(&extracted, &exists), listing);
-    findings.extend(evaluate_graph(
+    findings.extend(evaluate_listed_graph(
         &extracted,
         tree.top.or(tree.shown_from),
-        &exists,
-        &|path| std::fs::read_to_string(path).ok(),
-        &entry_points,
+        listing,
     ));
     findings.retain(|finding| {
         finding.kind != UntangleKind::Unreferenced
@@ -179,7 +189,7 @@ pub fn evaluate_file_local(
     let files: Vec<_> = files
         .iter()
         .map(|(shown, absolute, text)| {
-            WorkspaceFileFacts::local(shown.clone(), absolute.clone(), true, text, listing)
+            WorkspaceFileFacts::local(shown.clone(), absolute.clone(), true, text, listing).0
         })
         .collect();
     Ok(findings_to_diagnostics(local_findings(
