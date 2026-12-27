@@ -1003,23 +1003,17 @@ fn matched_rules<'p, 'r>(
     plan: &ScanPlan<'p>,
     file: File<'_>,
     facts: &FactsOf<'_>,
-) -> (Vec<MatchedRule<'p, 'r>>, bool) {
-    let mut cross_file = false;
+) -> Vec<MatchedRule<'p, 'r>> {
     let raw = match parsed.detected {
         Some(detected) => plan.compiled_matches(parsed, detected),
         None => plan.ast_grep_matches(parsed),
     };
-    let found = raw
-        .into_iter()
+    raw.into_iter()
         .filter(|(_, raw)| !raw.is_empty())
         .filter_map(|((pack, rule), raw)| {
-            if rule.has_unless_imported() {
-                cross_file = true;
-            }
             retain_rule_matches(parsed, pack, rule, raw, file.disk, facts)
         })
-        .collect();
-    (found, cross_file)
+        .collect()
 }
 
 /// One issue with the place of its match in the source, which a caller that edits the text
@@ -1044,17 +1038,14 @@ impl Found {
         &self.issue
     }
 
-    pub(crate) fn from_cached(issue: Issue, range: Range<usize>, fix: Option<FileFix>) -> Self {
+    pub(crate) fn issue(&self) -> Issue {
         Self {
-            issue,
-            range,
-            fix,
+            issue: self.issue.clone(),
+            range: self.range.clone(),
+            fix: self.fix.clone(),
             fix_plan: None,
         }
-    }
-
-    pub(crate) fn issue(&self) -> Issue {
-        Self::from_cached(self.issue.clone(), self.range.clone(), self.fix.clone()).into_issue()
+        .into_issue()
     }
 
     pub(crate) fn into_issue(self) -> Issue {
@@ -1213,7 +1204,20 @@ pub(crate) fn fix_source(
         .expect("all packs available")
 }
 
+/// The notebook at the place of `file` on disk, while its cells still join to `source`.
+fn notebook_on_disk(file: File<'_>, source: &str) -> Option<NotebookFile> {
+    if !is_notebook(file.path) {
+        return None;
+    }
+    let raw = fs::read_to_string(file.disk?).ok()?;
+    NotebookFile::from_json(&raw)
+        .ok()
+        .filter(|book| book.source_code() == source)
+}
+
 impl ScanCache<'_> {
+    /// Fixes `source` in memory. The fixes of a notebook stay inside its cells, and a notebook
+    /// that cannot take them keeps its source.
     pub(crate) fn fix_without_report(
         &self,
         file: File<'_>,
@@ -1223,7 +1227,9 @@ impl ScanCache<'_> {
         loaded: impl FnMut(&str) -> bool + Send,
         record: impl FnMut(&RuleId) + Send,
     ) -> Option<Fixed> {
-        on_worker(|| {
+        let mut notebook = notebook_on_disk(file, &source);
+        let unfixed = notebook.is_some().then(|| source.clone());
+        let fixed = on_worker(|| {
             self.fix_inner(
                 file,
                 source,
@@ -1232,11 +1238,16 @@ impl ScanCache<'_> {
                 FixReport::Skip,
                 loaded,
                 record,
-                None,
+                notebook.as_mut(),
             )
-        })
-        .expect("no notebook edits in a text-only run")
-        .map(|(fixed, _)| fixed)
+        });
+        match fixed {
+            Ok(fixed) => fixed.map(|(fixed, _)| fixed),
+            Err(_) => Some(Fixed::Converged {
+                source: unfixed.expect("only notebook edits fail"),
+                count: 0,
+            }),
+        }
     }
 
     #[expect(
@@ -1392,14 +1403,7 @@ impl ScanCache<'_> {
         }
         on_worker(|| {
             let root = parse_as(src, language);
-            let notebook = if is_notebook(file.path) {
-                file.disk
-                    .and_then(|path| fs::read_to_string(path).ok())
-                    .and_then(|raw| NotebookFile::from_json(&raw).ok())
-                    .filter(|book| book.source_code() == src)
-            } else {
-                None
-            };
+            let notebook = notebook_on_disk(file, src);
             let view = OnceCell::new();
             let parsed =
                 Parsed::new(src, language, &root, detected, &view).with_notebook(notebook.as_ref());
@@ -1476,8 +1480,6 @@ pub(crate) struct Linted {
     pub(crate) found: Vec<Found>,
     /// What the `onlyWhere` shapes of the package checks matched.
     pub(crate) calls: Calls,
-    /// True when any matched rule inspected imported sibling files via `unlessImported`.
-    pub(crate) cross_file: bool,
     /// True when `optimize/*` analysis was deferred behind pending AST-grep fixes.
     pub(crate) optimize_deferred: bool,
 }
@@ -1752,12 +1754,11 @@ fn analyze_parsed(
     };
     let mut found = Vec::new();
     let facts = FactsOf::new(&cache.facts, file.disk, src);
-    let (matched, mut cross_file) = matched_rules(parsed, &plan, file, &facts);
     for MatchedRule {
         pack,
         rule,
         matches,
-    } in matched
+    } in matched_rules(parsed, &plan, file, &facts)
     {
         let level = (mode == ReportMode::Full)
             .then(|| rule.fix.filter(|level| edits.includes(*level)))
@@ -1785,7 +1786,6 @@ fn analyze_parsed(
             push_matched_found(&mut found, rule, &m, parsed, issue, fix, mode);
         }
     }
-    cross_file |= facts.cross_files();
     let mut optimize_deferred = false;
     if mode != ReportMode::FindingsOnly {
         optimize_deferred =
@@ -1798,7 +1798,6 @@ fn analyze_parsed(
     Linted {
         found,
         calls,
-        cross_file,
         optimize_deferred,
     }
 }
@@ -2977,4 +2976,76 @@ fn batch_of<'f>(fixes: &[&'f FileFix]) -> Batch<'f> {
 
 fn fix_in(slot: Option<&FileFix>) -> &FileFix {
     slot.expect("validation groups contain edits")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::style::Style;
+    use serde_json::json;
+
+    /// The source and the number of fixes of `fix_source` for a file `name` that holds `disk`.
+    fn fixed(name: &str, disk: &str, source: &str) -> (String, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        fs::write(&path, disk).unwrap();
+        let catalog = Catalog::load(None, None, Style::Default).unwrap();
+        let file = File {
+            path: Path::new(name),
+            disk: Some(&path),
+        };
+        let fixed = fix_source(
+            dir.path(),
+            file,
+            source.to_owned(),
+            &catalog,
+            Applicability::Unsafe,
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), disk);
+        let Fixed::Converged { source, count } = fixed else {
+            panic!("expected a converged fix: {fixed:?}");
+        };
+        (source, count)
+    }
+
+    #[test]
+    fn fix_source_keeps_notebook_fixes_inside_their_cells() {
+        let cells = [
+            "import numpy as np\na = np.ones(3)",
+            "d = np.log(",
+            "1 + a)",
+            "e = np.log(1 + a)",
+        ];
+        let book = json!({
+            "nbformat": 4,
+            "nbformat_minor": 5,
+            "metadata": {},
+            "cells": cells.map(|cell| json!({
+                "cell_type": "code",
+                "metadata": {},
+                "execution_count": null,
+                "outputs": [],
+                "source": cell,
+            })),
+        })
+        .to_string();
+        let source = format!("{}\n", cells.join("\n"));
+
+        assert_eq!(
+            fixed("book.ipynb", &book, &source),
+            (
+                "import numpy as np\na = np.ones(3)\nd = np.log(\n1 + a)\ne = np.log1p(a)\n"
+                    .to_owned(),
+                1
+            )
+        );
+        assert_eq!(
+            fixed("script.py", &source, &source),
+            (
+                "import numpy as np\na = np.ones(3)\nd = np.log1p(a)\ne = np.log1p(a)\n".to_owned(),
+                2
+            ),
+            "the edit that the notebook rejects spans two cells"
+        );
+    }
 }

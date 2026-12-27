@@ -496,10 +496,6 @@ impl Rule {
             .all(|group| group.iter().any(|token| tokens.contains(token)))
     }
 
-    pub(crate) fn has_unless_imported(&self) -> bool {
-        self.unless_imported.is_some()
-    }
-
     pub(crate) fn path_restricted(&self) -> bool {
         self.files.is_some() || self.ignores.is_some()
     }
@@ -592,10 +588,6 @@ impl<'a> FactsOf<'a> {
             text,
             found: OnceCell::new(),
         }
-    }
-
-    pub(crate) fn cross_files(&self) -> bool {
-        (self.found.get()).is_some_and(FileFacts::depends_on_other_files)
     }
 }
 

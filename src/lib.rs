@@ -5,9 +5,7 @@ mod audit;
 mod catalog;
 mod category;
 mod check;
-mod check_cache;
 mod cli;
-mod codemod;
 mod commands;
 mod detection;
 mod discover;
@@ -73,7 +71,6 @@ mod suppression;
 mod syntax;
 mod text_edit;
 mod toml;
-mod untangle;
 mod venv;
 #[doc(hidden)]
 pub mod verify_fixes;

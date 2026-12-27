@@ -1,6 +1,6 @@
 //! Reviews proposed rule fixes before writing the accepted edits.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::{self, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -13,7 +13,6 @@ use rayon::prelude::*;
 use xpd_fix::edit::{range_of, text_of};
 
 use crate::catalog::Catalog;
-use crate::check_cache::CheckCache;
 use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack::Pack;
@@ -53,7 +52,6 @@ pub(crate) struct ReviewRequest<'a> {
     pub(crate) root: &'a Path,
     pub(crate) files: &'a [PathBuf],
     pub(crate) sources: &'a [Option<String>],
-    pub(crate) cache_keys: &'a [Option<String>],
     pub(crate) settings: &'a Settings,
     pub(crate) allowed: Applicability,
 }
@@ -62,13 +60,9 @@ pub(crate) struct ReviewRequest<'a> {
 /// unmodified files.
 pub(crate) fn review_with_lazy_packs(
     request: &ReviewRequest<'_>,
-    preloaded: Vec<Option<Linted>>,
-    check_cache: &mut CheckCache,
     catalog: &mut Catalog,
     lazy: &mut LazyPacks<'_>,
 ) -> Result<Scanned> {
-    let was_cached: Vec<bool> = preloaded.iter().map(Option::is_some).collect();
-    let had_all_hits = !preloaded.is_empty() && was_cached.iter().all(|&hit| hit);
     let mut outcome = {
         let cache = ScanCache::for_env(catalog, lazy.installed).in_project(request.root);
         let batch = ReviewBatch {
@@ -79,21 +73,11 @@ pub(crate) fn review_with_lazy_packs(
             settings: request.settings,
             allowed: request.allowed,
         };
-        let mut outcome = batch.run_loop(preloaded)?;
+        let mut outcome = batch.run_loop()?;
         if outcome.modified.is_empty() {
-            save_review_cache(
-                check_cache,
-                request.files,
-                request.cache_keys,
-                &was_cached,
-                &outcome,
-                &[],
-            );
             return Ok(assemble_scanned(outcome.results, outcome.fixed));
         }
-        let needs_reload =
-            had_all_hits || needs_pack_reload(request.files, &outcome.modified, lazy);
-        if !needs_reload {
+        if !needs_pack_reload(request.files, &outcome.modified, lazy) {
             rescan_modified(
                 request.root,
                 request.files,
@@ -101,14 +85,6 @@ pub(crate) fn review_with_lazy_packs(
                 &cache,
                 request.settings,
                 &mut outcome.results,
-            );
-            save_review_cache(
-                check_cache,
-                request.files,
-                request.cache_keys,
-                &was_cached,
-                &outcome,
-                &outcome.modified,
             );
             return Ok(assemble_scanned(outcome.results, outcome.fixed));
         }
@@ -139,46 +115,7 @@ pub(crate) fn review_with_lazy_packs(
         request.settings,
         &mut outcome.results,
     );
-    save_review_cache(
-        check_cache,
-        request.files,
-        request.cache_keys,
-        &was_cached,
-        &outcome,
-        &outcome.modified,
-    );
     Ok(assemble_scanned(outcome.results, outcome.fixed))
-}
-
-fn save_review_cache(
-    check_cache: &mut CheckCache,
-    files: &[PathBuf],
-    cache_keys: &[Option<String>],
-    was_cached: &[bool],
-    outcome: &ReviewOutcome,
-    modified: &[(usize, String)],
-) {
-    if !check_cache.is_enabled() {
-        return;
-    }
-    let modified_map: HashMap<usize, &str> = modified
-        .iter()
-        .map(|(idx, text)| (*idx, text.as_str()))
-        .collect();
-    let mut updates: Vec<(String, &Linted)> = Vec::new();
-    for (idx, result) in outcome.results.iter().enumerate() {
-        let Some(linted) = result.as_ref() else {
-            continue;
-        };
-        if let Some(rewritten) = modified_map.get(&idx) {
-            updates.push((CheckCache::key_for(&files[idx], rewritten), linted));
-        } else if !was_cached.get(idx).copied().unwrap_or(false)
-            && let Some(key) = cache_keys.get(idx).and_then(Option::as_ref)
-        {
-            updates.push((key.clone(), linted));
-        }
-    }
-    check_cache.save_updates(updates);
 }
 
 fn needs_pack_reload(
@@ -346,18 +283,15 @@ struct ReviewBatch<'a> {
 }
 
 impl ReviewBatch<'_> {
-    fn run_loop(&self, mut preloaded: Vec<Option<Linted>>) -> Result<ReviewOutcome> {
-        if preloaded.len() < self.files.len() {
-            preloaded.resize_with(self.files.len(), || None);
-        }
+    fn run_loop(&self) -> Result<ReviewOutcome> {
         let mut state = ReviewState::new(self.files.len());
-        let miss_indices: Vec<usize> = (0..self.files.len())
-            .filter(|&idx| self.sources[idx].is_some() && preloaded[idx].is_none())
+        let readable: Vec<usize> = (0..self.files.len())
+            .filter(|&idx| self.sources[idx].is_some())
             .collect();
-        if miss_indices.len() <= 1 || rayon::current_thread_index().is_some() {
-            self.run_inline(&mut preloaded, &mut state)?;
+        if readable.len() <= 1 || rayon::current_thread_index().is_some() {
+            self.run_inline(&mut state)?;
         } else {
-            self.run_streaming(&mut preloaded, &miss_indices, &mut state)?;
+            self.run_streaming(&readable, &mut state)?;
         }
         state.apply_pending(self.root, self.files, self.sources, self.allowed)?;
         Ok(ReviewOutcome {
@@ -367,37 +301,30 @@ impl ReviewBatch<'_> {
         })
     }
 
-    fn run_inline(&self, preloaded: &mut [Option<Linted>], state: &mut ReviewState) -> Result<()> {
+    fn run_inline(&self, state: &mut ReviewState) -> Result<()> {
         for (idx, path) in self.files.iter().enumerate() {
             let Some(source) = self.sources[idx].as_deref() else {
                 continue;
             };
             let disk = self.root.join(path);
-            let linted = preloaded[idx].take().unwrap_or_else(|| {
-                self.cache.report(
-                    File {
-                        path,
-                        disk: Some(&disk),
-                    },
-                    source,
-                    self.settings,
-                )
-            });
+            let linted = self.cache.report(
+                File {
+                    path,
+                    disk: Some(&disk),
+                },
+                source,
+                self.settings,
+            );
             state.process_file(idx, path, &disk, source, linted, self.allowed)?;
         }
         Ok(())
     }
 
-    fn run_streaming(
-        &self,
-        preloaded: &mut [Option<Linted>],
-        miss_indices: &[usize],
-        state: &mut ReviewState,
-    ) -> Result<()> {
+    fn run_streaming(&self, readable: &[usize], state: &mut ReviewState) -> Result<()> {
         let next_pos = AtomicUsize::new(0);
         let cancelled = AtomicBool::new(false);
         let (tx, rx) = mpsc::channel::<(usize, Linted)>();
-        let workers = rayon::current_num_threads().min(miss_indices.len());
+        let workers = rayon::current_num_threads().min(readable.len());
         rayon::scope(|scope| {
             for _ in 0..workers {
                 let tx = tx.clone();
@@ -406,7 +333,7 @@ impl ReviewBatch<'_> {
                 scope.spawn(move |_| {
                     while !cancelled.load(Ordering::Relaxed) {
                         let pos = next_pos.fetch_add(1, Ordering::Relaxed);
-                        let Some(&idx) = miss_indices.get(pos) else {
+                        let Some(&idx) = readable.get(pos) else {
                             break;
                         };
                         let Some(source) = self.sources[idx].as_deref() else {
@@ -435,11 +362,7 @@ impl ReviewBatch<'_> {
                 let Some(source) = self.sources[idx].as_deref() else {
                     continue;
                 };
-                let linted = if let Some(cached) = preloaded[idx].take() {
-                    cached
-                } else {
-                    recv_ordered_linted(idx, &rx, &mut buffered)?
-                };
+                let linted = recv_ordered_linted(idx, &rx, &mut buffered)?;
                 let disk = self.root.join(path);
                 if let Err(error) =
                     state.process_file(idx, path, &disk, source, linted, self.allowed)

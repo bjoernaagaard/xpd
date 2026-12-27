@@ -194,31 +194,6 @@ impl Catalog {
         Ok((catalog, (!filters.rules.is_empty()).then_some(selected)))
     }
 
-    pub(crate) fn add_manifest_package_checks(
-        &mut self,
-        selected: Option<&HashSet<&str>>,
-        installed: Option<&Distributions>,
-    ) -> Result<()> {
-        let packs =
-            pack::manifest_package_checks(selected, installed).context("invalid embedded rules")?;
-        self.versions
-            .extend(installed_pack_versions(&packs, installed));
-        self.packs = packs;
-        Ok(())
-    }
-
-    /// Ensures the embedded `untangle` workspace pack is loaded on warm-cache runs when selected.
-    pub(crate) fn add_untangle_pack(&mut self, selected: Option<&HashSet<&str>>) -> Result<()> {
-        if selected.is_some_and(|modules| !modules.contains("untangle"))
-            || self.packs.iter().any(|pack| pack.module == "untangle")
-        {
-            return Ok(());
-        }
-        let pack = pack::embedded_pack("untangle").context("invalid embedded rules")?;
-        self.packs.push(pack);
-        Ok(())
-    }
-
     /// Replaces the packs with the bundled ones that a run on some files needs, and with `local`.
     /// Without `demand`, every document of those packs is ready to run.
     pub(crate) fn load_check_packs(

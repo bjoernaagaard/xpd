@@ -1110,17 +1110,14 @@ pub(crate) fn api(library: &Library, name: &str) -> Result<Option<Entry>> {
 pub(crate) type Method = (String, Vec<String>);
 
 /// The methods of the classes of `packages`, by the name of the method.
+///
+/// The first classes appear in default-argument findings, so parallel decoding
+/// keeps the package and record order when grouping methods.
 pub(crate) fn methods(
     library: &Library,
     packages: &BTreeSet<String>,
 ) -> Result<HashMap<String, Vec<Method>>> {
     let mut methods: HashMap<String, Vec<Method>> = HashMap::new();
-    let mut add = |class: Entry| {
-        for member in class.members.into_iter().filter(|member| !member.property) {
-            let method = (class.name.clone(), member.parameters_written);
-            methods.entry(member.name).or_default().push(method);
-        }
-    };
     let shadowed = library.shadowed_packages();
     for layer in &library.layers {
         if packages.contains(&layer.package) {
@@ -1129,22 +1126,29 @@ pub(crate) fn methods(
                 .iter()
                 .filter(|entry| entry.kind == Kind::Symbol)
             {
-                add(class.clone());
+                for member in class.members.iter().filter(|member| !member.property) {
+                    let method = (class.name.clone(), member.parameters_written.clone());
+                    methods.entry(member.name.clone()).or_default().push(method);
+                }
             }
         }
     }
     if library.include_bundled {
         let all = records();
-        let idx = record_index();
-        for pkg in packages {
-            if shadowed.contains(pkg.as_str()) {
-                continue;
-            }
-            if let Some(indices) = idx.symbols_by_package.get(pkg.as_str()) {
-                for &i in indices {
-                    add(all[i].entry().context("embedded entry")?);
-                }
-            }
+        let by_package = &record_index().symbols_by_package;
+        let indices: Vec<_> = packages
+            .iter()
+            .filter(|pkg| !shadowed.contains(pkg.as_str()))
+            .filter_map(|pkg| by_package.get(pkg.as_str()))
+            .flatten()
+            .copied()
+            .collect();
+        let classes: Vec<_> = indices
+            .into_par_iter()
+            .map(|i| all[i].methods())
+            .collect::<Result<_>>()?;
+        for (name, method) in classes.into_iter().flatten() {
+            methods.entry(name.to_owned()).or_default().push(method);
         }
     }
     Ok(methods)
@@ -1274,9 +1278,7 @@ impl Stored {
     }
 
     fn entry(&self) -> Result<Entry, serde_json::Error> {
-        let start = usize::try_from(self.start).expect("entry offset fits usize");
-        let end = start + usize::try_from(self.len).expect("entry length fits usize");
-        serde_json::from_value(decode(&mut &DATA[start..end]))
+        serde_json::from_value(decode(&mut self.data()))
     }
 }
 
@@ -1299,9 +1301,7 @@ fn string_id(data: &mut &[u8]) -> usize {
 
 fn decode(data: &mut &[u8]) -> serde_json::Value {
     use serde_json::Value;
-    let tag = data[0];
-    *data = &data[1..];
-    match tag {
+    match take_tag(data) {
         TAG_NULL => Value::Null,
         TAG_FALSE => Value::Bool(false),
         TAG_TRUE => Value::Bool(true),
@@ -2928,11 +2928,116 @@ pub(crate) fn attach_rules(entries: &mut [Entry], packs: &[&str]) -> Result<()> 
     Ok(())
 }
 
+impl Stored {
+    fn data(&self) -> &'static [u8] {
+        let start = usize::try_from(self.start).expect("entry offset fits usize");
+        let end = start + usize::try_from(self.len).expect("entry length fits usize");
+        &DATA[start..end]
+    }
+
+    /// Reads only the member signatures from the tagged record written by `build.rs`.
+    /// Keys and string values are interned IDs, so skipped fields need no allocation.
+    fn methods(&self) -> Result<Vec<(&'static str, Method)>> {
+        let mut data = self.data();
+        for _ in 0..collection_len(&mut data, TAG_OBJECT)? {
+            if interned_string(string_id(&mut data)) != "members" {
+                skip_value(&mut data);
+                continue;
+            }
+            let count = collection_len(&mut data, TAG_ARRAY)?;
+            let mut methods = Vec::with_capacity(count);
+            for _ in 0..count {
+                if let Some((name, parameters)) = read_method(&mut data)? {
+                    methods.push((name, (self.name.to_owned(), parameters)));
+                }
+            }
+            return Ok(methods);
+        }
+        anyhow::bail!("embedded entry missing members")
+    }
+}
+
+fn read_method(data: &mut &[u8]) -> Result<Option<(&'static str, Vec<String>)>> {
+    let mut name = None;
+    let mut property = false;
+    let mut parameters = Vec::new();
+    for _ in 0..collection_len(data, TAG_OBJECT)? {
+        match interned_string(string_id(data)) {
+            "name" => name = Some(read_string(data)?),
+            "property" => {
+                let tag = take_tag(data);
+                ensure!(matches!(tag, TAG_TRUE | TAG_FALSE), "invalid property flag");
+                property = tag == TAG_TRUE;
+            }
+            "parameters_written" => {
+                let count = collection_len(data, TAG_ARRAY)?;
+                parameters.reserve(count);
+                for _ in 0..count {
+                    parameters.push(read_string(data)?.to_owned());
+                }
+            }
+            _ => skip_value(data),
+        }
+    }
+    let name = name.context("embedded member missing name")?;
+    Ok((!property).then_some((name, parameters)))
+}
+
+fn collection_len(data: &mut &[u8], tag: u8) -> Result<usize> {
+    ensure!(take_tag(data) == tag, "invalid embedded collection");
+    Ok(integer(data))
+}
+
+fn read_string(data: &mut &[u8]) -> Result<&'static str> {
+    ensure!(take_tag(data) == TAG_STRING, "invalid embedded string");
+    Ok(interned_string(string_id(data)))
+}
+
+fn skip_value(data: &mut &[u8]) {
+    match take_tag(data) {
+        TAG_NULL | TAG_FALSE | TAG_TRUE => {}
+        TAG_STRING => {
+            string_id(data);
+        }
+        tag @ (TAG_ARRAY | TAG_OBJECT) => {
+            for _ in 0..integer(data) {
+                if tag == TAG_OBJECT {
+                    string_id(data);
+                }
+                skip_value(data);
+            }
+        }
+        _ => unreachable!("build writes validated entry tags"),
+    }
+}
+
+fn take_tag(data: &mut &[u8]) -> u8 {
+    *data.split_off_first().expect("build writes entry tags")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::local_index::{IndexOptions, Visibility};
     use tempfile::TempDir;
+
+    #[test]
+    fn bundled_methods_match_full_entry_decoding() {
+        let by_package = &record_index().symbols_by_package;
+        let packages = by_package.keys().map(|name| (*name).to_owned()).collect();
+        let actual = methods(&load(&[]).unwrap(), &packages).unwrap();
+        let mut expected = HashMap::<String, Vec<Method>>::new();
+        for package in &packages {
+            for &i in &by_package[package.as_str()] {
+                let class = records()[i].entry().unwrap();
+                for member in class.members.into_iter().filter(|member| !member.property) {
+                    let method = (class.name.clone(), member.parameters_written);
+                    expected.entry(member.name).or_default().push(method);
+                }
+            }
+        }
+        assert_eq!(actual, expected);
+    }
 
     fn write_synthetic_code_vectors(path: &Path, dims: usize, rows: &[(&str, u64, Vec<u8>)]) {
         let mut data = code_vectors_header(dims).into_bytes();

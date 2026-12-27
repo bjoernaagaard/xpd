@@ -944,7 +944,7 @@ fn replay_workspace_plan_candidate(
         }
     };
     let cleared = if item.kind == "delete-unreferenced-def" {
-        crate::untangle::verify_definition_removal(before, &after, item.line)
+        xpd_project::workspace_analysis::verify_definition_removal(before, &after, item.line)
     } else {
         let mut replay = originals.clone();
         replay.insert(item.file.clone(), after);
@@ -979,7 +979,7 @@ fn verify_import_clearance(
         &workspace.catalog,
         &files,
         &sources,
-        crate::untangle::WorkspaceScope::FullProject,
+        xpd_project::workspace_analysis::WorkspaceScope::FullProject,
         &workspace.settings.untangle,
     )?;
     let cleared = !pass.issues.iter().any(|issue| {

@@ -3,53 +3,62 @@
 use std::collections::HashSet;
 use std::path::Path;
 
+use rayon::prelude::*;
 use xpd_graph::{
     EntryPoints, ExtractContext, GraphFinding, GraphLanguage, LanguageBackend, ModuleGraphFacts,
     ProjectSymbolIndex, Zone,
 };
 use xpd_lang_treesitter::{GoBackend, JavaScriptBackend};
-use xpd_project::discovery::Listing;
-use xpd_project::graph::ExtractedFileFacts;
 
-pub(super) fn findings(
+use crate::discovery::Listing;
+use crate::graph::ExtractedFileFacts;
+
+pub(crate) fn findings(
     files: &[ExtractedFileFacts],
     root: Option<&Path>,
     listing: &Listing,
 ) -> Vec<GraphFinding> {
+    enum NativeModule {
+        Go(ModuleGraphFacts),
+        Js(ModuleGraphFacts),
+    }
+    let extracted: Vec<_> = files
+        .par_iter()
+        .filter_map(|file| {
+            let ExtractedFileFacts::Source {
+                language,
+                shown,
+                tracked,
+                absolute,
+                text,
+            } = file
+            else {
+                return None;
+            };
+            let ctx = ExtractContext {
+                shown,
+                tracked: tracked.as_deref(),
+                absolute,
+                text,
+                workspace_root: root,
+                path_exists: &|p| listing.exists(p),
+                read_file: &|p| std::fs::read_to_string(p).ok(),
+            };
+            match language {
+                GraphLanguage::Go => GoBackend.extract_facts(&ctx).map(NativeModule::Go),
+                GraphLanguage::JavaScript | GraphLanguage::TypeScript => {
+                    JavaScriptBackend.extract_facts(&ctx).map(NativeModule::Js)
+                }
+                GraphLanguage::Python | GraphLanguage::Rust => None,
+            }
+        })
+        .collect();
     let mut go = Vec::new();
     let mut js = Vec::new();
-    for file in files {
-        let ExtractedFileFacts::Source {
-            language,
-            shown,
-            tracked,
-            absolute,
-            text,
-        } = file
-        else {
-            continue;
-        };
-        let ctx = ExtractContext {
-            shown,
-            tracked: tracked.as_deref(),
-            absolute,
-            text,
-            workspace_root: root,
-            path_exists: &|p| listing.exists(p),
-            read_file: &|p| std::fs::read_to_string(p).ok(),
-        };
-        match language {
-            GraphLanguage::Go => {
-                if let Some(module) = GoBackend.extract_facts(&ctx) {
-                    go.push(module);
-                }
-            }
-            GraphLanguage::JavaScript | GraphLanguage::TypeScript => {
-                if let Some(module) = JavaScriptBackend.extract_facts(&ctx) {
-                    js.push(module);
-                }
-            }
-            GraphLanguage::Python | GraphLanguage::Rust => {}
+    for module in extracted {
+        match module {
+            NativeModule::Go(module) => go.push(module),
+            NativeModule::Js(module) => js.push(module),
         }
     }
     let mut findings = Vec::new();
@@ -115,11 +124,9 @@ fn unreferenced(
 ) -> Vec<GraphFinding> {
     let surveyed: HashSet<&Path> = files.iter().map(|file| file.file.as_path()).collect();
     let mut outside = EntryPoints::default();
-    for (_, text) in
-        listing.repo_texts(|path| backend.supports_path(path) && !surveyed.contains(path))
-    {
-        outside.name_outside(&text);
-    }
+    let texts = listing.repo_texts(|path| backend.supports_path(path) && !surveyed.contains(path));
+    let refs: Vec<_> = texts.iter().map(|(_, text)| text.as_str()).collect();
+    outside.name_outside_batch(&refs);
     ProjectSymbolIndex::new(files).unreferenced(&outside)
 }
 

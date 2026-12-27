@@ -7,14 +7,30 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
-
-use crate::fix_safety::Applicability;
-use crate::report::Issue;
-use crate::syntax::{repeated_imports, repeated_imports_in_source};
-use xpd_project::codemod::files::{ByteEdit, apply_byte_edits};
-use xpd_project::codemod::python_workspace::{ParsedPythonFile, Sources};
 use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 use xpd_rules::workspace::{TextEdit, default_args, fixes};
+use xpd_wire::Applicability;
+
+use super::files::{ByteEdit, apply_byte_edits};
+use super::imports::{repeated_imports, repeated_imports_in_source};
+use super::python_workspace::{ParsedPythonFile, Sources};
+use crate::discovery::is_notebook;
+use crate::workspace_analysis::WorkspaceDiagnostic;
+
+/// One reported finding that a workspace fix may settle.
+#[derive(Debug, Clone)]
+pub struct PlanIssue<'a> {
+    pub package: &'a str,
+    pub rule_name: &'a str,
+    /// The full ID of the rule, such as `untangle/import-cycle`.
+    pub rule_id: String,
+    /// The reported file, relative to the root of the plan.
+    pub file: &'a Path,
+    pub line: Option<usize>,
+    pub symbol: Option<&'a str>,
+    /// The other places of the finding. A place without a line stands for a whole file.
+    pub related: Vec<(&'a Path, Option<usize>)>,
+}
 
 fn byte_edits(edits: Vec<TextEdit>) -> Vec<ByteEdit> {
     edits
@@ -28,7 +44,7 @@ fn byte_edits(edits: Vec<TextEdit>) -> Vec<ByteEdit> {
 }
 
 /// One file-level workspace mutation produced by an `untangle/*` codemod.
-pub(crate) enum UntangleMutation {
+pub enum UntangleMutation {
     Edit {
         path: PathBuf,
         edits: Vec<ByteEdit>,
@@ -44,9 +60,9 @@ pub(crate) enum UntangleMutation {
 }
 
 /// One planned `untangle/*` fix with its rule ID and resulting file mutations.
-pub(crate) struct PlannedUntangle {
-    pub(crate) rule: String,
-    pub(crate) mutations: Vec<UntangleMutation>,
+pub struct PlannedUntangle {
+    pub rule: String,
+    pub mutations: Vec<UntangleMutation>,
 }
 
 fn edits_change_source(src: &str, edits: &[ByteEdit]) -> bool {
@@ -92,10 +108,12 @@ fn edits_accepted_with_before(
 }
 
 /// One Stage B feasibility check dispatched in batch by [`evaluate_feasibility_batch`].
-pub(crate) struct FeasibilityCheck<'a> {
-    pub(crate) rule_name: &'a str,
-    pub(crate) diagnostic: &'a crate::untangle::WorkspaceDiagnostic,
-    pub(crate) primary_idx: usize,
+pub struct FeasibilityCheck<'a> {
+    pub rule_name: &'a str,
+    pub diagnostic: &'a WorkspaceDiagnostic,
+    pub primary_idx: usize,
+    /// Whether the primary file is Python, by its language and not only by its name.
+    pub is_python: bool,
 }
 
 fn edit_overlaps(a: &ByteEdit, b: &ByteEdit) -> bool {
@@ -533,7 +551,7 @@ impl SingleUseModuleIndex {
         caller_path: &Path,
         caller_src: &str,
     ) -> Option<Vec<ByteEdit>> {
-        if crate::source::is_notebook(caller_path) {
+        if is_notebook(caller_path) {
             return None;
         }
         let view = SyntaxView::parse(caller_src);
@@ -601,7 +619,7 @@ fn is_python_codemod(rule_name: &str) -> bool {
 
 /// Evaluates `untangle/*` workspace-fix feasibility in parallel with per-file parse reuse and
 /// batched syntax validation.
-pub(crate) fn evaluate_feasibility_batch(
+pub fn evaluate_feasibility_batch(
     root: &Path,
     files: &[PathBuf],
     sources: &[Option<String>],
@@ -617,10 +635,7 @@ pub(crate) fn evaluate_feasibility_batch(
     let mut wrapper_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     let mut module_checks: Vec<(usize, &FeasibilityCheck<'_>)> = Vec::new();
     for (idx, check) in checks.iter().enumerate() {
-        if is_python_codemod(check.rule_name)
-            && crate::source::language_of(&files[check.primary_idx])
-                != ast_grep_language::SupportLang::Python
-        {
+        if is_python_codemod(check.rule_name) && !check.is_python {
             results[idx] = false;
             continue;
         }
@@ -650,16 +665,16 @@ pub(crate) fn evaluate_feasibility_batch(
     if !file_local_groups.is_empty() {
         let groups: Vec<(usize, Vec<(usize, &FeasibilityCheck<'_>)>)> =
             file_local_groups.into_iter().collect();
-        let local_outcomes: Vec<Vec<(usize, bool)>> = crate::scan::par_map_lpt(
-            &groups,
-            |(file_idx, _)| sources[*file_idx].as_deref().map_or(0, str::len),
-            |(file_idx, group)| {
+        let local_outcomes: Vec<Vec<(usize, bool)>> = groups
+            .par_iter()
+            .with_max_len(1)
+            .map(|(file_idx, group)| {
                 let Some(src) = sources[*file_idx].as_deref() else {
                     return group.iter().map(|(idx, _)| (*idx, false)).collect();
                 };
                 evaluate_file_local_checks(src, group)
-            },
-        );
+            })
+            .collect();
         for group_out in local_outcomes {
             for (idx, ok) in group_out {
                 results[idx] = ok;
@@ -814,7 +829,7 @@ fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> bool {
 
 fn collect_exclusive_candidate_files(
     root: &Path,
-    issues: &[Issue],
+    issues: &[PlanIssue<'_>],
     allowed: Applicability,
 ) -> BTreeSet<PathBuf> {
     let mut exclusive = BTreeSet::new();
@@ -822,20 +837,20 @@ fn collect_exclusive_candidate_files(
         return exclusive;
     }
     for issue in issues {
-        if issue.id.package() != "untangle"
+        if issue.package != "untangle"
             || !matches!(
-                issue.id.name(),
+                issue.rule_name,
                 "import-cycle" | "single-use-wrapper" | "single-use-module"
             )
         {
             continue;
         }
-        let abs = std::fs::canonicalize(root.join(&issue.file))
-            .unwrap_or_else(|_| root.join(&issue.file));
+        let abs =
+            std::fs::canonicalize(root.join(issue.file)).unwrap_or_else(|_| root.join(issue.file));
         exclusive.insert(abs);
-        for rel in &issue.related {
-            let rel_abs = std::fs::canonicalize(root.join(&rel.file))
-                .unwrap_or_else(|_| root.join(&rel.file));
+        for (file, _) in &issue.related {
+            let rel_abs =
+                std::fs::canonicalize(root.join(file)).unwrap_or_else(|_| root.join(file));
             exclusive.insert(rel_abs);
         }
     }
@@ -864,19 +879,19 @@ impl SequentialPlanState<'_> {
             })
     }
 
-    fn process_issue(&mut self, abs: &Path, issue: &Issue) {
+    fn process_issue(&mut self, abs: &Path, issue: &PlanIssue<'_>) {
         if self.exclusive_files.contains(abs) {
             return;
         }
         let Some(tree) = self.sources.get(abs) else {
             return;
         };
-        let line = issue.position.map_or(1, |p| p.line);
-        let rule_id = issue.id.to_string();
+        let line = issue.line.unwrap_or(1);
+        let rule_id = issue.rule_id.as_str();
         let node = tree.root();
-        match issue.id.name() {
+        match issue.rule_name {
             "default-argument" => {
-                if let Some(kw_name) = issue.symbol.as_deref()
+                if let Some(kw_name) = issue.symbol
                     && let Some(edits) =
                         default_args::fix_default_argument(node, line, kw_name).map(byte_edits)
                 {
@@ -887,12 +902,12 @@ impl SequentialPlanState<'_> {
                         &edits,
                         ImportRepeatCheck::Skip,
                     ) {
-                        push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
+                        push_non_overlapping(&mut self.batched_edits, abs, rule_id, edits);
                     }
                 }
             }
             "bypassed-package-facade" if self.allowed >= Applicability::Unsafe => {
-                if let Some(facade) = issue.symbol.as_deref()
+                if let Some(facade) = issue.symbol
                     && let Some(edits) =
                         fixes::fix_facade_import(node, line, facade).map(byte_edits)
                 {
@@ -903,7 +918,7 @@ impl SequentialPlanState<'_> {
                         &edits,
                         ImportRepeatCheck::Verify,
                     ) {
-                        push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
+                        push_non_overlapping(&mut self.batched_edits, abs, rule_id, edits);
                     }
                 }
             }
@@ -918,14 +933,14 @@ impl SequentialPlanState<'_> {
                 let helper_abs = issue
                     .related
                     .first()
-                    .filter(|helper| helper.position.is_none())
-                    .map(|helper| {
-                        std::fs::canonicalize(self.root.join(&helper.file))
-                            .unwrap_or_else(|_| self.root.join(&helper.file))
+                    .filter(|(_, line)| line.is_none())
+                    .map(|(file, _)| {
+                        std::fs::canonicalize(self.root.join(file))
+                            .unwrap_or_else(|_| self.root.join(file))
                     });
                 if let Some(helper_abs) = helper_abs
                     && let Some(helper_tree) = self.sources.get(&helper_abs)
-                    && let Some(name) = issue.symbol.as_deref()
+                    && let Some(name) = issue.symbol
                     && let Some(mut edits) =
                         fix((abs, node), line, (&helper_abs, helper_tree.root()), name)
                             .map(byte_edits)
@@ -947,7 +962,7 @@ impl SequentialPlanState<'_> {
                         &edits,
                         ImportRepeatCheck::Verify,
                     ) {
-                        push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
+                        push_non_overlapping(&mut self.batched_edits, abs, rule_id, edits);
                     }
                 }
             }
@@ -958,13 +973,9 @@ impl SequentialPlanState<'_> {
                     selected: self.selected,
                     batched_edits: &self.batched_edits,
                 };
-                if let Some(planned) = plan_import_cycle_mutation(
-                    &ctx,
-                    issue,
-                    abs,
-                    &rule_id,
-                    &mut self.exclusive_files,
-                ) {
+                if let Some(planned) =
+                    plan_import_cycle_mutation(&ctx, issue, abs, rule_id, &mut self.exclusive_files)
+                {
                     self.out.push(planned);
                 }
             }
@@ -983,7 +994,7 @@ impl SequentialPlanState<'_> {
                     issue,
                     abs,
                     tree,
-                    &rule_id,
+                    rule_id,
                     &mut self.exclusive_files,
                 ) {
                     self.out.push(planned);
@@ -998,7 +1009,7 @@ impl SequentialPlanState<'_> {
                     self.sources,
                     abs,
                     tree,
-                    &rule_id,
+                    rule_id,
                     &mut self.exclusive_files,
                     &self.batched_edits,
                 ) {
@@ -1011,36 +1022,34 @@ impl SequentialPlanState<'_> {
 }
 
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
-pub(crate) fn plan_untangle_mutations(
+pub fn plan_untangle_mutations(
     root: &Path,
     sources: &Sources,
     selected: &BTreeSet<PathBuf>,
-    issues: &[Issue],
+    issues: &[PlanIssue<'_>],
     allowed: Applicability,
 ) -> Vec<PlannedUntangle> {
-    use rayon::prelude::*;
-
     let has_exclusive_candidate = collect_exclusive_candidate_files(root, issues, allowed);
-    let mut fast_batch_by_file: BTreeMap<PathBuf, Vec<&Issue>> = BTreeMap::new();
-    let mut remaining_issues: Vec<(PathBuf, &Issue)> = Vec::new();
+    let mut fast_batch_by_file: BTreeMap<PathBuf, Vec<&PlanIssue<'_>>> = BTreeMap::new();
+    let mut remaining_issues: Vec<(PathBuf, &PlanIssue<'_>)> = Vec::new();
     for issue in issues {
-        if issue.id.package() != "untangle" {
+        if issue.package != "untangle" {
             continue;
         }
-        let abs = std::fs::canonicalize(root.join(&issue.file))
-            .unwrap_or_else(|_| root.join(&issue.file));
+        let abs =
+            std::fs::canonicalize(root.join(issue.file)).unwrap_or_else(|_| root.join(issue.file));
         if (!selected.is_empty() && !selected.contains(&abs)) || !sources.contains_key(&abs) {
             continue;
         }
-        let is_local_batch = issue.id.name() == "default-argument"
-            || (issue.id.name() == "bypassed-package-facade" && allowed >= Applicability::Unsafe);
+        let is_local_batch = issue.rule_name == "default-argument"
+            || (issue.rule_name == "bypassed-package-facade" && allowed >= Applicability::Unsafe);
         if is_local_batch && !has_exclusive_candidate.contains(&abs) {
             fast_batch_by_file.entry(abs).or_default().push(issue);
         } else {
             remaining_issues.push((abs, issue));
         }
     }
-    let fast_files: Vec<(PathBuf, Vec<&Issue>)> = fast_batch_by_file.into_iter().collect();
+    let fast_files: Vec<(PathBuf, Vec<&PlanIssue<'_>>)> = fast_batch_by_file.into_iter().collect();
     let fast_planned: Vec<PlannedUntangle> = fast_files
         .par_iter()
         .filter_map(|(abs, file_issues)| {
@@ -1069,16 +1078,16 @@ pub(crate) fn plan_untangle_mutations(
 fn plan_fast_local_file_batch(
     abs: &Path,
     tree: &ParsedPythonFile,
-    file_issues: &[&Issue],
+    file_issues: &[&PlanIssue<'_>],
 ) -> Option<PlannedUntangle> {
     let mut candidate_items: Vec<(String, Vec<ByteEdit>, ImportRepeatCheck)> = Vec::new();
     let node = tree.root();
     for issue in file_issues {
-        let line = issue.position.map_or(1, |p| p.line);
-        let rule_id = issue.id.to_string();
-        let (edits, check_imports) = match issue.id.name() {
+        let line = issue.line.unwrap_or(1);
+        let rule_id = issue.rule_id.clone();
+        let (edits, check_imports) = match issue.rule_name {
             "default-argument" => {
-                let Some(kw_name) = issue.symbol.as_deref() else {
+                let Some(kw_name) = issue.symbol else {
                     continue;
                 };
                 let Some(edits) =
@@ -1089,7 +1098,7 @@ fn plan_fast_local_file_batch(
                 (edits, ImportRepeatCheck::Skip)
             }
             "bypassed-package-facade" => {
-                let Some(facade) = issue.symbol.as_deref() else {
+                let Some(facade) = issue.symbol else {
                     continue;
                 };
                 let Some(edits) = fixes::fix_facade_import(node, line, facade).map(byte_edits)
@@ -1176,16 +1185,16 @@ struct UntanglePlanCtx<'a> {
 
 fn plan_import_cycle_mutation(
     ctx: &UntanglePlanCtx<'_>,
-    issue: &Issue,
+    issue: &PlanIssue<'_>,
     abs: &Path,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
 ) -> Option<PlannedUntangle> {
-    let mut candidates = vec![(abs.to_path_buf(), issue.position.map(|p| p.line))];
-    for rel in &issue.related {
-        let rel_abs = std::fs::canonicalize(ctx.root.join(&rel.file))
-            .unwrap_or_else(|_| ctx.root.join(&rel.file));
-        candidates.push((rel_abs, rel.position.map(|p| p.line)));
+    let mut candidates = vec![(abs.to_path_buf(), issue.line)];
+    for &(file, line) in &issue.related {
+        let rel_abs =
+            std::fs::canonicalize(ctx.root.join(file)).unwrap_or_else(|_| ctx.root.join(file));
+        candidates.push((rel_abs, line));
     }
     for (cand_abs, cand_line) in candidates {
         if (!ctx.selected.is_empty() && !ctx.selected.contains(&cand_abs))
@@ -1216,21 +1225,21 @@ fn plan_import_cycle_mutation(
 
 fn plan_single_use_wrapper_mutation(
     ctx: &UntanglePlanCtx<'_>,
-    issue: &Issue,
+    issue: &PlanIssue<'_>,
     abs: &Path,
     tree: &ParsedPythonFile,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
 ) -> Option<PlannedUntangle> {
-    let wrapper_name = issue.symbol.as_deref()?;
-    let def_line = issue.position.map_or(1, |p| p.line);
-    let caller = issue.related.first()?;
-    let caller_abs = std::fs::canonicalize(ctx.root.join(&caller.file))
-        .unwrap_or_else(|_| ctx.root.join(&caller.file));
+    let wrapper_name = issue.symbol?;
+    let def_line = issue.line.unwrap_or(1);
+    let &(caller, caller_line) = issue.related.first()?;
+    let caller_abs =
+        std::fs::canonicalize(ctx.root.join(caller)).unwrap_or_else(|_| ctx.root.join(caller));
     if caller_abs != abs {
         return None;
     }
-    let caller_line = caller.position.map_or(1, |p| p.line);
+    let caller_line = caller_line.unwrap_or(1);
     let mentioned_elsewhere = ctx
         .sources
         .iter()
@@ -1347,7 +1356,8 @@ fn push_non_overlapping(
     }
 }
 
-pub(crate) fn fix_unreferenced_def(src: &str, line: usize) -> Option<Vec<ByteEdit>> {
+/// The edits that delete the top-level definition reported at `line`.
+pub fn fix_unreferenced_def(src: &str, line: usize) -> Option<Vec<ByteEdit>> {
     fixes::fix_unreferenced_def(SyntaxView::parse(src).root(src), line).map(byte_edits)
 }
 
