@@ -33,31 +33,45 @@ struct StmtTokens {
 
 /// Best repeated-block match found inside one function.
 #[derive(Debug)]
-struct RepeatedGroup {
-    occurrences: usize,
-    group_size: usize,
-    parts: Vec<String>,
+pub(crate) struct RepeatedGroup {
+    pub(crate) used_starts: Vec<usize>,
+    pub(crate) group_size: usize,
+    pub(crate) parts: Vec<String>,
+}
+
+impl RepeatedGroup {
+    fn score(&self) -> usize {
+        self.used_starts.len() * self.group_size
+    }
+}
+
+/// The strongest match in each block, with the statements its indices refer to.
+pub(crate) fn repeated_groups(
+    func: PyNode<'_>,
+) -> impl Iterator<Item = (Vec<PyNode<'_>>, RepeatedGroup)> {
+    let mut blocks = Vec::new();
+    if let Some(body) = func.field(SynField::Body) {
+        collect_owned_blocks(body, &mut blocks);
+    }
+    blocks.into_iter().filter_map(|block| {
+        let statements: Vec<_> = block
+            .named_children()
+            .enumerate()
+            .filter(|(index, child)| {
+                !(child.kind() == SynKind::Comment || *index == 0 && is_docstring_statement(*child))
+            })
+            .map(|(_, child)| child)
+            .collect();
+        let group = find_repeated_group_in_block(&statements)?;
+        Some((statements, group))
+    })
 }
 
 /// Returns the diagnostic message if `func` repeats three or more structurally identical
 /// statement groups that differ in one name part.
 pub fn repeated_block_message(func: PyNode<'_>) -> Option<String> {
-    let body = func.field(SynField::Body)?;
-    let mut blocks = Vec::new();
-    collect_owned_blocks(body, &mut blocks);
-    let mut best: Option<RepeatedGroup> = None;
-    for block in blocks {
-        if let Some(group) = find_repeated_group_in_block(block) {
-            let score = group.occurrences * group.group_size;
-            let better = best
-                .as_ref()
-                .is_none_or(|prev| score > prev.occurrences * prev.group_size);
-            if better {
-                best = Some(group);
-            }
-        }
-    }
-    let group = best?;
+    let (_, group) =
+        repeated_groups(func).min_by_key(|(_, group)| std::cmp::Reverse(group.score()))?;
     let shown = group
         .parts
         .iter()
@@ -73,7 +87,7 @@ pub fn repeated_block_message(func: PyNode<'_>) -> Option<String> {
     let label = format!("{}-statement", group.group_size);
     Some(format!(
         "This function repeats {} structurally identical {label} blocks that differ only in {shown}{extra}. Replace them with one for loop over the varying part that builds each name from it and updates one dict with derived |= ....",
-        group.occurrences
+        group.used_starts.len()
     ))
 }
 
@@ -222,20 +236,12 @@ fn same_structure(a: &StmtTokens, b: &StmtTokens) -> bool {
 }
 
 /// Scans one `block` for the strongest repeated statement group differing in one name part.
-fn find_repeated_group_in_block(block: PyNode<'_>) -> Option<RepeatedGroup> {
-    let raw_stmts: Vec<PyNode<'_>> = block
-        .named_children()
-        .enumerate()
-        .filter(|(index, child)| {
-            !(child.kind() == SynKind::Comment || *index == 0 && is_docstring_statement(*child))
-        })
-        .map(|(_, child)| child)
-        .collect();
+fn find_repeated_group_in_block(raw_stmts: &[PyNode<'_>]) -> Option<RepeatedGroup> {
     let total = raw_stmts.len();
     if total < MIN_REPEATED_GROUPS * MIN_GROUP_STATEMENTS {
         return None;
     }
-    let stmts: Vec<StmtTokens> = raw_stmts.into_iter().map(tokenize_statement).collect();
+    let stmts: Vec<StmtTokens> = raw_stmts.iter().copied().map(tokenize_statement).collect();
     let mut by_fp: HashMap<u64, Vec<usize>> = HashMap::new();
     for (index, stmt) in stmts.iter().enumerate() {
         by_fp.entry(stmt.fingerprint).or_default().push(index);
@@ -278,14 +284,12 @@ fn find_repeated_group_in_block(block: PyNode<'_>) -> Option<RepeatedGroup> {
                     covered[pos..pos + group_size].fill(true);
                 }
                 let group = RepeatedGroup {
-                    occurrences: used_starts.len(),
+                    used_starts,
                     group_size,
                     parts,
                 };
-                let score = group.occurrences * group.group_size;
-                let better = best
-                    .as_ref()
-                    .is_none_or(|prev| score > prev.occurrences * prev.group_size);
+                let score = group.score();
+                let better = best.as_ref().is_none_or(|prev| score > prev.score());
                 if better {
                     best = Some(group);
                 }

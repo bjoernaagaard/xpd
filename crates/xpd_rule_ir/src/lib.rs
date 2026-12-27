@@ -24,3 +24,4 @@ pub use program::{
     OpId, OpInfo, PackId, Pattern, PatternId, PatternNode, PrefixSetId, RegexId, RuleDocument,
     RuleProgram, Run, Stop, TextPattern, TextSet, TextSetId,
 };
+pub use xpd_wire::Applicability;

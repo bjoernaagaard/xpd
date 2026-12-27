@@ -14,6 +14,7 @@ mod session;
 mod suppress;
 
 pub use native::{NativeMatch, NativeRule, Rule};
+pub use regex_automata::meta::Regex;
 pub use scan::{Linter, Match, ScanStats, Scratch};
 pub use session::Session;
 pub use suppress::{Suppression, Suppressions};

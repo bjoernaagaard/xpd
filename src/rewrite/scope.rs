@@ -27,74 +27,6 @@ pub(super) fn replace_ranges(
     text
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum LambdaPolicy {
-    Forbid,
-    Allow,
-}
-
-pub(super) fn enclosing_statement<'t, 's>(
-    expr: &Node<'t>,
-    source: &'s str,
-) -> Option<(Node<'t>, Node<'t>, &'s str)> {
-    enclosing_statement_with(expr, source, LambdaPolicy::Forbid)
-}
-
-pub(super) fn enclosing_statement_with<'t, 's>(
-    expr: &Node<'t>,
-    source: &'s str,
-    lambdas: LambdaPolicy,
-) -> Option<(Node<'t>, Node<'t>, &'s str)> {
-    let statement = expr.ancestors().find(|node| {
-        matches!(
-            node.kind().as_ref(),
-            "return_statement" | "expression_statement"
-        )
-    })?;
-    if expr
-        .ancestors()
-        .take_while(|node| node.range() != statement.range())
-        .any(|node| {
-            matches!(
-                node.kind().as_ref(),
-                "list_comprehension"
-                    | "dictionary_comprehension"
-                    | "set_comprehension"
-                    | "generator_expression"
-            )
-        })
-    {
-        return None;
-    }
-    let parent = statement.parent()?;
-    let (scope, indent) = if parent.kind() == "block" {
-        let scope = enclosing_def_or_class(&parent)?;
-        if scope.kind() != "function_definition" {
-            return None;
-        }
-        let indent = indent_of(source, &statement)?;
-        if indent.is_empty() {
-            return None;
-        }
-        (scope, indent)
-    } else if parent.kind() == "module" {
-        let indent = indent_of(source, &statement)?;
-        (parent, indent)
-    } else {
-        return None;
-    };
-    if expr.dfs().any(|node| {
-        matches!(
-            node.kind().as_ref(),
-            "named_expression" | "comment" | "async" | "await"
-        ) || (lambdas == LambdaPolicy::Forbid && node.kind() == "lambda")
-    }) {
-        return None;
-    }
-    scope_allows_rewrite(&scope)?;
-    Some((statement, scope, indent))
-}
-
 pub(super) fn indent_of<'s>(source: &'s str, node: &Node<'_>) -> Option<&'s str> {
     let indent = source[..node.range().start].rsplit('\n').next()?;
     indent.bytes().all(|byte| byte == b' ').then_some(indent)
@@ -120,15 +52,6 @@ pub(super) fn body_insertion_point<'t>(scope: &Node<'t>) -> Option<Node<'t>> {
             .is_some_and(|n| matches!(n.kind().as_ref(), "string" | "concatenated_string"))
     {
         statements.next()
-    } else {
-        Some(first)
-    }
-}
-
-pub(super) fn direct_value<'t>(statement: &Node<'t>) -> Option<Node<'t>> {
-    let first = statement.named_children().next()?;
-    if first.kind() == "assignment" {
-        first.field("right")
     } else {
         Some(first)
     }
