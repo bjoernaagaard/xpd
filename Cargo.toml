@@ -17,9 +17,13 @@ ast-grep-language = "0.51.4"
 bit-set = "0.11.1"
 clap = "4.6.10"
 faster-hex = { version = "2.1.0", default-features = false, features = ["std"] }
+gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
+ignore = "0.4.35"
 memchr = "2.8.4"
+percent-encoding = "2"
 petgraph = { version = "0.7.1", default-features = false }
 rayon = "1.12.0"
+regex = "1.13.2"
 regex-automata = "0.4.19"
 regex-syntax = "0.8.12"
 ruff_db = { version = "=0.0.25", features = ["os"] }
@@ -40,6 +44,7 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 tempfile = { version = "3.27.0", default-features = false }
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
 ty_module_resolver = "=0.0.25"
 ty_python_core = "=0.0.25"
 ty_python_semantic = "=0.0.25"
@@ -49,8 +54,10 @@ xpd_db = { path = "crates/xpd_db" }
 xpd_facts = { path = "crates/xpd_facts" }
 xpd_fix = { path = "crates/xpd_fix" }
 xpd_graph = { path = "crates/xpd_graph" }
+xpd_lang_treesitter = { path = "crates/xpd_lang_treesitter" }
 xpd_lint = { path = "crates/xpd_lint" }
 xpd_models = { path = "crates/xpd_models" }
+xpd_project = { path = "crates/xpd_project" }
 xpd_python = { path = "crates/xpd_python", default-features = false }
 xpd_rule_compiler = { path = "crates/xpd_rule_compiler" }
 xpd_rule_ir = { path = "crates/xpd_rule_ir" }
@@ -128,13 +135,13 @@ http = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
-ignore = "0.4.35"
+ignore.workspace = true
 llama-cpp-2 = { version = "0.1.161", default-features = false }
 lsp-server = "0.10.0"
 lsp-types = "0.97.0"
-percent-encoding = "2"
+percent-encoding.workspace = true
 rayon.workspace = true
-regex = "1.13.2"
+regex.workspace = true
 rmcp = { version = "3.17.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
 schemars.workspace = true
 serde.workspace = true
@@ -144,16 +151,19 @@ similar = "3.3.0"
 tempfile.workspace = true
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
-toml_edit = { version = "0.25.21", default-features = false, features = ["parse", "display"] }
+toml_edit.workspace = true
 tower-service = "0.3"
 unicode-normalization = "0.1.26"
 sha2.workspace = true
 faster-hex.workspace = true
-gix = { version = "0.91.0", default-features = false, features = ["sha1", "sha256"] }
+gix.workspace = true
 xpd_facts.workspace = true
 xpd_fix.workspace = true
+xpd_graph.workspace = true
+xpd_lang_treesitter.workspace = true
 xpd_lint.workspace = true
 xpd_models.workspace = true
+xpd_project.workspace = true
 xpd_python = { workspace = true, features = ["semantics"] }
 xpd_rule_compiler.workspace = true
 xpd_rule_ir.workspace = true

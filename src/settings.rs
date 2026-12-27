@@ -19,10 +19,10 @@ use anyhow::{Result, anyhow, bail};
 use ast_grep_language::SupportLang;
 use toml_edit::TableLike;
 
-use crate::codemod::files::is_valid_python_identifier;
 use crate::reference_rules::ReferenceRules;
 use crate::style::Style;
 use crate::toml;
+use xpd_project::codemod::files::is_valid_python_identifier;
 
 /// The file of a project that can hold xpd's settings.
 const PROJECT_FILE: &str = "pyproject.toml";

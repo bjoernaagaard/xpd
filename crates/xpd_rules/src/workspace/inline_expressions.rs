@@ -20,7 +20,8 @@ use super::inline_helpers::{
     Tree, UNORDERED, embed_trees, is_unordered, is_variable, names_something, render, tree,
     tree_key, unify, unwrap_parens,
 };
-use crate::syntax::Node;
+use xpd_python::query::called_method_name;
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
 /// No-op wrappers whose single positional argument is the value they stand for.
 const COERCIONS: &[&str] = &[
@@ -47,8 +48,8 @@ const NOT_VALIDATORS: &[&str] = &[
     "format",
     "open",
 ];
-pub(crate) const SUM: &str = "unordered:+";
-pub(crate) const PRODUCT: &str = "unordered:*";
+pub const SUM: &str = "unordered:+";
+pub const PRODUCT: &str = "unordered:*";
 /// Module aliases that name no operation of their own.
 const NAMESPACES: &[&str] = &[
     "np", "numpy", "math", "scipy", "sp", "linalg", "special", "dtype",
@@ -165,7 +166,7 @@ const STOPWORDS: &[&str] = &[
 
 /// One parameter of a formula.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Parameter {
+pub struct Parameter {
     name: String,
     required: bool,
     keyword_only: bool,
@@ -173,7 +174,7 @@ pub(crate) struct Parameter {
 
 /// The normalized return expression of one public module-level function.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Formula {
+pub struct Formula {
     name: String,
     line: usize,
     parameters: Vec<Parameter>,
@@ -195,7 +196,7 @@ pub(crate) struct Formula {
 
 /// One statement-level expression of one function, after local substitution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Site {
+pub struct Site {
     line: usize,
     /// The enclosing module-level function, or `Class.method`.
     owner: String,
@@ -207,7 +208,7 @@ pub(crate) struct Site {
 
 /// The formulas and sites of one file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct FileExpressions {
+pub struct FileExpressions {
     formulas: Vec<Formula>,
     sites: Vec<Site>,
     /// The name and docstring words of each site owner (dynd/xpd#128).
@@ -216,20 +217,20 @@ pub(crate) struct FileExpressions {
 }
 
 impl FileExpressions {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.formulas.is_empty() && self.sites.is_empty()
     }
 }
 
 /// One inline copy of a formula, or one pair of formula functions that compute the same thing.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct InlineExpression {
-    pub(crate) places: Vec<(String, usize)>,
-    pub(crate) formula: String,
+pub struct InlineExpression {
+    pub places: Vec<(String, usize)>,
+    pub formula: String,
     /// The shown path of the file that defines the formula, for an inline copy, which its
     /// executable fix reads (dynd/xpd#129). `None` for a pair.
-    pub(crate) formula_path: Option<String>,
-    pub(crate) message: String,
+    pub formula_path: Option<String>,
+    pub message: String,
 }
 
 /// What normalization sees of the enclosing function.
@@ -248,15 +249,15 @@ fn words(text: &str) -> impl Iterator<Item = String> + '_ {
 }
 
 /// The words of a function's name and docstring.
-fn context_of(function: &Node<'_>) -> BTreeSet<String> {
-    let name = function.field("name").map(|n| n.text().into_owned());
+fn context_of(function: PyNode<'_>) -> BTreeSet<String> {
+    let name = function.field(SynField::Name).map(|n| n.text().to_owned());
     let docstring = function
-        .field("body")
-        .and_then(|body| statements(&body).into_iter().next())
-        .filter(|first| first.kind() == "expression_statement")
+        .field(SynField::Body)
+        .and_then(|body| statements(body).into_iter().next())
+        .filter(|first| first.kind() == SynKind::ExpressionStatement)
         .and_then(|first| first.named_children().next())
-        .filter(is_string)
-        .map(|doc| doc.text().into_owned());
+        .filter(|value| is_string(*value))
+        .map(|doc| doc.text().to_owned());
     name.iter()
         .chain(&docstring)
         .flat_map(|text| words(text))
@@ -278,22 +279,22 @@ fn size(tree: &Tree) -> usize {
     }
 }
 
-fn is_string(node: &Node<'_>) -> bool {
-    matches!(&*node.kind(), "string" | "concatenated_string")
+fn is_string(node: PyNode<'_>) -> bool {
+    matches!(node.kind(), SynKind::String | SynKind::ConcatenatedString)
 }
 
-fn positional_arguments<'t>(call: &Node<'t>) -> Option<(Vec<Node<'t>>, Vec<Node<'t>>)> {
-    let arguments = call.field("arguments")?;
-    if arguments.kind() != "argument_list" {
+fn positional_arguments<'t>(call: PyNode<'t>) -> Option<(Vec<PyNode<'t>>, Vec<PyNode<'t>>)> {
+    let arguments = call.field(SynField::Arguments)?;
+    if arguments.kind() != SynKind::ArgumentList {
         return None;
     }
-    let (keywords, positional): (Vec<Node<'t>>, Vec<Node<'t>>) = arguments
+    let (keywords, positional): (Vec<PyNode<'t>>, Vec<PyNode<'t>>) = arguments
         .named_children()
-        .filter(|a| !a.kind().contains("comment"))
-        .partition(|a| a.kind() == "keyword_argument");
+        .filter(|a| a.kind() != SynKind::Comment)
+        .partition(|a| a.kind() == SynKind::KeywordArgument);
     if positional
         .iter()
-        .any(|a| matches!(&*a.kind(), "list_splat" | "dictionary_splat"))
+        .any(|a| matches!(a.kind(), SynKind::ListSplat | SynKind::DictionarySplat))
     {
         return None;
     }
@@ -302,74 +303,74 @@ fn positional_arguments<'t>(call: &Node<'t>) -> Option<(Vec<Node<'t>>, Vec<Node<
 
 /// The argument of a no-op numeric wrapper (`np.asarray`, `np.array`, `float`, and similar
 /// calls with one positional argument and only coercion keywords) or zero-argument `.item()`.
-pub(crate) fn stripped_wrapper<'t>(call: &Node<'t>) -> Option<Node<'t>> {
-    if call.kind() != "call" {
+pub fn stripped_wrapper(call: PyNode<'_>) -> Option<PyNode<'_>> {
+    if call.kind() != SynKind::Call {
         return None;
     }
-    let function = call.field("function")?;
+    let function = call.field(SynField::Function)?;
     let (positional, keywords) = positional_arguments(call)?;
-    if function.kind() == "attribute"
+    if function.kind() == SynKind::Attribute
         && function
-            .field("attribute")
+            .field(SynField::Attribute)
             .is_some_and(|a| a.text() == "item")
         && positional.is_empty()
         && keywords.is_empty()
     {
-        return function.field("object");
+        return function.field(SynField::Object);
     }
-    let callee = crate::python_ast::called_method_name(call)?;
-    if COERCIONS.contains(&callee.as_str())
+    let callee = called_method_name(call)?;
+    if COERCIONS.contains(&callee)
         && let [only] = positional.as_slice()
         && keywords.iter().all(|k| {
-            k.field("name")
-                .is_some_and(|n| COERCION_KEYWORDS.contains(&n.text().as_ref()))
+            k.field(SynField::Name)
+                .is_some_and(|n| COERCION_KEYWORDS.contains(&n.text()))
         })
     {
-        return Some(only.clone());
+        return Some(*only);
     }
     None
 }
 
 /// The argument a no-op wrapper stands for: a coercion with one positional argument, `.item()`,
 /// or a plain-name validator of a parameter whose other positional arguments are strings.
-fn stripped<'t>(call: &Node<'t>, scope: &Scope<'_>) -> Option<Node<'t>> {
+fn stripped<'t>(call: PyNode<'t>, scope: &Scope<'_>) -> Option<PyNode<'t>> {
     if let Some(inner) = stripped_wrapper(call) {
         return Some(inner);
     }
-    let function = call.field("function")?;
+    let function = call.field(SynField::Function)?;
     let (positional, _) = positional_arguments(call)?;
-    let callee = crate::python_ast::called_method_name(call)?;
-    if function.kind() == "identifier"
-        && !NOT_VALIDATORS.contains(&callee.as_str())
+    let callee = called_method_name(call)?;
+    if function.kind() == SynKind::Identifier
+        && !NOT_VALIDATORS.contains(&callee)
         && let [first, rest @ ..] = positional.as_slice()
         && !rest.is_empty()
-        && rest.iter().all(is_string)
-        && first.kind() == "identifier"
+        && rest.iter().all(|a| is_string(*a))
+        && first.kind() == SynKind::Identifier
         && scope.parameters.iter().any(|p| *p == first.text())
     {
-        return Some(first.clone());
+        return Some(*first);
     }
     None
 }
 
 /// The reduction a call spells, as `np.sum(x)` or `x.sum()`.
-fn reduction<'t>(call: &Node<'t>) -> Option<(String, Node<'t>)> {
-    let function = call.field("function")?;
-    if function.kind() != "attribute" {
+fn reduction(call: PyNode<'_>) -> Option<(String, PyNode<'_>)> {
+    let function = call.field(SynField::Function)?;
+    if function.kind() != SynKind::Attribute {
         return None;
     }
-    let name = function.field("attribute")?.text().into_owned();
+    let name = function.field(SynField::Attribute)?.text().to_owned();
     if !REDUCTIONS.contains(&name.as_str()) {
         return None;
     }
-    let object = function.field("object")?;
+    let object = function.field(SynField::Object)?;
     let (positional, keywords) = positional_arguments(call)?;
     if !keywords.is_empty() {
         return None;
     }
     match positional.as_slice() {
         [] => Some((name, object)),
-        [only] if matches!(&*object.text(), "np" | "numpy") => Some((name, only.clone())),
+        [only] if matches!(object.text(), "np" | "numpy") => Some((name, *only)),
         _ => None,
     }
 }
@@ -413,10 +414,10 @@ fn opposite(tree: Tree, kind: &str) -> Tree {
     }
 }
 
-fn chain(node_: &Node<'_>, kind: &str, scope: &Scope<'_>) -> Option<Tree> {
-    let left = norm(&node_.field("left")?, scope);
-    let right = norm(&node_.field("right")?, scope);
-    let op = node_.field("operator")?.text().into_owned();
+fn chain(node_: PyNode<'_>, kind: &str, scope: &Scope<'_>) -> Option<Tree> {
+    let left = norm(node_.field(SynField::Left)?, scope);
+    let right = norm(node_.field(SynField::Right)?, scope);
+    let op = node_.field(SynField::Operator)?.text().to_owned();
     let mut out = Vec::new();
     terms(left, kind, &mut out);
     let right = if matches!(op.as_str(), "-" | "/") {
@@ -425,65 +426,67 @@ fn chain(node_: &Node<'_>, kind: &str, scope: &Scope<'_>) -> Option<Tree> {
         right
     };
     terms(right, kind, &mut out);
-    Some(node(kind, node_.text().into_owned(), out))
+    Some(node(kind, node_.text().to_owned(), out))
 }
 
 /// The normalized tree of an expression.
-fn norm(node_: &Node<'_>, scope: &Scope<'_>) -> Tree {
-    let node_ = unwrap_parens(node_.clone());
-    match &*node_.kind() {
-        "identifier" if is_variable(&node_) => {
+fn norm(node_: PyNode<'_>, scope: &Scope<'_>) -> Tree {
+    let node_ = unwrap_parens(node_);
+    match node_.kind() {
+        SynKind::Identifier if is_variable(node_) => {
             let text = node_.text();
             if let Some(at) = scope.holes.iter().position(|h| *h == text) {
                 return Tree::Hole(at);
             }
-            if let Some(local) = scope.locals.get(text.as_ref()) {
+            if let Some(local) = scope.locals.get(text) {
                 return local.clone();
             }
-            return Tree::Leaf(text.into_owned());
+            return Tree::Leaf(text.to_owned());
         }
-        "binary_operator" => {
-            let op = node_.field("operator").map(|o| o.text().into_owned());
+        SynKind::BinaryOperator => {
+            let op = node_.field(SynField::Operator).map(|o| o.text().to_owned());
             let kind = match op.as_deref() {
                 Some("+" | "-") => Some(SUM),
                 Some("*" | "/") => Some(PRODUCT),
                 _ => None,
             };
             if let Some(kind) = kind
-                && let Some(tree) = chain(&node_, kind, scope)
+                && let Some(tree) = chain(node_, kind, scope)
             {
                 return tree;
             }
         }
-        "unary_operator" => {
-            if node_.field("operator").is_some_and(|o| o.text() == "-")
-                && let Some(argument) = node_.field("argument")
+        SynKind::UnaryOperator => {
+            if node_
+                .field(SynField::Operator)
+                .is_some_and(|o| o.text() == "-")
+                && let Some(argument) = node_.field(SynField::Argument)
             {
-                return opposite(norm(&argument, scope), SUM);
+                return opposite(norm(argument, scope), SUM);
             }
         }
-        "call" => {
-            if let Some(inner) = stripped(&node_, scope) {
-                return norm(&inner, scope);
+        SynKind::Call => {
+            if let Some(inner) = stripped(node_, scope) {
+                return norm(inner, scope);
             }
-            if let Some((name, object)) = reduction(&node_) {
+            if let Some((name, object)) = reduction(node_) {
                 return node(
                     "reduce",
-                    node_.text().into_owned(),
-                    vec![Tree::Leaf(name), norm(&object, scope)],
+                    node_.text().to_owned(),
+                    vec![Tree::Leaf(name), norm(object, scope)],
                 );
             }
-            if let Some(callee) = crate::python_ast::called_method_name(&node_)
-                && COMMUTING_CALLS.contains(&callee.as_str())
-                && let Some((positional, keywords)) = positional_arguments(&node_)
+            if let Some(callee) = called_method_name(node_)
+                && COMMUTING_CALLS.contains(&callee)
+                && let Some((positional, keywords)) = positional_arguments(node_)
                 && positional.len() == 2
                 && keywords.is_empty()
             {
-                let mut children = vec![Tree::Leaf(callee.clone())];
-                children.extend(positional.iter().map(|a| norm(a, scope)));
+                let mut children = vec![Tree::Leaf(callee.to_owned())];
+                children.extend(positional.iter().map(|a| norm(*a, scope)));
                 return node(
                     &format!("{UNORDERED}{callee}"),
-                    node_.text().into_owned(),
+                    node_.text().to_owned(),
                     children,
                 );
             }
@@ -492,103 +495,109 @@ fn norm(node_: &Node<'_>, scope: &Scope<'_>) -> Tree {
     }
     let children: Vec<Tree> = node_
         .children()
-        .filter(|c| !c.kind().contains("comment") && c.text() != ",")
-        .map(|c| norm(&c, scope))
+        .filter(|c| c.kind() != SynKind::Comment && c.text() != ",")
+        .map(|c| norm(c, scope))
         .collect();
     if children.is_empty() {
-        return Tree::Leaf(node_.text().into_owned());
+        return Tree::Leaf(node_.text().to_owned());
     }
-    node(&node_.kind(), node_.text().into_owned(), children)
+    node(node_.kind().name(), node_.text().to_owned(), children)
 }
 
-fn statements<'t>(block: &Node<'t>) -> Vec<Node<'t>> {
+fn statements(block: PyNode<'_>) -> Vec<PyNode<'_>> {
     block
         .named_children()
-        .filter(|s| !s.kind().contains("comment"))
+        .filter(|s| s.kind() != SynKind::Comment)
         .collect()
 }
 
 /// The assignment of an expression statement, when it is one.
-fn assignment<'t>(statement: &Node<'t>) -> Option<Node<'t>> {
-    (statement.kind() == "expression_statement")
+fn assignment(statement: PyNode<'_>) -> Option<PyNode<'_>> {
+    (statement.kind() == SynKind::ExpressionStatement)
         .then(|| statement.named_children().next())
         .flatten()
-        .filter(|e| e.kind() == "assignment")
+        .filter(|e| e.kind() == SynKind::Assignment)
 }
 
 /// How often each name is bound in a function, outside nested functions and classes.
-fn binding_counts(function: &Node<'_>) -> HashMap<String, usize> {
-    fn targets(target: &Node<'_>, counts: &mut HashMap<String, usize>, weight: usize) {
-        if target.kind() == "identifier" {
-            *counts.entry(target.text().into_owned()).or_default() += weight;
+fn binding_counts(function: PyNode<'_>) -> HashMap<String, usize> {
+    fn targets(target: PyNode<'_>, counts: &mut HashMap<String, usize>, weight: usize) {
+        if target.kind() == SynKind::Identifier {
+            *counts.entry(target.text().to_owned()).or_default() += weight;
             return;
         }
         for child in target.named_children() {
-            targets(&child, counts, weight);
+            targets(child, counts, weight);
         }
     }
-    fn walk(at: &Node<'_>, counts: &mut HashMap<String, usize>) {
+    fn walk(at: PyNode<'_>, counts: &mut HashMap<String, usize>) {
         for child in at.children() {
-            match &*child.kind() {
-                "function_definition" | "class_definition" | "lambda" => continue,
-                "assignment" => {
-                    if let Some(left) = child.field("left") {
-                        targets(&left, counts, 1);
+            match child.kind() {
+                SynKind::FunctionDefinition | SynKind::ClassDefinition | SynKind::Lambda => {
+                    continue;
+                }
+                SynKind::Assignment => {
+                    if let Some(left) = child.field(SynField::Left) {
+                        targets(left, counts, 1);
                     }
                 }
-                "augmented_assignment" | "for_statement" | "for_in_clause" => {
-                    if let Some(left) = child.field("left") {
-                        targets(&left, counts, 2);
+                SynKind::AugmentedAssignment | SynKind::ForStatement | SynKind::ForInClause => {
+                    if let Some(left) = child.field(SynField::Left) {
+                        targets(left, counts, 2);
                     }
                 }
-                "named_expression" => {
-                    if let Some(name) = child.field("name") {
-                        targets(&name, counts, 2);
+                SynKind::NamedExpression => {
+                    if let Some(name) = child.field(SynField::Name) {
+                        targets(name, counts, 2);
                     }
                 }
-                "as_pattern_target" => targets(&child, counts, 2),
+                SynKind::AsPatternTarget => targets(child, counts, 2),
                 _ => {}
             }
-            walk(&child, counts);
+            walk(child, counts);
         }
     }
     let mut counts = HashMap::new();
-    if let Some(body) = function.field("body") {
-        walk(&body, &mut counts);
+    if let Some(body) = function.field(SynField::Body) {
+        walk(body, &mut counts);
     }
     counts
 }
 
 /// The locals assigned once by top-level statements of the body, each normalized.
 fn locals_of(
-    function: &Node<'_>,
+    function: PyNode<'_>,
     holes: &[String],
     parameters: &[String],
 ) -> HashMap<String, Tree> {
     let counts = binding_counts(function);
     let mut locals: HashMap<String, Tree> = HashMap::new();
-    let Some(body) = function.field("body") else {
+    let Some(body) = function.field(SynField::Body) else {
         return locals;
     };
-    for statement in statements(&body) {
-        let Some(assign) = assignment(&statement) else {
+    for statement in statements(body) {
+        let Some(assign) = assignment(statement) else {
             continue;
         };
-        let (Some(left), Some(right)) = (assign.field("left"), assign.field("right")) else {
+        let (Some(left), Some(right)) =
+            (assign.field(SynField::Left), assign.field(SynField::Right))
+        else {
             continue;
         };
-        let mut bound: Vec<(String, Node<'_>)> = Vec::new();
-        if left.kind() == "identifier" {
-            bound.push((left.text().into_owned(), right));
-        } else if matches!(&*left.kind(), "pattern_list" | "tuple_pattern")
-            && right.kind() == "call"
-            && crate::python_ast::called_method_name(&right).as_deref() == Some("broadcast_arrays")
-            && let Some((positional, keywords)) = positional_arguments(&right)
+        let mut bound: Vec<(String, PyNode<'_>)> = Vec::new();
+        if left.kind() == SynKind::Identifier {
+            bound.push((left.text().to_owned(), right));
+        } else if matches!(left.kind(), SynKind::PatternList | SynKind::TuplePattern)
+            && right.kind() == SynKind::Call
+            && called_method_name(right) == Some("broadcast_arrays")
+            && let Some((positional, keywords)) = positional_arguments(right)
             && keywords.is_empty()
         {
-            let names: Vec<Node<'_>> = left.named_children().collect();
-            if names.len() == positional.len() && names.iter().all(|n| n.kind() == "identifier") {
-                bound.extend(names.iter().map(|n| n.text().into_owned()).zip(positional));
+            let names: Vec<PyNode<'_>> = left.named_children().collect();
+            if names.len() == positional.len()
+                && names.iter().all(|n| n.kind() == SynKind::Identifier)
+            {
+                bound.extend(names.iter().map(|n| n.text().to_owned()).zip(positional));
             }
         }
         for (name, value) in bound {
@@ -600,7 +609,7 @@ fn locals_of(
                 parameters,
                 locals: &locals,
             };
-            let tree = norm(&value, &scope);
+            let tree = norm(value, &scope);
             if size(&tree) <= TREE_NODES && depth(&tree) <= SUBSTITUTION_DEPTH * 8 {
                 locals.insert(name, tree);
             }
@@ -616,28 +625,28 @@ fn depth(tree: &Tree) -> usize {
     }
 }
 
-fn parameters(function: &Node<'_>) -> Option<Vec<Parameter>> {
-    let list = function.field("parameters")?;
+fn parameters(function: PyNode<'_>) -> Option<Vec<Parameter>> {
+    let list = function.field(SynField::Parameters)?;
     let mut out = Vec::new();
     let mut keyword_only = false;
     for p in list.named_children() {
-        let (name, required) = match &*p.kind() {
-            "identifier" => (p.text().into_owned(), true),
-            "typed_parameter" => (
+        let (name, required) = match p.kind() {
+            SynKind::Identifier => (p.text().to_owned(), true),
+            SynKind::TypedParameter => (
                 p.named_children()
-                    .find(|c| c.kind() == "identifier")?
+                    .find(|c| c.kind() == SynKind::Identifier)?
                     .text()
-                    .into_owned(),
+                    .to_owned(),
                 true,
             ),
-            "default_parameter" | "typed_default_parameter" => {
-                (p.field("name")?.text().into_owned(), false)
+            SynKind::DefaultParameter | SynKind::TypedDefaultParameter => {
+                (p.field(SynField::Name)?.text().to_owned(), false)
             }
-            "keyword_separator" => {
+            SynKind::KeywordSeparator => {
                 keyword_only = true;
                 continue;
             }
-            "positional_separator" => continue,
+            SynKind::PositionalSeparator => continue,
             _ => return None,
         };
         out.push(Parameter {
@@ -651,21 +660,26 @@ fn parameters(function: &Node<'_>) -> Option<Vec<Parameter>> {
 
 /// Whether a statement may precede a formula's return: a docstring, an assignment, a bare
 /// expression, or an `if` without `else` whose block ends by raising or returning.
-fn is_preamble(statement: &Node<'_>) -> bool {
-    match &*statement.kind() {
-        "expression_statement" | "pass_statement" | "assert_statement" => true,
-        "if_statement" => {
-            statement.field("alternative").is_none()
-                && statement.field("consequence").is_some_and(|block| {
-                    statements(&block)
+fn is_preamble(statement: PyNode<'_>) -> bool {
+    match statement.kind() {
+        SynKind::ExpressionStatement | SynKind::PassStatement | SynKind::AssertStatement => true,
+        SynKind::IfStatement => {
+            statement.field(SynField::Alternative).is_none()
+                && statement.field(SynField::Consequence).is_some_and(|block| {
+                    statements(block)
                         .last()
-                        .is_some_and(|last| match &*last.kind() {
-                            "raise_statement" => true,
-                            "return_statement" => {
+                        .is_some_and(|last| match last.kind() {
+                            SynKind::RaiseStatement => true,
+                            SynKind::ReturnStatement => {
                                 last.named_children().next().is_none_or(|value| {
                                     matches!(
-                                        &*value.kind(),
-                                        "integer" | "float" | "true" | "false" | "none" | "string"
+                                        value.kind(),
+                                        SynKind::Integer
+                                            | SynKind::Float
+                                            | SynKind::True
+                                            | SynKind::False
+                                            | SynKind::NoneLiteral
+                                            | SynKind::String
                                     )
                                 })
                             }
@@ -758,12 +772,12 @@ fn anchored(tree: &Tree, parameters: &[Parameter]) -> Tree {
 
 /// The parameters of a function whose body is a formula preamble and a final `return`, with the
 /// returned expression before and after normalization. Parameters are the holes.
-fn normalized_return<'t>(function: &Node<'t>) -> Option<(Vec<Parameter>, Node<'t>, Tree)> {
+fn normalized_return(function: PyNode<'_>) -> Option<(Vec<Parameter>, PyNode<'_>, Tree)> {
     let params = parameters(function)?;
-    let body = function.field("body")?;
-    let all = statements(&body);
+    let body = function.field(SynField::Body)?;
+    let all = statements(body);
     let (last, preamble) = all.split_last()?;
-    if last.kind() != "return_statement" || !preamble.iter().all(is_preamble) {
+    if last.kind() != SynKind::ReturnStatement || !preamble.iter().all(|s| is_preamble(*s)) {
         return None;
     }
     let returned = last.named_children().next()?;
@@ -774,7 +788,7 @@ fn normalized_return<'t>(function: &Node<'t>) -> Option<(Vec<Parameter>, Node<'t
         parameters: &holes,
         locals: &locals,
     };
-    let tree = norm(&returned, &scope);
+    let tree = norm(returned, &scope);
     Some((params, returned, tree))
 }
 
@@ -782,13 +796,13 @@ fn normalized_return<'t>(function: &Node<'t>) -> Option<(Vec<Parameter>, Node<'t
 /// count: locals substituted, coercions stripped, sums and products flattened and unordered.
 /// `xpd index` turns it into the canonical return expression that `find(duplicates)` tests for
 /// numeric identity (dynd/xpd#126).
-pub(crate) fn return_expression(function: &Node<'_>) -> Option<(usize, Tree)> {
+pub fn return_expression(function: PyNode<'_>) -> Option<(usize, Tree)> {
     let (params, _, tree) = normalized_return(function)?;
     Some((params.len(), tree))
 }
 
-fn formula_of(function: &Node<'_>) -> Option<Formula> {
-    let name = function.field("name")?.text().into_owned();
+fn formula_of(function: PyNode<'_>) -> Option<Formula> {
+    let name = function.field(SynField::Name)?.text().to_owned();
     if name.starts_with('_') {
         return None;
     }
@@ -816,8 +830,8 @@ fn formula_of(function: &Node<'_>) -> Option<Formula> {
     Some(Formula {
         named_operations: operations_named.len(),
         name,
-        line: function.start_pos().line() + 1,
-        plain: tree(&returned, &holes),
+        line: function.line(),
+        plain: tree(returned, &holes),
         tree: formula,
         parameters: params,
         operator_only,
@@ -826,7 +840,7 @@ fn formula_of(function: &Node<'_>) -> Option<Formula> {
     })
 }
 
-fn parameter_names(function: &Node<'_>) -> Vec<String> {
+fn parameter_names(function: PyNode<'_>) -> Vec<String> {
     parameters(function)
         .unwrap_or_default()
         .into_iter()
@@ -834,7 +848,7 @@ fn parameter_names(function: &Node<'_>) -> Vec<String> {
         .collect()
 }
 
-fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &mut Vec<Site>) {
+fn collect_sites(function: PyNode<'_>, owner: &str, module_level: bool, sites: &mut Vec<Site>) {
     let parameters = parameter_names(function);
     let locals = locals_of(function, &[], &parameters);
     let scope = Scope {
@@ -842,12 +856,12 @@ fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &m
         parameters: &parameters,
         locals: &locals,
     };
-    let Some(body) = function.field("body") else {
+    let Some(body) = function.field(SynField::Body) else {
         return;
     };
-    let final_return = final_return(&body);
-    for (statement, expression) in site_expressions(&body) {
-        let tree = norm(&expression, &scope);
+    let final_return = final_return(body);
+    for (statement, expression) in site_expressions(body) {
+        let tree = norm(expression, &scope);
         if size(&tree) > TREE_NODES * 4 {
             continue;
         }
@@ -856,7 +870,7 @@ fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &m
         let whole = (module_level && final_return.as_ref() == Some(&statement.range()))
             .then(|| owner.to_owned());
         sites.push(Site {
-            line: statement.start_pos().line() + 1,
+            line: statement.line(),
             owner: owner.to_owned(),
             return_of: whole,
             tree,
@@ -866,24 +880,26 @@ fn collect_sites(function: &Node<'_>, owner: &str, module_level: bool, sites: &m
 }
 
 /// The byte range of the final statement of `body` when it is a `return`.
-fn final_return(body: &Node<'_>) -> Option<std::ops::Range<usize>> {
+fn final_return(body: PyNode<'_>) -> Option<std::ops::Range<usize>> {
     statements(body)
         .last()
-        .filter(|s| s.kind() == "return_statement")
-        .map(Node::range)
+        .filter(|s| s.kind() == SynKind::ReturnStatement)
+        .map(|s| s.range())
 }
 
 /// Every return value, assignment value and bare expression under `at`, with its statement,
 /// outside nested functions and classes.
-fn site_expressions<'t>(at: &Node<'t>) -> Vec<(Node<'t>, Node<'t>)> {
+fn site_expressions(at: PyNode<'_>) -> Vec<(PyNode<'_>, PyNode<'_>)> {
     let mut out = Vec::new();
     for child in at.named_children() {
-        let expression = match &*child.kind() {
-            "function_definition" | "class_definition" | "decorated_definition" => continue,
-            "return_statement" => child.named_children().next(),
-            "expression_statement" => child.named_children().next().and_then(|e| {
-                if e.kind() == "assignment" {
-                    e.field("right")
+        let expression = match child.kind() {
+            SynKind::FunctionDefinition
+            | SynKind::ClassDefinition
+            | SynKind::DecoratedDefinition => continue,
+            SynKind::ReturnStatement => child.named_children().next(),
+            SynKind::ExpressionStatement => child.named_children().next().and_then(|e| {
+                if e.kind() == SynKind::Assignment {
+                    e.field(SynField::Right)
                 } else {
                     Some(e)
                 }
@@ -892,47 +908,65 @@ fn site_expressions<'t>(at: &Node<'t>) -> Vec<(Node<'t>, Node<'t>)> {
         };
         match expression {
             Some(expression) => out.push((child, expression)),
-            None => out.extend(site_expressions(&child)),
+            None => out.extend(site_expressions(child)),
         }
     }
     out
 }
 
-fn definitions<'t>(block: &Node<'t>) -> Vec<Node<'t>> {
+fn definitions(block: PyNode<'_>) -> Vec<PyNode<'_>> {
     block
         .named_children()
-        .filter_map(|n| match &*n.kind() {
-            "decorated_definition" => n.field("definition"),
+        .filter_map(|n| match n.kind() {
+            SynKind::DecoratedDefinition => n.field(SynField::Definition),
             _ => Some(n),
         })
-        .filter(|n| matches!(&*n.kind(), "function_definition" | "class_definition"))
+        .filter(|n| {
+            matches!(
+                n.kind(),
+                SynKind::FunctionDefinition | SynKind::ClassDefinition
+            )
+        })
+        .collect()
+}
+
+/// The formula of each public function at the top of the module that has one.
+pub fn exported_expressions(root: PyNode<'_>) -> Vec<Formula> {
+    definitions(root)
+        .into_iter()
+        .filter(|definition| definition.kind() == SynKind::FunctionDefinition)
+        .filter_map(formula_of)
         .collect()
 }
 
 /// The formulas and sites of one parsed Python file.
-pub(crate) fn file_expressions(root: &Node<'_>) -> FileExpressions {
-    let mut out = FileExpressions::default();
+pub fn file_expressions(root: PyNode<'_>) -> FileExpressions {
+    let mut out = FileExpressions {
+        formulas: exported_expressions(root),
+        ..FileExpressions::default()
+    };
     for definition in definitions(root) {
-        let Some(name) = definition.field("name").map(|n| n.text().into_owned()) else {
+        let Some(name) = definition
+            .field(SynField::Name)
+            .map(|n| n.text().to_owned())
+        else {
             continue;
         };
-        if definition.kind() == "function_definition" {
-            if let Some(formula) = formula_of(&definition) {
-                out.formulas.push(formula);
-            }
-            collect_sites(&definition, &name, true, &mut out.sites);
-            out.contexts.insert(name, context_of(&definition));
-        } else if let Some(body) = definition.field("body") {
-            for method in definitions(&body)
+        if definition.kind() == SynKind::FunctionDefinition {
+            collect_sites(definition, &name, true, &mut out.sites);
+            out.contexts.insert(name, context_of(definition));
+        } else if let Some(body) = definition.field(SynField::Body) {
+            for method in definitions(body)
                 .into_iter()
-                .filter(|m| m.kind() == "function_definition")
+                .filter(|m| m.kind() == SynKind::FunctionDefinition)
             {
-                let Some(method_name) = method.field("name").map(|n| n.text().into_owned()) else {
+                let Some(method_name) = method.field(SynField::Name).map(|n| n.text().to_owned())
+                else {
                     continue;
                 };
                 let owner = format!("{name}.{method_name}");
-                collect_sites(&method, &owner, false, &mut out.sites);
-                out.contexts.insert(owner, context_of(&method));
+                collect_sites(method, &owner, false, &mut out.sites);
+                out.contexts.insert(owner, context_of(method));
             }
         }
     }
@@ -1167,7 +1201,7 @@ impl Trust {
 /// `allowed_duplicates` lists the pair. Within one function, a formula contained in another
 /// reported formula is left out. Each input is a file's shown path, its dotted module name,
 /// and its expressions.
-pub(crate) fn inline_expressions(
+pub fn inline_expressions(
     files: &[(&str, Option<&str>, &FileExpressions)],
     allowed_duplicates: &[&BTreeSet<String>],
 ) -> Vec<InlineExpression> {
@@ -1212,7 +1246,7 @@ pub(crate) fn inline_expressions(
                 if plain_clones(x.formula, y.formula)
                     || x.formula.operator_only
                     || !is_distinctive(x, y.module)
-                    || xpd_rules::lookalikes::pair_is_allowed_duplicate(
+                    || crate::lookalikes::pair_is_allowed_duplicate(
                         (x.path, None, &x.formula.name),
                         (y.path, None, &y.formula.name),
                         allowed_duplicates,
@@ -1338,19 +1372,19 @@ fn unify_whole(candidate: &Candidate<'_>, matched: &Tree) -> bool {
 
 /// The module-level function or method of a module-level class whose body holds `line`, with
 /// its owner name and whether it is module-level.
-fn function_at<'t>(root: &Node<'t>, line: usize) -> Option<(Node<'t>, String, bool)> {
-    let holds = |n: &Node<'_>| n.start_pos().line() < line && line <= n.end_pos().line() + 1;
-    let definition = definitions(root).into_iter().find(|d| holds(d))?;
-    let name = definition.field("name")?.text().into_owned();
-    if definition.kind() == "function_definition" {
+fn function_at(root: PyNode<'_>, line: usize) -> Option<(PyNode<'_>, String, bool)> {
+    let holds = |n: PyNode<'_>| (n.line()..=n.end_line()).contains(&line);
+    let definition = definitions(root).into_iter().find(|d| holds(*d))?;
+    let name = definition.field(SynField::Name)?.text().to_owned();
+    if definition.kind() == SynKind::FunctionDefinition {
         return Some((definition, name, true));
     }
-    let body = definition.field("body")?;
-    definitions(&body)
+    let body = definition.field(SynField::Body)?;
+    definitions(body)
         .into_iter()
-        .filter(|m| m.kind() == "function_definition" && holds(m))
+        .filter(|m| m.kind() == SynKind::FunctionDefinition && holds(*m))
         .find_map(|m| {
-            let method = m.field("name")?.text().into_owned();
+            let method = m.field(SynField::Name)?.text().to_owned();
             Some((m, format!("{name}.{method}"), false))
         })
 }
@@ -1510,33 +1544,33 @@ fn replacement(
 /// it binds once in a top-level statement ending before `before`.
 fn reads_settled_names(
     text: &str,
-    function: &Node<'_>,
+    function: PyNode<'_>,
     (counts, parameters): (&HashMap<String, usize>, &[String]),
     before: usize,
 ) -> bool {
-    let parsed = crate::syntax::parse(text);
-    let Some(body) = function.field("body") else {
+    let view = SyntaxView::parse(text);
+    let Some(body) = function.field(SynField::Body) else {
         return false;
     };
     let assigned_before = |name: &str| {
-        statements(&body).iter().any(|statement| {
+        statements(body).iter().any(|statement| {
             statement.range().end <= before
-                && assignment(statement)
-                    .and_then(|a| a.field("left"))
+                && assignment(*statement)
+                    .and_then(|a| a.field(SynField::Left))
                     .is_some_and(|left| {
                         left.dfs()
-                            .any(|n| n.kind() == "identifier" && n.text() == name)
+                            .any(|n| n.kind() == SynKind::Identifier && n.text() == name)
                     })
         })
     };
-    crate::syntax::syntax_errors(&parsed) == 0
-        && parsed
-            .root()
+    view.error_count() == 0
+        && view
+            .root(text)
             .dfs()
-            .filter(|n| n.kind() == "identifier" && is_variable(n))
-            .all(|n| match counts.get(n.text().as_ref()) {
+            .filter(|n| n.kind() == SynKind::Identifier && is_variable(*n))
+            .all(|n| match counts.get(n.text()) {
                 None => true,
-                Some(1) => !parameters.iter().any(|p| *p == n.text()) && assigned_before(&n.text()),
+                Some(1) => !parameters.iter().any(|p| *p == n.text()) && assigned_before(n.text()),
                 Some(_) => false,
             })
 }
@@ -1549,17 +1583,17 @@ fn reads_settled_names(
 /// which is the copy. `None` when no copy starts on `line`, the statement holds a comment, a
 /// binding is not trusted or only a substituted local computes it, a local widened the chain,
 /// or the call would read a name that the site function rebinds or binds only later.
-pub(crate) fn inline_expression_edit(
-    (site_root, site_module): (&Node<'_>, &str),
+pub fn inline_expression_edit(
+    (site_root, site_module): (PyNode<'_>, &str),
     line: usize,
-    (formula_root, formula_module): (&Node<'_>, &str),
+    (formula_root, formula_module): (PyNode<'_>, &str),
     formula: &str,
 ) -> Option<(Range<usize>, String)> {
     let formula = definitions(formula_root)
         .into_iter()
-        .filter(|d| d.kind() == "function_definition")
-        .find(|d| d.field("name").is_some_and(|n| n.text() == formula))
-        .and_then(|d| formula_of(&d))?;
+        .filter(|d| d.kind() == SynKind::FunctionDefinition)
+        .find(|d| d.field(SynField::Name).is_some_and(|n| n.text() == formula))
+        .and_then(|d| formula_of(d))?;
     let candidate = Candidate {
         path: "",
         module: formula_module,
@@ -1573,9 +1607,9 @@ pub(crate) fn inline_expression_edit(
     if site_module == formula_module && owner == formula.name {
         return None;
     }
-    let context = context_of(&function);
-    let parameters = parameter_names(&function);
-    let locals = locals_of(&function, &[], &parameters);
+    let context = context_of(function);
+    let parameters = parameter_names(function);
+    let locals = locals_of(function, &[], &parameters);
     let scope = Scope {
         holes: &[],
         parameters: &parameters,
@@ -1587,33 +1621,35 @@ pub(crate) fn inline_expression_edit(
         parameters: &parameters,
         locals: &unfolded,
     };
-    let body = function.field("body")?;
-    let final_return = final_return(&body);
-    let counts = binding_counts(&function);
-    let owner_is_formula = module_level && formula_of(&function).is_some();
+    let body = function.field(SynField::Body)?;
+    let final_return = final_return(body);
+    let counts = binding_counts(function);
+    let owner_is_formula = module_level && formula_of(function).is_some();
     if counts.contains_key(&formula.name) || parameters.contains(&formula.name) {
         return None;
     }
-    site_expressions(&body)
+    site_expressions(body)
         .into_iter()
-        .filter(|(statement, _)| statement.start_pos().line() + 1 == line)
-        .filter(|(statement, _)| !statement.dfs().any(|n| n.kind() == "comment"))
+        .filter(|(statement, _)| statement.line() == line)
+        .filter(|(statement, _)| !statement.dfs().any(|n| n.kind() == SynKind::Comment))
         .find_map(|(statement, expression)| {
-            let root_tree = norm(&expression, &scope);
+            let root_tree = norm(expression, &scope);
             let whole_return =
                 owner_is_formula && final_return.as_ref() == Some(&statement.range());
             expression.dfs().find_map(|at| {
                 let item = at
-                    .field("function")
-                    .and_then(|f| f.field("attribute"))
+                    .field(SynField::Function)
+                    .and_then(|f| f.field(SynField::Attribute))
                     .is_some_and(|a| a.text() == "item");
-                if matches!(&*at.kind(), "parenthesized_expression" | "identifier")
-                    || (!item && stripped(&at, &scope).is_some())
+                if matches!(
+                    at.kind(),
+                    SynKind::ParenthesizedExpression | SynKind::Identifier
+                ) || (!item && stripped(at, &scope).is_some())
                 {
                     return None;
                 }
-                let tree = norm(&at, &scope);
-                let plain = norm(&at, &plain_scope);
+                let tree = norm(at, &scope);
+                let plain = norm(at, &plain_scope);
                 let root = tree == root_tree;
                 let whole = unify_whole(&candidate, &tree);
                 let trust = Trust::of(
@@ -1624,20 +1660,20 @@ pub(crate) fn inline_expression_edit(
                 );
                 let names: BTreeSet<String> = at
                     .dfs()
-                    .filter(|n| n.kind() == "identifier" && is_variable(n))
-                    .map(|n| n.text().into_owned())
+                    .filter(|n| n.kind() == SynKind::Identifier && is_variable(*n))
+                    .map(|n| n.text().to_owned())
                     .collect();
                 let spelled = Spelled {
                     tree: &tree,
                     plain: &plain,
                     locals: &locals,
-                    text: &at.text(),
+                    text: at.text(),
                     names: &names,
                 };
                 let (mut text, chain) = replacement(&candidate, &spelled, trust)?;
                 if !reads_settled_names(
                     &text,
-                    &function,
+                    function,
                     (&counts, &parameters),
                     statement.range().start,
                 ) {
@@ -1645,16 +1681,16 @@ pub(crate) fn inline_expression_edit(
                 }
                 let loose = at.parent().is_some_and(|p| {
                     !matches!(
-                        &*p.kind(),
-                        "parenthesized_expression"
-                            | "argument_list"
-                            | "keyword_argument"
-                            | "list"
-                            | "tuple"
-                            | "expression_list"
-                            | "return_statement"
-                            | "assignment"
-                            | "expression_statement"
+                        p.kind(),
+                        SynKind::ParenthesizedExpression
+                            | SynKind::ArgumentList
+                            | SynKind::KeywordArgument
+                            | SynKind::List
+                            | SynKind::Tuple
+                            | SynKind::ExpressionList
+                            | SynKind::ReturnStatement
+                            | SynKind::Assignment
+                            | SynKind::ExpressionStatement
                     )
                 });
                 if chain && loose {
@@ -1666,5 +1702,480 @@ pub(crate) fn inline_expression_edit(
 }
 
 #[cfg(test)]
-#[path = "../../tests/unit/inline_exported_expression.rs"]
-mod inline_exported_expression_tests;
+mod tests {
+    use super::*;
+    use crate::workspace::tests::on;
+    use xpd_python::SyntaxView;
+
+    /// Formulas shaped like the scikit-com sites of dynd/xpd#119: coercions, guards and locals
+    /// before the return, a tuple unpack of `np.broadcast_arrays`, and an operator-only formula.
+    const FORMULAS: &str = r#"import numpy as np
+
+
+def capture_price(price, generation):
+    """Doc."""
+    p = np.asarray(price, dtype=np.float64)
+    q = np.asarray(generation, dtype=np.float64)
+    total_q = np.sum(q).item()
+    if total_q <= 0.0:
+        return 0.0
+    return (np.vdot(p, q) / total_q).item()
+
+
+def minram_sfd(ram_sfd, r_amr, f_max_sfd):
+    return np.maximum(
+        np.asarray(ram_sfd, dtype=np.float64),
+        r_amr * np.asarray(f_max_sfd, dtype=np.float64),
+    )
+
+
+def residual_load(load, wind, solar):
+    demand, wind_arr, solar_arr = np.broadcast_arrays(
+        finite_float_array(load, "load"),
+        finite_float_array(wind, "wind"),
+        finite_float_array(solar, "solar"),
+    )
+    return demand - wind_arr - solar_arr
+
+
+def lp_equality_constraint(a_eq, x, b_eq):
+    aex = np.asarray(a_eq @ x, dtype=np.float64)
+    return aex - b_eq
+
+
+def black76_call(forward, strike, volatility, rate, maturity):
+    """Discounted futures call option under lognormal dynamics."""
+    return lognormal_option(
+        forward,
+        strike,
+        volatility * volatility * maturity,
+        "call",
+        discount=np.exp(-rate * maturity),
+    )
+
+
+def spot_proxy(average_forward, seasonal_premium):
+    """Implied spot proxy."""
+    fbar = np.asarray(average_forward, dtype=np.float64)
+    prem = np.asarray(seasonal_premium, dtype=np.float64)
+    return np.asarray(fbar * np.exp(prem), dtype=np.float64)
+"#;
+
+    /// One row: a label, the module of the second file (`pkg.formulas` appends the code to the
+    /// formulas file), its code, and a text the finding there contains, or `None` when the rule
+    /// stays quiet on that file.
+    type Row = (
+        &'static str,
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+    );
+
+    /// A site recomputes a formula when it equals it, or contains all terms of its sum or product,
+    /// after coercions, `.item()`, validators and once-assigned locals unfold, reductions meet their
+    /// method form, and sums, products and `np.maximum` arguments reorder (dynd/xpd#119). Two
+    /// formula functions with the same formula are one pair when the formula names enough distinct
+    /// operations for their distance. A pair naming one operation, any operator-only pair, another
+    /// package, a two-operation formula from another subpackage, two parameters bound to one
+    /// expression, another reduction, an operator-only formula under other names, plain clones,
+    /// one-named-operation formulas even when wrapped as a whole return (dynd/xpd#132), and a
+    /// function's own body stay quiet. A hole binds a compound expression only in the formula's
+    /// subpackage, when the site function shares a name or docstring word with the formula
+    /// function, or with its parameter names when the site is the whole return of a formula
+    /// function in the same module, and never a sign flip that normalization makes
+    /// (dynd/xpd#128).
+    const ROWS: &[Row] = &[
+        (
+            "compound forward with a shared name word (black_scholes_call)",
+            "pkg.user",
+            "def black_scholes_call(spot, volatility, strike, rate, maturity):\n    \"\"\"Black-Scholes call on a geometric Brownian motion.\"\"\"\n    forward = spot * np.exp(rate * maturity)\n    value = lognormal_option(\n        forward, strike, volatility * volatility * maturity, \"call\", discount=np.exp(-rate * maturity)\n    )\n    return np.asarray(value, dtype=np.float64)\n",
+            Some(
+                "Call `black76_call(spot * np.exp(rate * maturity), strike, volatility, rate, maturity)`",
+            ),
+        ),
+        (
+            "compound forward without a shared word",
+            "pkg.user",
+            "def premium(spot, volatility, strike, rate, maturity):\n    forward = spot * np.exp(rate * maturity)\n    return lognormal_option(\n        forward, strike, volatility * volatility * maturity, \"call\", discount=np.exp(-rate * maturity)\n    )\n",
+            None,
+        ),
+        (
+            "one-named-op formula in whole return of a same-module formula (cost_of_carry_forward)",
+            "pkg.formulas",
+            "\n\ndef cost_of_carry_forward(spot, rate, convenience_yield, maturity):\n    \"\"\"Cost-of-carry forward.\"\"\"\n    s = np.asarray(spot, dtype=np.float64)\n    r = np.asarray(rate, dtype=np.float64)\n    y = np.asarray(convenience_yield, dtype=np.float64)\n    tau = np.asarray(maturity, dtype=np.float64)\n    return np.asarray(s * np.exp((r - y) * tau), dtype=np.float64)\n",
+            None,
+        ),
+        (
+            "sign flip that normalization makes of a name",
+            "pkg.formulas",
+            "\n\ndef spot_discount(spot, seasonal_premium):\n    \"\"\"Spot proxy discount.\"\"\"\n    return spot * np.exp(-seasonal_premium)\n",
+            None,
+        ),
+        (
+            "compound premium in the whole return of a formula in another module",
+            "pkg.user",
+            "def cost_of_carry_forward(spot, rate, convenience_yield, maturity):\n    \"\"\"Cost-of-carry forward.\"\"\"\n    s = np.asarray(spot, dtype=np.float64)\n    r = np.asarray(rate, dtype=np.float64)\n    y = np.asarray(convenience_yield, dtype=np.float64)\n    tau = np.asarray(maturity, dtype=np.float64)\n    return np.asarray(s * np.exp((r - y) * tau), dtype=np.float64)\n",
+            None,
+        ),
+        (
+            "capture price inside a longer quotient (value_factor)",
+            "pkg.user",
+            "def value_factor(prices, generation, *, zero_tol=1e-12):\n    p_arr = np.asarray(prices, dtype=np.float64)\n    g_arr = np.asarray(generation, dtype=np.float64)\n    total_gen = np.sum(g_arr).item()\n    mean_price = np.mean(p_arr).item()\n    if total_gen <= 0.0:\n        raise ValueError\n    capture = np.vdot(p_arr, g_arr).item() / total_gen\n    return capture / mean_price\n",
+            Some("Call `capture_price(prices, generation)`"),
+        ),
+        (
+            "method-form reduction and validators (capture_ratio)",
+            "pkg.user",
+            "def capture_ratio(prices, generation):\n    price = finite_float_array(prices, \"prices\")\n    gen = finite_float_array(generation, \"generation\")\n    total_gen = float(gen.sum())\n    capture = np.vdot(price, gen) / total_gen\n    return (capture / price.mean(), True)\n",
+            Some("Call `capture_price(prices, generation)`"),
+        ),
+        (
+            "one-named-op commuted maximum around another call (ram_with_minram)",
+            "pkg.user",
+            "def ram_with_minram(f_max, frm, fav, f_ref, min_ram):\n    fm = np.asarray(f_max, dtype=np.float64)\n    return np.maximum(min_ram * fm, ram_from_reference(fm, frm, fav, f_ref))\n",
+            None,
+        ),
+        (
+            "operator-only formula with the same names (residual_load_error)",
+            "pkg.user",
+            "def residual_load_error(load, wind, solar, forecast_residual):\n    return np.asarray(\n        np.asarray(load, dtype=np.float64)\n        - np.asarray(wind, dtype=np.float64)\n        - np.asarray(solar, dtype=np.float64)\n        - np.asarray(forecast_residual, dtype=np.float64),\n        dtype=np.float64,\n    )\n",
+            Some("`residual_load` from `pkg.formulas` as part of a longer sum or product"),
+        ),
+        (
+            "operator-only pair in one module (lp_constraint_slack)",
+            "pkg.formulas",
+            "\n\ndef lp_constraint_slack(a_mat, x, b_vec):\n    return a_mat @ x - b_vec\n",
+            None,
+        ),
+        (
+            "operator-only mirrored stationarity residuals in one module",
+            "pkg.user",
+            "def generator_stationarity_residual(price, variable_cost, mu_lower, mu_upper):\n    return price - variable_cost + mu_lower - mu_upper\n\n\ndef demand_stationarity_residual(marginal_utility, price, mu_lower, mu_upper):\n    return marginal_utility - price + mu_lower - mu_upper\n",
+            None,
+        ),
+        (
+            "operator-only affine pair in one module",
+            "pkg.user",
+            "def scale_shift_covariance(sigma, a, b):\n    return a * sigma + b\n\n\ndef linear_trend(t, a0, a1):\n    return a0 + a1 * t\n",
+            None,
+        ),
+        (
+            "two-named-op pair across coercions (weighted_avg_price)",
+            "pkg.formulas",
+            "\n\ndef weighted_avg_price(prices, weights):\n    return np.vdot(prices, weights) / np.sum(weights)\n",
+            Some("`capture_price` in `pkg.formulas` and `weighted_avg_price`"),
+        ),
+        (
+            "pair with one named operation",
+            "pkg.user",
+            "def dot_return(scale, sigmas, dw):\n    return float(scale * np.vdot(sigmas, dw))\n\n\ndef dot_item(scale, sigmas, dw):\n    return scale * np.vdot(sigmas, dw).item()\n",
+            None,
+        ),
+        (
+            "operator-only formula under other names",
+            "pkg.user",
+            "def spread(a, b, c, d):\n    return a - b - c - d\n",
+            None,
+        ),
+        (
+            "operator-only pair across modules",
+            "pkg.user",
+            "def slack(a_mat, x, b_vec):\n    return a_mat @ x - b_vec\n",
+            None,
+        ),
+        (
+            "another top-level package",
+            "other.user",
+            "def ratio(prices, generation):\n    return np.vdot(prices, generation) / np.sum(generation) / np.mean(prices)\n",
+            None,
+        ),
+        (
+            "two-operation formula from another subpackage",
+            "pkg.sub.user",
+            "def ratio(prices, generation):\n    return np.vdot(prices, generation) / np.sum(generation) / np.mean(prices)\n",
+            None,
+        ),
+        (
+            "two parameters bound to one name",
+            "pkg.user",
+            "def self_weighted(x):\n    return np.vdot(x, x) / np.sum(x)\n",
+            None,
+        ),
+        (
+            "another reduction",
+            "pkg.user",
+            "def ratio(prices, generation):\n    return np.vdot(prices, generation) / np.mean(generation)\n",
+            None,
+        ),
+        (
+            "plain alpha-renamed clones left to duplicate-definition",
+            "pkg.user",
+            "def scaled_gap(a, b, c):\n    return np.exp(a) * (b - c)\n\n\ndef scaled_diff(x, y, z):\n    return np.exp(x) * (y - z)\n",
+            None,
+        ),
+        (
+            "one-operation formula",
+            "pkg.user",
+            "def project(x, y):\n    return np.dot(x, y)\n\n\ndef g(x, y):\n    return np.dot(x, y)[0]\n",
+            None,
+        ),
+        (
+            "own body",
+            "pkg.user",
+            "def total_cost(price, qty):\n    cost = np.sum(price * qty)\n    return cost * 1.2\n",
+            None,
+        ),
+    ];
+
+    #[test]
+    fn inline_exported_expression_boundary_table() {
+        let base_formulas = on(FORMULAS, file_expressions);
+        let empty_site = on("", file_expressions);
+        for &(label, module, code, expected) in ROWS {
+            let combined;
+            let parsed_site;
+            let (site_path, formulas, site) = if module == "pkg.formulas" {
+                combined = on(&format!("{FORMULAS}{code}"), file_expressions);
+                ("pkg/formulas.py", &combined, &empty_site)
+            } else {
+                let site_path = match module {
+                    "pkg.user" => "pkg/user.py",
+                    "pkg.sub.user" => "pkg/sub/user.py",
+                    _ => "other/user.py",
+                };
+                parsed_site = on(&format!("import numpy as np\n\n\n{code}"), file_expressions);
+                (site_path, &base_formulas, &parsed_site)
+            };
+            let files = [
+                ("pkg/formulas.py", Some("pkg.formulas"), formulas),
+                (site_path, Some(module), site),
+            ];
+            let found: Vec<String> = inline_expressions(&files, &[])
+                .into_iter()
+                .filter(|f| f.places.iter().any(|(path, _)| path == site_path))
+                .map(|f| f.message)
+                .collect();
+            match expected {
+                Some(text) => assert!(
+                    found.len() == 1 && found[0].contains(text),
+                    "{label}: {found:?}"
+                ),
+                None => assert!(found.is_empty(), "{label}: {found:?}"),
+            }
+        }
+    }
+
+    /// One row: a label, the `allowed-duplicates` names listed together, and whether the
+    /// `capture_price`/`weighted_avg_price` pair is still reported.
+    type AllowedRow = (&'static str, &'static [&'static str], bool);
+
+    /// Pairs honor `[tool.xpd] allowed-duplicates` like `duplicate-definition` and stay reported by
+    /// default (dynd/xpd#129).
+    const ALLOWED_ROWS: &[AllowedRow] = &[
+        ("no entry", &[], true),
+        (
+            "both functions in one entry",
+            &["capture_price", "weighted_avg_price"],
+            false,
+        ),
+        (
+            "module-qualified names",
+            &[
+                "pkg.formulas:capture_price",
+                "pkg.formulas:weighted_avg_price",
+            ],
+            false,
+        ),
+        (
+            "one function with another name",
+            &["capture_price", "residual_load"],
+            true,
+        ),
+    ];
+
+    #[test]
+    fn inline_exported_expression_allowed_duplicates_table() {
+        let code = format!(
+            "{FORMULAS}\n\ndef weighted_avg_price(prices, weights):\n    return np.vdot(prices, weights) / np.sum(weights)\n"
+        );
+        let expressions = on(&code, file_expressions);
+        let files = [("pkg/formulas.py", Some("pkg.formulas"), &expressions)];
+        for &(label, names, reported) in ALLOWED_ROWS {
+            let group: BTreeSet<String> = names.iter().map(|&name| name.to_owned()).collect();
+            let groups = [&group];
+            let allowed = if names.is_empty() {
+                &[][..]
+            } else {
+                &groups[..]
+            };
+            let pairs = inline_expressions(&files, allowed)
+                .into_iter()
+                .filter(|f| f.places.len() == 2)
+                .count();
+            assert_eq!(pairs, usize::from(reported), "{label}");
+        }
+    }
+
+    /// One row: a label, the code of a site module in `pkg`, the 1-based line of the reported
+    /// site, the formula, and that line once `inline_expression_edit` rewrites it, or `None` when
+    /// it leaves the site alone.
+    type EditRow = (
+        &'static str,
+        &'static str,
+        usize,
+        &'static str,
+        Option<&'static str>,
+    );
+
+    /// The executable fix writes the suggested call over the matched expression, spells a binding
+    /// by the local that holds it, keeps the other terms of a longer sum or product, parenthesizes
+    /// them inside a looser operator, keeps a coercion around the call and drops the `.item()` of
+    /// the copy (dynd/xpd#129). A statement holding a comment, a chain a local widened, a binding
+    /// only a substituted local computes, a call that would read a name the function rebinds, a site function that binds the formula's name, an
+    /// untrusted compound binding, and a line without a copy get no edit.
+    const EDIT_ROWS: &[EditRow] = &[
+        (
+            "whole copy through a local",
+            "def f(prices, gen):\n    capture = np.vdot(prices, gen) / np.sum(gen)\n    return capture\n",
+            2,
+            "capture_price",
+            Some("    capture = capture_price(prices, gen)"),
+        ),
+        (
+            "bindings spelled by their locals",
+            "def f(prices, gen):\n    p = np.asarray(prices, dtype=np.float64)\n    w = gen[1:]\n    return np.vdot(p, w) / np.sum(w)\n",
+            4,
+            "capture_price",
+            Some("    return capture_price(p, w)"),
+        ),
+        (
+            "coercion kept and item dropped",
+            "def f(prices, gen):\n    a = float(np.vdot(prices, gen) / np.sum(gen))\n    return a + (np.vdot(gen, prices) / np.sum(prices)).item()\n",
+            3,
+            "capture_price",
+            Some("    return a + capture_price(gen, prices)"),
+        ),
+        (
+            "coercion kept around a whole copy",
+            "def f(prices, gen):\n    return float(np.vdot(prices, gen) / np.sum(gen))\n",
+            2,
+            "capture_price",
+            Some("    return float(capture_price(prices, gen))"),
+        ),
+        (
+            "longer quotient keeps the other divisor",
+            "def f(prices, gen, mean_price):\n    return np.vdot(prices, gen) / np.sum(gen) / mean_price\n",
+            2,
+            "capture_price",
+            Some("    return capture_price(prices, gen) / mean_price"),
+        ),
+        (
+            "longer product inside a sum",
+            "def f(x, p, g, w):\n    return x + np.vdot(p, g) / np.sum(g) * w\n",
+            2,
+            "capture_price",
+            Some("    return x + (capture_price(p, g) * w)"),
+        ),
+        (
+            "longer sum keeps the other signed terms",
+            "def f(load, wind, solar, other):\n    return load - wind - other - solar\n",
+            2,
+            "residual_load",
+            Some("    return residual_load(load, wind, solar) - other"),
+        ),
+        (
+            "binding only a substituted local computes",
+            "def spot_scale(x, a, b):\n    e = np.exp(a + b)\n    return x * e\n",
+            3,
+            "spot_proxy",
+            None,
+        ),
+        (
+            "one-named-op formula stays untouched even when compound binding is spelled",
+            "def spot_scale(x, a, b):\n    return x * np.exp(a + b)\n",
+            2,
+            "spot_proxy",
+            None,
+        ),
+        (
+            "longer product widened by a local",
+            "def f(prices, gen, a, b):\n    scale = a * b\n    return scale * np.vdot(prices, gen) / np.sum(gen)\n",
+            3,
+            "capture_price",
+            None,
+        ),
+        (
+            "compound binding with a shared word",
+            "def black_scholes_call(spot, volatility, strike, rate, maturity):\n    value = lognormal_option(spot * np.exp(rate * maturity), strike, volatility * volatility * maturity, \"call\", discount=np.exp(-rate * maturity))\n    return value\n",
+            2,
+            "black76_call",
+            Some(
+                "    value = black76_call(spot * np.exp(rate * maturity), strike, volatility, rate, maturity)",
+            ),
+        ),
+        (
+            "compound binding without a shared word",
+            "def premium(spot, volatility, strike, rate, maturity):\n    value = lognormal_option(spot * np.exp(rate * maturity), strike, volatility * volatility * maturity, \"call\", discount=np.exp(-rate * maturity))\n    return value\n",
+            2,
+            "black76_call",
+            None,
+        ),
+        (
+            "comment inside the statement",
+            "def f(prices, gen):\n    capture = (\n        np.vdot(prices, gen)  # revenue\n        / np.sum(gen)\n    )\n    return capture\n",
+            2,
+            "capture_price",
+            None,
+        ),
+        (
+            "input rebound in a loop",
+            "def f(p, g):\n    total = np.sum(g)\n    for _ in range(2):\n        g = g * 2\n    return np.vdot(p, g) / total\n",
+            5,
+            "capture_price",
+            None,
+        ),
+        (
+            "parameter rebound before the copy",
+            "def f(volume, quantities):\n    volume = min(volume, 3.0)\n    q = np.asarray(quantities)\n    before = np.cumulative_sum(q, include_initial=True)[:-1]\n    return np.vdot(q, before) / np.sum(volume)\n",
+            5,
+            "capture_price",
+            None,
+        ),
+        (
+            "site function binds the formula's name",
+            "def f(prices, gen, capture_price):\n    return np.vdot(prices, gen) / np.sum(gen)\n",
+            2,
+            "capture_price",
+            None,
+        ),
+        (
+            "other line",
+            "def f(prices, gen):\n    capture = np.vdot(prices, gen) / np.sum(gen)\n    return capture\n",
+            1,
+            "capture_price",
+            None,
+        ),
+    ];
+
+    #[test]
+    fn inline_expression_edit_boundary_table() {
+        let formulas_view = SyntaxView::parse(FORMULAS);
+        let formulas = formulas_view.root(FORMULAS);
+        for &(label, code, line, formula, expected) in EDIT_ROWS {
+            let source = format!("import numpy as np\n{code}");
+            let view = SyntaxView::parse(&source);
+            let edit = inline_expression_edit(
+                (view.root(&source), "pkg.user"),
+                line + 1,
+                (formulas, "pkg.formulas"),
+                formula,
+            );
+            let rewritten = edit.map(|(range, text)| {
+                let mut out = source.clone();
+                out.replace_range(range, &text);
+                out.lines().nth(line).unwrap_or_default().to_owned()
+            });
+            assert_eq!(rewritten.as_deref(), expected, "{label}");
+        }
+    }
+}

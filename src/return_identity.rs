@@ -12,8 +12,8 @@
 
 use std::fmt::{self, Write as _};
 
-use crate::untangle::inline_expressions::{PRODUCT, SUM};
-use crate::untangle::inline_helpers::Tree;
+use xpd_rules::workspace::inline_expressions::{PRODUCT, SUM};
+use xpd_rules::workspace::inline_helpers::Tree;
 
 /// The most nodes of a recorded return expression. Larger expressions are rarely written twice
 /// and cost more to evaluate at every point.

@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
@@ -23,7 +24,7 @@ use crate::check_cache::{
 use crate::embed::cache_folder;
 use crate::fix_safety::Applicability;
 use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
-use crate::repo_tree::gix_source::Listing;
+use crate::repo_tree::gix_source::{Listing, walked_repo_files};
 use crate::repo_tree::{self, Tree};
 use crate::report::{Issue, Position, RelatedLocation};
 use crate::rule::Rule;
@@ -35,7 +36,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v14";
+const CACHE_SUBDIR: &str = "workspace-facts-v15";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -170,10 +171,15 @@ fn compute_rules_fingerprint(
 
 fn compute_corpus_key(
     rules_fp: &str,
-    keyed_files: &[(&str, &str)],
+    entries: &[WorkspaceEntry<'_>],
+    root: &Path,
+    top: &Path,
     defaults: untangle::DefaultArgsMode,
 ) -> Result<String> {
-    let mut sorted: Vec<(&str, &str)> = keyed_files.to_vec();
+    let mut sorted: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.shown.as_str(), entry.key.as_str()))
+        .collect();
     sorted.sort_unstable();
     let mut hasher = Sha256::new();
     hasher.update(rules_fp.as_bytes());
@@ -181,6 +187,68 @@ fn compute_corpus_key(
     if defaults == untangle::DefaultArgsMode::Include && !cache_disabled() {
         for path in crate::index::expand_index_paths(&crate::index::discover_sidecar_paths())? {
             hasher.update(Sha256::digest(fs::read(path)?));
+        }
+    }
+    if !cache_disabled() {
+        let surveyed: HashSet<_> = entries.iter().map(|entry| root.join(entry.path)).collect();
+        let mut files: HashSet<_> = walked_repo_files(top)
+            .into_iter()
+            .filter(|path| !surveyed.contains(path))
+            .filter(|path| {
+                xpd_graph::names_code_from_outside(path)
+                    || xpd_lang_treesitter::backend_for_path(path).is_some()
+                    || path.ends_with("go.mod")
+                    || path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|name| {
+                            name == "package.json"
+                                || name == "Cargo.toml"
+                                || ((name.starts_with("tsconfig") || name.starts_with("jsconfig"))
+                                    && path
+                                        .extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
+                        })
+            })
+            .collect();
+        let mut directories = HashSet::new();
+        for path in &surveyed {
+            for dir in path.ancestors().skip(1) {
+                if !dir.starts_with(top) || !directories.insert(dir) {
+                    break;
+                }
+                for name in ["pyproject.toml", "setup.cfg", "setup.py"] {
+                    let manifest = dir.join(name);
+                    if !surveyed.contains(&manifest) && manifest.is_file() {
+                        files.insert(manifest);
+                    }
+                }
+            }
+        }
+        let mut outside: Vec<_> = files
+            .into_par_iter()
+            .filter_map(|path| {
+                let relative = path.strip_prefix(top).ok()?.to_str()?.replace('\\', "/");
+                let mut digest = Sha256::new();
+                let mut file = BufReader::new(fs::File::open(&path).ok()?);
+                loop {
+                    let bytes = file.fill_buf().ok()?;
+                    if bytes.is_empty() {
+                        break;
+                    }
+                    digest.update(bytes);
+                    let count = bytes.len();
+                    file.consume(count);
+                }
+                let hash = digest.finalize();
+                Some((relative, hash))
+            })
+            .collect();
+        outside.sort_unstable();
+        for (path, hash) in outside {
+            hasher.update(path.as_bytes());
+            hasher.update([0]);
+            hasher.update(hash);
         }
     }
     for (shown, key) in sorted {
@@ -197,6 +265,7 @@ struct WorkspaceEntry<'a> {
     shown: String,
     path: &'a PathBuf,
     text: &'a str,
+    notebook_json: Option<String>,
     key: String,
 }
 
@@ -210,27 +279,6 @@ pub(crate) fn run(
     files: &[PathBuf],
     sources: &[Option<String>],
     untangle_settings: &UntangleSettings,
-) -> Result<WorkspacePass> {
-    run_with_parsed(
-        root,
-        paths,
-        catalog,
-        files,
-        sources,
-        untangle_settings,
-        None,
-    )
-}
-
-/// Runs Stage B workspace rules, reusing `preparsed` Python ASTs when already available.
-pub(crate) fn run_with_parsed(
-    root: &Path,
-    paths: &[PathBuf],
-    catalog: &Catalog,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-    untangle_settings: &UntangleSettings,
-    preparsed: Option<crate::codemod::python_workspace::ParsedPythonWorkspace>,
 ) -> Result<WorkspacePass> {
     if files.is_empty() {
         return Ok(WorkspacePass::default());
@@ -264,16 +312,19 @@ pub(crate) fn run_with_parsed(
         );
     }
     let rules_fp = compute_rules_fingerprint(catalog, &active_rules, untangle_settings);
-    let keyed_refs: Vec<(&str, &str)> = entries
-        .iter()
-        .map(|entry| (entry.shown.as_str(), entry.key.as_str()))
-        .collect();
     let defaults_mode = if active_rules.contains_key("default-argument") {
         untangle::DefaultArgsMode::Include
     } else {
         untangle::DefaultArgsMode::Skip
     };
-    let corpus_key = compute_corpus_key(&rules_fp, &keyed_refs, defaults_mode)?;
+    let top = resolve_repo_top(root, &paths[0]);
+    let corpus_key = compute_corpus_key(
+        &rules_fp,
+        &entries,
+        root,
+        top.as_deref().unwrap_or(root),
+        defaults_mode,
+    )?;
     let cache_paths = workspace_cache_paths(root);
 
     if let Some((corpus_path, facts_path)) = cache_paths.as_ref()
@@ -284,7 +335,6 @@ pub(crate) fn run_with_parsed(
         return Ok(workspace_pass_from_cache(hit));
     }
 
-    let top = resolve_repo_top(root, &paths[0]);
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
@@ -295,15 +345,8 @@ pub(crate) fn run_with_parsed(
     let mut stored_facts = cache_paths
         .as_ref()
         .map(|(_, facts)| load_facts_cache(facts, &rules_fp));
-    let (all_facts, facts_dirty) = resolve_workspace_facts(
-        root,
-        &entries,
-        tree,
-        &listing,
-        stored_facts.as_mut(),
-        preparsed.as_ref(),
-    );
-    drop(preparsed);
+    let (all_facts, facts_dirty) =
+        resolve_workspace_facts(root, &entries, tree, &listing, stored_facts.as_mut());
     let diagnostics = untangle::evaluate_workspace_graph(
         all_facts,
         tree,
@@ -618,13 +661,17 @@ fn collect_workspace_entries<'a>(
                 .strip_prefix("./")
                 .unwrap_or(&raw_shown)
                 .to_owned();
-            let key = file_fact_key(&shown, text);
+            let raw = source::is_notebook(path)
+                .then(|| fs::read_to_string(root.join(path)).ok())
+                .flatten();
+            let key = file_fact_key(&shown, raw.as_deref().unwrap_or(text));
             Some((
                 idx,
                 WorkspaceEntry {
                     shown,
                     path,
                     text,
+                    notebook_json: raw,
                     key,
                 },
             ))
@@ -677,34 +724,21 @@ fn extract_workspace_facts_misses(
     misses: &[(usize, &WorkspaceEntry<'_>)],
     tree: Tree<'_>,
     listing: &Listing,
-    preparsed: Option<&crate::codemod::python_workspace::ParsedPythonWorkspace>,
 ) -> Vec<(usize, String, WorkspaceFileFacts)> {
     crate::scan::par_map_lpt(
         misses,
         |(_, entry)| entry.text.len(),
         |&(slot, entry)| {
             let disk = root.join(entry.path);
-            let absolute =
-                if let Some(cached) = preparsed.and_then(|ws| ws.abs_by_shown.get(entry.path)) {
-                    cached.clone()
-                } else {
-                    fs::canonicalize(&disk)
-                        .or_else(|_| std::path::absolute(&disk))
-                        .unwrap_or(disk)
-                };
-            let tracked = tree.tracked(&absolute);
-            let language = source::language_of(entry.path);
-            let reused_root = (language == ast_grep_language::SupportLang::Python)
-                .then(|| preparsed.and_then(|ws| ws.sources.get(&absolute)))
-                .flatten()
-                .filter(|tree| tree.source() == entry.text);
-            let facts = untangle::extract_workspace_file_with_root(
+            let absolute = fs::canonicalize(&disk)
+                .or_else(|_| std::path::absolute(&disk))
+                .unwrap_or(disk);
+            let facts = untangle::extract_workspace_file(
                 entry.shown.clone(),
-                tracked,
                 absolute,
-                language,
+                source::language_of(entry.path),
                 entry.text,
-                reused_root,
+                entry.notebook_json.as_deref(),
                 tree,
                 listing,
             );
@@ -733,7 +767,7 @@ fn resolve_workspace_facts_shared(
         }
     }
     if !misses.is_empty() {
-        let computed = extract_workspace_facts_misses(root, &misses, tree, listing, None);
+        let computed = extract_workspace_facts_misses(root, &misses, tree, listing);
         let mut guard = stored.write().expect("workspace facts write lock");
         if guard.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
             guard.file_facts.clear();
@@ -752,7 +786,6 @@ fn resolve_workspace_facts(
     tree: Tree<'_>,
     listing: &Listing,
     mut stored: Option<&mut StoredFactsCache>,
-    preparsed: Option<&crate::codemod::python_workspace::ParsedPythonWorkspace>,
 ) -> (Vec<WorkspaceFileFacts>, bool) {
     let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
     let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
@@ -768,7 +801,7 @@ fn resolve_workspace_facts(
     }
     let dirty = !misses.is_empty();
     if dirty {
-        let computed = extract_workspace_facts_misses(root, &misses, tree, listing, preparsed);
+        let computed = extract_workspace_facts_misses(root, &misses, tree, listing);
         if let Some(cache) = stored.as_deref_mut()
             && cache.file_facts.len() + computed.len() > MAX_FACT_ENTRIES
         {
@@ -956,7 +989,12 @@ pub(crate) fn lsp_workspace_issues(root: &Path, catalog: &Catalog) -> HashMap<Pa
     }
     let sources: Vec<Option<String>> = files
         .par_iter()
-        .map(|path| fs::read_to_string(root.join(path)).ok())
+        .map(|path| {
+            source::read_source(source::File {
+                path,
+                disk: Some(&root.join(path)),
+            })
+        })
         .collect();
     let Ok(pass) = run(root, &paths, catalog, &files, &sources, &settings.untangle) else {
         return by_file;
@@ -969,4 +1007,140 @@ pub(crate) fn lsp_workspace_issues(root: &Path, catalog: &Catalog) -> HashMap<Pa
         by_file.entry(canonical).or_default().push(issue);
     }
     by_file
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::MapOptions;
+    use crate::package_check::Calls;
+    use crate::service::Session;
+    use crate::syntax::PYTHON_TREE_SITTER_PARSES;
+    use crate::venv::Venv;
+
+    #[test]
+    fn python_workspace_analysis_never_calls_tree_sitter() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::create_dir(root.join("pkg"))?;
+        fs::write(
+            root.join("pyproject.toml"),
+            "[project]\nname = 'pkg'\ndependencies = ['pandas', 'httpx']\n",
+        )?;
+        let site = root.join(".venv/lib/python3.13/site-packages");
+        for name in ["pandas", "httpx"] {
+            let info = site.join(format!("{name}-2.0.0.dist-info"));
+            fs::create_dir_all(&info)?;
+            fs::write(info.join("top_level.txt"), format!("{name}\n"))?;
+        }
+        let duplicate = r"def total(items, rate, discount):
+    subtotal = 0.0
+    for item in items:
+        if item.quantity <= 0:
+            raise ValueError(item.name)
+        subtotal += item.price * item.quantity
+    subtotal -= min(discount, subtotal)
+    tax = subtotal * rate
+    return round(subtotal + tax, 2)
+";
+        let inputs = [
+            ("pkg/__init__.py", ""),
+            (
+                "pkg/helpers.py",
+                r"import numpy as np
+
+def integer_scalar(value):
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+
+def capture_price(price, generation):
+    return np.vdot(price, generation) / np.sum(generation)
+",
+            ),
+            (
+                "pkg/user.py",
+                r#"import numpy as np
+import pandas as pd
+
+def check(rows):
+    if isinstance(rows, bool) or not isinstance(rows, (int, np.integer)):
+        raise TypeError
+
+def value_factor(prices, generation):
+    capture = np.vdot(prices, generation) / np.sum(generation)
+    return capture / np.mean(prices)
+
+frame = pd.DataFrame()
+frame.sort_values("x", ascending=True)
+frame.median()
+"#,
+            ),
+            ("pkg/orders.py", duplicate),
+            ("pkg/invoices.py", duplicate),
+            (
+                "demo.ipynb",
+                r#"{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[{"cell_type":"code","id":"demo","execution_count":null,"metadata":{},"outputs":[],"source":["from pkg.user import check\n","check(3)"]}]}"#,
+            ),
+        ];
+        let files: Vec<PathBuf> = inputs.iter().map(|(path, _)| path.into()).collect();
+        for (path, text) in inputs {
+            fs::write(root.join(path), text)?;
+        }
+        let venv = Venv::find_from(root).unwrap();
+        let installed = venv.distributions();
+        let catalog = Catalog::load(None, Some(&installed), crate::style::Style::Default)?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+        pool.install(|| -> Result<()> {
+            let mut calls = Calls::default();
+            let sources: Vec<_> = files
+                .iter()
+                .map(|file| {
+                    let text =
+                        source::read_source(source::File::on_disk(&root.join(file))).unwrap();
+                    calls.merge(Calls::find(file, Some(root), &text));
+                    Some(text)
+                })
+                .collect();
+            let pass = run_in_memory(
+                root,
+                &catalog,
+                &files,
+                &sources,
+                untangle::WorkspaceScope::FullProject,
+                &UntangleSettings::default(),
+            )?;
+            let names: HashSet<_> = pass.issues.iter().map(|issue| issue.id.name()).collect();
+            for rule in [
+                "default-argument",
+                "inline-project-helper",
+                "inline-exported-expression",
+                "duplicate-definition",
+            ] {
+                assert!(names.contains(rule), "missing {rule} in {names:?}");
+            }
+            let map = Session::new(root.to_owned()).map(&MapOptions {
+                paths: vec![PathBuf::from(".")],
+                oversized_lines: 100,
+            })?;
+            assert_eq!(map.total_files, files.len());
+            assert!(
+                map.files
+                    .iter()
+                    .any(|file| file.path.ends_with("demo.ipynb"))
+            );
+            let unused = crate::dependency_use::unused(&catalog, &installed, root)?;
+            assert_eq!(unused.len(), 1);
+            assert_eq!(unused[0].symbol.as_deref(), Some("httpx"));
+            let missing =
+                crate::package_check::missing(&catalog, &venv, &installed, root, root, &calls)?;
+            assert!(
+                missing
+                    .iter()
+                    .any(|issue| issue.id.name() == "missing-bottleneck")
+            );
+            Ok(())
+        })?;
+        let counts = pool.broadcast(|_| PYTHON_TREE_SITTER_PARSES.get());
+        assert_eq!(counts.iter().sum::<usize>(), 0);
+        Ok(())
+    }
 }

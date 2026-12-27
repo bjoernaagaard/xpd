@@ -1,186 +1,96 @@
-//! Workspace graph and library-default analyzers backing the `untangle` rule pack.
+//! Cached workspace analysis for the `untangle` pack.
 
-mod dependency_cycles;
-mod facade_bypass;
-mod forwarders;
-mod go_graph;
-mod go_symbols;
-pub(crate) mod inline_expressions;
-pub(crate) mod inline_helpers;
-mod javascript_graph;
-mod javascript_symbols;
-mod module_graph;
-mod package_cycles;
-mod python_facts;
+mod native_symbols;
 mod redundancy;
-pub(crate) mod reexport;
-mod rust_graph;
-mod symbol_reach;
-mod validators;
 
-pub(crate) use javascript_graph::normalized_path;
-pub(crate) use redundancy::is_explicit_default_kwarg;
-
-use std::collections::{BTreeSet, HashSet};
-use std::path::PathBuf;
-
+use crate::repo_tree::Tree;
+use crate::repo_tree::gix_source::Listing;
+use crate::settings::UntangleSettings;
 use anyhow::Result;
 use ast_grep_language::SupportLang;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use xpd_graph::{
+    FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding, Zone, classify_file_zone,
+};
+use xpd_project::graph::{
+    ExtractedFileFacts, collect_python_entry_points, evaluate_graph, extract_file_facts,
+    resolve_python_modules,
+};
 use xpd_python::SyntaxView;
 use xpd_rules::lookalikes;
+pub(crate) use xpd_rules::workspace::fixes::verify_definition_removal;
+use xpd_rules::workspace::{default_args, inline_expressions, inline_helpers, validators};
 
-use crate::javascript;
-use crate::repo_tree::gix_source::Listing;
-use crate::repo_tree::{FindingPlace, Tree};
-use crate::syntax;
-
-/// Internal finding shape produced by workspace graph analyzers before rule mapping.
-#[derive(Debug, Clone)]
-pub(super) struct Finding {
-    pub(super) kind: UntangleKind,
-    pub(super) places: Vec<FindingPlace>,
-    pub(super) evidence: String,
-    pub(super) symbol: Option<String>,
-}
-
-/// Finding kinds emitted internally by workspace graph modules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(super) enum UntangleKind {
-    ImportCycle,
-    PackageCycle,
-    BypassedPackageFacade,
-    Unreferenced,
-    DefaultArgument,
-    OrphanedModule,
-    SingleUseModule,
-    SingleUseWrapper,
-    SingleUseHelper,
-    DualSurfaceForwarder,
-    DuplicateDefinition,
-    InlineProjectHelper,
-    InlineExportedExpression,
-    PrivateImportReexport,
-    IntraPackagePrivateImport,
-    CollidingExport,
-    UnreadInitParam,
-    DottedSymbolAlias,
-    ReexportCompatModule,
-}
-
-/// Recompute the definition facts that drive unreferenced diagnostics. No caller
-/// graph can make a removed definition eligible again. Check all surviving names
-/// in order, since a different definition may move onto the old line.
-pub(crate) fn verify_definition_removal(before: &str, after: &str, line: usize) -> bool {
-    let mut expected = python_facts::definitions(&crate::syntax::parse(before));
-    let Some(index) = expected.iter().position(|def| def.line == line) else {
-        return false;
-    };
-    expected.remove(index);
-    let remaining = python_facts::definitions(&crate::syntax::parse(after));
-    expected
-        .iter()
-        .map(|def| &def.name)
-        .eq(remaining.iter().map(|def| &def.name))
-}
-
-/// Cached per-file syntax and graph facts for Stage B `xpd check` workspace rules.
+/// Python imports are resolved only when evaluating a complete snapshot.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct WorkspaceFileFacts {
-    pub(crate) shown: String,
-    pub(crate) tracked: Option<String>,
-    pub(crate) absolute: PathBuf,
-    python: Option<python_facts::ModuleFacts>,
-    defaults: Option<redundancy::DefaultArgFacts>,
-    #[serde(default)]
+    shown: String,
+    absolute: PathBuf,
+    graph: Option<ExtractedFileFacts>,
+    defaults: Option<default_args::DefaultArgFacts>,
     lookalikes: Vec<lookalikes::Definition>,
-    #[serde(default)]
     helper_forms: inline_helpers::FileForms,
-    #[serde(default)]
     expressions: inline_expressions::FileExpressions,
-    javascript: Option<javascript_graph::Module>,
-    go: Option<go_graph::GoFile>,
-    rust: Option<rust_graph::RustModule>,
 }
 
-/// Extracts serializable workspace-rule facts from one source file without touching git history,
-/// reusing `preparsed` when available. Clone, helper and expression facts stay empty outside
-/// production Python, because every rule that reads them skips other files.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one file's identity, text, optional pre-parsed AST and repository context"
-)]
-pub(crate) fn extract_workspace_file_with_root(
+impl WorkspaceFileFacts {
+    fn local(
+        shown: String,
+        absolute: PathBuf,
+        language: SupportLang,
+        text: &str,
+        listing: &Listing,
+    ) -> Self {
+        let mut file = Self {
+            shown,
+            absolute,
+            graph: None,
+            defaults: None,
+            lookalikes: Vec::new(),
+            helper_forms: inline_helpers::FileForms::default(),
+            expressions: inline_expressions::FileExpressions::default(),
+        };
+        if language == SupportLang::Python {
+            let view = SyntaxView::parse(text);
+            let root = view.root(text);
+            let module = crate::imports::module_name(&file.absolute, |path| listing.exists(path));
+            file.defaults = Some(default_args::extract_default_arg_facts(
+                root,
+                module.as_deref(),
+                &file.absolute,
+            ));
+            if classify_file_zone(Path::new(&file.shown)) == Zone::Production {
+                file.lookalikes = lookalikes::definitions(root);
+                file.helper_forms = inline_helpers::file_forms(root);
+                file.expressions = inline_expressions::file_expressions(root);
+            }
+        }
+        file
+    }
+}
+
+pub(crate) fn extract_workspace_file(
     shown: String,
-    tracked: Option<String>,
     absolute: PathBuf,
     language: SupportLang,
     text: &str,
-    preparsed: Option<&crate::syntax::Root>,
+    notebook_json: Option<&str>,
     tree: Tree<'_>,
     listing: &Listing,
 ) -> WorkspaceFileFacts {
-    let owned_root;
-    let root = if let Some(existing) = preparsed {
-        existing
-    } else {
-        owned_root = syntax::parse_as(text, language);
-        &owned_root
-    };
-    let python = (language == SupportLang::Python).then(|| {
-        python_facts::extract_module_facts(
-            &absolute,
-            std::path::Path::new(&shown),
-            root,
-            text,
-            |candidate| listing.exists(candidate),
-        )
-    });
-    let defaults = python.as_ref().map(|facts| {
-        redundancy::extract_default_arg_facts(root, facts.module_name.as_deref(), &absolute)
-    });
-    let production = python
-        .as_ref()
-        .is_some_and(|facts| facts.zone == crate::zones::Zone::Production);
-    let lookalikes = if production {
-        lookalikes::definitions(SyntaxView::parse(text).root(text))
-    } else {
-        Vec::new()
-    };
-    let helper_forms = if production {
-        inline_helpers::file_forms(&root.root())
-    } else {
-        inline_helpers::FileForms::default()
-    };
-    let expressions = if production {
-        inline_expressions::file_expressions(&root.root())
-    } else {
-        inline_expressions::FileExpressions::default()
-    };
-    let javascript = javascript::is_js_ts(language).then(|| {
-        javascript_graph::Module::read(shown.clone(), tracked.clone(), absolute.clone(), text, root)
-    });
-    let go = (language == SupportLang::Go)
-        .then(|| go_graph::GoFile::read(shown.clone(), tracked.clone(), &absolute, text, root))
-        .flatten();
-    let rust = (language == SupportLang::Rust)
-        .then(|| {
-            rust_graph::read_rust_module(shown.clone(), absolute.clone(), text, root, tree, listing)
-        })
-        .flatten();
-    WorkspaceFileFacts {
-        shown,
-        tracked,
-        absolute,
-        python,
-        defaults,
-        lookalikes,
-        helper_forms,
-        expressions,
-        javascript,
-        go,
-        rust,
-    }
+    let mut file = WorkspaceFileFacts::local(shown, absolute, language, text, listing);
+    file.graph = extract_file_facts(
+        &file.shown,
+        tree.tracked(&file.absolute).as_deref(),
+        &file.absolute,
+        notebook_json.unwrap_or(text),
+        tree.top.or(tree.shown_from),
+        &|path| listing.exists(path),
+        &|path| std::fs::read_to_string(path).ok(),
+    );
+    file
 }
 
 /// One cross-file workspace diagnostic produced for `xpd check`.
@@ -206,113 +116,112 @@ pub(crate) enum WorkspaceScope {
     FullProject,
 }
 
-/// Evaluates the surviving Stage B workspace rules (`unreferenced`, `import-cycle`,
-/// `default-argument`, `orphaned-module`, `single-use-module`) from cached per-file facts.
 pub(crate) fn evaluate_workspace_graph(
     files: Vec<WorkspaceFileFacts>,
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
-    untangle_settings: &crate::settings::UntangleSettings,
+    settings: &UntangleSettings,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
-    let findings = collect_workspace_findings(files, tree, listing, defaults, untangle_settings)?;
+    let mut findings = local_findings(&files, listing, defaults, settings)?;
+    let extracted: Vec<_> = files.into_iter().filter_map(|file| file.graph).collect();
+    let exists = |path: &Path| listing.exists(path);
+    let entry_points =
+        collect_python_entry_points(&resolve_python_modules(&extracted, &exists), listing);
+    findings.extend(evaluate_graph(
+        &extracted,
+        tree.top.or(tree.shown_from),
+        &exists,
+        &|path| std::fs::read_to_string(path).ok(),
+        &entry_points,
+    ));
+    findings.retain(|finding| {
+        finding.kind != UntangleKind::Unreferenced
+            || finding.places.first().is_none_or(|place| {
+                !crate::javascript::is_js_ts(crate::source::language_of(Path::new(&place.path)))
+            })
+    });
+    findings.extend(native_symbols::findings(
+        &extracted,
+        tree.top.or(tree.shown_from),
+        listing,
+    ));
     Ok(findings_to_diagnostics(findings))
 }
 
-/// Evaluates file-local `untangle/*` rules (`default-argument`, `duplicate-definition`) directly
-/// over explicitly passed files, each as its shown path, its path on disk, its language and its
-/// text, without building the repository graph. `default-argument` reads the function names of
-/// the other Python files that `listing` surveys only when a call would otherwise pass a library
-/// default.
 pub(crate) fn evaluate_file_local(
     files: &[(String, PathBuf, SupportLang, &str)],
     listing: &Listing,
     defaults: DefaultArgsMode,
-    untangle_settings: &crate::settings::UntangleSettings,
+    settings: &UntangleSettings,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
-    let mut findings = Vec::new();
-    let mut default_facts: Vec<(&str, &std::path::Path, redundancy::DefaultArgFacts)> = Vec::new();
-    let mut lookalikes: Vec<(String, Vec<lookalikes::Definition>)> = Vec::new();
-    let mut helper_forms: Vec<(String, Option<String>, inline_helpers::FileForms)> = Vec::new();
-    let mut expressions: Vec<(String, Option<String>, inline_expressions::FileExpressions)> =
-        Vec::new();
-
-    for (shown, absolute, language, text) in files {
-        if *language != SupportLang::Python {
-            continue;
-        }
-        let root = syntax::parse_as(text, *language);
-        if defaults == DefaultArgsMode::Include {
-            let path = std::path::Path::new(shown);
-            let module = crate::imports::module_name(path, std::path::Path::is_file);
-            default_facts.push((
-                shown,
-                absolute,
-                redundancy::extract_default_arg_facts(&root, module.as_deref(), path),
-            ));
-        }
-        if crate::zones::classify_file_zone(std::path::Path::new(shown))
-            == crate::zones::Zone::Production
-        {
-            let defs = lookalikes::definitions(SyntaxView::parse(text).root(text));
-            if !defs.is_empty() {
-                lookalikes.push((shown.clone(), defs));
-            }
-            let path = std::path::Path::new(shown);
-            let forms = inline_helpers::file_forms(&root.root());
-            if !forms.is_empty() {
-                let module = crate::imports::module_name(path, std::path::Path::is_file);
-                helper_forms.push((shown.clone(), module, forms));
-            }
-            let found = inline_expressions::file_expressions(&root.root());
-            if !found.is_empty() {
-                let module = crate::imports::module_name(path, std::path::Path::is_file);
-                expressions.push((shown.clone(), module, found));
-            }
-        }
-    }
-
-    if !default_facts.is_empty() {
-        let default_inputs: Vec<(&str, &std::path::Path, &redundancy::DefaultArgFacts)> =
-            default_facts
-                .iter()
-                .map(|(shown, absolute, facts)| (*shown, *absolute, facts))
-                .collect();
-        findings.extend(redundancy::default_arguments_from_facts(
-            &default_inputs,
-            listing,
-        )?);
-    }
-
-    let clone_inputs: Vec<(&str, &[lookalikes::Definition])> = lookalikes
+    let files: Vec<_> = files
         .iter()
-        .map(|(shown, defs)| (shown.as_str(), defs.as_slice()))
+        .filter(|(_, _, language, _)| *language == SupportLang::Python)
+        .map(|(shown, absolute, language, text)| {
+            WorkspaceFileFacts::local(shown.clone(), absolute.clone(), *language, text, listing)
+        })
+        .collect();
+    Ok(findings_to_diagnostics(local_findings(
+        &files, listing, defaults, settings,
+    )?))
+}
+
+fn local_findings(
+    files: &[WorkspaceFileFacts],
+    listing: &Listing,
+    defaults: DefaultArgsMode,
+    settings: &UntangleSettings,
+) -> Result<Vec<Finding>> {
+    let mut findings = Vec::new();
+    if defaults == DefaultArgsMode::Include {
+        let inputs: Vec<_> = files
+            .iter()
+            .filter_map(|file| {
+                Some((
+                    file.shown.as_str(),
+                    file.absolute.as_path(),
+                    file.defaults.as_ref()?,
+                ))
+            })
+            .collect();
+        findings.extend(redundancy::default_arguments_from_facts(&inputs, listing)?);
+    }
+    let definitions: Vec<_> = files
+        .iter()
+        .filter(|file| !file.lookalikes.is_empty())
+        .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect();
     findings.extend(duplicate_definition_findings(
-        &clone_inputs,
-        &untangle_settings.duplicate_names(),
+        &definitions,
+        &settings.duplicate_names(),
     ));
-
-    let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = helper_forms
+    let modules: Vec<_> = files
         .iter()
-        .map(|(shown, module, forms)| (shown.as_str(), module.as_deref(), forms))
+        .filter(|file| !file.helper_forms.is_empty() || !file.expressions.is_empty())
+        .map(|file| {
+            (
+                file,
+                crate::imports::module_name(&file.absolute, |path| listing.exists(path)),
+            )
+        })
         .collect();
-    findings.extend(inline_copy_findings(
-        &helper_inputs,
-        &untangle_settings.preferred_helpers,
-    ));
-
-    let expression_inputs: Vec<(&str, Option<&str>, &inline_expressions::FileExpressions)> =
-        expressions
-            .iter()
-            .map(|(shown, module, found)| (shown.as_str(), module.as_deref(), found))
-            .collect();
+    let helpers: Vec<_> = modules
+        .iter()
+        .filter(|(file, _)| !file.helper_forms.is_empty())
+        .map(|(file, module)| (file.shown.as_str(), module.as_deref(), &file.helper_forms))
+        .collect();
+    findings.extend(inline_copy_findings(&helpers, &settings.preferred_helpers));
+    let expressions: Vec<_> = modules
+        .iter()
+        .filter(|(file, _)| !file.expressions.is_empty())
+        .map(|(file, module)| (file.shown.as_str(), module.as_deref(), &file.expressions))
+        .collect();
     findings.extend(inline_expression_findings(
-        &expression_inputs,
-        &untangle_settings.duplicate_names(),
+        &expressions,
+        &settings.duplicate_names(),
     ));
-
-    Ok(findings_to_diagnostics(findings))
+    Ok(findings)
 }
 
 /// `untangle/inline-exported-expression` findings over the expressions of production Python
@@ -381,27 +290,7 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
     findings
         .into_iter()
         .map(|finding| {
-            let rule = match finding.kind {
-                UntangleKind::Unreferenced => "unreferenced",
-                UntangleKind::ImportCycle => "import-cycle",
-                UntangleKind::PackageCycle => "package-cycle",
-                UntangleKind::BypassedPackageFacade => "bypassed-package-facade",
-                UntangleKind::DefaultArgument => "default-argument",
-                UntangleKind::OrphanedModule => "orphaned-module",
-                UntangleKind::SingleUseModule => "single-use-module",
-                UntangleKind::SingleUseWrapper => "single-use-wrapper",
-                UntangleKind::SingleUseHelper => "single-use-helper",
-                UntangleKind::DualSurfaceForwarder => "dual-surface-forwarder",
-                UntangleKind::DuplicateDefinition => "duplicate-definition",
-                UntangleKind::InlineProjectHelper => "inline-project-helper",
-                UntangleKind::InlineExportedExpression => "inline-exported-expression",
-                UntangleKind::PrivateImportReexport => "private-import-reexport",
-                UntangleKind::IntraPackagePrivateImport => "intra-package-private-import",
-                UntangleKind::CollidingExport => "colliding-export",
-                UntangleKind::UnreadInitParam => "unread-init-param",
-                UntangleKind::DottedSymbolAlias => "dotted-symbol-alias",
-                UntangleKind::ReexportCompatModule => "reexport-compat-module",
-            };
+            let rule = finding.kind.rule_name();
             let places = finding
                 .places
                 .into_iter()
@@ -414,246 +303,6 @@ fn findings_to_diagnostics(findings: Vec<Finding>) -> Vec<WorkspaceDiagnostic> {
                 symbol: finding.symbol,
             }
         })
-        .collect()
-}
-
-fn collect_workspace_findings(
-    files: Vec<WorkspaceFileFacts>,
-    tree: Tree<'_>,
-    listing: &Listing,
-    defaults: DefaultArgsMode,
-    untangle_settings: &crate::settings::UntangleSettings,
-) -> Result<Vec<Finding>> {
-    let mut findings = Vec::new();
-    if defaults == DefaultArgsMode::Include {
-        let default_inputs: Vec<(&str, &std::path::Path, &redundancy::DefaultArgFacts)> = files
-            .iter()
-            .filter_map(|file| {
-                Some((
-                    file.shown.as_str(),
-                    file.absolute.as_path(),
-                    file.defaults.as_ref()?,
-                ))
-            })
-            .collect();
-        if !default_inputs.is_empty() {
-            findings.extend(redundancy::default_arguments_from_facts(
-                &default_inputs,
-                listing,
-            )?);
-        }
-    }
-
-    let clone_inputs = production_lookalike_inputs(&files);
-    findings.extend(duplicate_definition_findings(
-        &clone_inputs,
-        &untangle_settings.duplicate_names(),
-    ));
-
-    let helper_inputs: Vec<(&str, Option<&str>, &inline_helpers::FileForms)> = files
-        .iter()
-        .filter_map(|file| {
-            let py = file.python.as_ref()?;
-            (py.zone == crate::zones::Zone::Production && !file.helper_forms.is_empty()).then_some(
-                (
-                    file.shown.as_str(),
-                    py.module_name.as_deref(),
-                    &file.helper_forms,
-                ),
-            )
-        })
-        .collect();
-    findings.extend(inline_copy_findings(
-        &helper_inputs,
-        &untangle_settings.preferred_helpers,
-    ));
-
-    let expression_inputs: Vec<(&str, Option<&str>, &inline_expressions::FileExpressions)> = files
-        .iter()
-        .filter_map(|file| {
-            let py = file.python.as_ref()?;
-            (py.zone == crate::zones::Zone::Production && !file.expressions.is_empty()).then_some((
-                file.shown.as_str(),
-                py.module_name.as_deref(),
-                &file.expressions,
-            ))
-        })
-        .collect();
-    findings.extend(inline_expression_findings(
-        &expression_inputs,
-        &untangle_settings.duplicate_names(),
-    ));
-
-    let mut python_modules = Vec::new();
-    let mut javascript = Vec::new();
-    let mut go = Vec::new();
-    let mut rust_modules = Vec::new();
-    for file in files {
-        if let Some(facts) = file.python {
-            python_modules.push(python_facts::SurveyedModule {
-                shown: file.shown.clone(),
-                file: file.absolute,
-                tracked: file.tracked.clone(),
-                facts,
-            });
-        }
-        if let Some(module) = file.javascript {
-            javascript.push(module);
-        }
-        if let Some(go_file) = file.go {
-            go.push(go_file);
-        }
-        if let Some(rust_mod) = file.rust {
-            rust_modules.push(rust_mod);
-        }
-    }
-
-    if !python_modules.is_empty() {
-        let entry_points = python_entry_points(&python_modules, listing);
-        findings.extend(python_facts::cross_module_findings(
-            &python_modules,
-            &entry_points,
-        ));
-    }
-    if !javascript.is_empty() {
-        let (_, js_findings) = javascript_graph::module_graph(&javascript, tree);
-        findings.extend(js_findings);
-    }
-    if !go.is_empty() {
-        let (_, go_findings) = go_graph::package_graph(&go, tree);
-        findings.extend(go_findings);
-    }
-    if !rust_modules.is_empty() {
-        let rust_graph = rust_graph::build_rust_graph_from_modules(rust_modules);
-        findings.extend(rust_graph::rust_findings(&rust_graph));
-    }
-    Ok(findings)
-}
-
-fn python_entry_points(
-    python_modules: &[python_facts::SurveyedModule],
-    listing: &Listing,
-) -> crate::zones::EntryPoints {
-    let mut entry_points = crate::zones::EntryPoints::registered_for(
-        python_modules
-            .iter()
-            .map(|module| module.tracked.as_deref().unwrap_or(&module.shown)),
-        |path| listing.repo_file(path),
-    );
-    let surveyed: HashSet<&str> = python_modules
-        .iter()
-        .map(|module| module.tracked.as_deref().unwrap_or(&module.shown))
-        .collect();
-    let outside_files = listing.repo_texts(crate::zones::names_code_from_outside);
-    let outside_texts: Vec<&str> = outside_files
-        .iter()
-        .filter(|(path, _)| !surveyed.contains(path.as_str()))
-        .map(|(_, text)| text.as_str())
-        .collect();
-    entry_points.name_outside_batch(&outside_texts);
-    entry_points
-}
-
-/// Structural metadata for one mapped Python module.
-#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
-pub(crate) struct PythonMapFile {
-    pub(crate) path: String,
-    pub(crate) zone: &'static str,
-    pub(crate) lines: usize,
-    pub(crate) statements: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) doc: Option<String>,
-    pub(crate) run: bool,
-    pub(crate) facade: bool,
-    pub(crate) imports: Vec<String>,
-    pub(crate) importers: Vec<String>,
-}
-
-/// Snapshot of Python modules, resolved import edges, and untangle cleanup leads for `xpd map`.
-#[derive(Debug, Clone)]
-pub(crate) struct PythonMapSnapshot {
-    pub(crate) files: Vec<PythonMapFile>,
-    pub(crate) orphaned: Vec<String>,
-    pub(crate) single_use: Vec<String>,
-    pub(crate) cycles: Vec<Vec<String>>,
-    pub(crate) duplicates: Vec<String>,
-}
-
-/// Builds a deterministic structural map and lead summary from extracted workspace file facts.
-pub(crate) fn python_map_snapshot(
-    files: Vec<WorkspaceFileFacts>,
-    listing: &Listing,
-) -> PythonMapSnapshot {
-    let duplicates = duplicate_clone_messages(&files);
-    let mut python_modules: Vec<python_facts::SurveyedModule> = files
-        .into_iter()
-        .filter_map(|file| {
-            let facts = file.python?;
-            Some(python_facts::SurveyedModule {
-                shown: file.shown,
-                file: file.absolute,
-                tracked: file.tracked,
-                facts,
-            })
-        })
-        .collect();
-    python_modules.sort_by(|a, b| a.shown.cmp(&b.shown));
-
-    let entry_points = python_entry_points(&python_modules, listing);
-    let graph = module_graph::ModuleImportGraph::new(&python_modules);
-    let project = symbol_reach::ProjectSymbolIndex::new(&python_modules);
-    let mapped = collect_mapped_files(&python_modules, &graph);
-
-    let mut orphaned: Vec<String> = graph
-        .orphaned(&entry_points, &project)
-        .into_iter()
-        .filter_map(|finding| finding.places.into_iter().next().map(|place| place.path))
-        .collect();
-    orphaned.sort();
-
-    let mut single_use: Vec<String> = graph
-        .single_use(&entry_points)
-        .into_iter()
-        .filter_map(|finding| finding.places.into_iter().next().map(|place| place.path))
-        .collect();
-    single_use.sort();
-
-    let mut cycles: Vec<Vec<String>> = graph
-        .cycle_groups()
-        .into_iter()
-        .map(|group| {
-            let mut paths: Vec<String> = group
-                .into_iter()
-                .map(|idx| python_modules[idx].shown.clone())
-                .collect();
-            paths.sort();
-            paths
-        })
-        .collect();
-    cycles.sort();
-
-    PythonMapSnapshot {
-        files: mapped,
-        orphaned,
-        single_use,
-        cycles,
-        duplicates,
-    }
-}
-
-fn production_lookalike_inputs(
-    files: &[WorkspaceFileFacts],
-) -> Vec<(&str, &[lookalikes::Definition])> {
-    files
-        .iter()
-        .filter(|file| {
-            !file.lookalikes.is_empty()
-                && file
-                    .python
-                    .as_ref()
-                    .is_some_and(|py| py.zone == crate::zones::Zone::Production)
-        })
-        .map(|file| (file.shown.as_str(), file.lookalikes.as_slice()))
         .collect()
 }
 
@@ -676,43 +325,71 @@ fn duplicate_definition_findings(
         .collect()
 }
 
-fn duplicate_clone_messages(files: &[WorkspaceFileFacts]) -> Vec<String> {
-    let clone_refs = production_lookalike_inputs(files);
-    lookalikes::workspace_duplicate_findings(&clone_refs, &[])
-        .into_iter()
-        .map(|clone| clone.message)
-        .collect()
-}
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
 
-fn collect_mapped_files(
-    python_modules: &[python_facts::SurveyedModule],
-    graph: &module_graph::ModuleImportGraph<'_>,
-) -> Vec<PythonMapFile> {
-    let mut mapped = Vec::with_capacity(python_modules.len());
-    for (nth, module) in python_modules.iter().enumerate() {
-        let mut imports: Vec<String> = graph
-            .imported_indices(nth)
-            .into_iter()
-            .map(|idx| python_modules[idx].shown.clone())
-            .collect();
-        imports.sort();
-        let mut importers: Vec<String> = graph
-            .importer_indices(nth)
+    use xpd_graph::{ModuleGraphFacts, ModuleImportGraph, from_python_facts};
+    use xpd_python::module_facts::extract_module_facts;
+
+    fn surveyed(entries: &[(&str, &str)]) -> Vec<ModuleGraphFacts> {
+        let paths: Vec<PathBuf> = entries
             .iter()
-            .map(|&idx| python_modules[idx].shown.clone())
+            .map(|(name, _)| PathBuf::from(format!("/proj/{name}")))
             .collect();
-        importers.sort();
-        mapped.push(PythonMapFile {
-            path: module.shown.clone(),
-            zone: module.facts.zone.as_str(),
-            lines: module.facts.loc,
-            statements: module.facts.statements,
-            doc: module.facts.doc.clone(),
-            run: module.facts.has_main_guard,
-            facade: module.facts.is_facade,
-            imports,
-            importers,
-        });
+        entries
+            .iter()
+            .zip(&paths)
+            .map(|((name, text), file)| {
+                from_python_facts(
+                    extract_module_facts(text),
+                    name,
+                    Some(name),
+                    file,
+                    &|candidate| paths.iter().any(|p| p == candidate),
+                )
+            })
+            .collect()
     }
-    mapped
+
+    #[test]
+    fn cycle_groups_preserve_tarjan_order_and_respect_type_checking_polarity() {
+        let ordered = surveyed(&[
+            ("a.py", "import b\n"),
+            ("b.py", "import a\n"),
+            ("c.py", "import d\n"),
+            ("d.py", "import c\n"),
+        ]);
+        let graph = ModuleImportGraph::new(&ordered);
+        assert_eq!(graph.cycle_groups(), vec![vec![0, 1], vec![2, 3]]);
+
+        let guarded_positive = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        assert!(
+            ModuleImportGraph::new(&guarded_positive)
+                .cycles()
+                .is_empty()
+        );
+
+        let guarded_negative = surveyed(&[
+            (
+                "a.py",
+                "from typing import TYPE_CHECKING\nif not TYPE_CHECKING:\n    from b import y\nx = 1\n",
+            ),
+            ("b.py", "from a import x\ny = x\n"),
+        ]);
+        let findings = ModuleImportGraph::new(&guarded_negative).cycles();
+        assert_eq!(findings.len(), 1);
+        let places: Vec<(&str, Option<usize>)> = findings[0]
+            .places
+            .iter()
+            .map(|place| (place.path.as_str(), place.line))
+            .collect();
+        assert_eq!(places, vec![("a.py", Some(3)), ("b.py", Some(1))]);
+    }
 }

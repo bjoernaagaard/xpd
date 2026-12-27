@@ -127,6 +127,11 @@ fn unused_dependency_boundary_table() {
         fs::create_dir_all(&folder).expect("create dist-info folder");
         fs::write(folder.join(name), contents).expect("write dist-info file");
     }
+    let installed = crate::venv::Venv::find_from(dir.path())
+        .unwrap()
+        .distributions();
+    let plugin: crate::venv::EntryPoints = installed.entry_points_of("pytest-thing").unwrap();
+    assert!(!plugin.plugin);
     let expected = vec![
         ("pyproject.toml".to_owned(), 6),
         ("pyproject.toml".to_owned(), 8),

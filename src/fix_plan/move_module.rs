@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
 
-use crate::codemod::files::{
-    ByteEdit, FileEdit, apply_byte_edits, collect_python_files, validate_python_syntax,
-    write_python_files,
-};
 use crate::imports;
 use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
+use xpd_project::codemod::files::{
+    ByteEdit, FileEdit, apply_byte_edits, collect_python_files, validate_python_syntax,
+    write_python_files,
+};
 
 /// Planned text update for one Python file during a module move.
 #[derive(Debug, Clone)]
@@ -270,7 +270,7 @@ fn rewrite_imports_for_move(
     }
 
     let count = edits.len();
-    (apply_byte_edits(source, edits), count)
+    (apply_byte_edits(source, &edits), count)
 }
 
 #[derive(Clone, Copy)]

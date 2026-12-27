@@ -8,13 +8,24 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use super::files::{ByteEdit, apply_byte_edits};
 use crate::fix_safety::Applicability;
 use crate::report::Issue;
-use crate::rewrite::call_edit::remove_kwargs;
-use crate::syntax::{Node, Root};
+use crate::syntax::{repeated_imports, repeated_imports_in_source};
+use xpd_project::codemod::files::{ByteEdit, apply_byte_edits};
+use xpd_project::codemod::python_workspace::{ParsedPythonFile, Sources};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
+use xpd_rules::workspace::{TextEdit, default_args, fixes};
 
-use super::python_workspace::{binds, identifiers, label, reflective, stable_target};
+fn byte_edits(edits: Vec<TextEdit>) -> Vec<ByteEdit> {
+    edits
+        .into_iter()
+        .map(|(range, replacement)| ByteEdit {
+            start: range.start,
+            end: range.end,
+            replacement,
+        })
+        .collect()
+}
 
 /// One file-level workspace mutation produced by an `untangle/*` codemod.
 pub(crate) enum UntangleMutation {
@@ -25,7 +36,7 @@ pub(crate) enum UntangleMutation {
     ValidatedEdit {
         path: PathBuf,
         edits: Vec<ByteEdit>,
-        parsed: Root,
+        source: String,
     },
     DeleteFile {
         path: PathBuf,
@@ -44,9 +55,12 @@ fn edits_change_source(src: &str, edits: &[ByteEdit]) -> bool {
         .any(|edit| src.get(edit.start..edit.end) != Some(edit.replacement.as_str()))
 }
 
-fn edits_accepted(src: &str, edits: Vec<ByteEdit>) -> bool {
+fn edits_accepted(src: &str, edits: &[ByteEdit]) -> bool {
     let next = apply_byte_edits(src, edits);
-    next != src && crate::syntax::accepts_python_rewrite(src, &next)
+    next != src
+        && xpd_python::parses_python_cells(src)
+        && xpd_python::parses_python_cells(&next)
+        && repeated_imports_in_source(&next) <= repeated_imports_in_source(src)
 }
 
 #[derive(Clone, Copy)]
@@ -64,38 +78,17 @@ enum ImportRepeatCheck {
 fn edits_accepted_with_before(
     src: &str,
     before: BeforeSyntax,
-    edits: Vec<ByteEdit>,
+    edits: &[ByteEdit],
     check_imports: ImportRepeatCheck,
 ) -> bool {
     if !before.parses {
         return false;
     }
     let next = apply_byte_edits(src, edits);
-    if next == src || !crate::syntax::parses_python_cells(&next) {
+    if next == src || !xpd_python::parses_python_cells(&next) {
         return false;
     }
-    check_imports == ImportRepeatCheck::Skip
-        || crate::syntax::repeated_imports(&crate::syntax::parse(&next)) <= before.repeats
-}
-
-fn line_starts(src: &str) -> Vec<usize> {
-    let mut starts = vec![0usize];
-    for (idx, byte) in src.bytes().enumerate() {
-        if byte == b'\n' {
-            starts.push(idx + 1);
-        }
-    }
-    starts
-}
-
-fn line_range_from_starts(starts: &[usize], src_len: usize, line: usize) -> Option<Range<usize>> {
-    let idx = line.checked_sub(1)?;
-    let &start = starts.get(idx)?;
-    if start >= src_len {
-        return None;
-    }
-    let end = starts.get(idx + 1).copied().unwrap_or(src_len);
-    Some(start..end)
+    check_imports == ImportRepeatCheck::Skip || repeated_imports_in_source(&next) <= before.repeats
 }
 
 /// One Stage B feasibility check dispatched in batch by [`evaluate_feasibility_batch`].
@@ -130,11 +123,9 @@ fn validate_edit_batch(
     for (_, edits) in items {
         combined.extend(edits.iter().cloned());
     }
-    let after = apply_byte_edits(src, combined);
-    let ok = crate::syntax::parses_python_cells(&after)
-        && before_repeats.is_none_or(|before| {
-            crate::syntax::repeated_imports(&crate::syntax::parse(&after)) <= before
-        });
+    let after = apply_byte_edits(src, &combined);
+    let ok = xpd_python::parses_python_cells(&after)
+        && before_repeats.is_none_or(|before| repeated_imports_in_source(&after) <= before);
     if ok {
         for &(slot, _) in items {
             out[slot].1 = true;
@@ -181,21 +172,20 @@ fn validate_file_edit_group(
     }
 }
 
-fn enclosing_clean_top_stmt(tree: &Root, edits: &[ByteEdit]) -> Option<Range<usize>> {
-    if tree.root().get_inner_node().has_error()
-        || edits
-            .iter()
-            .any(|edit| edit.replacement.contains("__future__"))
+fn enclosing_clean_top_stmt(tree: PyNode<'_>, edits: &[ByteEdit]) -> Option<Range<usize>> {
+    if edits
+        .iter()
+        .any(|edit| edit.replacement.contains("__future__"))
     {
         return None;
     }
     let src = tree.source();
     let min_start = edits.iter().map(|e| e.start).min()?;
     let max_end = edits.iter().map(|e| e.end).max()?;
-    for child in tree.root().children() {
+    for child in tree.children() {
         let r = child.range();
         if r.start <= min_start && max_end <= r.end {
-            if child.kind() == "future_import_statement" {
+            if child.kind() == SynKind::FutureImportStatement {
                 return None;
             }
             let starts_at_bol = r.start == 0 || src.as_bytes().get(r.start - 1) == Some(&b'\n');
@@ -229,8 +219,8 @@ fn validate_edit_batch_slice(
             });
         }
     }
-    let after = apply_byte_edits(&src[stmt_range.clone()], shifted);
-    if crate::syntax::parses_python_cells(&after) {
+    let after = apply_byte_edits(&src[stmt_range.clone()], &shifted);
+    if xpd_python::parses_python_cells(&after) {
         for &(slot, _) in items {
             out[slot].1 = true;
         }
@@ -247,7 +237,7 @@ fn validate_edit_batch_slice(
 type StmtEditGroup = (Range<usize>, Vec<(usize, Vec<ByteEdit>)>);
 
 fn validate_default_edit_group(
-    tree: &Root,
+    tree: PyNode<'_>,
     candidates: Vec<(usize, Vec<ByteEdit>)>,
     results: &mut [(usize, bool)],
 ) {
@@ -290,8 +280,8 @@ fn evaluate_file_local_checks(
     checks: &[(usize, &FeasibilityCheck<'_>)],
 ) -> Vec<(usize, bool)> {
     let mut results: Vec<(usize, bool)> = checks.iter().map(|&(idx, _)| (idx, false)).collect();
-    let tree = crate::syntax::parse(src);
-    let starts = line_starts(src);
+    let view = SyntaxView::parse(src);
+    let tree = view.root(src);
     let mut default_candidates = Vec::new();
     let mut import_candidates = Vec::new();
     for (slot, &(_, check)) in checks.iter().enumerate() {
@@ -301,18 +291,15 @@ fn evaluate_file_local_checks(
             .first()
             .and_then(|(_, line)| *line)
             .unwrap_or(1);
-        let Some(span) = line_range_from_starts(&starts, src.len(), line) else {
-            continue;
-        };
         let Some(symbol) = check.diagnostic.symbol.as_deref() else {
             continue;
         };
         let edits = match check.rule_name {
-            "default-argument" => fix_default_argument_span(&tree, &span, symbol),
-            "bypassed-package-facade" => fix_facade_import_span(&tree, &span, symbol),
+            "default-argument" => default_args::fix_default_argument(tree, line, symbol),
+            "bypassed-package-facade" => fixes::fix_facade_import(tree, line, symbol),
             _ => None,
         };
-        let Some(edits) = edits else {
+        let Some(edits) = edits.map(byte_edits) else {
             continue;
         };
         if !edits_change_source(src, &edits) {
@@ -334,12 +321,12 @@ fn evaluate_file_local_checks(
     if default_candidates.is_empty() && import_candidates.is_empty() {
         return results;
     }
-    if !crate::syntax::parses_python_cells(src) {
+    if !xpd_python::parses_python_cells(src) {
         return results;
     }
-    validate_default_edit_group(&tree, default_candidates, &mut results);
+    validate_default_edit_group(tree, default_candidates, &mut results);
     if !import_candidates.is_empty() {
-        let before_repeats = crate::syntax::repeated_imports(&tree);
+        let before_repeats = repeated_imports(tree);
         validate_file_edit_group(src, Some(before_repeats), import_candidates, &mut results);
     }
     results
@@ -347,7 +334,23 @@ fn evaluate_file_local_checks(
 
 /// The rewrite of an inline copy: the site file and reported line, the file that defines the
 /// function to call, and its name.
-type CallFix = fn((&Path, &Root), usize, (&Path, &Root), &str) -> Option<Vec<ByteEdit>>;
+type CallFix = fn((&Path, PyNode<'_>), usize, (&Path, PyNode<'_>), &str) -> Option<Vec<TextEdit>>;
+
+fn call_fix(
+    fix: CallFix,
+    (site, src): (&Path, &str),
+    line: usize,
+    (helper, helper_src): (&Path, &str),
+    name: &str,
+) -> Option<Vec<ByteEdit>> {
+    fix(
+        (site, SyntaxView::parse(src).root(src)),
+        line,
+        (helper, SyntaxView::parse(helper_src).root(helper_src)),
+        name,
+    )
+    .map(byte_edits)
+}
 
 /// Whether `fix` can rewrite the reported site of `check`, an `untangle/inline-project-helper`
 /// or `untangle/inline-exported-expression` finding whose second place is the file that
@@ -379,167 +382,14 @@ fn can_plan_call_fix(
     };
     let site_abs = root.join(&files[check.primary_idx]);
     let helper_abs = root.join(&files[helper_idx]);
-    let site_tree = crate::syntax::parse(site_src);
-    let helper_tree = crate::syntax::parse(helper_src);
-    fix(
-        (&site_abs, &site_tree),
+    call_fix(
+        fix,
+        (&site_abs, site_src),
         *line,
-        (&helper_abs, &helper_tree),
+        (&helper_abs, helper_src),
         name,
     )
-    .is_some_and(|edits| edits_accepted(site_src, edits))
-}
-
-/// The dotted module that `module_text`, imported by `importer`, names. Resolves leading dots
-/// against the importer's package.
-fn absolute_import(importer: &str, importer_is_package: bool, module_text: &str) -> String {
-    let dots = module_text.bytes().take_while(|b| *b == b'.').count();
-    if dots == 0 {
-        return module_text.to_owned();
-    }
-    let mut package: Vec<&str> = importer.split('.').collect();
-    if !importer_is_package {
-        package.pop();
-    }
-    for _ in 1..dots {
-        package.pop();
-    }
-    let rest = &module_text[dots..];
-    if !rest.is_empty() {
-        package.push(rest);
-    }
-    package.join(".")
-}
-
-/// Whether the module at `path`, named `module`, imports anything from its own top-level
-/// package, anywhere in the file. A module that does not is a leaf of the project's import
-/// graph, so importing it can close no import or package cycle.
-fn imports_own_project(tree: &Root, module: &str) -> bool {
-    let top = module.split('.').next().unwrap_or(module);
-    let internal = |name: &str| name == top || name.starts_with(&format!("{top}."));
-    tree.root().dfs().any(|node| match &*node.kind() {
-        "import_statement" => node.field_children("name").any(|n| {
-            let name = n.field("name").unwrap_or(n);
-            internal(&name.text())
-        }),
-        "import_from_statement" => node
-            .field("module_name")
-            .is_some_and(|m| m.kind() == "relative_import" || internal(&m.text())),
-        _ => false,
-    })
-}
-
-/// Whether `helper_path` sits in a package whose `__init__.py` declares `__all__` and
-/// `site_path` lies outside that package, so importing past the facade would raise
-/// `untangle/bypassed-package-facade`.
-fn behind_facade(site_path: &Path, helper_path: &Path) -> bool {
-    let Some(package) = helper_path.parent() else {
-        return false;
-    };
-    !site_path.starts_with(package)
-        && std::fs::read_to_string(package.join("__init__.py")).is_ok_and(|s| s.contains("__all__"))
-}
-
-/// Whether the top level of `tree` holds `from <module> import <name>`.
-fn has_from_import(tree: &Root, path: &Path, module: &str, name: &str) -> bool {
-    let importer = crate::imports::module_name(path, Path::is_file).unwrap_or_default();
-    let is_package = path.file_stem().is_some_and(|s| s == "__init__");
-    tree.root().children().any(|stmt| {
-        stmt.kind() == "import_from_statement"
-            && stmt
-                .field("module_name")
-                .is_some_and(|m| absolute_import(&importer, is_package, &m.text()) == module)
-            && stmt
-                .field_children("name")
-                .any(|n| n.kind() == "dotted_name" && n.text() == name)
-    })
-}
-
-/// Edits that replace the inline copy of `name` reported on `line` with the helper call and
-/// import the helper (dynd/xpd#124).
-fn fix_inline_project_helper(
-    (site_path, site): (&Path, &Root),
-    line: usize,
-    (helper_path, helper): (&Path, &Root),
-    name: &str,
-) -> Option<Vec<ByteEdit>> {
-    let edit = crate::untangle::inline_helpers::inline_copy_edit(
-        &site.root(),
-        line,
-        &helper.root(),
-        name,
-    )?;
-    call_edits((site_path, site), edit, (helper_path, helper), name)
-}
-
-/// Edits that replace the inline copy of the formula `name` reported on `line` with the
-/// suggested call, keeping the other terms of a longer sum or product, and import the formula
-/// function (dynd/xpd#129).
-fn fix_inline_exported_expression(
-    (site_path, site): (&Path, &Root),
-    line: usize,
-    (formula_path, formula): (&Path, &Root),
-    name: &str,
-) -> Option<Vec<ByteEdit>> {
-    let site_module = crate::imports::module_name(site_path, Path::is_file)?;
-    let formula_module = crate::imports::module_name(formula_path, Path::is_file)?;
-    let edit = crate::untangle::inline_expressions::inline_expression_edit(
-        (&site.root(), &site_module),
-        line,
-        (&formula.root(), &formula_module),
-        name,
-    )?;
-    call_edits((site_path, site), edit, (formula_path, formula), name)
-}
-
-/// Edits that write `replacement` over `range` of the site and import `name` from the module at
-/// `helper_path`. `None` when the file already binds `name` to something else, the helper's
-/// module imports other modules of its project or sits behind a package facade the site is
-/// outside of, or a same-module site runs before the helper is defined.
-fn call_edits(
-    (site_path, site): (&Path, &Root),
-    (range, replacement): (Range<usize>, String),
-    (helper_path, helper): (&Path, &Root),
-    name: &str,
-) -> Option<Vec<ByteEdit>> {
-    let mut edits = vec![ByteEdit {
-        start: range.start,
-        end: range.end,
-        replacement,
-    }];
-    if site_path == helper_path {
-        let def = helper.root().children().find(|n| {
-            n.kind() == "function_definition" && n.field("name").is_some_and(|f| f.text() == name)
-        })?;
-        let in_function = site
-            .root()
-            .dfs()
-            .find(|n| n.range() == range)?
-            .ancestors()
-            .any(|n| n.kind() == "function_definition");
-        return (in_function || range.start >= def.range().end).then_some(edits);
-    }
-    let module = crate::imports::module_name(helper_path, Path::is_file)?;
-    if has_from_import(site, site_path, &module, name) {
-        return Some(edits);
-    }
-    let binds_name = site
-        .root()
-        .dfs()
-        .any(|n| n.kind() == "identifier" && n.text() == name);
-    if binds_name || imports_own_project(helper, &module) || behind_facade(site_path, helper_path) {
-        return None;
-    }
-    let offset = crate::python_ast::module_import_insertion_offset(site, site.source())?;
-    if offset > range.start {
-        return None;
-    }
-    edits.push(ByteEdit {
-        start: offset,
-        end: offset,
-        replacement: format!("from {module} import {name}\n"),
-    });
-    Some(edits)
+    .is_some_and(|edits| edits_accepted(site_src, &edits))
 }
 
 fn resolve_import_from_dotted(
@@ -574,62 +424,164 @@ fn resolve_import_from_dotted(
     (!parts.is_empty()).then(|| parts.join("."))
 }
 
-struct SingleUseModuleIndex<'a> {
-    abs_root: &'a Path,
-    importers_by_target: &'a HashMap<String, Vec<usize>>,
-    parsed_files: &'a HashMap<usize, Root>,
-    abs_paths: &'a [PathBuf],
+/// All top-level imports of a module, every name imported from it, and attribute reads per file.
+#[derive(Default)]
+struct SingleUseModuleIndex {
+    importers: HashMap<String, Vec<usize>>,
+    imported_names: HashMap<String, Vec<(usize, String)>>,
+    module_importers: HashMap<String, Vec<usize>>,
+    attr_reads: HashMap<usize, HashSet<String>>,
+}
+
+impl SingleUseModuleIndex {
+    fn add(&mut self, root: &Path, path: &Path, idx: usize, tree: PyNode<'_>) {
+        let mut attrs = HashSet::new();
+        for node in tree.dfs() {
+            match node.kind() {
+                SynKind::Attribute => {
+                    if let Some(attr) = node.field(SynField::Attribute) {
+                        attrs.insert(attr.text().to_owned());
+                    }
+                }
+                SynKind::ImportStatement => {
+                    for item in node.field_children(SynField::Name) {
+                        let dotted = item.field(SynField::Name).unwrap_or(item).text();
+                        self.module_importers
+                            .entry(dotted.to_owned())
+                            .or_default()
+                            .push(idx);
+                    }
+                }
+                SynKind::ImportFromStatement => {
+                    let Some(target) = node
+                        .field(SynField::ModuleName)
+                        .and_then(|module| resolve_import_from_dotted(root, path, module.text()))
+                    else {
+                        continue;
+                    };
+                    if node.parent() == Some(tree) {
+                        self.importers.entry(target.clone()).or_default().push(idx);
+                    }
+                    let names = self.imported_names.entry(target.clone()).or_default();
+                    for name in node.field_children(SynField::Name) {
+                        let orig = name.field(SynField::Name).unwrap_or(name).text();
+                        names.push((idx, orig.to_owned()));
+                        self.module_importers
+                            .entry(format!("{target}.{orig}"))
+                            .or_default()
+                            .push(idx);
+                    }
+                    if node
+                        .children()
+                        .any(|child| child.kind() == SynKind::WildcardImport)
+                    {
+                        names.push((idx, "*".to_owned()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !attrs.is_empty() {
+            self.attr_reads.insert(idx, attrs);
+        }
+    }
+
+    fn alias_used_externally(&self, caller: &str, caller_idx: usize, alias: &str) -> bool {
+        if self.imported_names.get(caller).is_some_and(|names| {
+            names
+                .iter()
+                .any(|(idx, name)| *idx != caller_idx && (name == alias || name == "*"))
+        }) {
+            return true;
+        }
+        let mut candidate_modules = vec![caller];
+        let mut prefix = caller;
+        while let Some((parent, _)) = prefix.rsplit_once('.') {
+            candidate_modules.push(parent);
+            prefix = parent;
+        }
+        candidate_modules.into_iter().any(|module| {
+            self.module_importers.get(module).is_some_and(|importers| {
+                importers.iter().any(|&other_idx| {
+                    other_idx != caller_idx
+                        && self
+                            .attr_reads
+                            .get(&other_idx)
+                            .is_some_and(|attrs| attrs.contains(alias))
+                })
+            })
+        })
+    }
+
+    fn sole_importer(&self, target: &str, helper: usize) -> Option<usize> {
+        let mut importers = self
+            .importers
+            .get(target)?
+            .iter()
+            .copied()
+            .filter(|&idx| idx != helper);
+        let caller = importers.next()?;
+        importers.next().is_none().then_some(caller)
+    }
+
+    fn edits(
+        &self,
+        root: &Path,
+        helper: &str,
+        helper_src: &str,
+        caller_idx: usize,
+        caller_path: &Path,
+        caller_src: &str,
+    ) -> Option<Vec<ByteEdit>> {
+        if crate::source::is_notebook(caller_path) {
+            return None;
+        }
+        let view = SyntaxView::parse(caller_src);
+        let caller_root = view.root(caller_src);
+        let import_stmt = caller_root.children().find(|stmt| {
+            stmt.kind() == SynKind::ImportFromStatement
+                && stmt.field(SynField::ModuleName).is_some_and(|module| {
+                    resolve_import_from_dotted(root, caller_path, module.text()).as_deref()
+                        == Some(helper)
+                })
+        })?;
+        let caller = module_dotted_path(root, caller_path)?;
+        if import_stmt
+            .field_children(SynField::Name)
+            .filter_map(|item| item.field(SynField::Alias))
+            .any(|alias| self.alias_used_externally(&caller, caller_idx, alias.text()))
+        {
+            return None;
+        }
+        let helper_view = SyntaxView::parse(helper_src);
+        fixes::inline_single_use_module_edits(
+            caller_root,
+            helper_view.root(helper_src),
+            import_stmt,
+        )
+        .map(byte_edits)
+    }
 }
 
 fn can_plan_single_use_module_indexed(
-    index: &SingleUseModuleIndex<'_>,
+    index: &SingleUseModuleIndex,
+    root: &Path,
+    paths: &[PathBuf],
+    sources: &[Option<String>],
     helper_idx: usize,
-    helper_src: &str,
-) -> bool {
-    let helper_abs = &index.abs_paths[helper_idx];
-    let Some(helper_dotted) = module_dotted_path(index.abs_root, helper_abs) else {
-        return false;
-    };
-    let Some(importer_indices) = index.importers_by_target.get(&helper_dotted) else {
-        return false;
-    };
-    let mut matching = importer_indices
-        .iter()
-        .copied()
-        .filter(|&idx| idx != helper_idx);
-    let Some(caller_idx) = matching.next() else {
-        return false;
-    };
-    if matching.next().is_some() {
-        return false;
-    }
-    let Some(caller_tree) = index.parsed_files.get(&caller_idx) else {
-        return false;
-    };
-    let caller_abs = &index.abs_paths[caller_idx];
-    let owned_helper;
-    let helper_tree = if let Some(tree) = index.parsed_files.get(&helper_idx) {
-        tree
-    } else {
-        owned_helper = crate::syntax::parse(helper_src);
-        &owned_helper
-    };
-    let import_stmt = caller_tree.root().children().find(|child| {
-        child.kind() == "import_from_statement"
-            && child.field("module_name").is_some_and(|m| {
-                import_targets_module(
-                    index.abs_root,
-                    caller_abs,
-                    m.text().as_ref(),
-                    &helper_dotted,
-                )
-            })
-    });
-    let Some(import_stmt) = import_stmt else {
-        return false;
-    };
-    inline_single_use_module_edits(caller_tree, helper_tree, &import_stmt)
-        .is_some_and(|edits| edits_accepted(caller_tree.source(), edits))
+) -> Option<bool> {
+    let helper = module_dotted_path(root, &paths[helper_idx])?;
+    let caller = index.sole_importer(&helper, helper_idx)?;
+    let src = sources[caller].as_deref()?;
+    let edits = index.edits(
+        root,
+        &helper,
+        sources[helper_idx].as_deref()?,
+        caller,
+        &paths[caller],
+        src,
+    )?;
+    Some(edits_accepted(src, &edits))
 }
 
 /// Whether the workspace fix of `untangle/<rule_name>` rewrites only Python. The rule can also
@@ -673,8 +625,8 @@ pub(crate) fn evaluate_feasibility_batch(
             continue;
         }
         let call_fix: Option<CallFix> = match check.rule_name {
-            "inline-project-helper" => Some(fix_inline_project_helper),
-            "inline-exported-expression" => Some(fix_inline_exported_expression),
+            "inline-project-helper" => Some(fixes::fix_inline_project_helper),
+            "inline-exported-expression" => Some(fixes::fix_inline_exported_expression),
             _ => None,
         };
         if let Some(fix) = call_fix {
@@ -797,10 +749,15 @@ fn evaluate_wrapper_checks(
             if mentioned_elsewhere {
                 return (idx, false);
             }
-            let tree = crate::syntax::parse(def_src);
-            let ok =
-                fix_single_use_wrapper(&tree, def_line, caller_line.unwrap_or(1), wrapper_name)
-                    .is_some_and(|edits| edits_accepted(def_src, edits));
+            let tree = SyntaxView::parse(def_src);
+            let ok = fixes::fix_single_use_wrapper(
+                tree.root(def_src),
+                def_line,
+                caller_line.unwrap_or(1),
+                wrapper_name,
+            )
+            .map(byte_edits)
+            .is_some_and(|edits| edits_accepted(def_src, &edits));
             (idx, ok)
         })
         .collect();
@@ -816,66 +773,31 @@ fn evaluate_module_checks(
     module_checks: Vec<(usize, &FeasibilityCheck<'_>)>,
     results: &mut [bool],
 ) {
-    let wanted_targets: HashSet<String> = module_checks
-        .iter()
-        .filter_map(|(_, check)| module_dotted_path(abs_root, &abs_paths[check.primary_idx]))
-        .collect();
-    let parsed_with_imports: Vec<(usize, Root, Vec<String>)> = sources
-        .par_iter()
-        .enumerate()
-        .filter_map(|(file_idx, src)| {
-            let text = src.as_deref()?;
-            if !text.contains("from") {
-                return None;
-            }
-            let tree = crate::syntax::parse(text);
-            let caller_abs = &abs_paths[file_idx];
-            let mut targets = Vec::new();
-            for child in tree.root().children() {
-                if child.kind() == "import_from_statement"
-                    && let Some(module_node) = child.field("module_name")
-                    && let Some(dotted) = resolve_import_from_dotted(
-                        abs_root,
-                        caller_abs,
-                        module_node.text().as_ref(),
-                    )
-                    && wanted_targets.contains(&dotted)
-                {
-                    targets.push(dotted);
-                }
-            }
-            if targets.is_empty() {
-                return None;
-            }
-            Some((file_idx, tree, targets))
-        })
-        .collect();
-    let mut importers_by_target: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut parsed_files: HashMap<usize, Root> = HashMap::with_capacity(parsed_with_imports.len());
-    for (file_idx, tree, targets) in parsed_with_imports {
-        for target in targets {
-            importers_by_target
-                .entry(target)
-                .or_default()
-                .push(file_idx);
+    let mut index = SingleUseModuleIndex::default();
+    for (idx, src) in sources.iter().enumerate() {
+        if let Some(src) = src.as_deref().filter(|src| src.contains("import")) {
+            index.add(
+                abs_root,
+                &abs_paths[idx],
+                idx,
+                SyntaxView::parse(src).root(src),
+            );
         }
-        parsed_files.insert(file_idx, tree);
     }
-    let module_index = SingleUseModuleIndex {
-        abs_root,
-        importers_by_target: &importers_by_target,
-        parsed_files: &parsed_files,
-        abs_paths,
-    };
-    let module_outcomes: Vec<(usize, bool)> = module_checks
+    let module_outcomes: Vec<_> = module_checks
         .into_par_iter()
         .map(|(idx, check)| {
-            let Some(helper_src) = sources[check.primary_idx].as_deref() else {
-                return (idx, false);
-            };
-            let ok =
-                can_plan_single_use_module_indexed(&module_index, check.primary_idx, helper_src);
-            (idx, ok)
+            (
+                idx,
+                can_plan_single_use_module_indexed(
+                    &index,
+                    abs_root,
+                    abs_paths,
+                    sources,
+                    check.primary_idx,
+                )
+                .unwrap_or(false),
+            )
         })
         .collect();
     for (idx, ok) in module_outcomes {
@@ -883,56 +805,10 @@ fn evaluate_module_checks(
     }
 }
 
-fn find_import_from_in_span<'t>(node: Node<'t>, span: &Range<usize>) -> Option<Node<'t>> {
-    let range = node.range();
-    if range.end <= span.start || range.start >= span.end {
-        return None;
-    }
-    if node.kind() == "import_from_statement" && span.contains(&range.start) {
-        return Some(node);
-    }
-    for child in node.children() {
-        if let Some(found) = find_import_from_in_span(child, span) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-/// The edit that cuts the absolute module of the `from ... import` statement on `line` back to
-/// `facade`, which exports every name the statement imports. `facade` is a module name below the
-/// import root, so the written prefix before it stays.
-fn fix_facade_import(tree: &Root, line: usize, facade: &str) -> Option<Vec<ByteEdit>> {
-    let span = line_range(tree.source(), line)?;
-    fix_facade_import_span(tree, &span, facade)
-}
-
-fn fix_facade_import_span(tree: &Root, span: &Range<usize>, facade: &str) -> Option<Vec<ByteEdit>> {
-    let statement = find_import_from_in_span(tree.root(), span)?;
-    let module = statement.field("module_name")?;
-    if module.kind() != "dotted_name" {
-        return None;
-    }
-    let written = module.text();
-    let segments: Vec<&str> = written.split('.').collect();
-    let wanted: Vec<&str> = facade.split('.').collect();
-    let end = (0..segments.len().checked_sub(wanted.len())?)
-        .rev()
-        .find(|&at| segments[at..at + wanted.len()] == wanted[..])?
-        + wanted.len();
-    let range = module.range();
-    Some(vec![ByteEdit {
-        start: range.start,
-        end: range.end,
-        replacement: segments[..end].join("."),
-    }])
-}
-
-/// Whether `untangle/import-cycle` has a `TYPE_CHECKING`-eligible edge among `candidates`.
 fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> bool {
     candidates.iter().any(|(src, line)| {
-        let tree = crate::syntax::parse(src);
-        fix_type_checking_import_cycle(&tree, *line).is_some_and(|edits| edits_accepted(src, edits))
+        fixes::fix_type_checking_import_cycle(SyntaxView::parse(src).root(src), *line)
+            .is_some_and(|edits| edits_accepted(src, &byte_edits(edits)))
     })
 }
 
@@ -968,7 +844,7 @@ fn collect_exclusive_candidate_files(
 
 struct SequentialPlanState<'a> {
     root: &'a Path,
-    sources: &'a BTreeMap<PathBuf, Root>,
+    sources: &'a Sources,
     selected: &'a BTreeSet<PathBuf>,
     allowed: Applicability,
     exclusive_files: BTreeSet<PathBuf>,
@@ -978,13 +854,13 @@ struct SequentialPlanState<'a> {
 }
 
 impl SequentialPlanState<'_> {
-    fn before_syntax(&mut self, abs: &Path, tree: &Root) -> BeforeSyntax {
+    fn before_syntax(&mut self, abs: &Path, tree: PyNode<'_>) -> BeforeSyntax {
         *self
             .before_checks
             .entry(abs.to_path_buf())
             .or_insert_with(|| BeforeSyntax {
-                parses: crate::syntax::parses_python_cells(tree.source()),
-                repeats: crate::syntax::repeated_imports(tree),
+                parses: xpd_python::parses_python_cells(tree.source()),
+                repeats: repeated_imports(tree),
             })
     }
 
@@ -997,16 +873,18 @@ impl SequentialPlanState<'_> {
         };
         let line = issue.position.map_or(1, |p| p.line);
         let rule_id = issue.id.to_string();
+        let node = tree.root();
         match issue.id.name() {
             "default-argument" => {
                 if let Some(kw_name) = issue.symbol.as_deref()
-                    && let Some(edits) = fix_default_argument(tree, line, kw_name)
+                    && let Some(edits) =
+                        default_args::fix_default_argument(node, line, kw_name).map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, tree);
+                    let before = self.before_syntax(abs, node);
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Skip,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -1015,13 +893,14 @@ impl SequentialPlanState<'_> {
             }
             "bypassed-package-facade" if self.allowed >= Applicability::Unsafe => {
                 if let Some(facade) = issue.symbol.as_deref()
-                    && let Some(edits) = fix_facade_import(tree, line, facade)
+                    && let Some(edits) =
+                        fixes::fix_facade_import(node, line, facade).map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, tree);
+                    let before = self.before_syntax(abs, node);
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Verify,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -1032,9 +911,9 @@ impl SequentialPlanState<'_> {
                 if self.allowed >= Applicability::Unsafe =>
             {
                 let fix: CallFix = if name == "inline-project-helper" {
-                    fix_inline_project_helper
+                    fixes::fix_inline_project_helper
                 } else {
-                    fix_inline_exported_expression
+                    fixes::fix_inline_exported_expression
                 };
                 let helper_abs = issue
                     .related
@@ -1048,9 +927,10 @@ impl SequentialPlanState<'_> {
                     && let Some(helper_tree) = self.sources.get(&helper_abs)
                     && let Some(name) = issue.symbol.as_deref()
                     && let Some(mut edits) =
-                        fix((abs, tree), line, (&helper_abs, helper_tree), name)
+                        fix((abs, node), line, (&helper_abs, helper_tree.root()), name)
+                            .map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, tree);
+                    let before = self.before_syntax(abs, node);
                     if let Some(batched) = self.batched_edits.get(abs) {
                         edits.retain(|edit| {
                             edit.start != edit.end
@@ -1064,7 +944,7 @@ impl SequentialPlanState<'_> {
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Verify,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -1133,7 +1013,7 @@ impl SequentialPlanState<'_> {
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
 pub(crate) fn plan_untangle_mutations(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     selected: &BTreeSet<PathBuf>,
     issues: &[Issue],
     allowed: Applicability,
@@ -1188,10 +1068,11 @@ pub(crate) fn plan_untangle_mutations(
 
 fn plan_fast_local_file_batch(
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     file_issues: &[&Issue],
 ) -> Option<PlannedUntangle> {
     let mut candidate_items: Vec<(String, Vec<ByteEdit>, ImportRepeatCheck)> = Vec::new();
+    let node = tree.root();
     for issue in file_issues {
         let line = issue.position.map_or(1, |p| p.line);
         let rule_id = issue.id.to_string();
@@ -1200,7 +1081,9 @@ fn plan_fast_local_file_batch(
                 let Some(kw_name) = issue.symbol.as_deref() else {
                     continue;
                 };
-                let Some(edits) = fix_default_argument(tree, line, kw_name) else {
+                let Some(edits) =
+                    default_args::fix_default_argument(node, line, kw_name).map(byte_edits)
+                else {
                     continue;
                 };
                 (edits, ImportRepeatCheck::Skip)
@@ -1209,7 +1092,8 @@ fn plan_fast_local_file_batch(
                 let Some(facade) = issue.symbol.as_deref() else {
                     continue;
                 };
-                let Some(edits) = fix_facade_import(tree, line, facade) else {
+                let Some(edits) = fixes::fix_facade_import(node, line, facade).map(byte_edits)
+                else {
                     continue;
                 };
                 (edits, ImportRepeatCheck::Verify)
@@ -1222,7 +1106,7 @@ fn plan_fast_local_file_batch(
         return None;
     }
     let src = tree.source();
-    if !crate::syntax::parses_python_cells(src) {
+    if !xpd_python::parses_python_cells(src) {
         return None;
     }
     let has_facade = candidate_items
@@ -1231,7 +1115,7 @@ fn plan_fast_local_file_batch(
     let before = BeforeSyntax {
         parses: true,
         repeats: if has_facade {
-            crate::syntax::repeated_imports(tree)
+            repeated_imports(node)
         } else {
             0
         },
@@ -1253,10 +1137,9 @@ fn plan_fast_local_file_batch(
         return None;
     }
     let all_edits: Vec<ByteEdit> = combined.iter().map(|(_, e)| e.clone()).collect();
-    let next = apply_byte_edits(src, all_edits.clone());
-    if next != src && crate::syntax::parses_python_cells(&next) {
-        let parsed = crate::syntax::parse(&next);
-        if !has_facade || crate::syntax::repeated_imports(&parsed) <= before.repeats {
+    let next = apply_byte_edits(src, &all_edits);
+    if next != src && xpd_python::parses_python_cells(&next) {
+        if !has_facade || repeated_imports_in_source(&next) <= before.repeats {
             let primary_rule = combined
                 .iter()
                 .map(|(r, _)| r.as_str())
@@ -1268,14 +1151,14 @@ fn plan_fast_local_file_batch(
                 mutations: vec![UntangleMutation::ValidatedEdit {
                     path: abs.to_path_buf(),
                     edits: all_edits,
-                    parsed,
+                    source: next,
                 }],
             });
         }
     }
     let mut fallback_batched: BTreeMap<PathBuf, Vec<(String, ByteEdit)>> = BTreeMap::new();
     for (rule_id, edits, check_imports) in candidate_items {
-        if edits_accepted_with_before(src, before, edits.clone(), check_imports) {
+        if edits_accepted_with_before(src, before, &edits, check_imports) {
             push_non_overlapping(&mut fallback_batched, abs, &rule_id, edits);
         }
     }
@@ -1286,7 +1169,7 @@ fn plan_fast_local_file_batch(
 
 struct UntanglePlanCtx<'a> {
     root: &'a Path,
-    sources: &'a BTreeMap<PathBuf, Root>,
+    sources: &'a Sources,
     selected: &'a BTreeSet<PathBuf>,
     batched_edits: &'a BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
 }
@@ -1314,8 +1197,9 @@ fn plan_import_cycle_mutation(
         let Some(cand_tree) = ctx.sources.get(&cand_abs) else {
             continue;
         };
-        if let Some(edits) = fix_type_checking_import_cycle(cand_tree, cand_line)
-            && edits_accepted(cand_tree.source(), edits.clone())
+        if let Some(edits) =
+            fixes::fix_type_checking_import_cycle(cand_tree.root(), cand_line).map(byte_edits)
+            && edits_accepted(cand_tree.source(), &edits)
         {
             exclusive_files.insert(cand_abs.clone());
             return Some(PlannedUntangle {
@@ -1334,7 +1218,7 @@ fn plan_single_use_wrapper_mutation(
     ctx: &UntanglePlanCtx<'_>,
     issue: &Issue,
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
 ) -> Option<PlannedUntangle> {
@@ -1354,8 +1238,13 @@ fn plan_single_use_wrapper_mutation(
     if mentioned_elsewhere {
         return None;
     }
-    let edits = fix_single_use_wrapper(tree, def_line, caller_line, wrapper_name)?;
-    if !edits_accepted(tree.source(), edits.clone()) {
+    let edits = byte_edits(fixes::fix_single_use_wrapper(
+        tree.root(),
+        def_line,
+        caller_line,
+        wrapper_name,
+    )?);
+    if !edits_accepted(tree.source(), &edits) {
         return None;
     }
     exclusive_files.insert(abs.to_path_buf());
@@ -1370,9 +1259,9 @@ fn plan_single_use_wrapper_mutation(
 
 fn plan_single_use_mutation(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
     batched_edits: &BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
@@ -1389,7 +1278,7 @@ fn plan_single_use_mutation(
     let all_valid = mutations.iter().all(|m| match m {
         UntangleMutation::Edit { path, edits } => sources
             .get(path)
-            .is_some_and(|before| edits_accepted(before.source(), edits.clone())),
+            .is_some_and(|before| edits_accepted(before.source(), edits)),
         UntangleMutation::ValidatedEdit { .. } | UntangleMutation::DeleteFile { .. } => true,
     });
     if !all_valid {
@@ -1458,261 +1347,8 @@ fn push_non_overlapping(
     }
 }
 
-fn line_range(src: &str, line: usize) -> Option<std::ops::Range<usize>> {
-    let target = line.checked_sub(1)?;
-    let mut start = 0usize;
-    for (idx, part) in src.split_inclusive('\n').enumerate() {
-        if idx == target {
-            return Some(start..start + part.len());
-        }
-        start += part.len();
-    }
-    None
-}
-
-fn collect_default_arg_calls<'t>(
-    node: &Node<'t>,
-    span: &Range<usize>,
-    kw_name: &str,
-    out: &mut Vec<Node<'t>>,
-) {
-    if out.len() >= 2 {
-        return;
-    }
-    let range = node.range();
-    if range.end <= span.start || range.start >= span.end {
-        return;
-    }
-    if node.kind() == "call"
-        && node.field("arguments").is_some_and(|arguments| {
-            arguments.children().any(|arg| {
-                arg.kind() == "keyword_argument"
-                    && arg.range().start >= span.start
-                    && arg.range().start < span.end
-                    && arg.field("name").is_some_and(|n| n.text() == kw_name)
-            })
-        })
-    {
-        out.push(node.clone());
-        if out.len() >= 2 {
-            return;
-        }
-    }
-    for child in node.children() {
-        collect_default_arg_calls(&child, span, kw_name, out);
-        if out.len() >= 2 {
-            return;
-        }
-    }
-}
-
-/// The edit that strips `kw_name` from the one call on `line` that passes it.
-///
-/// The finding names only a line and a keyword. When two calls on that line pass the
-/// keyword, as in `np.sum(np.stack(xs, axis=0), axis=0)`, the default may belong to either
-/// one, so this returns `None` and the finding keeps its plan instead of losing the wrong
-/// keyword.
-fn fix_default_argument(tree: &Root, line: usize, kw_name: &str) -> Option<Vec<ByteEdit>> {
-    let span = line_range(tree.source(), line)?;
-    fix_default_argument_span(tree, &span, kw_name)
-}
-
-fn fix_default_argument_span(
-    tree: &Root,
-    span: &Range<usize>,
-    kw_name: &str,
-) -> Option<Vec<ByteEdit>> {
-    let src = tree.source();
-    let mut candidates = Vec::new();
-    collect_default_arg_calls(&tree.root(), span, kw_name, &mut candidates);
-    if candidates.len() != 1 {
-        return None;
-    }
-    let node = candidates.pop()?;
-    let leaf = crate::python_ast::called_method_name(&node).or_else(|| {
-        node.field("function")
-            .map(|f| f.text().rsplit('.').next().unwrap_or("").to_owned())
-    });
-    if leaf
-        .as_deref()
-        .is_some_and(|name| crate::untangle::is_explicit_default_kwarg(name, kw_name))
-    {
-        return None;
-    }
-    let reps = remove_kwargs(&node, src, &[kw_name])?;
-    Some(
-        reps.into_iter()
-            .map(|r| ByteEdit {
-                start: r.range.start,
-                end: r.range.end,
-                replacement: r.text,
-            })
-            .collect(),
-    )
-}
-
-pub(crate) fn fix_unreferenced_def(tree: &Root, line: usize) -> Option<Vec<ByteEdit>> {
-    let src = tree.source();
-    let span = line_range(src, line)?;
-    for child in tree.root().children() {
-        let is_def = matches!(
-            child.kind().as_ref(),
-            "function_definition"
-                | "class_definition"
-                | "decorated_definition"
-                | "expression_statement"
-        );
-        if !is_def {
-            continue;
-        }
-        if child.range().start <= span.start && child.range().end >= span.start
-            || child.range().start >= span.start && child.range().start < span.end
-        {
-            let mut end = child.range().end;
-            while src.as_bytes().get(end) == Some(&b'\n') {
-                end += 1;
-            }
-            return Some(vec![ByteEdit {
-                start: child.range().start,
-                end,
-                replacement: String::new(),
-            }]);
-        }
-    }
-    None
-}
-
-fn fix_type_checking_import_cycle(tree: &Root, line: Option<usize>) -> Option<Vec<ByteEdit>> {
-    let src = tree.source();
-    let span = line.and_then(|l| line_range(src, l));
-    let import_stmt = tree.root().children().find(|n| {
-        if !matches!(
-            n.kind().as_ref(),
-            "import_statement" | "import_from_statement"
-        ) {
-            return false;
-        }
-        if let Some(ref s) = span
-            && !(n.range().start >= s.start && n.range().start < s.end)
-        {
-            return false;
-        }
-        let imported = imported_identifiers(n);
-        !imported.is_empty() && all_uses_in_annotations(tree, n, &imported)
-    })?;
-    let mut edits = Vec::new();
-    let future_pos = future_import_offset(tree, src);
-    let mut prefix_insert = String::new();
-    let has_future_annotations = tree.root().children().any(|n| {
-        n.kind() == "future_import_statement"
-            && n.field_children("name")
-                .any(|item| item.text() == "annotations")
-    });
-    if !has_future_annotations {
-        prefix_insert.push_str("from __future__ import annotations\n");
-    }
-    let has_type_checking_import = tree.root().children().any(|n| {
-        n.kind() == "import_from_statement"
-            && n.field_children("name").any(|item| {
-                item.field("alias").unwrap_or_else(|| item.clone()).text() == "TYPE_CHECKING"
-            })
-    });
-    if !has_type_checking_import {
-        prefix_insert.push_str("from typing import TYPE_CHECKING\n");
-    }
-    if !prefix_insert.is_empty() {
-        edits.push(ByteEdit {
-            start: future_pos,
-            end: future_pos,
-            replacement: prefix_insert,
-        });
-    }
-    let text = &src[import_stmt.range()];
-    let indented = text
-        .lines()
-        .map(|l| {
-            if l.is_empty() {
-                String::new()
-            } else {
-                format!("    {l}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    edits.push(ByteEdit {
-        start: import_stmt.range().start,
-        end: import_stmt.range().end,
-        replacement: format!("if TYPE_CHECKING:\n{indented}"),
-    });
-    Some(edits)
-}
-
-fn future_import_offset(tree: &Root, src: &str) -> usize {
-    let mut offset = if src.starts_with('\u{feff}') { 3 } else { 0 };
-    let mut saw_non_comment = false;
-    for child in tree.root().children() {
-        match child.kind().as_ref() {
-            "comment" => {
-                if !saw_non_comment {
-                    let end = child.range().end;
-                    offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
-                }
-            }
-            "expression_statement"
-                if !saw_non_comment
-                    && child.named_children().next().is_some_and(|n| {
-                        matches!(n.kind().as_ref(), "string" | "concatenated_string")
-                    }) =>
-            {
-                saw_non_comment = true;
-                let end = child.range().end;
-                offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
-            }
-            "future_import_statement" => {
-                saw_non_comment = true;
-                let end = child.range().end;
-                offset = src[end..].find('\n').map_or(src.len(), |d| end + d + 1);
-            }
-            _ => break,
-        }
-    }
-    offset
-}
-
-fn imported_identifiers(stmt: &Node<'_>) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for child in stmt.field_children("name") {
-        if child.kind() == "aliased_import" {
-            if let Some(alias) = child.field("alias") {
-                out.insert(alias.text().into_owned());
-            }
-        } else if child.kind() == "dotted_name" || child.kind() == "identifier" {
-            let txt = child.text();
-            if let Some(leaf) = txt.rsplit('.').next() {
-                out.insert(leaf.to_owned());
-            }
-        }
-    }
-    out
-}
-
-fn all_uses_in_annotations(tree: &Root, import_stmt: &Node<'_>, names: &BTreeSet<String>) -> bool {
-    let skip = import_stmt.range();
-    let mut saw_use = false;
-    for ident in tree.root().dfs() {
-        if ident.kind() != "identifier"
-            || skip.contains(&ident.range().start)
-            || !names.contains(ident.text().as_ref())
-        {
-            continue;
-        }
-        let in_type = ident.ancestors().any(|a| a.kind() == "type");
-        if !in_type {
-            return false;
-        }
-        saw_use = true;
-    }
-    saw_use
+pub(crate) fn fix_unreferenced_def(src: &str, line: usize) -> Option<Vec<ByteEdit>> {
+    fixes::fix_unreferenced_def(SyntaxView::parse(src).root(src), line).map(byte_edits)
 }
 
 fn module_dotted_path(root: &Path, path: &Path) -> Option<String> {
@@ -1727,364 +1363,45 @@ fn module_dotted_path(root: &Path, path: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("."))
 }
 
-fn import_targets_module(
-    root: &Path,
-    caller_path: &Path,
-    module_text: &str,
-    helper_dotted: &str,
-) -> bool {
-    resolve_import_from_dotted(root, caller_path, module_text).as_deref() == Some(helper_dotted)
-}
-
-fn inline_single_use_module_edits(
-    caller_tree: &Root,
-    helper_tree: &Root,
-    import_stmt: &Node<'_>,
-) -> Option<Vec<ByteEdit>> {
-    if caller_tree
-        .root()
-        .dfs()
-        .any(|n| n.kind() == "wildcard_import")
-        || helper_tree
-            .root()
-            .dfs()
-            .any(|n| n.kind() == "wildcard_import")
-    {
-        return None;
-    }
-    let helper_defs = top_level_defined_names(helper_tree);
-    let caller_defs = top_level_defined_names(caller_tree);
-    if helper_defs.is_empty() || !helper_defs.is_disjoint(&caller_defs) {
-        return None;
-    }
-    let mut end = import_stmt.range().end;
-    if caller_tree.source().as_bytes().get(end) == Some(&b'\n') {
-        end += 1;
-    }
-    let inline_text = format!("\n{}\n", helper_tree.source().trim());
-    let caller_end = caller_tree.source().len();
-    Some(vec![
-        ByteEdit {
-            start: import_stmt.range().start,
-            end,
-            replacement: String::new(),
-        },
-        ByteEdit {
-            start: caller_end,
-            end: caller_end,
-            replacement: inline_text,
-        },
-    ])
-}
-
 fn fix_single_use_module(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     helper_path: &Path,
-    helper_tree: &Root,
+    helper_tree: &ParsedPythonFile,
     touched: &BTreeSet<PathBuf>,
 ) -> Option<Vec<UntangleMutation>> {
     let helper_dotted = module_dotted_path(root, helper_path)?;
-    let mut importers: Vec<(&Path, &Root, Node<'_>)> = Vec::new();
-    for (path, tree) in sources {
-        if path == helper_path || touched.contains(path) {
-            continue;
+    let mut index = SingleUseModuleIndex::default();
+    let mut helper_idx = None;
+    for (idx, (path, tree)) in sources.iter().enumerate() {
+        if path == helper_path {
+            helper_idx = Some(idx);
         }
-        for child in tree.root().children() {
-            if child.kind() == "import_from_statement"
-                && child.field("module_name").is_some_and(|m| {
-                    import_targets_module(root, path, m.text().as_ref(), &helper_dotted)
-                })
-            {
-                importers.push((path.as_path(), tree, child));
-            }
+        let src = tree.source();
+        if src.contains("import") {
+            index.add(root, path, idx, tree.root());
         }
     }
-    if importers.len() != 1 {
+    let caller = index.sole_importer(&helper_dotted, helper_idx?)?;
+    let (caller_path, caller_tree) = sources.iter().nth(caller)?;
+    if touched.contains(caller_path) {
         return None;
     }
-    let (caller_path, caller_tree, import_stmt) = importers.pop()?;
-    let edits = inline_single_use_module_edits(caller_tree, helper_tree, &import_stmt)?;
+    let edits = index.edits(
+        root,
+        &helper_dotted,
+        helper_tree.source(),
+        caller,
+        caller_path,
+        caller_tree.source(),
+    )?;
     Some(vec![
         UntangleMutation::Edit {
-            path: caller_path.to_path_buf(),
+            path: caller_path.clone(),
             edits,
         },
         UntangleMutation::DeleteFile {
             path: helper_path.to_path_buf(),
         },
     ])
-}
-
-fn top_level_defined_names(tree: &Root) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for child in tree.root().children() {
-        let target = if child.kind() == "decorated_definition" {
-            child.named_children().find(|n| {
-                matches!(
-                    n.kind().as_ref(),
-                    "function_definition" | "class_definition"
-                )
-            })
-        } else {
-            Some(child)
-        };
-        if let Some(node) = target {
-            if let Some(name) = node.field("name") {
-                out.insert(name.text().into_owned());
-            } else if node.kind() == "expression_statement"
-                && let Some(assign) = node
-                    .named_children()
-                    .next()
-                    .filter(|n| n.kind() == "assignment")
-                && let Some(left) = assign.field("left").filter(|l| l.kind() == "identifier")
-            {
-                out.insert(left.text().into_owned());
-            }
-        }
-    }
-    out
-}
-
-/// One argument of the wrapped call: a wrapper parameter or a plain literal.
-enum WrapperArgSlot {
-    ParamPositional(String),
-    ParamKeyword { kw: String, param: String },
-    LiteralText(String),
-}
-
-/// A single-use wrapper whose sole call can be redirected to its target without changing
-/// evaluation order or name resolution.
-struct ProvenWrapper {
-    params: Vec<String>,
-    callee: String,
-    slots: Vec<WrapperArgSlot>,
-    returns_value: bool,
-}
-
-fn is_plain_python_literal(node: &Node<'_>) -> bool {
-    match node.kind().as_ref() {
-        "integer" | "float" | "true" | "false" | "none" => true,
-        "string" => crate::syntax::python_string_literal(node).is_some(),
-        "unary_operator" => node
-            .field("argument")
-            .is_some_and(|inner| matches!(inner.kind().as_ref(), "integer" | "float")),
-        _ => false,
-    }
-}
-
-/// Parses `def wrapper(a, b): return target(b=b, a=a, flag=True)` into a [`ProvenWrapper`].
-///
-/// The target must be a plain name bound once in the module at top level, so no local, class or
-/// comprehension scope can shadow it at the caller and no call can rebind it. Every parameter is
-/// passed once and the remaining arguments are literals.
-fn parse_proven_wrapper<'a>(
-    tree: &'a Root,
-    def_line: usize,
-    wrapper_name: &str,
-) -> Option<(Node<'a>, ProvenWrapper)> {
-    let target_row = def_line.checked_sub(1)?;
-    let func = tree.root().children().find(|child| {
-        child.kind() == "function_definition"
-            && child.start_pos().line() == target_row
-            && child
-                .field("name")
-                .is_some_and(|n| n.text() == wrapper_name)
-    })?;
-    if func.children().any(|c| c.kind() == "async")
-        || func
-            .dfs()
-            .any(|n| matches!(n.kind().as_ref(), "yield" | "await"))
-    {
-        return None;
-    }
-    let params = wrapper_parameters(&func)?;
-    let body = func.field("body")?;
-    let mut executable = body
-        .named_children()
-        .filter(|stmt| stmt.kind() != "comment")
-        .skip_while(crate::python_ast::is_docstring);
-    let only = executable.next()?;
-    if executable.next().is_some() {
-        return None;
-    }
-    let returns_value = match only.kind().as_ref() {
-        "return_statement" => true,
-        "expression_statement" => false,
-        _ => return None,
-    };
-    let call = only
-        .named_children()
-        .next()
-        .filter(|n| n.kind() == "call")?;
-    let callee = call
-        .field("function")
-        .filter(|f| f.kind() == "identifier")?
-        .text()
-        .into_owned();
-    if callee == wrapper_name || params.contains(&callee) || !stable_target(tree, &callee, None) {
-        return None;
-    }
-    let arg_list = call
-        .field("arguments")
-        .filter(|a| a.kind() == "argument_list")?;
-    let mut slots = Vec::new();
-    let mut passed: Vec<String> = Vec::new();
-    let names: BTreeSet<_> = params.iter().map(String::as_str).collect();
-    for arg in arg_list.named_children() {
-        match arg.kind().as_ref() {
-            "comment" => {}
-            "identifier" if names.contains(arg.text().as_ref()) => {
-                let name = pass_once(arg.text().into_owned(), &mut passed)?;
-                slots.push(WrapperArgSlot::ParamPositional(name));
-            }
-            "keyword_argument" => {
-                let kw = arg.field("name")?.text().into_owned();
-                let val = arg.field("value")?;
-                if val.kind() == "identifier" && names.contains(val.text().as_ref()) {
-                    let param = pass_once(val.text().into_owned(), &mut passed)?;
-                    slots.push(WrapperArgSlot::ParamKeyword { kw, param });
-                } else if is_plain_python_literal(&val) {
-                    slots.push(WrapperArgSlot::LiteralText(arg.text().into_owned()));
-                } else {
-                    return None;
-                }
-            }
-            _ if is_plain_python_literal(&arg) => {
-                slots.push(WrapperArgSlot::LiteralText(arg.text().into_owned()));
-            }
-            _ => return None,
-        }
-    }
-    if passed.len() != params.len() {
-        return None;
-    }
-    Some((
-        func,
-        ProvenWrapper {
-            params,
-            callee,
-            slots,
-            returns_value,
-        },
-    ))
-}
-
-fn wrapper_parameters(func: &Node<'_>) -> Option<Vec<String>> {
-    let mut params = Vec::new();
-    for param in func.field("parameters")?.named_children() {
-        if param.kind() == "comment" {
-            continue;
-        }
-        let ident = match param.kind().as_ref() {
-            "identifier" => param,
-            "typed_parameter" => param
-                .named_children()
-                .next()
-                .filter(|first| first.kind() == "identifier")?,
-            _ => return None,
-        };
-        params.push(ident.text().into_owned());
-    }
-    if params.is_empty() {
-        return None;
-    }
-    Some(params)
-}
-
-/// Records that a wrapper parameter is forwarded, refusing a parameter forwarded twice.
-fn pass_once(name: String, passed: &mut Vec<String>) -> Option<String> {
-    if passed.contains(&name) {
-        return None;
-    }
-    passed.push(name.clone());
-    Some(name)
-}
-
-/// Redirects the sole call of a proven wrapper to its target, keeping the wrapper definition.
-///
-/// Caller arguments must be names or literals: evaluating them cannot run code, so looking the
-/// target up before them, as the redirected call does, is unobservable.
-fn fix_single_use_wrapper(
-    tree: &Root,
-    def_line: usize,
-    caller_line: usize,
-    wrapper_name: &str,
-) -> Option<Vec<ByteEdit>> {
-    if reflective(tree)
-        || tree.root().dfs().any(|node| {
-            node.kind() == "string"
-                && crate::syntax::python_string_literal(&node)
-                    .is_some_and(|val| val.rsplit(['.', ':']).next() == Some(wrapper_name))
-        })
-    {
-        return None;
-    }
-    let (func, wrapper) = parse_proven_wrapper(tree, def_line, wrapper_name)?;
-    let def_name_range = func.field("name")?.range();
-    let mut uses = identifiers(tree, wrapper_name)
-        .filter(|node| !label(node) && node.range() != def_name_range);
-    let sole_use = uses.next()?;
-    if uses.next().is_some() || binds(&sole_use) {
-        return None;
-    }
-    let call = sole_use.parent().filter(|parent| {
-        parent.kind() == "call"
-            && parent
-                .field("function")
-                .is_some_and(|callee| callee.range() == sole_use.range())
-    })?;
-    if call.start_pos().line() + 1 != caller_line
-        || !wrapper.returns_value
-            && call
-                .parent()
-                .is_none_or(|parent| parent.kind() != "expression_statement")
-    {
-        return None;
-    }
-    let call_args = call
-        .field("arguments")
-        .filter(|a| a.kind() == "argument_list")?;
-    let mut bound: BTreeMap<&str, String> = BTreeMap::new();
-    let mut positional = wrapper.params.iter();
-    let names: BTreeSet<_> = wrapper.params.iter().map(String::as_str).collect();
-    let mut seen_kw = false;
-    for arg in call_args.named_children() {
-        if arg.kind() == "comment" {
-            continue;
-        }
-        let (param, value) = if arg.kind() == "keyword_argument" {
-            seen_kw = true;
-            let kw = arg.field("name")?.text();
-            let param = names.get(kw.as_ref())?;
-            (*param, arg.field("value")?)
-        } else if seen_kw {
-            return None;
-        } else {
-            (positional.next()?.as_str(), arg)
-        };
-        if value.kind() != "identifier" && !is_plain_python_literal(&value) {
-            return None;
-        }
-        if bound.insert(param, value.text().into_owned()).is_some() {
-            return None;
-        }
-    }
-    if bound.len() != wrapper.params.len() {
-        return None;
-    }
-    let rendered: Vec<String> = wrapper
-        .slots
-        .iter()
-        .map(|slot| match slot {
-            WrapperArgSlot::ParamPositional(param) => bound[param.as_str()].clone(),
-            WrapperArgSlot::ParamKeyword { kw, param } => format!("{kw}={}", bound[param.as_str()]),
-            WrapperArgSlot::LiteralText(lit) => lit.clone(),
-        })
-        .collect();
-    Some(vec![ByteEdit {
-        start: call.range().start,
-        end: call.range().end,
-        replacement: format!("{}({})", wrapper.callee, rendered.join(", ")),
-    }])
 }

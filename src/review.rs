@@ -474,6 +474,35 @@ fn recv_ordered_linted(
 }
 
 fn write_accepted(path: &Path, disk: &Path, source: &str, accepted: &Batch<'_>) -> Result<String> {
+    if crate::source::is_notebook(path) {
+        let raw = fs::read_to_string(disk)?;
+        let mut book = xpd_project::notebook::NotebookFile::from_json(&raw)
+            .with_context(|| format!("cannot read {}", path.display()))?;
+        ensure!(
+            book.source_code() == source,
+            "{} changed during review; no reviewed edits were written to it",
+            path.display()
+        );
+        let edits: Vec<_> = accepted
+            .edits(source)
+            .into_iter()
+            .map(|edit| (range_of(&edit), text_of(&edit).to_owned()))
+            .collect();
+        let json = book.apply_edits(&edits).with_context(|| {
+            format!(
+                "{} accepted fixes cannot be written to notebook cells; no reviewed edits were written to it",
+                path.display()
+            )
+        })?;
+        let rewritten = book.source_code().to_owned();
+        ensure!(
+            accepted.is_checked() || scan::accepts_rewrite(path, source, &rewritten),
+            "{} accepted fixes combine into invalid syntax; no reviewed edits were written to it",
+            path.display()
+        );
+        fs::write(disk, &json).with_context(|| format!("cannot write {}", path.display()))?;
+        return Ok(rewritten);
+    }
     ensure!(
         fs::read_to_string(disk)? == source,
         "{} changed during review; no reviewed edits were written to it",
@@ -606,5 +635,92 @@ fn answer() -> Result<Answer> {
             "q" | "quit" => return Ok(Answer::Quit),
             _ => eprintln!("Enter y, n, a or q."),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+    use tempfile::TempDir;
+    use xpd_fix::{Consent, Draft, FileSource, edit::replace};
+
+    #[test]
+    fn write_accepted_updates_notebook_cells_without_losing_metadata() {
+        let dir = TempDir::new().unwrap();
+        let disk = dir.path().join("book.ipynb");
+        let raw = json!({
+            "nbformat": 4,
+            "nbformat_minor": 5,
+            "metadata": { "project": "demo" },
+            "cells": [
+                {
+                    "id": "intro",
+                    "cell_type": "markdown",
+                    "metadata": {},
+                    "source": ["# Title"]
+                },
+                {
+                    "id": "code1",
+                    "cell_type": "code",
+                    "metadata": { "tags": ["keep"] },
+                    "execution_count": 1,
+                    "outputs": [{ "output_type": "stream", "name": "stdout", "text": ["saved"] }],
+                    "source": ["count = int(a.size)"]
+                },
+                {
+                    "id": "code2",
+                    "cell_type": "code",
+                    "metadata": {},
+                    "execution_count": null,
+                    "outputs": [],
+                    "source": ["ok = bool(any(items))"]
+                }
+            ]
+        })
+        .to_string();
+        fs::write(&disk, &raw).unwrap();
+
+        let book = xpd_project::notebook::NotebookFile::from_json(&raw).unwrap();
+        let joined = book.source_code().to_owned();
+        let view = book.syntax_view();
+        let start = joined.find("int(a.size)").unwrap();
+        let fix = FileFix::new(
+            &book.file_source(&view),
+            Draft::new(
+                Applicability::Safe,
+                [replace(start..start + "int(a.size)".len(), "a.size")],
+            ),
+            Consent::None,
+        )
+        .unwrap();
+        let mut batch = Batch::default();
+        batch.push(&fix);
+
+        let rewritten = write_accepted(Path::new("book.ipynb"), &disk, &joined, &batch).unwrap();
+        assert_eq!(rewritten, "count = a.size\nok = bool(any(items))\n");
+
+        let after: Value = serde_json::from_slice(&fs::read(&disk).unwrap()).unwrap();
+        assert_eq!(after["metadata"], json!({ "project": "demo" }));
+        assert_eq!(after["cells"][0]["id"], "intro");
+        assert_eq!(after["cells"][1]["outputs"][0]["text"], json!(["saved"]));
+        assert_eq!(after["cells"][1]["source"], json!(["count = a.size"]));
+        assert_eq!(
+            after["cells"][2]["source"],
+            json!(["ok = bool(any(items))"])
+        );
+
+        let stale = write_accepted(Path::new("book.ipynb"), &disk, &joined, &batch);
+        assert!(stale.is_err());
+
+        let cross = FileFix::new(
+            &FileSource::text(&rewritten),
+            Draft::new(Applicability::Safe, [replace(13..17, "x")]),
+            Consent::None,
+        )
+        .unwrap();
+        let mut bad_batch = Batch::default();
+        bad_batch.push(&cross);
+        assert!(write_accepted(Path::new("book.ipynb"), &disk, &rewritten, &bad_batch).is_err());
     }
 }

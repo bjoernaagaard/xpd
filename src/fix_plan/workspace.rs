@@ -6,17 +6,18 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::codemod::files::{
-    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, collect_python_files,
-    write_python_files,
-};
-use crate::codemod::python_workspace::{Sources, WorkspaceIndex, plan_with_index, project_root};
 use crate::codemod::untangle_fixes::{PlannedUntangle, UntangleMutation, plan_untangle_mutations};
 use crate::fix_safety::Applicability;
 use crate::scan::consent::workspace_consent;
 use crate::source::File;
-use crate::syntax;
 use crate::workspace::Workspace;
+use xpd_project::codemod::files::{
+    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, collect_python_files,
+    write_python_files,
+};
+use xpd_project::codemod::python_workspace::{
+    ParsedPythonFile, Sources, WorkspaceIndex, plan_with_index, project_root,
+};
 
 pub(crate) fn apply(
     workspace: &Workspace,
@@ -41,7 +42,7 @@ pub(crate) fn apply(
         use rayon::prelude::*;
         original
             .par_iter()
-            .map(|(p, s)| (p.clone(), syntax::parse(s)))
+            .map(|(p, s)| (p.clone(), ParsedPythonFile::parse(s)))
             .collect()
     };
     let selected_abs: BTreeSet<PathBuf> = selected
@@ -97,7 +98,7 @@ pub(crate) fn verify_in_memory(
         use rayon::prelude::*;
         original
             .par_iter()
-            .map(|(p, s)| (p.clone(), syntax::parse(s)))
+            .map(|(p, s)| (p.clone(), ParsedPythonFile::parse(s)))
             .collect()
     };
     let selected_abs: BTreeSet<PathBuf> = selected
@@ -254,19 +255,8 @@ fn run_python_workspace_passes(
                     .iter()
                     .filter(|f| f.id().package() == "python")
                     .find_map(|f| {
-                        let matched = tree.root().dfs().find(|n| {
-                            n.range() == f.range
-                                && matches!(
-                                    n.kind().as_ref(),
-                                    "aliased_import"
-                                        | "assignment"
-                                        | "type_alias_statement"
-                                        | "function_definition"
-                                        | "class_definition"
-                                        | "import_from_statement"
-                                )
-                        })?;
-                        plan_with_index(sources, Some(&index), disk, tree, f.id().name(), &matched)
+                        let matched = tree.finding(&f.range)?;
+                        plan_with_index(sources, Some(&index), disk, f.id().name(), matched)
                             .filter(|edits| {
                                 let mutations =
                                     edits.iter().map(|(path, edits)| (path, Some(edits)));
@@ -280,7 +270,7 @@ fn run_python_workspace_passes(
                 let mut touched = Vec::with_capacity(edits.len());
                 for (file, changes) in edits {
                     let before = sources.get_mut(&file).context("missing workspace source")?;
-                    *before = syntax::parse(&apply_byte_edits(before.source(), changes));
+                    *before = ParsedPythonFile::parse(apply_byte_edits(before.source(), &changes));
                     touched.push(file);
                 }
                 for file in touched {
@@ -400,7 +390,7 @@ fn apply_untangle_workspace(
             if !is_allowed(sources, &item) {
                 continue;
             }
-            let mut staged_edits: Vec<(PathBuf, syntax::Root)> = Vec::new();
+            let mut staged_edits: Vec<(PathBuf, ParsedPythonFile)> = Vec::new();
             let mut staged_deletes: Vec<PathBuf> = Vec::new();
             let mut all_valid = true;
             for mutation in item.mutations {
@@ -410,21 +400,21 @@ fn apply_untangle_workspace(
                             all_valid = false;
                             break;
                         };
-                        let next = apply_byte_edits(before.source(), edits);
+                        let next = apply_byte_edits(before.source(), &edits);
                         if next == before.source()
                             || !crate::scan::accepts_rewrite(&path, before.source(), &next)
                         {
                             all_valid = false;
                             break;
                         }
-                        staged_edits.push((path, syntax::parse(&next)));
+                        staged_edits.push((path, ParsedPythonFile::parse(next)));
                     }
-                    UntangleMutation::ValidatedEdit { path, parsed, .. } => {
+                    UntangleMutation::ValidatedEdit { path, source, .. } => {
                         if !sources.contains_key(&path) {
                             all_valid = false;
                             break;
                         }
-                        staged_edits.push((path, parsed));
+                        staged_edits.push((path, ParsedPythonFile::parse(source)));
                     }
                     UntangleMutation::DeleteFile { path } => {
                         if !sources.contains_key(&path) {

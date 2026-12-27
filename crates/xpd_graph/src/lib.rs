@@ -9,7 +9,7 @@ pub mod zones;
 pub use facts::*;
 pub use findings::*;
 pub use graph::*;
-pub use python::{PythonBackend, module_graph_facts_from_db};
+pub use python::{PythonBackend, from_python_facts, module_graph_facts_from_db};
 pub use zones::*;
 
 #[cfg(test)]

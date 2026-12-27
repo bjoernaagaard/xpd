@@ -12,12 +12,12 @@ use serde_json::{Value, json};
 use super::move_module::importers_of;
 use crate::service::Session;
 use crate::source::File;
-use crate::syntax::{self, Node, Root};
 use crate::workspace::Workspace;
 
 use xpd_fix::plan::{FixPlan, FixPlanKind, PlanSite, replace_target};
 use xpd_fix::scope::enclosing_definition;
-use xpd_python::SyntaxView;
+use xpd_project::codemod::symbol_rename::{RenameSite, collect_rename_symbol_evidence};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
 pub(crate) use crate::fix_spec::FixPlanSpec;
 use crate::fix_spec::ReplaceTarget;
@@ -52,7 +52,26 @@ pub(crate) fn collect_plans_with_workspace(
     plans.extend(collect_workspace_plans(
         &workspace, paths, &files, &sources,
     )?);
-    crate::codemod::symbol_rename::enrich_rename_symbol_plans(&workspace.root, paths, &mut plans);
+    let renames: Vec<_> = plans
+        .iter_mut()
+        .filter(|plan| plan.kind == "rename-symbol")
+        .collect();
+    let sites: Vec<_> = renames
+        .iter()
+        .map(|plan| RenameSite {
+            file: &plan.file,
+            range: &plan.range,
+        })
+        .collect();
+    let evidence = collect_rename_symbol_evidence(&workspace.root, paths, &sites);
+    for (plan, extra) in renames.into_iter().zip(evidence) {
+        if let Some(extra) = extra
+            && let Some(fields) = plan.evidence.as_object_mut()
+            && let Value::Object(details) = serde_json::to_value(extra)?
+        {
+            fields.extend(details);
+        }
+    }
     plans.sort_by(|a, b| (&a.file, a.range.start, &a.rule).cmp(&(&b.file, b.range.start, &b.rule)));
     let total_plans = plans.len();
     let bundle = PlanBundle {
@@ -132,7 +151,7 @@ pub(crate) fn build_workspace_plan_items(
         let Some(&src) = source_by_file.get(issue.file.as_path()) else {
             continue;
         };
-        let tree = syntax::parse(src);
+        let view = LazyCell::new(|| SyntaxView::parse(src));
         let file_hash = sha256_hex(src.as_bytes());
         let line = issue.position.map_or(1, |p| p.line);
         let column = issue.position.map_or(1, |p| p.column);
@@ -142,14 +161,12 @@ pub(crate) fn build_workspace_plan_items(
             crate::fix_spec::FixPlanKind::ReplaceNode
                 if issue.id.name() == "private-import-reexport" =>
             {
-                out.extend(workspace_reexport_plan(
-                    issue, &tree, file_hash, line, column,
-                ));
+                out.extend(workspace_reexport_plan(issue, src, file_hash, line, column));
                 continue;
             }
             _ => {
                 out.extend(workspace_spec(workspace, kind, &issue).and_then(|spec| {
-                    workspace_statement_plan(&spec, issue, &tree, file_hash, line, column)
+                    workspace_statement_plan(&spec, issue, view.root(src), file_hash, line, column)
                 }));
                 continue;
             }
@@ -166,7 +183,7 @@ pub(crate) fn build_workspace_plan_items(
             crate::fix_spec::FixPlanKind::DeleteOrphanedModule => json!({
                 "file": issue.file.display().to_string(),
                 "loc": src.lines().count(),
-                "top_level_definitions": top_level_definitions(&tree),
+                "top_level_definitions": top_level_definitions(view.root(src)),
             }),
             crate::fix_spec::FixPlanKind::DeleteUnreferencedDef => json!({
                 "file": issue.file.display().to_string(),
@@ -209,25 +226,25 @@ fn line_byte_range(src: &str, line: usize) -> Range<usize> {
 /// A `replace-node` import-path plan for a proven `untangle/private-import-reexport` finding.
 fn workspace_reexport_plan(
     issue: crate::report::Issue,
-    tree: &Root,
+    src: &str,
     file_sha256: String,
     line: usize,
     column: usize,
 ) -> Option<PlanItem> {
-    let node = statement_at_line(tree, line).filter(|n| n.kind() == "import_from_statement")?;
-    let choices = vec![crate::untangle::reexport::reexport_rewrite(
-        &node,
+    let (range, replacement) = xpd_rules::workspace::reexport::reexport_rewrite(
+        SyntaxView::parse(src).root(src),
+        line,
         issue.symbol.as_deref()?,
-    )?];
+    )?;
+    let choices = vec![replacement];
     let rule = issue.id.to_string();
-    let range = node.range();
     let candidates: Vec<Value> = choices
         .iter()
         .map(|choice| json!({ "replacement": choice }))
         .collect();
     let evidence = json!({
-        "current_source": node.text().into_owned(),
-        "node_kind": node.kind().as_ref(),
+        "current_source": &src[range.clone()],
+        "node_kind": "import_from_statement",
         "public_reexports": choices,
     });
     Some(PlanItem {
@@ -309,14 +326,12 @@ fn workspace_spec(
 fn workspace_statement_plan(
     spec: &FixPlanSpec,
     issue: crate::report::Issue,
-    tree: &Root,
+    tree: PyNode<'_>,
     file_sha256: String,
     line: usize,
     column: usize,
 ) -> Option<PlanItem> {
-    let view = SyntaxView::parse(tree.source());
-    let statement = statement_at_line(tree, line)?;
-    let mut node = syntax::same_node(view.root(tree.source()), &statement)?;
+    let mut node = statement_at_line(tree, line)?;
     if let FixPlanSpec::ReplaceNode { target, .. } = spec {
         node = replace_target(node, *target).unwrap_or(node);
     }
@@ -336,17 +351,16 @@ fn workspace_statement_plan(
 }
 
 /// The definition or statement that starts on the 1-based `line`, outermost first.
-fn statement_at_line(tree: &Root, line: usize) -> Option<Node<'_>> {
-    let row = line.checked_sub(1)?;
-    tree.root().dfs().find(|node| {
-        node.start_pos().line() == row
+fn statement_at_line(tree: PyNode<'_>, line: usize) -> Option<PyNode<'_>> {
+    tree.dfs().find(|node| {
+        node.line() == line
             && node.parent().is_some_and(|parent| {
                 matches!(
-                    parent.kind().as_ref(),
-                    "module" | "block" | "decorated_definition"
+                    parent.kind(),
+                    SynKind::Module | SynKind::Block | SynKind::DecoratedDefinition
                 )
             })
-            && node.kind() != "comment"
+            && node.kind() != SynKind::Comment
     })
 }
 
@@ -471,7 +485,6 @@ pub(crate) fn extract_file_plans_from_linted(
     workspace_root: &Path,
     file: File<'_>,
     source: &str,
-    tree: &Root,
     linted: &crate::scan::Linted,
 ) -> Vec<PlanItem> {
     let language = crate::source::language_of(file.path);
@@ -499,12 +512,14 @@ pub(crate) fn extract_file_plans_from_linted(
             }
         }
         let plan = match spec {
-            FixPlanSpec::RenameModule => Some(rename_module_plan(workspace_root, file, tree)),
+            FixPlanSpec::RenameModule => {
+                Some(rename_module_plan(workspace_root, file, node.root()))
+            }
             FixPlanSpec::DeleteOrphanedModule => Some(FixPlan::deletion(
                 spec.kind(),
                 json!({
                     "file": file.path.display().to_string(),
-                    "top_level_definitions": top_level_definitions(tree),
+                    "top_level_definitions": top_level_definitions(node.root()),
                 }),
             )),
             _ => spec.ask(node),
@@ -539,18 +554,12 @@ pub(crate) fn extract_file_plans_with_calls(
     if language != ast_grep_language::SupportLang::Python {
         return (Vec::new(), crate::package_check::Calls::default());
     }
-    let tree = syntax::parse(source);
-    let linted = cache.report_parsed(file, source, &tree, settings, crate::scan::ReportMode::Full);
-    let out = extract_file_plans_from_linted(workspace_root, file, source, &tree, &linted);
+    let linted = cache.report(file, source, settings);
+    let out = extract_file_plans_from_linted(workspace_root, file, source, &linted);
     (out, linted.calls)
 }
 
-/// Finds the innermost AST node in `tree` matching exact byte range `range`.
-pub(crate) fn node_at_range<'t>(tree: &'t Root, range: &Range<usize>) -> Option<Node<'t>> {
-    tree.root().dfs().filter(|n| n.range() == *range).last()
-}
-
-fn rename_module_plan(workspace_root: &Path, file: File<'_>, tree: &Root) -> FixPlan {
+fn rename_module_plan(workspace_root: &Path, file: File<'_>, tree: PyNode<'_>) -> FixPlan {
     let defs = top_level_definitions(tree);
     let importers = file
         .disk
@@ -579,30 +588,23 @@ fn rename_module_plan(workspace_root: &Path, file: File<'_>, tree: &Root) -> Fix
     }
 }
 
-fn top_level_definitions(tree: &Root) -> Vec<String> {
-    let mut defs = Vec::new();
-    for child in tree.root().children() {
-        let target = if child.kind() == "decorated_definition" {
-            child.named_children().find(|n| {
-                matches!(
-                    n.kind().as_ref(),
-                    "function_definition" | "class_definition"
-                )
-            })
-        } else {
-            Some(child)
-        };
-        if let Some(def) = target
-            && matches!(
-                def.kind().as_ref(),
-                "function_definition" | "class_definition"
-            )
-            && let Some(name) = def.field("name")
-        {
-            defs.push(name.text().into_owned());
-        }
-    }
-    defs
+fn top_level_definitions(tree: PyNode<'_>) -> Vec<String> {
+    tree.children()
+        .filter_map(|child| {
+            let target = if child.kind() == SynKind::DecoratedDefinition {
+                child.field(SynField::Definition)?
+            } else {
+                child
+            };
+            if !matches!(
+                target.kind(),
+                SynKind::FunctionDefinition | SynKind::ClassDefinition
+            ) {
+                return None;
+            }
+            Some(target.field(SynField::Name)?.text().to_owned())
+        })
+        .collect()
 }
 
 fn suggest_module_path(current: &Path, defs: &[String]) -> String {

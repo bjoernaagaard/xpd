@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use super::inline_helpers::{
     Connective, Form, Tree, form, form_key, form_reads_hole, parameter_names,
 };
-use crate::syntax::Node;
+use xpd_python::{PyNode, SynField, SynKind};
 
 /// The fewest guards a preferred helper needs before the rule matches it.
 const HELPER_GUARDS: usize = 2;
@@ -26,14 +26,14 @@ const CONVERSIONS: &[&str] = &["asarray", "array", "asanyarray", "ascontiguousar
 
 /// How a call passes the checked value: by position or by keyword.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum Argument {
+pub enum Argument {
     At(usize),
     Named(String),
 }
 
 /// A call target that may resolve to a project validator function.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum CalleeTarget {
+pub enum CalleeTarget {
     Bare(String),
     Imported {
         relative: usize,
@@ -44,14 +44,14 @@ pub(crate) enum CalleeTarget {
 
 /// A `from <module> import *` directive in scope for a validator.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct StarImport {
+pub struct StarImport {
     relative: usize,
     module: String,
 }
 
 /// What one function checks about one parameter.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Checked {
+pub struct Checked {
     param: String,
     line: usize,
     guards: BTreeSet<String>,
@@ -60,7 +60,7 @@ pub(crate) struct Checked {
 
 /// The checks of one function or method.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Validator {
+pub struct Validator {
     /// The bare name of a module-level function, or `Class.method`.
     name: String,
     module_level: bool,
@@ -72,11 +72,11 @@ pub(crate) struct Validator {
 
 /// One function that repeats a preferred helper.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ValidatorCopy {
-    pub(crate) path: String,
-    pub(crate) line: usize,
-    pub(crate) helper: String,
-    pub(crate) message: String,
+pub struct ValidatorCopy {
+    pub path: String,
+    pub line: usize,
+    pub helper: String,
+    pub message: String,
 }
 
 enum ImportBinding {
@@ -124,34 +124,36 @@ fn join_dotted(prefix: &str, suffix: &str) -> String {
     }
 }
 
-fn parse_from_module(stmt: &Node<'_>) -> Option<(usize, String)> {
-    let module = stmt.field("module_name")?;
-    if module.kind() != "relative_import" {
-        return Some((0, module.text().into_owned()));
+fn parse_from_module(stmt: PyNode<'_>) -> Option<(usize, String)> {
+    let module = stmt.field(SynField::ModuleName)?;
+    if module.kind() != SynKind::RelativeImport {
+        return Some((0, module.text().to_owned()));
     }
     let dots = module.child(0).map_or(1, |prefix| prefix.text().len());
     let named = module
         .children()
-        .find(|child| child.kind() == "dotted_name")
-        .map_or_else(String::new, |node| node.text().into_owned());
+        .find(|child| child.kind() == SynKind::DottedName)
+        .map_or_else(String::new, |node| node.text().to_owned());
     Some((dots, named))
 }
 
 fn record_import_stmt(
-    stmt: &Node<'_>,
+    stmt: PyNode<'_>,
     imports: &mut BTreeMap<String, ImportBinding>,
     star_imports: &mut Vec<StarImport>,
 ) {
-    match &*stmt.kind() {
-        "import_statement" => {
-            for item in stmt.field_children("name") {
-                if item.kind() == "aliased_import" {
-                    if let (Some(orig), Some(alias)) = (item.field("name"), item.field("alias")) {
+    match stmt.kind() {
+        SynKind::ImportStatement => {
+            for item in stmt.field_children(SynField::Name) {
+                if item.kind() == SynKind::AliasedImport {
+                    if let (Some(orig), Some(alias)) =
+                        (item.field(SynField::Name), item.field(SynField::Alias))
+                    {
                         imports.insert(
-                            alias.text().into_owned(),
+                            alias.text().to_owned(),
                             ImportBinding::Module {
                                 relative: 0,
-                                module: orig.text().into_owned(),
+                                module: orig.text().to_owned(),
                             },
                         );
                     }
@@ -171,28 +173,28 @@ fn record_import_stmt(
                 }
             }
         }
-        "import_from_statement" => {
+        SynKind::ImportFromStatement => {
             let Some((relative, module)) = parse_from_module(stmt) else {
                 return;
             };
             if stmt
                 .children()
-                .any(|child| child.kind() == "wildcard_import")
+                .any(|child| child.kind() == SynKind::WildcardImport)
             {
                 star_imports.push(StarImport { relative, module });
                 return;
             }
-            for item in stmt.field_children("name") {
-                let (orig, bound) = if item.kind() == "aliased_import" {
-                    let Some(orig) = item.field("name") else {
+            for item in stmt.field_children(SynField::Name) {
+                let (orig, bound) = if item.kind() == SynKind::AliasedImport {
+                    let Some(orig) = item.field(SynField::Name) else {
                         continue;
                     };
-                    let Some(alias) = item.field("alias") else {
+                    let Some(alias) = item.field(SynField::Alias) else {
                         continue;
                     };
-                    (orig.text().into_owned(), alias.text().into_owned())
+                    (orig.text().to_owned(), alias.text().to_owned())
                 } else {
-                    let text = item.text().into_owned();
+                    let text = item.text().to_owned();
                     (text.clone(), text)
                 };
                 imports.insert(
@@ -209,52 +211,54 @@ fn record_import_stmt(
     }
 }
 
-fn collect_file_scope_block(block: &Node<'_>, scope: &mut FileScope) {
+fn collect_file_scope_block(block: PyNode<'_>, scope: &mut FileScope) {
     for child in block.named_children() {
         let unwrapped = definition(child);
-        match &*unwrapped.kind() {
-            "import_statement" | "import_from_statement" => {
-                record_import_stmt(&unwrapped, &mut scope.imports, &mut scope.star_imports);
+        match unwrapped.kind() {
+            SynKind::ImportStatement | SynKind::ImportFromStatement => {
+                record_import_stmt(unwrapped, &mut scope.imports, &mut scope.star_imports);
             }
-            "class_definition" => {
-                if let Some(name) = unwrapped.field("name") {
-                    scope.non_validator_globals.insert(name.text().into_owned());
+            SynKind::ClassDefinition => {
+                if let Some(name) = unwrapped.field(SynField::Name) {
+                    scope.non_validator_globals.insert(name.text().to_owned());
                 }
             }
-            "expression_statement" => {
+            SynKind::ExpressionStatement => {
                 for expr in unwrapped.named_children() {
-                    if expr.kind() == "assignment"
-                        && let Some(left) = expr.field("left")
-                        && left.kind() == "identifier"
+                    if expr.kind() == SynKind::Assignment
+                        && let Some(left) = expr.field(SynField::Left)
+                        && left.kind() == SynKind::Identifier
                     {
-                        scope.non_validator_globals.insert(left.text().into_owned());
+                        scope.non_validator_globals.insert(left.text().to_owned());
                     }
                 }
             }
-            "if_statement" => {
-                if let Some(consequence) = unwrapped.field("consequence") {
-                    collect_file_scope_block(&consequence, scope);
+            SynKind::IfStatement => {
+                if let Some(consequence) = unwrapped.field(SynField::Consequence) {
+                    collect_file_scope_block(consequence, scope);
                 }
                 for clause in unwrapped.named_children() {
-                    if matches!(&*clause.kind(), "elif_clause" | "else_clause")
-                        && let Some(body) =
-                            clause.field("consequence").or_else(|| clause.field("body"))
+                    if matches!(clause.kind(), SynKind::ElifClause | SynKind::ElseClause)
+                        && let Some(body) = clause
+                            .field(SynField::Consequence)
+                            .or_else(|| clause.field(SynField::Body))
                     {
-                        collect_file_scope_block(&body, scope);
+                        collect_file_scope_block(body, scope);
                     }
                 }
             }
-            "try_statement" | "with_statement" => {
-                if let Some(body) = unwrapped.field("body") {
-                    collect_file_scope_block(&body, scope);
+            SynKind::TryStatement | SynKind::WithStatement => {
+                if let Some(body) = unwrapped.field(SynField::Body) {
+                    collect_file_scope_block(body, scope);
                 }
                 for clause in unwrapped.named_children() {
                     if matches!(
-                        &*clause.kind(),
-                        "except_clause" | "else_clause" | "finally_clause"
-                    ) && let Some(body) = clause.named_children().find(|n| n.kind() == "block")
+                        clause.kind(),
+                        SynKind::ExceptClause | SynKind::ElseClause | SynKind::FinallyClause
+                    ) && let Some(body) =
+                        clause.named_children().find(|n| n.kind() == SynKind::Block)
                     {
-                        collect_file_scope_block(&body, scope);
+                        collect_file_scope_block(body, scope);
                     }
                 }
             }
@@ -265,7 +269,7 @@ fn collect_file_scope_block(block: &Node<'_>, scope: &mut FileScope) {
 
 /// The validators of one parsed Python file: its module-level functions and the methods of its
 /// module-level classes that check a parameter or pass it on.
-pub(crate) fn validators(root: &Node<'_>) -> Vec<Validator> {
+pub fn extract_validators(root: PyNode<'_>) -> Vec<Validator> {
     let mut scope = FileScope {
         imports: BTreeMap::new(),
         star_imports: Vec::new(),
@@ -275,19 +279,19 @@ pub(crate) fn validators(root: &Node<'_>) -> Vec<Validator> {
     let mut found = Vec::new();
     for child in root.named_children() {
         let child = definition(child);
-        match &*child.kind() {
-            "function_definition" => found.extend(validator(&child, None, &scope)),
-            "class_definition" => {
-                let Some(class) = child.field("name").map(|n| n.text().into_owned()) else {
+        match child.kind() {
+            SynKind::FunctionDefinition => found.extend(validator(child, None, &scope)),
+            SynKind::ClassDefinition => {
+                let Some(class) = child.field(SynField::Name).map(|n| n.text().to_owned()) else {
                     continue;
                 };
-                let Some(body) = child.field("body") else {
+                let Some(body) = child.field(SynField::Body) else {
                     continue;
                 };
                 for member in body.named_children() {
                     let member = definition(member);
-                    if member.kind() == "function_definition" {
-                        found.extend(validator(&member, Some(&class), &scope));
+                    if member.kind() == SynKind::FunctionDefinition {
+                        found.extend(validator(member, Some(&class), &scope));
                     }
                 }
             }
@@ -297,9 +301,9 @@ pub(crate) fn validators(root: &Node<'_>) -> Vec<Validator> {
     found
 }
 
-fn definition(node: Node<'_>) -> Node<'_> {
-    if node.kind() == "decorated_definition"
-        && let Some(inner) = node.field("definition")
+fn definition(node: PyNode<'_>) -> PyNode<'_> {
+    if node.kind() == SynKind::DecoratedDefinition
+        && let Some(inner) = node.field(SynField::Definition)
     {
         return inner;
     }
@@ -316,8 +320,8 @@ struct Walk<'s> {
     checked: Vec<Checked>,
 }
 
-fn validator(function: &Node<'_>, class: Option<&str>, file: &FileScope) -> Option<Validator> {
-    let name = function.field("name")?.text().into_owned();
+fn validator(function: PyNode<'_>, class: Option<&str>, file: &FileScope) -> Option<Validator> {
+    let name = function.field(SynField::Name)?.text().to_owned();
     let params = parameter_names(function);
     let mut walk = Walk {
         file,
@@ -339,7 +343,7 @@ fn validator(function: &Node<'_>, class: Option<&str>, file: &FileScope) -> Opti
             })
             .collect(),
     };
-    walk.block(&function.field("body")?);
+    walk.block(function.field(SynField::Body)?);
     let checked: Vec<Checked> = walk
         .checked
         .into_iter()
@@ -359,24 +363,24 @@ fn validator(function: &Node<'_>, class: Option<&str>, file: &FileScope) -> Opti
     })
 }
 
-fn is_conversion(call: &Node<'_>) -> bool {
-    let Some(function) = call.field("function") else {
+fn is_conversion(call: PyNode<'_>) -> bool {
+    let Some(function) = call.field(SynField::Function) else {
         return false;
     };
-    let leaf = match &*function.kind() {
-        "identifier" => Some(function.text()),
-        "attribute" => function.field("attribute").map(|a| a.text()),
+    let leaf = match function.kind() {
+        SynKind::Identifier => Some(function.text()),
+        SynKind::Attribute => function.field(SynField::Attribute).map(PyNode::text),
         _ => None,
     };
-    leaf.is_some_and(|name| CONVERSIONS.contains(&name.as_ref()))
+    leaf.is_some_and(|name| CONVERSIONS.contains(&name))
 }
 
-fn dotted_identifier_chain(node: &Node<'_>) -> Option<Vec<String>> {
-    match &*node.kind() {
-        "identifier" => Some(vec![node.text().into_owned()]),
-        "attribute" => {
-            let mut parts = dotted_identifier_chain(&node.field("object")?)?;
-            parts.push(node.field("attribute")?.text().into_owned());
+fn dotted_identifier_chain(node: PyNode<'_>) -> Option<Vec<String>> {
+    match node.kind() {
+        SynKind::Identifier => Some(vec![node.text().to_owned()]),
+        SynKind::Attribute => {
+            let mut parts = dotted_identifier_chain(node.field(SynField::Object)?)?;
+            parts.push(node.field(SynField::Attribute)?.text().to_owned());
             Some(parts)
         }
         _ => None,
@@ -384,35 +388,33 @@ fn dotted_identifier_chain(node: &Node<'_>) -> Option<Vec<String>> {
 }
 
 impl Walk<'_> {
-    fn line(&mut self, at: usize, node: &Node<'_>) {
+    fn line(&mut self, at: usize, node: PyNode<'_>) {
         if self.checked[at].line == 0 {
-            self.checked[at].line = node.start_pos().line() + 1;
+            self.checked[at].line = node.line();
         }
     }
 
-    fn resolve_callee(&self, call: &Node<'_>) -> Option<CalleeTarget> {
-        let function = call.field("function")?;
-        match &*function.kind() {
-            "identifier" => {
+    fn resolve_callee(&self, call: PyNode<'_>) -> Option<CalleeTarget> {
+        let function = call.field(SynField::Function)?;
+        match function.kind() {
+            SynKind::Identifier => {
                 let name = function.text();
-                if let Some(binding) = self.local_imports.get(name.as_ref()) {
+                if let Some(binding) = self.local_imports.get(name) {
                     return binding.as_symbol_target();
                 }
-                if self.local_bindings.contains(name.as_ref()) {
+                if self.local_bindings.contains(name) {
                     return None;
                 }
-                if let Some(binding) = self.file.imports.get(name.as_ref()) {
+                if let Some(binding) = self.file.imports.get(name) {
                     return binding.as_symbol_target();
                 }
-                if self.file.non_validator_globals.contains(name.as_ref())
-                    || xpd_facts::is_builtin(name.as_ref())
-                {
+                if self.file.non_validator_globals.contains(name) || xpd_facts::is_builtin(name) {
                     return None;
                 }
-                Some(CalleeTarget::Bare(name.into_owned()))
+                Some(CalleeTarget::Bare(name.to_owned()))
             }
-            "attribute" => {
-                let parts = dotted_identifier_chain(&function)?;
+            SynKind::Attribute => {
+                let parts = dotted_identifier_chain(function)?;
                 let (attr, receiver) = parts.split_last()?;
                 let (head, tail) = receiver.split_first()?;
                 let binding = if let Some(local) = self.local_imports.get(head.as_str()) {
@@ -444,33 +446,34 @@ impl Walk<'_> {
     }
 
     /// The followed value a plain name refers to.
-    fn value_of(&self, node: &Node<'_>) -> Option<usize> {
-        (node.kind() == "identifier")
-            .then(|| self.names.get(&*node.text()).copied())
+    fn value_of(&self, node: PyNode<'_>) -> Option<usize> {
+        (node.kind() == SynKind::Identifier)
+            .then(|| self.names.get(node.text()).copied())
             .flatten()
     }
 
     /// The followed values a call passes, with how it passes each.
-    fn passed(&self, call: &Node<'_>) -> Vec<(usize, Argument)> {
-        let Some(arguments) = call.field("arguments") else {
+    fn passed(&self, call: PyNode<'_>) -> Vec<(usize, Argument)> {
+        let Some(arguments) = call.field(SynField::Arguments) else {
             return Vec::new();
         };
         let mut passed = Vec::new();
         let mut position = 0;
         for argument in arguments.named_children() {
-            match &*argument.kind() {
-                "keyword_argument" => {
-                    if let (Some(name), Some(value)) =
-                        (argument.field("name"), argument.field("value"))
-                        && let Some(at) = self.value_of(&value)
+            match argument.kind() {
+                SynKind::KeywordArgument => {
+                    if let (Some(name), Some(value)) = (
+                        argument.field(SynField::Name),
+                        argument.field(SynField::Value),
+                    ) && let Some(at) = self.value_of(value)
                     {
-                        passed.push((at, Argument::Named(name.text().into_owned())));
+                        passed.push((at, Argument::Named(name.text().to_owned())));
                     }
                 }
-                kind if kind.contains("comment") => {}
-                "list_splat" | "dictionary_splat" => return passed,
+                SynKind::Comment => {}
+                SynKind::ListSplat | SynKind::DictionarySplat => return passed,
                 _ => {
-                    if let Some(at) = self.value_of(&argument) {
+                    if let Some(at) = self.value_of(argument) {
                         passed.push((at, Argument::At(position)));
                     }
                     position += 1;
@@ -482,7 +485,7 @@ impl Walk<'_> {
 
     /// Records the calls `call` makes with a followed value, returning the value a conversion
     /// or a checking call of it yields.
-    fn call(&mut self, call: &Node<'_>) -> Option<usize> {
+    fn call(&mut self, call: PyNode<'_>) -> Option<usize> {
         let passed = self.passed(call);
         let (&(first, _), _) = passed.split_first()?;
         if is_conversion(call) {
@@ -500,78 +503,81 @@ impl Walk<'_> {
         Some(first)
     }
 
-    fn block(&mut self, block: &Node<'_>) {
+    fn block(&mut self, block: PyNode<'_>) {
         for statement in block.named_children() {
-            self.statement(&statement);
+            self.statement(statement);
         }
     }
 
-    fn statement(&mut self, statement: &Node<'_>) {
-        match &*statement.kind() {
-            "import_statement" | "import_from_statement" => {
+    fn statement(&mut self, statement: PyNode<'_>) {
+        match statement.kind() {
+            SynKind::ImportStatement | SynKind::ImportFromStatement => {
                 record_import_stmt(
                     statement,
                     &mut self.local_imports,
                     &mut self.local_star_imports,
                 );
             }
-            "function_definition" | "class_definition" | "decorated_definition" => {
-                let inner = definition(statement.clone());
-                if let Some(name) = inner.field("name") {
-                    let bound = name.text().into_owned();
+            SynKind::FunctionDefinition
+            | SynKind::ClassDefinition
+            | SynKind::DecoratedDefinition => {
+                let inner = definition(statement);
+                if let Some(name) = inner.field(SynField::Name) {
+                    let bound = name.text().to_owned();
                     self.local_imports.remove(&bound);
                     self.local_bindings.insert(bound);
                 }
             }
-            "expression_statement" => {
+            SynKind::ExpressionStatement => {
                 for expression in statement.named_children() {
-                    self.expression(&expression);
+                    self.expression(expression);
                 }
             }
-            "return_statement" => {
+            SynKind::ReturnStatement => {
                 if let Some(value) = statement.named_children().next()
-                    && value.kind() == "call"
+                    && value.kind() == SynKind::Call
                 {
-                    self.call(&value);
+                    self.call(value);
                 }
             }
-            "if_statement" => {
+            SynKind::IfStatement => {
                 self.guard(statement);
                 for clause in statement.named_children() {
-                    if clause.kind() == "elif_clause" {
-                        self.guard(&clause);
+                    if clause.kind() == SynKind::ElifClause {
+                        self.guard(clause);
                     }
                 }
             }
-            "try_statement" | "with_statement" => {
-                if let Some(body) = statement.field("body") {
-                    self.block(&body);
+            SynKind::TryStatement | SynKind::WithStatement => {
+                if let Some(body) = statement.field(SynField::Body) {
+                    self.block(body);
                 }
             }
             _ => {}
         }
     }
 
-    fn expression(&mut self, expression: &Node<'_>) {
-        match &*expression.kind() {
-            "assignment" => {
-                let (Some(left), Some(right)) =
-                    (expression.field("left"), expression.field("right"))
-                else {
+    fn expression(&mut self, expression: PyNode<'_>) {
+        match expression.kind() {
+            SynKind::Assignment => {
+                let (Some(left), Some(right)) = (
+                    expression.field(SynField::Left),
+                    expression.field(SynField::Right),
+                ) else {
                     return;
                 };
-                let value = match &*right.kind() {
-                    "call" => self.call(&right),
-                    "identifier" => self.value_of(&right),
+                let value = match right.kind() {
+                    SynKind::Call => self.call(right),
+                    SynKind::Identifier => self.value_of(right),
                     _ => None,
                 };
-                if left.kind() == "identifier" {
-                    let name = left.text().into_owned();
+                if left.kind() == SynKind::Identifier {
+                    let name = left.text().to_owned();
                     self.local_imports.remove(&name);
                     self.local_bindings.insert(name.clone());
                     match value {
                         Some(at) => {
-                            self.line(at, &left);
+                            self.line(at, left);
                             self.names.insert(name, at);
                         }
                         None => {
@@ -580,7 +586,7 @@ impl Walk<'_> {
                     }
                 }
             }
-            "call" => {
+            SynKind::Call => {
                 self.call(expression);
             }
             _ => {}
@@ -588,17 +594,18 @@ impl Walk<'_> {
     }
 
     /// Adds the guards of an `if` or `elif` whose block ends in `raise`.
-    fn guard(&mut self, clause: &Node<'_>) {
-        let (Some(condition), Some(consequence)) =
-            (clause.field("condition"), clause.field("consequence"))
-        else {
+    fn guard(&mut self, clause: PyNode<'_>) {
+        let (Some(condition), Some(consequence)) = (
+            clause.field(SynField::Condition),
+            clause.field(SynField::Consequence),
+        ) else {
             return;
         };
         if consequence
             .named_children()
-            .filter(|s| !s.kind().contains("comment"))
+            .filter(|s| s.kind() != SynKind::Comment)
             .last()
-            .is_none_or(|s| s.kind() != "raise_statement")
+            .is_none_or(|s| s.kind() != SynKind::RaiseStatement)
         {
             return;
         }
@@ -609,7 +616,7 @@ impl Walk<'_> {
                 .filter(|&(_, &v)| v == at)
                 .map(|(n, _)| n.clone())
                 .collect();
-            let test = form(&condition, &holes, false);
+            let test = form(condition, &holes, false);
             let operands = match test {
                 Form::Chain(Connective::Or, parts) => parts,
                 other => vec![other],
@@ -621,7 +628,7 @@ impl Walk<'_> {
                 }
                 let mut key = String::new();
                 form_key(&operand, &mut key);
-                self.line(at, &condition);
+                self.line(at, condition);
                 self.checked[at].guards.insert(key);
             }
         }
@@ -889,7 +896,7 @@ impl<'v> Resolver<'v> {
 
 /// Reports the functions of `files` that repeat a `preferred` helper's guards. Each input is a
 /// file's shown path, its dotted module name, and its validators.
-pub(crate) fn validator_copies(
+pub fn validator_copies(
     files: &[(&str, Option<&str>, &[Validator])],
     preferred: &[String],
 ) -> Vec<ValidatorCopy> {
@@ -995,4 +1002,179 @@ pub(crate) fn validator_copies(
     }
     copies.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
     copies
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::tests::on;
+
+    const VALIDATORS: &str = "import numpy as np\n\n\ndef finite_real_array(values, message):\n    raw = np.asarray(values)\n    if raw.dtype.kind not in \"iuf\" or not np.isfinite(raw).all():\n        raise ValueError(message)\n    return np.asarray(raw, dtype=np.float64)\n\n\ndef nonempty_finite_real_array(values, label):\n    \"\"\"Doc.\"\"\"\n    message = f\"{label} must be nonempty\"\n    array = finite_real_array(values, message)\n    if not array.size:\n        raise ValueError(message)\n    return array\n";
+
+    /// One row: a label, the code of a second module, and a text of its finding, or `None` when it
+    /// stays quiet.
+    type Row = (&'static str, &'static str, Option<&'static str>);
+
+    /// A function repeats a `preferred-helpers` validator when the raise guards it applies to one
+    /// parameter, following conversions and calls, include every guard of the helper (dynd/xpd#121).
+    /// A missing guard, guards split over two parameters, a test that returns instead of raising, a
+    /// function that already calls the helper, and the callers of a reported copy stay quiet.
+    const VALIDATOR_ROWS: &[Row] = &[
+        (
+            "inline copy after asarray",
+            "def risk_array(values):\n    array = np.asarray(values)\n    if array.dtype.kind not in \"iuf\":\n        raise ValueError\n    if not array.size or not np.isfinite(array).all():\n        msg = \"bad\"\n        raise ValueError(msg)\n    return array\n",
+            Some("`nonempty_finite_real_array(values, ...)`"),
+        ),
+        (
+            "helper's callee plus the missing guard",
+            "def impact(data, ndim):\n    array = finite_real_array(data, \"bad\")\n    if array.ndim != ndim or array.size == 0:\n        raise ValueError\n    return array\n",
+            Some("`nonempty_finite_real_array(data, ...)`"),
+        ),
+        (
+            "np.all and a size comparison",
+            "def check(x):\n    try:\n        a = np.asarray(x)\n    except TypeError as e:\n        raise ValueError from e\n    if a.size == 0 or a.dtype.kind not in \"iuf\" or not np.all(np.isfinite(a)):\n        raise ValueError\n",
+            Some("`nonempty_finite_real_array(x, ...)`"),
+        ),
+        (
+            "method",
+            "class Model:\n    def fit(self, y):\n        y = np.asarray(y)\n        if not y.size or y.dtype.kind not in \"iuf\" or not np.isfinite(y).all():\n            raise ValueError\n        return self\n",
+            Some("`Model.fit` checks `y`"),
+        ),
+        (
+            "missing the size guard",
+            "def check(x):\n    a = np.asarray(x)\n    if a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        raise ValueError\n",
+            None,
+        ),
+        (
+            "guards split over two parameters",
+            "def check(x, y):\n    a = np.asarray(x)\n    b = np.asarray(y)\n    if a.dtype.kind not in \"iuf\" or not b.size or not np.isfinite(a).all():\n        raise ValueError\n",
+            None,
+        ),
+        (
+            "test returns instead of raising",
+            "def check(x):\n    a = np.asarray(x)\n    if not a.size or a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        return None\n    return a\n",
+            None,
+        ),
+        (
+            "already calls the helper",
+            "def check(x):\n    a = nonempty_finite_real_array(x, \"x\")\n    if a.ndim != 1:\n        raise ValueError\n    return a\n",
+            None,
+        ),
+        (
+            "caller of a reported copy",
+            "def local_copy(v):\n    a = np.asarray(v)\n    if not a.size or a.dtype.kind not in \"iuf\" or not np.isfinite(a).all():\n        raise ValueError\n    return a\n\n\ndef caller(prices):\n    p = local_copy(prices)\n    if p.ndim != 1:\n        raise ValueError\n    return p\n",
+            Some("`local_copy` checks `v`"),
+        ),
+    ];
+
+    #[test]
+    fn preferred_helper_boundary_table() {
+        let helpers = on(VALIDATORS, extract_validators);
+        let preferred = ["pkg._arrays.nonempty_finite_real_array".to_owned()];
+        for &(label, code, expected) in VALIDATOR_ROWS {
+            let site = on(code, extract_validators);
+            let files = [
+                ("pkg/_arrays.py", Some("pkg._arrays"), helpers.as_slice()),
+                ("pkg/user.py", Some("pkg.user"), site.as_slice()),
+            ];
+            let copies = validator_copies(&files, &preferred);
+            let messages: Vec<&str> = copies.iter().map(|c| c.message.as_str()).collect();
+            assert!(
+                copies.iter().all(|c| c.path == "pkg/user.py"),
+                "{label}: the helper module reports itself: {messages:?}"
+            );
+            match expected {
+                Some(text) => assert!(
+                    messages.len() == 1 && messages[0].contains(text),
+                    "{label}: {messages:?}"
+                ),
+                None => assert!(messages.is_empty(), "{label}: {messages:?}"),
+            }
+            let unlisted = validator_copies(&files, &[]);
+            assert!(
+                unlisted.is_empty(),
+                "{label}: reports without preferred-helpers"
+            );
+        }
+    }
+
+    #[test]
+    fn preferred_helper_ignores_external_and_method_callees() {
+        let helpers = on(VALIDATORS, extract_validators);
+        let unrelated_module = on(
+            "import numpy as np\n\n\ndef validate(values):\n    raw = np.asarray(values)\n    if raw.dtype.kind not in \"iuf\" or not np.isfinite(raw).all():\n        raise ValueError\n    return raw\n",
+            extract_validators,
+        );
+        let preferred = ["pkg._arrays.nonempty_finite_real_array".to_owned()];
+
+        let cases: &[(&str, &str, Option<&str>)] = &[
+            (
+                "external module attribute call does not borrow project validate",
+                "import ext\n\n\ndef check(x):\n    a = ext.validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+                None,
+            ),
+            (
+                "external from-import does not borrow project validate",
+                "from ext import validate\n\n\ndef check(x):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+                None,
+            ),
+            (
+                "method call self.validate does not borrow project validate",
+                "class Runner:\n    def check(self, x):\n        a = self.validate(x)\n        if not a.size:\n            raise ValueError\n        return a\n",
+                None,
+            ),
+            (
+                "object method call obj.validate does not borrow project validate",
+                "def check(obj, x):\n    a = obj.validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+                None,
+            ),
+            (
+                "external star import does not borrow project validate",
+                "from ext import *\n\n\ndef check(x):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+                None,
+            ),
+            (
+                "parameter shadowing does not borrow project validate",
+                "def check(x, validate):\n    a = validate(x)\n    if not a.size:\n        raise ValueError\n    return a\n",
+                None,
+            ),
+            (
+                "explicitly imported project helper resolves across modules",
+                "from pkg._arrays import finite_real_array as fra\n\n\ndef impact(data):\n    array = fra(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+                Some("`nonempty_finite_real_array(data, ...)`"),
+            ),
+            (
+                "qualified imported project module resolves across modules",
+                "from pkg import _arrays as arr\n\n\ndef impact(data):\n    array = arr.finite_real_array(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+                Some("`nonempty_finite_real_array(data, ...)`"),
+            ),
+            (
+                "relative import resolves across modules",
+                "from ._arrays import finite_real_array\n\n\ndef impact(data):\n    array = finite_real_array(data, \"bad\")\n    if array.size == 0:\n        raise ValueError\n    return array\n",
+                Some("`nonempty_finite_real_array(data, ...)`"),
+            ),
+        ];
+
+        for &(label, code, expected) in cases {
+            let site = on(code, extract_validators);
+            let files = [
+                ("pkg/_arrays.py", Some("pkg._arrays"), helpers.as_slice()),
+                (
+                    "pkg/other.py",
+                    Some("pkg.other"),
+                    unrelated_module.as_slice(),
+                ),
+                ("pkg/user.py", Some("pkg.user"), site.as_slice()),
+            ];
+            let copies = validator_copies(&files, &preferred);
+            let messages: Vec<&str> = copies.iter().map(|c| c.message.as_str()).collect();
+            match expected {
+                Some(text) => assert!(
+                    messages.len() == 1 && messages[0].contains(text),
+                    "{label}: {messages:?}"
+                ),
+                None => assert!(messages.is_empty(), "{label}: {messages:?}"),
+            }
+        }
+    }
 }

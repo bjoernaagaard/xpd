@@ -10,6 +10,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
 use serde::{Deserialize, Serialize};
 
 use crate::syntax::{self, Node, Root};
@@ -107,6 +108,7 @@ fn loaded_by(path: &Path, root: &Root) -> Vec<PathBuf> {
     loaded
 }
 
+#[cfg(test)]
 /// Where an import statement sits in a module.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum ImportScope {
@@ -118,6 +120,7 @@ pub(crate) enum ImportScope {
     TypeChecking,
 }
 
+#[cfg(test)]
 /// One name that a module of the project gives to the file that imports it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Import {
@@ -159,6 +162,7 @@ pub(crate) fn relative_module_name(relative: &Path) -> Option<String> {
     Some(parts.join("."))
 }
 
+#[cfg(test)]
 /// Whether `node` references `TYPE_CHECKING`, directly or as an attribute such as
 /// `typing.TYPE_CHECKING`.
 fn mentions_type_checking(node: &Node<'_>) -> bool {
@@ -171,6 +175,7 @@ fn mentions_type_checking(node: &Node<'_>) -> bool {
     })
 }
 
+#[cfg(test)]
 /// Evaluates `expr` at runtime assuming `TYPE_CHECKING` is `False`, returning `None` when the
 /// truth value cannot be determined statically.
 fn eval_runtime_truth(node: &Node<'_>) -> Option<bool> {
@@ -235,6 +240,7 @@ fn eval_runtime_truth(node: &Node<'_>) -> Option<bool> {
     }
 }
 
+#[cfg(test)]
 /// Evaluates an `if_statement` or `elif_clause` condition that mentions `TYPE_CHECKING` at
 /// runtime: `Some(false)` means the consequence runs only during type checking, while
 /// `Some(true)` means the consequence runs at runtime and any alternative branch runs only during
@@ -247,6 +253,7 @@ fn type_checking_runtime_truth(branch: &Node<'_>) -> Option<bool> {
     eval_runtime_truth(&condition)
 }
 
+#[cfg(test)]
 /// Where `import` sits in the module AST.
 fn import_scope(import: &Node<'_>) -> ImportScope {
     let mut deferred = false;
@@ -341,6 +348,7 @@ pub(crate) fn resolve_from_module(
     }
 }
 
+#[cfg(test)]
 /// Every import of a module of the same project in the file at `path`, resolving module
 /// existence with `is_file` so callers can pass an in-memory file set instead of reading disk.
 pub(crate) fn imported_with(
@@ -411,6 +419,7 @@ pub(crate) fn imported_with(
     imports
 }
 
+#[cfg(test)]
 /// Recovers the root directory from which `resolved` was found for `parts`.
 fn base_for_module(resolved: &Path, parts: &[String]) -> Option<PathBuf> {
     let mut dir = resolved.parent()?;
@@ -440,6 +449,7 @@ fn module_file(base: &Path, parts: &[String], is_file: impl Fn(&Path) -> bool) -
     .find(|file| is_file(file))
 }
 
+#[cfg(test)]
 /// The name after `as` in `a.b as c`.
 fn bound_name(name: &Node<'_>) -> Option<String> {
     (name.kind() == "aliased_import")

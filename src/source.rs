@@ -1,8 +1,9 @@
 //! Source file language detection, relative path formatting, and text loading helpers.
 
-use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+pub(crate) use xpd_project::discovery::{files_under, is_notebook, is_python};
+use xpd_project::notebook::NotebookFile;
 
 use anyhow::{Context, Result, bail};
 use ast_grep_core::Language;
@@ -33,12 +34,6 @@ impl<'a> File<'a> {
             disk: Some(path),
         }
     }
-}
-
-/// Whether `path` has the `.py` extension.
-pub(crate) fn is_python(path: &Path) -> bool {
-    path.extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case("py"))
 }
 
 /// Whether `path` is a test file, by the names pytest collects.
@@ -97,37 +92,18 @@ pub(crate) fn read_optional(path: &Path) -> Result<Option<String>> {
     }
 }
 
-enum ReadError {
-    Notebook,
-    Io(std::io::Error),
-}
-
-impl File<'_> {
-    fn read(self) -> std::result::Result<String, ReadError> {
-        if self
-            .path
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("ipynb"))
-        {
-            return Err(ReadError::Notebook);
-        }
-        fs::read_to_string(self.disk.unwrap_or(self.path)).map_err(ReadError::Io)
-    }
-}
-
 /// Lint commands name unreadable files on stderr and continue with the rest.
 pub(crate) fn read_source(file: File<'_>) -> Option<String> {
-    let path = file.path;
-    match file.read() {
-        Ok(source) => return Some(source),
-        Err(ReadError::Notebook) => eprintln!(
-            "xpd: {} is a Jupyter notebook, and xpd reads .py files. Write it as a .py file with cell markers, as in `jupytext --to py:percent {}`, and check that file",
-            path.display(),
-            path.display()
-        ),
-        Err(ReadError::Io(error)) => eprintln!("xpd: {}: {error}", cannot_read(path)),
-    }
-    None
+    let read = || -> Result<String> {
+        let raw = fs::read_to_string(file.disk.unwrap_or(file.path))?;
+        if is_notebook(file.path) {
+            return Ok(NotebookFile::from_json(&raw)?.source_code().to_owned());
+        }
+        Ok(raw)
+    };
+    read()
+        .map_err(|error| eprintln!("xpd: {}: {error}", cannot_read(file.path)))
+        .ok()
 }
 
 /// The Python files under `paths`, each once. Folders respect `.gitignore`.
@@ -142,45 +118,4 @@ pub(crate) fn python_files(paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
         }
     }
     files_under(Path::new(""), paths, is_python)
-}
-
-/// Whether `entry` is outside a Python virtual environment (directories carrying `pyvenv.cfg`).
-pub(crate) fn is_not_venv_dir(entry: &ignore::DirEntry) -> bool {
-    !(entry.file_type().is_some_and(|t| t.is_dir()) && entry.path().join("pyvenv.cfg").is_file())
-}
-
-/// The files under `paths` that `wanted` keeps, each once. A path that is a file is always
-/// taken.
-pub(crate) fn files_under(
-    root: &Path,
-    paths: &[PathBuf],
-    wanted: impl Fn(&Path) -> bool,
-) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
-    let mut seen = HashSet::new();
-    let mut add = |path: &Path, disk: &Path| -> Result<()> {
-        let real = fs::canonicalize(disk).with_context(|| cannot_read(path))?;
-        if seen.insert(real) {
-            files.push(path.to_path_buf());
-        }
-        Ok(())
-    };
-    for p in paths {
-        let disk = root.join(p);
-        let meta = fs::metadata(&disk).with_context(|| cannot_read(p))?;
-        if meta.is_file() {
-            add(p, &disk)?;
-            continue;
-        }
-        let mut walk = ignore::WalkBuilder::new(&disk);
-        walk.filter_entry(is_not_venv_dir);
-        for entry in walk.build() {
-            let entry = entry.with_context(|| cannot_read(p))?;
-            if entry.file_type().is_some_and(|t| t.is_file()) && wanted(entry.path()) {
-                let tail = entry.path().strip_prefix(&disk).unwrap_or(entry.path());
-                add(&p.join(tail), entry.path())?;
-            }
-        }
-    }
-    Ok(files)
 }

@@ -278,7 +278,7 @@ fn verify_single_plan(
             let valid_syntax = if ctx.is_python {
                 ctx.original_parses
                     && crate::syntax::parses_python_cells(&after)
-                    && crate::syntax::repeated_imports(&after_tree) <= ctx.original_repeats
+                    && crate::syntax::repeated_imports_in_source(&after) <= ctx.original_repeats
             } else {
                 accepts_rewrite(ctx.file.path, ctx.original, &after)
             };
@@ -488,7 +488,7 @@ fn verify_file_plans(
     );
     check_file_exclusivity(file, &linted, allowed, result);
     let plans =
-        crate::fix_plan::plan::extract_file_plans_from_linted(root, file, original, &tree, &linted);
+        crate::fix_plan::plan::extract_file_plans_from_linted(root, file, original, &linted);
     if plans.is_empty() {
         return;
     }
@@ -518,7 +518,7 @@ fn verify_file_plans(
     let (original_parses, original_repeats) = if is_python {
         (
             crate::syntax::parses_python_cells(original),
-            crate::syntax::repeated_imports(&tree),
+            crate::syntax::repeated_imports_in_source(original),
         )
     } else {
         (true, 0)
@@ -877,14 +877,19 @@ fn workspace_rewrite(
                 .context("missing definition edits")?
         }
         "replace-node" if item.rule == "untangle/private-import-reexport" => {
-            let tree = crate::syntax::parse(before);
-            let node = crate::fix_plan::plan::node_at_range(&tree, &item.range)
+            let view = xpd_python::SyntaxView::parse(before);
+            let node = view
+                .root(before)
+                .spanning(&item.range)
+                .last()
                 .context("missing target import")?;
-            apply_reexport_import_plan(item, &node, answer)?
+            apply_reexport_import_plan(item, node, answer)?
         }
         _ => anyhow::bail!("unhandled workspace candidate {}", item.kind),
     };
-    Ok(Some(crate::codemod::files::apply_byte_edits(before, edits)))
+    Ok(Some(xpd_project::codemod::files::apply_byte_edits(
+        before, &edits,
+    )))
 }
 
 fn replay_workspace_plan_candidate(
@@ -1187,7 +1192,7 @@ fn verify_harden_non_python(
 }
 
 fn walk_python_relative(root: &std::path::Path) -> Result<Vec<PathBuf>> {
-    let mut out: Vec<PathBuf> = crate::codemod::files::collect_python_files(root)?
+    let mut out: Vec<PathBuf> = xpd_project::codemod::files::collect_python_files(root)?
         .into_iter()
         .filter_map(|p| p.strip_prefix(root).ok().map(PathBuf::from))
         .collect();

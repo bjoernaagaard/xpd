@@ -3,137 +3,17 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use anyhow::Result;
-use ast_grep_language::SupportLang;
-use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
-
 use crate::index::{self, Library, Method};
-use crate::python_ast::{called_method_name, imports_of, root_name};
-use crate::repo_tree::FindingPlace;
 use crate::repo_tree::gix_source::Listing;
-use crate::syntax::{Node, Root};
-
-use super::{Finding, UntangleKind};
+use anyhow::Result;
+use rayon::prelude::*;
+use xpd_graph::{FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding};
+use xpd_python::SyntaxView;
+use xpd_rules::workspace::default_args::{
+    Callee, DefaultArgFacts, EXPLICIT_BY_RULE, Keyword, default_of, function_names, same_value,
+};
 
 const CLASSES_SHOWN: usize = 3;
-
-/// `(callee_leaf, keyword)` pairs where another xpd rule asks callers to spell the default out.
-const EXPLICIT_BY_RULE: &[(&str, &str)] = &[
-    ("KFold", "shuffle"),
-    ("StratifiedKFold", "shuffle"),
-    ("concat", "join"),
-    ("contains", "regex"),
-    ("cv", "shuffle"),
-    ("first", "skipna"),
-    ("groupby", "observed"),
-    ("join", "how"),
-    ("last", "skipna"),
-    ("make_scorer", "greater_is_better"),
-    ("merge", "how"),
-    ("pivot_table", "aggfunc"),
-    ("replace", "regex"),
-    ("to_csv", "header"),
-    ("to_csv", "index"),
-];
-
-/// Whether `(callee_leaf, kw_name)` is exempt from `untangle/default-argument`.
-pub(crate) fn is_explicit_default_kwarg(callee_leaf: &str, kw_name: &str) -> bool {
-    EXPLICIT_BY_RULE.contains(&(callee_leaf, kw_name))
-}
-
-/// What a call names as the thing it calls.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub(super) enum Callee {
-    /// A name of a library with its module, as `numpy.linspace`.
-    Symbol(String),
-    /// A method of a value whose class the file does not say, as `groupby`.
-    Method(String),
-}
-
-/// A keyword argument with a literal value, which may repeat the default of the callee.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(super) struct Keyword {
-    pub(super) line: usize,
-    pub(super) callee: Callee,
-    pub(super) name: String,
-    pub(super) value: String,
-}
-
-/// What one Python file gives the ledger.
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
-pub(super) struct DefaultArgFacts {
-    pub(super) keywords: Vec<Keyword>,
-    /// The packages the file imports, by the first part of the module name.
-    pub(super) packages: BTreeSet<String>,
-    /// The names of the functions the file defines.
-    pub(super) functions: Vec<String>,
-    signatures: Vec<(String, Vec<String>)>,
-    reexports: Vec<(String, String)>,
-}
-
-/// The text of `node` when it is a literal that a default could equal.
-fn literal(node: &Node<'_>) -> Option<String> {
-    let number = |node: &Node<'_>| matches!(node.kind().as_ref(), "integer" | "float");
-    let plain = match node.kind().as_ref() {
-        "integer" | "float" | "true" | "false" | "none" => true,
-        "string" => crate::syntax::python_string_literal(node).is_some(),
-        "unary_operator" => node.field("argument").is_some_and(|inner| number(&inner)),
-        _ => false,
-    };
-    plain.then(|| node.text().into_owned())
-}
-
-/// What `call` calls, by the imports of the file. `None` for a call of the object itself.
-fn callee(
-    call: &Node<'_>,
-    imports: &HashMap<String, String>,
-    shadowed: &HashSet<String>,
-) -> Option<Callee> {
-    let function = call.field("function")?;
-    let dotted = function.text();
-    let plain = (dotted.split('.'))
-        .all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '_'));
-    let root = root_name(&function)?;
-    if let (true, Some(module)) = (plain, imports.get(&root)) {
-        if shadowed.contains(&root) {
-            return crate::python_ast::resolved_call(call).map(Callee::Symbol);
-        }
-        let rest = dotted.strip_prefix(root.as_str()).unwrap_or("");
-        return Some(Callee::Symbol(format!("{module}{rest}")));
-    }
-    let method = function.kind() == "attribute" && !matches!(root.as_str(), "self" | "cls");
-    method
-        .then(|| called_method_name(call).map(Callee::Method))
-        .flatten()
-}
-
-/// The name and the default of a parameter as the source of a library writes it, as
-/// `observed: bool = True`. `None` for a parameter with no default, or with one that a stub
-/// file leaves out.
-fn default_of(written: &str) -> Option<(&str, &str)> {
-    let (parameter, default) = written.split_once('=')?;
-    let name = parameter
-        .split_once(':')
-        .map_or(parameter, |(name, _)| name);
-    let (name, default) = (name.trim(), default.trim());
-    (!name.starts_with('*') && default != "...").then_some((name, default))
-}
-
-/// Whether the literal `passed` is the value `default`, whichever quotes a string has.
-fn same_value(passed: &str, default: &str) -> bool {
-    let unquoted = |text: &str| {
-        let quote = text.chars().next().filter(|c| matches!(c, '"' | '\''))?;
-        text.strip_prefix(quote)?
-            .strip_suffix(quote)
-            .map(str::to_owned)
-    };
-    match (unquoted(passed), unquoted(default)) {
-        (Some(passed), Some(default)) => passed == default,
-        (None, None) => passed == default,
-        _ => false,
-    }
-}
 
 /// The names of the functions in the Python files of the repository that `listing` surveys,
 /// leaving out the files in `scanned`.
@@ -144,13 +24,7 @@ fn functions_outside(listing: &Listing, scanned: &HashSet<&Path>) -> HashSet<Str
     texts
         .into_par_iter()
         .filter(|(_, text)| text.contains("def "))
-        .flat_map_iter(|(_, text)| {
-            let root = crate::syntax::parse_as(&text, SupportLang::Python);
-            (root.root().dfs())
-                .filter(|node| node.kind() == "function_definition")
-                .filter_map(|node| node.field("name").map(|name| name.text().into_owned()))
-                .collect::<Vec<_>>()
-        })
+        .flat_map_iter(|(_, text)| function_names(SyntaxView::parse(&text).root(&text)))
         .collect()
 }
 
@@ -285,111 +159,6 @@ impl<'a> Defaults<'a> {
             )
         }))
     }
-}
-
-fn line(node: &Node<'_>) -> usize {
-    node.start_pos().line() + 1
-}
-
-fn workspace_signatures(root: &Root, module: &str, facts: &mut DefaultArgFacts) {
-    for def in root.root().named_children() {
-        let function = match def.kind().as_ref() {
-            "function_definition" => Some(def.clone()),
-            "class_definition" => def.field("body").and_then(|body| {
-                body.named_children().find(|item| {
-                    item.kind() == "function_definition"
-                        && item
-                            .field("name")
-                            .is_some_and(|name| name.text() == "__init__")
-                })
-            }),
-            _ => continue,
-        };
-        let Some(name) = def.field("name") else {
-            continue;
-        };
-        let parameters = function
-            .into_iter()
-            .flat_map(|f| crate::python_outline::function_parameters(root.source(), &f))
-            .map(|p| p.written)
-            .collect();
-        facts
-            .signatures
-            .push((format!("{module}.{}", name.text()), parameters));
-    }
-}
-
-pub(super) fn extract_default_arg_facts(
-    root: &Root,
-    module: Option<&str>,
-    path: &std::path::Path,
-) -> DefaultArgFacts {
-    let mut facts = DefaultArgFacts::default();
-    if let Some(module) = module {
-        workspace_signatures(root, module, &mut facts);
-        crate::local_index::collect_reexports(root, module, path, &mut facts.reexports);
-    }
-    let mut imports = HashMap::new();
-    let mut shadowed = HashSet::new();
-    for node in root.root().dfs() {
-        match node.kind().as_ref() {
-            "import_statement" | "import_from_statement" => {
-                for (bound, module) in imports_of(&node) {
-                    facts
-                        .packages
-                        .extend(module.split('.').next().map(str::to_owned));
-                    if node.parent().is_none_or(|parent| parent.kind() != "module")
-                        || imports.contains_key(&bound)
-                    {
-                        shadowed.insert(bound.clone());
-                    }
-                    imports.insert(bound, module);
-                }
-            }
-            "identifier"
-                if crate::names::is_parameter_name(&node)
-                    || crate::names::is_bound(&node)
-                        && crate::names::import_binding(&node).is_none() =>
-            {
-                shadowed.insert(node.text().into_owned());
-            }
-            "function_definition" => facts
-                .functions
-                .extend(node.field("name").map(|name| name.text().into_owned())),
-            _ => {}
-        }
-    }
-    for call in root.root().dfs().filter(|node| node.kind() == "call") {
-        let Some(arguments) = call.field("arguments") else {
-            continue;
-        };
-        let keywords: Vec<(usize, String, String)> = (arguments.children())
-            .filter(|argument| argument.kind() == "keyword_argument")
-            .filter_map(|argument| {
-                let value = literal(&argument.field("value")?)?;
-                Some((
-                    line(&argument),
-                    argument.field("name")?.text().into_owned(),
-                    value,
-                ))
-            })
-            .collect();
-        if keywords.is_empty() {
-            continue;
-        }
-        let Some(callee) = callee(&call, &imports, &shadowed) else {
-            continue;
-        };
-        facts
-            .keywords
-            .extend(keywords.into_iter().map(|(kw_line, name, value)| Keyword {
-                line: kw_line,
-                callee: callee.clone(),
-                name,
-                value,
-            }));
-    }
-    facts
 }
 
 /// The findings of `files`, each as its shown path, its path on disk and its facts. The names

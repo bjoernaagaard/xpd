@@ -76,7 +76,8 @@ fn has_extension(path: &Path, extensions: &[&str]) -> bool {
         })
 }
 
-fn from_python_facts(
+/// Resolves cached file facts against the current workspace, including unsaved files.
+pub fn from_python_facts(
     facts: PythonModuleFacts,
     shown: &str,
     tracked: Option<&str>,
