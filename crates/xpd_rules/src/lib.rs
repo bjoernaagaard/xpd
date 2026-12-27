@@ -12,6 +12,7 @@ pub mod math_opt;
 pub mod mock_echo;
 pub mod optimize;
 pub mod steps;
+pub mod workspace;
 
 use std::sync::OnceLock;
 

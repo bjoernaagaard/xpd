@@ -11,6 +11,7 @@ homepage.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 xpd_facts.workspace = true
 xpd_fix.workspace = true
 xpd_lint.workspace = true
