@@ -17,7 +17,7 @@ pub(super) struct TsConfig {
 }
 
 struct Mapping {
-    base: PathBuf,
+    config_dir: PathBuf,
     targets: Vec<String>,
 }
 
@@ -69,7 +69,7 @@ impl TsConfig {
                 self.paths
                     .entry(pattern.clone())
                     .or_insert_with(|| Mapping {
-                        base: base.as_deref().unwrap_or(dir).to_owned(),
+                        config_dir: dir.to_owned(),
                         targets: targets
                             .iter()
                             .filter_map(Value::as_str)
@@ -116,10 +116,9 @@ impl TsConfig {
             })
             .max_by_key(|&(priority, _, _)| priority);
         if let Some((_, mapping, wildcard)) = mapping {
+            let base = self.base_url.as_deref().unwrap_or(&mapping.config_dir);
             for target in &mapping.targets {
-                if let Some(file) =
-                    resolve_module(ctx, &mapping.base.join(target.replace('*', wildcard)))
-                {
+                if let Some(file) = resolve_module(ctx, &base.join(target.replace('*', wildcard))) {
                     return Some(file);
                 }
             }

@@ -282,24 +282,37 @@ fn requires_test(expr: &str) -> bool {
     .any(requires_test)
 }
 
+fn is_cfg_test_attr(attr: &Node<'_>) -> bool {
+    let compact = attr.text().replace(char::is_whitespace, "");
+    compact
+        .strip_prefix("#[cfg(")
+        .or_else(|| compact.strip_prefix("#![cfg("))
+        .and_then(|s| s.strip_suffix(")]"))
+        .is_some_and(requires_test)
+}
+
+fn has_inner_cfg_test(container: &Node<'_>) -> bool {
+    container
+        .children()
+        .any(|child| child.kind() == "inner_attribute_item" && is_cfg_test_attr(&child))
+}
+
 fn enclosing_scope(item: &Node<'_>, module: &str) -> (String, ImportScope) {
     let mut names = Vec::new();
     let mut scope = ImportScope::TopLevel;
-    for owner in std::iter::once(item.clone())
-        .chain(item.ancestors().filter(|node| node.kind() == "mod_item"))
-    {
-        if owner.node_id() != item.node_id()
+    for owner in std::iter::once(item.clone()).chain(item.ancestors()) {
+        if owner.kind() == "mod_item"
+            && owner.node_id() != item.node_id()
             && let Some(name) = owner.field("name")
         {
             names.push(name.text().into_owned());
         }
-        if attributes(&owner).any(|attr| {
-            let compact = attr.text().replace(char::is_whitespace, "");
-            compact
-                .strip_prefix("#[cfg(")
-                .and_then(|s| s.strip_suffix(")]"))
-                .is_some_and(requires_test)
-        }) {
+        if attributes(&owner).any(|attr| is_cfg_test_attr(&attr))
+            || has_inner_cfg_test(&owner)
+            || owner
+                .field("body")
+                .is_some_and(|body| has_inner_cfg_test(&body))
+        {
             scope = ImportScope::Deferred;
         }
     }

@@ -97,6 +97,21 @@ fn rust_inline_super_uses_the_enclosing_module_and_test_edges_are_deferred() {
     modules[1] = repo.facts("src/a.rs");
     assert!(modules[1].imports.is_empty());
     assert!(ModuleImportGraph::new(&modules).cycles().is_empty());
+    repo.0.insert(
+        path("src/a.rs"),
+        "mod tests { #![cfg(test)] use crate::b::go; }
+        #[cfg(test)] fn helper() { use crate::b::go; }"
+            .into(),
+    );
+    modules[1] = repo.facts("src/a.rs");
+    assert_eq!(modules[1].imports.len(), 2);
+    assert!(
+        modules[1]
+            .imports
+            .iter()
+            .all(|edge| edge.target == path("src/b.rs") && edge.scope == ImportScope::Deferred)
+    );
+    assert!(ModuleImportGraph::new(&modules).cycles().is_empty());
     repo.0.insert(path("src/a.rs"), "use crate::b;".into());
     modules[1] = repo.facts("src/a.rs");
     let cycles = ModuleImportGraph::new(&modules).cycles();
@@ -200,7 +215,7 @@ fn aliases_merge_in_order_across_multiple_levels_and_directories() {
     let repo = Workspace::new(&[
         (
             "base.json",
-            r#"{"compilerOptions":{"baseUrl":"./packages","paths":{"@shared/*":["shared/*"],"same":["old"],"override":["old"]}}}"#,
+            r#"{"compilerOptions":{"paths":{"@shared/*":["packages/shared/*"],"same":["packages/old"],"override":["packages/old"]}}}"#,
         ),
         ("config/tsconfig.json", r#"{"extends":"../base"}"#),
         (
@@ -209,7 +224,7 @@ fn aliases_merge_in_order_across_multiple_levels_and_directories() {
         ),
         (
             "app/jsconfig.json",
-            r#"{"extends":["../config","../config/later.json"],"compilerOptions":{"baseUrl":"src","paths":{"override":["own"]}}}"#,
+            r#"{"extends":["../config","../config/later.json"],"compilerOptions":{"paths":{"override":["src/own"]}}}"#,
         ),
         (
             "app/main.tsx",
@@ -228,6 +243,45 @@ fn aliases_merge_in_order_across_multiple_levels_and_directories() {
             .map(|i| i.target.clone())
             .collect::<Vec<_>>(),
         ["packages/shared/foo.ts", "config/new.ts", "app/src/own.ts"].map(path)
+    );
+}
+
+#[test]
+fn base_url_and_paths_split_across_extends_chain() {
+    let parent_base = Workspace::new(&[
+        (
+            "tsconfig.base.json",
+            r#"{"compilerOptions":{"baseUrl":"packages/shared"}}"#,
+        ),
+        (
+            "apps/web/tsconfig.json",
+            r#"{"extends":"../../tsconfig.base.json","compilerOptions":{"paths":{"u":["util"]}}}"#,
+        ),
+        ("apps/web/index.ts", "import 'u';"),
+        ("apps/web/util.ts", "export const wrong = 1;"),
+        ("packages/shared/util.ts", "export const right = 1;"),
+    ]);
+    assert_eq!(
+        parent_base.facts("apps/web/index.ts").imports[0].target,
+        path("packages/shared/util.ts")
+    );
+
+    let child_base = Workspace::new(&[
+        (
+            "tsconfig.base.json",
+            r#"{"compilerOptions":{"paths":{"u":["lib/u"]}}}"#,
+        ),
+        (
+            "app/tsconfig.json",
+            r#"{"extends":"../tsconfig.base.json","compilerOptions":{"baseUrl":"."}}"#,
+        ),
+        ("app/index.ts", "import 'u';"),
+        ("lib/u.ts", "export const wrong = 1;"),
+        ("app/lib/u.ts", "export const right = 1;"),
+    ]);
+    assert_eq!(
+        child_base.facts("app/index.ts").imports[0].target,
+        path("app/lib/u.ts")
     );
 }
 
