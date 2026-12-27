@@ -3,6 +3,7 @@
 pub mod array;
 pub(crate) mod common;
 pub mod core;
+pub mod ml;
 pub mod native;
 pub mod plotly;
 pub mod python;
