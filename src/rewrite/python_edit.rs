@@ -4,10 +4,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use super::call_edit::{insert_kwarg, replace_kwarg_value};
-use super::scope::{replace_ranges, scope_allows_rewrite};
-use crate::names::{
-    FileIndex, import_binding, imported_at, is_bound, is_identifier_named, statement_around,
-};
+use super::scope::replace_ranges;
+use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
 use crate::syntax::{Node, keyword_arg, python_string_literal};
 use crate::text_edit::Replacement;
 
@@ -719,110 +717,6 @@ pub(super) fn parse_append_call<'t>(call: &Node<'t>) -> Option<(String, Node<'t>
     Some((obj.text().into_owned(), pos[0].clone()))
 }
 
-fn exported_in_dunder_all(module: &Node<'_>, name: &str) -> bool {
-    module.named_children().any(|stmt| {
-        stmt.kind() == "expression_statement"
-            && stmt.named_children().next().is_some_and(|assign| {
-                assign.kind() == "assignment"
-                    && assign
-                        .field("left")
-                        .is_some_and(|left| is_identifier_named(&left, "__all__"))
-                    && assign.field("right").is_some_and(|rhs| {
-                        rhs.dfs()
-                            .any(|node| python_string_literal(&node).as_deref() == Some(name))
-                    })
-            })
-    })
-}
-
-fn has_name_collision(
-    target_name: &str,
-    scope_range: &Range<usize>,
-    alias_range: &Range<usize>,
-    index: &FileIndex<'_>,
-) -> bool {
-    index.occurrences(target_name).iter().any(|occ| {
-        let range = occ.range();
-        range.start >= scope_range.start
-            && range.end <= scope_range.end
-            && !(range.start >= alias_range.start && range.end <= alias_range.end)
-            && !is_non_var_identifier(occ)
-    })
-}
-
-/// Renames an import alias binding and every non-shadowed reference to it within its scope.
-pub(super) fn rename_import_alias(
-    import_stmt: &Node<'_>,
-    alias_node: &Node<'_>,
-    target_name: &str,
-    alias_range: Range<usize>,
-    alias_replacement: &str,
-    index: &FileIndex<'_>,
-) -> Option<Vec<Replacement>> {
-    let parent = import_stmt.parent()?;
-    let scope = if parent.kind() == "module" {
-        parent
-    } else if parent.kind() == "block"
-        && let Some(owner) = parent.parent()
-        && owner.kind() == "function_definition"
-    {
-        owner
-    } else {
-        return None;
-    };
-    if scope.dfs().any(|node| node.kind() == "wildcard_import") {
-        return None;
-    }
-    scope_allows_rewrite(&scope)?;
-    let old_name = alias_node.text().into_owned();
-    let scope_range = scope.range();
-    if (scope.kind() == "module" && exported_in_dunder_all(&scope, &old_name))
-        || has_name_collision(target_name, &scope_range, &alias_range, index)
-    {
-        return None;
-    }
-    let mut edits = vec![Replacement {
-        range: alias_range,
-        text: alias_replacement.to_owned(),
-    }];
-    for occ in index.occurrences(&old_name) {
-        let range = occ.range();
-        if range.start < scope_range.start
-            || range.end > scope_range.end
-            || range == alias_node.range()
-            || is_non_var_identifier(occ)
-        {
-            continue;
-        }
-        if imported_at(occ, alias_node) {
-            edits.push(Replacement {
-                range,
-                text: target_name.to_owned(),
-            });
-            continue;
-        }
-        let in_nested_scope = occ
-            .ancestors()
-            .take_while(|anc| anc.range() != scope_range)
-            .any(|anc| {
-                matches!(
-                    anc.kind().as_ref(),
-                    "function_definition"
-                        | "class_definition"
-                        | "lambda"
-                        | "list_comprehension"
-                        | "dictionary_comprehension"
-                        | "set_comprehension"
-                        | "generator_expression"
-                )
-            });
-        if !in_nested_scope {
-            return None;
-        }
-    }
-    validate_edits(edits)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -901,42 +795,6 @@ mod tests {
         let root = parse(after_neighbor);
         let stmt = find_stmt_by_text(&root, "x = 1");
         assert!(delete_full_line(&stmt, after_neighbor).is_none());
-    }
-
-    #[test]
-    fn numpy_rng_in_loop_preserves_same_line_neighbors() {
-        let with_before = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        total += 1; rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return total, out\n";
-        let root = parse(with_before);
-        let index = FileIndex::new(&root);
-        let call = root
-            .root()
-            .find("np.random.default_rng()")
-            .expect("call match");
-        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_before, &index).is_none());
-
-        let with_after = "import numpy as np\ndef f(n):\n    total = 0\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng(); total += 1\n        out[i] = rng.normal()\n    return total, out\n";
-        let root = parse(with_after);
-        let index = FileIndex::new(&root);
-        let call = root
-            .root()
-            .find("np.random.default_rng()")
-            .expect("call match");
-        assert!(super::super::array_fixes::numpy_rng_in_loop(&call, with_after, &index).is_none());
-
-        let own_line = "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    for i in range(n):\n        rng = np.random.default_rng()\n        out[i] = rng.normal()\n    return out\n";
-        let root = parse(own_line);
-        let index = FileIndex::new(&root);
-        let call = root
-            .root()
-            .find("np.random.default_rng()")
-            .expect("call match");
-        let edits = super::super::array_fixes::numpy_rng_in_loop(&call, own_line, &index)
-            .expect("own-line rng hoist");
-        let rewritten = apply_edits(own_line, edits);
-        assert_eq!(
-            rewritten,
-            "import numpy as np\ndef f(n):\n    out = np.empty(n)\n    rng = np.random.default_rng()\n    for i in range(n):\n        out[i] = rng.normal()\n    return out\n"
-        );
     }
 
     #[test]

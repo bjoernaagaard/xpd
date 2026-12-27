@@ -99,6 +99,7 @@ pub(crate) fn import_binding(bound: &Node<'_>) -> Option<String> {
 
 /// Whether an alias still comes from this import at a reference. Uncertain control flow ends
 /// the proof. Function locals shadow outer names throughout their scope, even before a write.
+#[cfg(test)]
 pub(crate) fn imported_at(usage: &Node<'_>, alias: &Node<'_>) -> bool {
     let name = usage.text();
     let Some(mut statement) = statement_around(usage.clone()) else {
@@ -165,6 +166,7 @@ pub(crate) fn imported_at(usage: &Node<'_>, alias: &Node<'_>) -> bool {
 }
 
 /// Bindings visible to the surrounding scope, excluding the bodies of nested definitions.
+#[cfg(test)]
 fn scope_binds(node: &Node<'_>, name: &str) -> bool {
     if matches!(&*node.kind(), "function_definition" | "class_definition") {
         return node.field("name").is_some_and(|bound| bound.text() == name)
@@ -258,6 +260,7 @@ fn field_is(parent: &Node<'_>, field: &str, child: &Node<'_>) -> bool {
 }
 
 /// Whether `function` declares a non-splat parameter named `name`.
+#[cfg(test)]
 fn has_plain_parameter(function: &Node<'_>, name: &str) -> bool {
     let Some(parameters) = function.field("parameters") else {
         return false;
