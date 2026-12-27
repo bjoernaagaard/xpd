@@ -3,10 +3,9 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use super::call_edit::{insert_kwarg, replace_kwarg_value};
 use super::scope::replace_ranges;
 use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
-use crate::syntax::{Node, keyword_arg, python_string_literal};
+use crate::syntax::{Node, python_string_literal};
 use crate::text_edit::Replacement;
 
 /// Positional and keyword arguments extracted from a Python call expression.
@@ -56,19 +55,6 @@ pub(super) fn non_comment_children<'t>(node: &Node<'t>) -> Vec<Node<'t>> {
         .collect()
 }
 
-/// Returns leading positional arguments before keywords or splats.
-pub(super) fn positional_args<'s, 'n>(items: &'s [Node<'n>]) -> Vec<&'s Node<'n>> {
-    items
-        .iter()
-        .take_while(|node| {
-            !matches!(
-                node.kind().as_ref(),
-                "keyword_argument" | "list_splat" | "dictionary_splat"
-            )
-        })
-        .collect()
-}
-
 fn partition_call_items<'t>(
     items: impl IntoIterator<Item = Node<'t>>,
     reject_comments: bool,
@@ -94,20 +80,6 @@ fn partition_call_items<'t>(
 /// Splits call arguments strictly, rejecting splats and inline comments inside the argument list.
 pub(super) fn call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
     partition_call_items(call.field("arguments")?.named_children(), true)
-}
-
-/// Returns all non-comment named children of `call`'s argument list.
-pub(super) fn call_arg_nodes<'t>(call: &Node<'t>) -> Option<Vec<Node<'t>>> {
-    let args = call.field("arguments")?;
-    if args.kind() != "argument_list" {
-        return None;
-    }
-    Some(non_comment_children(&args))
-}
-
-/// Splits call arguments into positional arguments and `(name, value)` pairs, skipping comments and rejecting splats.
-pub(super) fn split_call_args<'t>(call: &Node<'t>) -> Option<SplitArgs<'t>> {
-    partition_call_items(call_arg_nodes(call)?, false)
 }
 
 /// Finds a keyword argument value by name in a parsed keyword argument list.
@@ -139,70 +111,6 @@ pub(super) fn split_callee(callee: &Node<'_>) -> Option<(Option<String>, String)
         "identifier" => Some((None, callee.text().into_owned())),
         _ => None,
     }
-}
-
-/// Upserts keyword argument `name=value` into `call`.
-pub(super) fn upsert_kwarg(
-    call: &Node<'_>,
-    source: &str,
-    name: &str,
-    value: &str,
-) -> Option<Replacement> {
-    if keyword_arg(call, name).is_some() {
-        replace_kwarg_value(call, name, value)
-    } else {
-        insert_kwarg(call, source, name, value)
-    }
-}
-
-/// Deletes `statement`'s full line, or replaces it with `pass` if it is the sole statement in a block.
-pub(super) fn delete_statement_or_pass(statement: &Node<'_>, source: &str) -> Option<Replacement> {
-    let parent = statement.parent()?;
-    if parent.kind() == "block" {
-        let count = parent
-            .named_children()
-            .filter(|child| child.kind() != "comment")
-            .count();
-        if count <= 1 {
-            return Some(Replacement {
-                range: statement.range(),
-                text: "pass".to_owned(),
-            });
-        }
-    }
-    delete_full_line(statement, source)
-}
-
-/// Deletes the full source line containing `node` when nothing else shares the line except a comment.
-pub(super) fn delete_full_line(node: &Node<'_>, source: &str) -> Option<Replacement> {
-    let start = node.range().start;
-    let end = node.range().end;
-    let line_start = source[..start].rfind('\n').map_or(0, |pos| pos + 1);
-    if !source[line_start..start]
-        .bytes()
-        .all(|byte| byte == b' ' || byte == b'\t')
-    {
-        return None;
-    }
-    let rest = &source[end..];
-    if let Some(newline) = rest.find('\n') {
-        let tail = &rest[..newline];
-        if !tail.trim().is_empty() && !tail.trim_start().starts_with('#') {
-            return None;
-        }
-        return Some(Replacement {
-            range: line_start..end + newline + 1,
-            text: String::new(),
-        });
-    }
-    if !rest.trim().is_empty() && !rest.trim_start().starts_with('#') {
-        return None;
-    }
-    let delete_start = line_start.saturating_sub(1);
-    Some(Replacement {
-        range: delete_start..source.len(),
-        text: String::new(),
-    })
 }
 
 /// Computes the byte range deleting the entire line(s) occupied by `stmt`.
@@ -327,60 +235,6 @@ pub(super) fn find_binding_in_scope<'t>(
     }
 }
 
-/// Walks chained method calls back to the root constructor call whose leaf matches `predicate`.
-pub(super) fn unwrap_chained_call<'t>(
-    node: &Node<'t>,
-    predicate: impl Fn(&str) -> bool,
-) -> Option<Node<'t>> {
-    let mut current = node.clone();
-    loop {
-        if current.kind() != "call" {
-            return None;
-        }
-        if callee_leaf(&current).is_some_and(|leaf| predicate(&leaf)) {
-            return Some(current);
-        }
-        let func = current.field("function")?;
-        if func.kind() != "attribute" {
-            return None;
-        }
-        current = func.field("object")?;
-    }
-}
-
-/// Re-indents a multi-line snippet from `from_indent` to `to_indent`, keeping line 0 unindented.
-pub(super) fn reindent_snippet(text: &str, from_indent: &str, to_indent: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for (idx, line) in text.split('\n').enumerate() {
-        if idx == 0 {
-            out.push_str(line);
-            continue;
-        }
-        out.push('\n');
-        if line.trim().is_empty() {
-            continue;
-        }
-        let stripped = line.strip_prefix(from_indent).unwrap_or(line);
-        out.push_str(to_indent);
-        out.push_str(stripped);
-    }
-    out
-}
-
-/// Indents every non-empty line of `text` by four spaces relative to its current text.
-pub(super) fn indent_block_text(text: &str) -> String {
-    text.split('\n')
-        .map(|line| {
-            if line.trim().is_empty() {
-                String::new()
-            } else {
-                format!("    {line}")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 fn is_attr_or_kwarg_name(ident: &Node<'_>) -> bool {
     let Some(parent) = ident.parent() else {
         return false;
@@ -488,22 +342,6 @@ pub(super) fn module_import_alias(index: &FileIndex<'_>, module_name: &str) -> O
     None
 }
 
-/// Checks whether `symbol` is directly imported via `from ... import ...` in the file.
-pub(super) fn has_direct_import(index: &FileIndex<'_>, symbol: &str) -> bool {
-    index.import_nodes.iter().any(|node| {
-        if node.kind() != "import_from_statement" {
-            return false;
-        }
-        node.named_children()
-            .skip(1)
-            .any(|child| match child.kind().as_ref() {
-                "dotted_name" => child.text() == symbol,
-                "aliased_import" => child.field("alias").is_some_and(|a| a.text() == symbol),
-                _ => false,
-            })
-    })
-}
-
 /// Returns whether `loop_node` contains any control-flow escape or nested scope that blocks vectorization.
 pub(super) fn loop_has_control_escape(loop_node: &Node<'_>) -> bool {
     loop_node.dfs().any(|n| {
@@ -528,11 +366,6 @@ pub(super) fn is_identifier_use(node: &Node<'_>, name: &str) -> bool {
 /// Counts value-level identifier references to `name` under `root`.
 pub(super) fn count_identifier_uses(root: &Node<'_>, name: &str) -> usize {
     root.dfs().filter(|n| is_identifier_use(n, name)).count()
-}
-
-/// Returns non-attribute, non-kwarg-name identifier nodes matching `name` within `scope`.
-pub(super) fn value_refs_in_scope<'t>(scope: &Node<'t>, name: &str) -> Vec<Node<'t>> {
-    scope.dfs().filter(|n| is_identifier_use(n, name)).collect()
 }
 
 /// Checks whether `s` is a valid ASCII Python identifier and not a reserved keyword.
@@ -622,101 +455,6 @@ pub(super) fn format_pos_and_kwargs(pos: &[Node<'_>], kw: &[(String, Node<'_>)])
     }
 }
 
-/// Extracts `(left, right)` from an `expression_statement` wrapping an `assignment`.
-pub(super) fn split_assign_stmt<'t>(stmt: &Node<'t>) -> Option<(Node<'t>, Node<'t>)> {
-    if stmt.kind() != "expression_statement" {
-        return None;
-    }
-    let assign = stmt.named_children().next()?;
-    if assign.kind() != "assignment" {
-        return None;
-    }
-    Some((assign.field("left")?, assign.field("right")?))
-}
-
-/// Finds the nearest preceding sibling assignment `var = rhs` in the same block.
-pub(super) fn find_preceding_assign<'t>(
-    stmt: &Node<'t>,
-    var: &str,
-) -> Option<(Node<'t>, Node<'t>)> {
-    for prev in stmt.prev_all() {
-        if let Some((left, right)) = split_assign_stmt(&prev)
-            && left.kind() == "identifier"
-            && left.text() == var
-        {
-            return Some((prev, right));
-        }
-    }
-    None
-}
-
-/// Collects simple identifier targets from an assignment LHS (`a`, `a, b`, `(a, b)`).
-pub(super) fn unpack_target_names(node: &Node<'_>) -> Option<Vec<String>> {
-    match node.kind().as_ref() {
-        "identifier" => Some(vec![node.text().into_owned()]),
-        "pattern_list" | "tuple_pattern" | "list_pattern" => {
-            let mut names = Vec::new();
-            for child in non_comment_children(node) {
-                if child.kind() != "identifier" {
-                    return None;
-                }
-                names.push(child.text().into_owned());
-            }
-            (!names.is_empty()).then_some(names)
-        }
-        _ => None,
-    }
-}
-
-/// Checks whether a statement initializes `var` to an empty list (`[]` or `list()`).
-pub(super) fn is_empty_list_init(stmt: &Node<'_>, var: &str) -> bool {
-    let Some((left, right)) = split_assign_stmt(stmt) else {
-        return false;
-    };
-    if left.kind() != "identifier" || left.text() != var {
-        return false;
-    }
-    (right.kind() == "list" && right.named_children().next().is_none()) || right.text() == "list()"
-}
-
-/// Returns the immediately preceding non-comment sibling statement.
-pub(super) fn prev_stmt<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    node.prev_all().find(|n| n.kind() != "comment")
-}
-
-/// Returns non-comment statements inside a `block` node.
-pub(super) fn block_stmts<'t>(block: &Node<'t>) -> Vec<Node<'t>> {
-    non_comment_children(block)
-}
-
-/// Returns subscript indices of a `subscript` node (`a[i]` -> `[i]`, `a[:, j]` -> `[:, j]`).
-pub(super) fn subscript_indices<'t>(sub: &Node<'t>) -> Vec<Node<'t>> {
-    sub.named_children()
-        .filter(|n| n.kind() != "comment")
-        .skip(1)
-        .collect()
-}
-
-/// Extracts `(accumulator_ident, appended_arg)` from `acc.append(expr)`.
-pub(super) fn parse_append_call<'t>(call: &Node<'t>) -> Option<(String, Node<'t>)> {
-    if call.kind() != "call" {
-        return None;
-    }
-    let func = call.field("function")?;
-    if func.kind() != "attribute" || func.field("attribute")?.text() != "append" {
-        return None;
-    }
-    let obj = func.field("object")?;
-    if obj.kind() != "identifier" {
-        return None;
-    }
-    let (pos, kwargs) = split_call_args(call)?;
-    if pos.len() != 1 || !kwargs.is_empty() {
-        return None;
-    }
-    Some((obj.text().into_owned(), pos[0].clone()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -782,19 +520,6 @@ mod tests {
         let root = parse(multiline_after);
         let stmt = find_stmt_by_text(&root, "a = (\n        2\n    )");
         assert_eq!(full_stmt_removal_range(multiline_after, &stmt), None);
-    }
-
-    #[test]
-    fn delete_full_line_rejects_same_line_neighbors() {
-        let before_neighbor = "x = 1; y = 2\n";
-        let root = parse(before_neighbor);
-        let stmt = find_stmt_by_text(&root, "y = 2");
-        assert!(delete_full_line(&stmt, before_neighbor).is_none());
-
-        let after_neighbor = "x = 1; y = 2\n";
-        let root = parse(after_neighbor);
-        let stmt = find_stmt_by_text(&root, "x = 1");
-        assert!(delete_full_line(&stmt, after_neighbor).is_none());
     }
 
     #[test]
@@ -877,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn call_args_and_split_call_args_preserve_comment_and_generator_policies() {
+    fn call_args_preserves_comment_and_generator_policies() {
         let commented = "f(\n    a,\n    # note\n    b=1,\n)\n";
         let root = parse(commented);
         let call = root
@@ -886,10 +611,6 @@ mod tests {
             .find(|n| n.kind() == "call")
             .expect("call node");
         assert!(call_args(&call).is_none());
-        let (pos, kw) = split_call_args(&call).expect("split_call_args skips comments");
-        assert_eq!(pos.len(), 1);
-        assert_eq!(kw.len(), 1);
-        assert_eq!(kw[0].0, "b");
 
         let generator_call = "sum(x for x in xs)\n";
         let root = parse(generator_call);
@@ -899,7 +620,6 @@ mod tests {
             .find(|n| n.kind() == "call")
             .expect("call node");
         assert!(call_args(&call).is_some());
-        assert!(split_call_args(&call).is_none());
     }
 
     #[test]
@@ -920,59 +640,5 @@ mod tests {
         assert!(!is_identifier_use(&foos[2], "foo"));
         assert!(!is_non_var_identifier(&foos[3]));
         assert!(is_identifier_use(&foos[3], "foo"));
-    }
-
-    #[test]
-    fn shap_linear_masker_and_wrap_prefit_preserve_rewrites() {
-        let shap_kw =
-            "shap.LinearExplainer(model, masker=X, feature_perturbation='interventional')\n";
-        let root = parse(shap_kw);
-        let call = root
-            .root()
-            .dfs()
-            .find(|n| n.kind() == "call")
-            .expect("call");
-        let edits = super::super::ml_fixes::shap_linear_masker(&call, shap_kw).expect("shap edits");
-        assert_eq!(
-            apply_edits(shap_kw, edits),
-            "shap.LinearExplainer(model, masker=shap.maskers.Independent(X))\n"
-        );
-
-        let shap_pos = "shap.LinearExplainer(model, X, feature_dependence='independent')\n";
-        let root = parse(shap_pos);
-        let call = root
-            .root()
-            .dfs()
-            .find(|n| n.kind() == "call")
-            .expect("call");
-        let edits =
-            super::super::ml_fixes::shap_linear_masker(&call, shap_pos).expect("shap pos edits");
-        assert_eq!(
-            apply_edits(shap_pos, edits),
-            "shap.LinearExplainer(model, shap.maskers.Independent(X))\n"
-        );
-
-        let shap_splat =
-            "shap.LinearExplainer(model, *args, feature_perturbation='interventional')\n";
-        let root = parse(shap_splat);
-        let call = root
-            .root()
-            .dfs()
-            .find(|n| n.kind() == "call")
-            .expect("call");
-        assert!(super::super::ml_fixes::shap_linear_masker(&call, shap_splat).is_none());
-
-        let cv_src = "cross_val_score(clf, scaler.fit_transform(X), y)\n";
-        let root = parse(cv_src);
-        let inner = root
-            .root()
-            .find("scaler.fit_transform(X)")
-            .expect("inner call");
-        let edits =
-            super::super::ml_fixes::wrap_prefit_in_pipeline(&inner, cv_src).expect("cv edits");
-        assert_eq!(
-            apply_edits(cv_src, edits),
-            "cross_val_score(make_pipeline(scaler, clf), X, y)\n"
-        );
     }
 }

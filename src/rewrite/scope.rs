@@ -41,22 +41,6 @@ pub(crate) fn enclosing_def_or_class<'t>(node: &Node<'t>) -> Option<Node<'t>> {
     })
 }
 
-pub(super) fn body_insertion_point<'t>(scope: &Node<'t>) -> Option<Node<'t>> {
-    let block = scope.field("body")?;
-    let mut statements = block.named_children().filter(|n| n.kind() != "comment");
-    let first = statements.next()?;
-    if first.kind() == "expression_statement"
-        && first
-            .named_children()
-            .next()
-            .is_some_and(|n| matches!(n.kind().as_ref(), "string" | "concatenated_string"))
-    {
-        statements.next()
-    } else {
-        Some(first)
-    }
-}
-
 pub(super) fn scope_allows_rewrite(scope: &Node<'_>) -> Option<()> {
     let full_src = scope.root().source();
     if !full_src.is_ascii()

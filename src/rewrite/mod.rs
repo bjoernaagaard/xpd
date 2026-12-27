@@ -2,7 +2,6 @@
 
 pub(crate) mod algebra;
 pub(crate) mod call_edit;
-mod ml_fixes;
 mod pandas_fixes;
 mod python_edit;
 pub(crate) mod scope;
@@ -11,7 +10,7 @@ use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
 use serde::Deserialize;
 use xpd_python::{PyNode, SynKind};
-use xpd_rules::fixers::{array, core, plotly, python, stats};
+use xpd_rules::fixers::{array, core, ml, plotly, python, stats};
 
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -262,81 +261,6 @@ pub(crate) fn build_fix(
             pandas_fixes::pandas_zip_over_columns(matched, source)
         }
 
-        StructuralFix::ShapLinearMasker => ml_fixes::shap_linear_masker(node, source),
-        StructuralFix::SkrubChooseLogLow => ml_fixes::skrub_choose_log_low(node),
-        StructuralFix::TslearnPerTimeseries => ml_fixes::tslearn_per_timeseries(node, source),
-        StructuralFix::MlforecastKnownInverse => {
-            ml_fixes::mlforecast_known_inverse(node, source, index)
-        }
-        StructuralFix::DspyConfigureToContext => {
-            ml_fixes::dspy_configure_to_context(node, source, index)
-        }
-        StructuralFix::EbmZeroInteractions => ml_fixes::ebm_zero_interactions(node, source),
-        StructuralFix::MapieCollapsePredictInterval => {
-            ml_fixes::mapie_collapse_predict_interval(node, source)
-        }
-        StructuralFix::PymooSeedMinimize => ml_fixes::pymoo_seed_minimize(node, source),
-        StructuralFix::SklegoSplinePositive => ml_fixes::sklego_spline_positive(node, source),
-        StructuralFix::SkrubEvenMinhashComponents => ml_fixes::skrub_even_minhash_components(node),
-        StructuralFix::XgboostQuantileRef => ml_fixes::xgboost_quantile_ref(node, source),
-        StructuralFix::XgboostFreshEarlyStopping => {
-            ml_fixes::xgboost_fresh_early_stopping(node, source)
-        }
-        StructuralFix::SkfolioGridToOnline => ml_fixes::skfolio_grid_to_online(node),
-        StructuralFix::SklegoDictMapperToFunc => ml_fixes::sklego_dict_mapper_to_func(node),
-        StructuralFix::SklearnShipsEncoder => ml_fixes::sklearn_ships_encoder(node),
-        StructuralFix::EncodeBeforeSplit => ml_fixes::encode_before_split(node, source, index),
-        StructuralFix::WrapPrefitInPipeline => ml_fixes::wrap_prefit_in_pipeline(node, source),
-        StructuralFix::CvxpyMutateConstraints => {
-            ml_fixes::cvxpy_mutate_constraints(node, source, index)
-        }
-        StructuralFix::CvxpySolveAsStatus => ml_fixes::cvxpy_solve_as_status(node, source, index),
-        StructuralFix::CvxpySqrtSquareToAbs => ml_fixes::cvxpy_sqrt_square_to_abs(node, index),
-        StructuralFix::CvxpyCheckSolverStatus => {
-            ml_fixes::cvxpy_check_solver_status(node, source, index)
-        }
-        StructuralFix::HamiltonCopyMutatedParam => {
-            ml_fixes::hamilton_copy_mutated_param(node, source)
-        }
-        StructuralFix::LightgbmManualCvLoop => ml_fixes::lightgbm_manual_cv_loop(node, source),
-        StructuralFix::MapieRefitPerConfidenceLevel => {
-            ml_fixes::mapie_refit_per_confidence(node, source, index)
-        }
-        StructuralFix::MlforecastIntervalsCalibration => {
-            ml_fixes::mlforecast_intervals_calibration(node, source)
-        }
-        StructuralFix::PymooDeclareConstraints => ml_fixes::pymoo_declare_constraints(node, source),
-        StructuralFix::SkfolioFitOnHoldout => ml_fixes::skfolio_fit_on_holdout(node, source),
-        StructuralFix::SkfolioMetadataRouting => {
-            ml_fixes::skfolio_metadata_routing(node, source, index)
-        }
-        StructuralFix::SkfolioGuardFailedPortfolio => {
-            ml_fixes::skfolio_guard_failed_portfolio(node, source)
-        }
-        StructuralFix::SklearnCalibrateBalanced => ml_fixes::sklearn_calibrate_balanced(node),
-        StructuralFix::SklearnMergeCrossValScore => {
-            ml_fixes::sklearn_merge_cross_val_score(node, source, index)
-        }
-        StructuralFix::SklearnManualCvLoop => ml_fixes::sklearn_manual_cv_loop(node, source),
-        StructuralFix::SklearnManualImportanceLoop => {
-            ml_fixes::sklearn_manual_importance_loop(node, source)
-        }
-        StructuralFix::SklearnPipelineFitParams => ml_fixes::sklearn_pipeline_fit_params(node),
-        StructuralFix::SklearnRefitWarmStart => ml_fixes::sklearn_refit_warm_start(node, source),
-        StructuralFix::SklearnTargetPipelineWeight => {
-            ml_fixes::sklearn_target_pipeline_weight(node, source)
-        }
-        StructuralFix::SklearnScaledTargetWrap => {
-            ml_fixes::sklearn_scaled_target_wrap(node, source)
-        }
-        StructuralFix::SklegoRegressionOutlierPos => ml_fixes::sklego_regression_outlier_pos(node),
-        StructuralFix::SklegoSelectorToColumnTransformer => {
-            ml_fixes::sklego_selector_to_column_transformer(node)
-        }
-        StructuralFix::XgboostMoveFitKeywords => ml_fixes::xgboost_move_fit_keywords(node),
-        StructuralFix::FeatureEngRollingShift => ml_fixes::feature_eng_rolling_shift(node, source),
-        StructuralFix::TimeSeriesRandomSplit => ml_fixes::time_series_random_split(node, source),
-
         StructuralFix::BindArgument
         | StructuralFix::SingleLoop
         | StructuralFix::NestedLoop
@@ -395,7 +319,49 @@ pub(crate) fn build_fix(
         | StructuralFix::ArchInsertCompute
         | StructuralFix::QuantilePercentToFraction
         | StructuralFix::StatsforecastAddFitted
-        | StructuralFix::ArchForecastPerOrigin => unreachable!("handled by python_fixer"),
+        | StructuralFix::ArchForecastPerOrigin
+        | StructuralFix::ShapLinearMasker
+        | StructuralFix::SkrubChooseLogLow
+        | StructuralFix::TslearnPerTimeseries
+        | StructuralFix::MlforecastKnownInverse
+        | StructuralFix::DspyConfigureToContext
+        | StructuralFix::EbmZeroInteractions
+        | StructuralFix::MapieCollapsePredictInterval
+        | StructuralFix::PymooSeedMinimize
+        | StructuralFix::SklegoSplinePositive
+        | StructuralFix::SkrubEvenMinhashComponents
+        | StructuralFix::XgboostQuantileRef
+        | StructuralFix::XgboostFreshEarlyStopping
+        | StructuralFix::SkfolioGridToOnline
+        | StructuralFix::SklegoDictMapperToFunc
+        | StructuralFix::SklearnShipsEncoder
+        | StructuralFix::EncodeBeforeSplit
+        | StructuralFix::WrapPrefitInPipeline
+        | StructuralFix::CvxpyMutateConstraints
+        | StructuralFix::CvxpySolveAsStatus
+        | StructuralFix::CvxpySqrtSquareToAbs
+        | StructuralFix::CvxpyCheckSolverStatus
+        | StructuralFix::HamiltonCopyMutatedParam
+        | StructuralFix::LightgbmManualCvLoop
+        | StructuralFix::MapieRefitPerConfidenceLevel
+        | StructuralFix::MlforecastIntervalsCalibration
+        | StructuralFix::PymooDeclareConstraints
+        | StructuralFix::SkfolioFitOnHoldout
+        | StructuralFix::SkfolioMetadataRouting
+        | StructuralFix::SkfolioGuardFailedPortfolio
+        | StructuralFix::SklearnCalibrateBalanced
+        | StructuralFix::SklearnMergeCrossValScore
+        | StructuralFix::SklearnManualCvLoop
+        | StructuralFix::SklearnManualImportanceLoop
+        | StructuralFix::SklearnPipelineFitParams
+        | StructuralFix::SklearnRefitWarmStart
+        | StructuralFix::SklearnTargetPipelineWeight
+        | StructuralFix::SklearnScaledTargetWrap
+        | StructuralFix::SklegoRegressionOutlierPos
+        | StructuralFix::SklegoSelectorToColumnTransformer
+        | StructuralFix::XgboostMoveFitKeywords
+        | StructuralFix::FeatureEngRollingShift
+        | StructuralFix::TimeSeriesRandomSplit => unreachable!("handled by python_fixer"),
     }?;
     python_edit::validate_edits(edits)
 }
@@ -464,6 +430,50 @@ fn python_fixer(spec: StructuralFix) -> Option<PythonFixer> {
         StructuralFix::QuantilePercentToFraction => stats::quantile_percent_to_fraction,
         StructuralFix::StatsforecastAddFitted => stats::statsforecast_add_fitted,
         StructuralFix::ArchForecastPerOrigin => stats::arch_forecast_per_origin,
+        StructuralFix::ShapLinearMasker => ml::shap_linear_masker,
+        StructuralFix::SkrubChooseLogLow => ml::skrub_choose_log_low,
+        StructuralFix::TslearnPerTimeseries => ml::tslearn_per_timeseries,
+        StructuralFix::MlforecastKnownInverse => ml::mlforecast_known_inverse,
+        StructuralFix::DspyConfigureToContext => ml::dspy_configure_to_context,
+        StructuralFix::EbmZeroInteractions => ml::ebm_zero_interactions,
+        StructuralFix::MapieCollapsePredictInterval => ml::mapie_collapse_predict_interval,
+        StructuralFix::PymooSeedMinimize => ml::pymoo_seed_minimize,
+        StructuralFix::SklegoSplinePositive => ml::sklego_spline_positive,
+        StructuralFix::SkrubEvenMinhashComponents => ml::skrub_even_minhash_components,
+        StructuralFix::XgboostQuantileRef => ml::xgboost_quantile_ref,
+        StructuralFix::XgboostFreshEarlyStopping => ml::xgboost_fresh_early_stopping,
+        StructuralFix::SkfolioGridToOnline => ml::skfolio_grid_to_online,
+        StructuralFix::SklegoDictMapperToFunc => ml::sklego_dict_mapper_to_func,
+        StructuralFix::SklearnShipsEncoder => ml::sklearn_ships_encoder,
+        StructuralFix::EncodeBeforeSplit => ml::encode_before_split,
+        StructuralFix::WrapPrefitInPipeline => ml::wrap_prefit_in_pipeline,
+        StructuralFix::CvxpyMutateConstraints => ml::cvxpy_mutate_constraints,
+        StructuralFix::CvxpySolveAsStatus => ml::cvxpy_solve_as_status,
+        StructuralFix::CvxpySqrtSquareToAbs => ml::cvxpy_sqrt_square_to_abs,
+        StructuralFix::CvxpyCheckSolverStatus => ml::cvxpy_check_solver_status,
+        StructuralFix::HamiltonCopyMutatedParam => ml::hamilton_copy_mutated_param,
+        StructuralFix::LightgbmManualCvLoop => ml::lightgbm_manual_cv_loop,
+        StructuralFix::MapieRefitPerConfidenceLevel => ml::mapie_refit_per_confidence,
+        StructuralFix::MlforecastIntervalsCalibration => ml::mlforecast_intervals_calibration,
+        StructuralFix::PymooDeclareConstraints => ml::pymoo_declare_constraints,
+        StructuralFix::SkfolioFitOnHoldout => ml::skfolio_fit_on_holdout,
+        StructuralFix::SkfolioMetadataRouting => ml::skfolio_metadata_routing,
+        StructuralFix::SkfolioGuardFailedPortfolio => ml::skfolio_guard_failed_portfolio,
+        StructuralFix::SklearnCalibrateBalanced => ml::sklearn_calibrate_balanced,
+        StructuralFix::SklearnMergeCrossValScore => ml::sklearn_merge_cross_val_score,
+        StructuralFix::SklearnManualCvLoop => ml::sklearn_manual_cv_loop,
+        StructuralFix::SklearnManualImportanceLoop => ml::sklearn_manual_importance_loop,
+        StructuralFix::SklearnPipelineFitParams => ml::sklearn_pipeline_fit_params,
+        StructuralFix::SklearnRefitWarmStart => ml::sklearn_refit_warm_start,
+        StructuralFix::SklearnTargetPipelineWeight => ml::sklearn_target_pipeline_weight,
+        StructuralFix::SklearnScaledTargetWrap => ml::sklearn_scaled_target_wrap,
+        StructuralFix::SklegoRegressionOutlierPos => ml::sklego_regression_outlier_pos,
+        StructuralFix::SklegoSelectorToColumnTransformer => {
+            ml::sklego_selector_to_column_transformer
+        }
+        StructuralFix::XgboostMoveFitKeywords => ml::xgboost_move_fit_keywords,
+        StructuralFix::FeatureEngRollingShift => ml::feature_eng_rolling_shift,
+        StructuralFix::TimeSeriesRandomSplit => ml::time_series_random_split,
         _ => return None,
     })
 }
