@@ -2,12 +2,8 @@
 
 pub(crate) mod algebra;
 mod array_fixes;
-mod bind;
 pub(crate) mod call_edit;
-mod loop_expand;
 mod ml_fixes;
-mod multi_site;
-pub(crate) mod native_fixes;
 mod pandas_fixes;
 mod python_edit;
 pub(crate) mod scope;
@@ -15,12 +11,8 @@ pub(crate) mod scope;
 use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
 use serde::Deserialize;
-use xpd_python::PyNode;
-use xpd_rules::fixers::{plotly, python, stats};
-
-use bind::bind_call_arguments;
-use loop_expand::{accumulator_target, inline_loop, rebase_multiline_indent, result_name};
-use scope::{LambdaPolicy, enclosing_statement_with, replace_ranges};
+use xpd_python::{PyNode, SynKind};
+use xpd_rules::fixers::{core, plotly, python, stats};
 
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -160,225 +152,6 @@ pub(crate) enum StructuralFix {
     CitationToReferences,
 }
 
-impl StructuralFix {
-    fn statement(
-        self,
-        expr: &Node<'_>,
-        source: &str,
-        index: &FileIndex<'_>,
-    ) -> Option<Replacement> {
-        if matches!(self, Self::SingleLoop | Self::NestedLoop)
-            && let Some(rep) = expand_for_iterable(self, expr, source, index)
-        {
-            return Some(rep);
-        }
-        let lambdas = if matches!(self, Self::BindArgument | Self::MultiLineArgument) {
-            LambdaPolicy::Allow
-        } else {
-            LambdaPolicy::Forbid
-        };
-        let (statement, scope, indent) = enclosing_statement_with(expr, source, lambdas)?;
-        let loops = matches!(self, Self::SingleLoop | Self::NestedLoop | Self::MergeDicts);
-        if loops && scope.kind() == "module" {
-            return None;
-        }
-        let returned = statement.named_children().next()?;
-        let assignment = (returned.kind() == "assignment").then_some(&returned);
-        let value = match assignment {
-            Some(assign) => assign.field("right")?,
-            None => returned.clone(),
-        };
-        let mut lines = Vec::new();
-        let direct = expr.range() == value.range();
-        let direct_target = assignment
-            .filter(|_| direct && loops)
-            .and_then(|assignment| accumulator_target(assignment, &statement, &scope));
-        let collected = match &direct_target {
-            Some(target) => target.text().into_owned(),
-            None => result_name(expr, index)?,
-        };
-        let mut replacements = Vec::new();
-        if !direct {
-            bind_call_arguments(expr, &value, &statement, &collected, &mut replacements)?;
-        } else if statement.kind() == "expression_statement" && assignment.is_none() {
-            return None;
-        }
-        let text = match self {
-            Self::BindArgument | Self::MultiLineArgument if !direct => {
-                let raw = expr.text();
-                let rebased = rebase_multiline_indent(&raw, source, expr.range().start, indent);
-                let rhs = if expr.kind() == "generator_expression" && !rebased.starts_with('(') {
-                    format!("({rebased})")
-                } else {
-                    rebased
-                };
-                lines.push(format!("{collected} = {rhs}"));
-                lines.push(replace_ranges(source, statement.range(), &replacements));
-                lines.join(&format!("\n{indent}"))
-            }
-            Self::SingleLoop | Self::NestedLoop | Self::MergeDicts => {
-                if !is_supported_loop_expr(self, expr) {
-                    return None;
-                }
-                let result = collected.clone();
-                let init = match expr.kind().as_ref() {
-                    "dictionary_comprehension" => "{}",
-                    "set_comprehension" => "set()",
-                    _ => "[]",
-                };
-                if direct_target.is_some() {
-                    lines.push(replace_ranges(
-                        source,
-                        statement.range(),
-                        &[(expr.range(), init.to_owned())],
-                    ));
-                } else {
-                    lines.push(format!("{result} = {init}"));
-                }
-                lines.extend(inline_loop(
-                    index, expr, source, &scope, &result, self, indent,
-                )?);
-                if direct_target.is_none() {
-                    if direct {
-                        replacements.push((expr.range(), collected));
-                    }
-                    lines.push(replace_ranges(source, statement.range(), &replacements));
-                }
-                lines.join(&format!("\n{indent}"))
-            }
-            _ => return None,
-        };
-        Some(Replacement {
-            range: statement.range(),
-            text,
-        })
-    }
-}
-
-fn is_supported_loop_expr(spec: StructuralFix, expr: &Node<'_>) -> bool {
-    match spec {
-        StructuralFix::MergeDicts => matches!(
-            expr.kind().as_ref(),
-            "list_comprehension" | "dictionary_comprehension"
-        ),
-        _ => {
-            matches!(
-                expr.kind().as_ref(),
-                "list_comprehension" | "dictionary_comprehension" | "set_comprehension"
-            ) || (expr.kind() == "generator_expression" && is_eager_generator_consumer(expr))
-        }
-    }
-}
-
-fn is_eager_generator_consumer(expr: &Node<'_>) -> bool {
-    let outer = match expr.parent() {
-        Some(p) if p.kind() == "parenthesized_expression" => p,
-        _ => expr.clone(),
-    };
-    let call = match outer.parent() {
-        Some(p)
-            if p.kind() == "call"
-                && p.field("arguments")
-                    .is_some_and(|a| a.range() == outer.range()) =>
-        {
-            p
-        }
-        Some(args) if args.kind() == "argument_list" && args.named_children().count() == 1 => {
-            match args.parent().filter(|p| p.kind() == "call") {
-                Some(c) => c,
-                None => return false,
-            }
-        }
-        _ => return false,
-    };
-    let Some(func) = call.field("function") else {
-        return false;
-    };
-    let leaf = match func.kind().as_ref() {
-        "identifier" => func.text(),
-        "attribute" => match func.field("attribute") {
-            Some(attr) => attr.text(),
-            None => return false,
-        },
-        _ => return false,
-    };
-    matches!(
-        leaf.as_ref(),
-        "extend"
-            | "update"
-            | "list"
-            | "tuple"
-            | "set"
-            | "frozenset"
-            | "sorted"
-            | "sum"
-            | "min"
-            | "max"
-            | "all"
-            | "any"
-            | "join"
-            | "Counter"
-            | "from_iterable"
-            | "enumerate"
-            | "reversed"
-    )
-}
-
-fn expand_for_iterable(
-    spec: StructuralFix,
-    expr: &Node<'_>,
-    source: &str,
-    index: &FileIndex<'_>,
-) -> Option<Replacement> {
-    if !matches!(
-        expr.kind().as_ref(),
-        "list_comprehension" | "set_comprehension" | "generator_expression"
-    ) {
-        return None;
-    }
-    let outer = match expr.parent() {
-        Some(p) if p.kind() == "parenthesized_expression" => p,
-        _ => expr.clone(),
-    };
-    let for_stmt = outer.parent().filter(|p| p.kind() == "for_statement")?;
-    if for_stmt.field("right")?.range() != outer.range() {
-        return None;
-    }
-    let parent = for_stmt
-        .parent()
-        .filter(|parent| parent.kind() == "block")?;
-    let scope = scope::enclosing_def_or_class(&parent)?;
-    if scope.kind() != "function_definition" {
-        return None;
-    }
-    scope::scope_allows_rewrite(&scope)?;
-    if expr.dfs().any(|node| {
-        matches!(
-            node.kind().as_ref(),
-            "lambda" | "named_expression" | "comment" | "async" | "await"
-        )
-    }) {
-        return None;
-    }
-    let indent = scope::indent_of(source, &for_stmt)?;
-    let collected = result_name(expr, index)?;
-    let init = if expr.kind() == "set_comprehension" {
-        "set()"
-    } else {
-        "[]"
-    };
-    let mut lines = vec![format!("{collected} = {init}")];
-    lines.extend(inline_loop(
-        index, expr, source, &scope, &collected, spec, indent,
-    )?);
-    let header_prefix = &source[for_stmt.range().start..outer.range().start];
-    lines.push(format!("{header_prefix}{collected}"));
-    Some(Replacement {
-        range: for_stmt.range().start..outer.range().end,
-        text: lines.join(&format!("\n{indent}")),
-    })
-}
-
 fn is_core_async_guarded(spec: StructuralFix) -> bool {
     matches!(
         spec,
@@ -396,12 +169,15 @@ fn is_core_async_guarded(spec: StructuralFix) -> bool {
     )
 }
 
-fn inside_async_function(matched: &Node<'_>) -> bool {
+fn inside_async_function(matched: PyNode<'_>) -> bool {
     matched
         .ancestors()
-        .chain(std::iter::once(matched.clone()))
-        .filter(|node| node.kind() == "function_definition")
-        .any(|node| node.children().any(|child| child.kind() == "async"))
+        .chain(std::iter::once(matched))
+        .filter(|node| node.kind() == SynKind::FunctionDefinition)
+        .any(|node| {
+            node.children()
+                .any(|child| child.kind() == SynKind::TokenAsync)
+        })
 }
 
 /// Applies one [`StructuralFix`] to `matched`, returning validated sorted non-overlapping edits.
@@ -417,30 +193,14 @@ pub(crate) fn build_fix(
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
     if let Some(fixer) = python_fixer(spec) {
-        return python_node
-            .and_then(fixer)
-            .map(|edits| algebra::replacements(&edits));
+        let node = python_node?;
+        if is_core_async_guarded(spec) && inside_async_function(node) {
+            return None;
+        }
+        return fixer(node).map(|edits| algebra::replacements(&edits));
     }
     let node: &Node<'_> = matched;
-    if is_core_async_guarded(spec) && inside_async_function(node) {
-        return None;
-    }
     let edits = match spec {
-        StructuralFix::FrontInsert => multi_site::front_insert(matched, source),
-        StructuralFix::Slots => multi_site::slots(matched, source),
-        StructuralFix::Deprecated => multi_site::deprecated(matched, source),
-        StructuralFix::ArrayDefault => multi_site::array_default(matched, source),
-        StructuralFix::UnpackDict => loop_expand::unpack(matched, source, index),
-        StructuralFix::Smallest | StructuralFix::Largest | StructuralFix::Ranks => {
-            bind::sort(spec, matched, source, index)
-        }
-        StructuralFix::RepeatedBlock => crate::bloat::repeated_block_fix(matched, source),
-        StructuralFix::BindArgument
-        | StructuralFix::SingleLoop
-        | StructuralFix::NestedLoop
-        | StructuralFix::MultiLineArgument
-        | StructuralFix::MergeDicts => Some(vec![spec.statement(matched, source, index)?]),
-
         StructuralFix::ChainPrecedingPandasOutput => {
             pandas_fixes::chain_preceding_pandas_output(node)
         }
@@ -628,10 +388,22 @@ pub(crate) fn build_fix(
         StructuralFix::FeatureEngRollingShift => ml_fixes::feature_eng_rolling_shift(node, source),
         StructuralFix::TimeSeriesRandomSplit => ml_fixes::time_series_random_split(node, source),
 
-        StructuralFix::CitationToReferences => {
-            crate::reference_rules::docstring_citation_fix(node, source)
-        }
-        StructuralFix::DeleteOrPassStatement
+        StructuralFix::BindArgument
+        | StructuralFix::SingleLoop
+        | StructuralFix::NestedLoop
+        | StructuralFix::MultiLineArgument
+        | StructuralFix::MergeDicts
+        | StructuralFix::UnpackDict
+        | StructuralFix::FrontInsert
+        | StructuralFix::Slots
+        | StructuralFix::Deprecated
+        | StructuralFix::ArrayDefault
+        | StructuralFix::Smallest
+        | StructuralFix::Largest
+        | StructuralFix::Ranks
+        | StructuralFix::RepeatedBlock
+        | StructuralFix::CitationToReferences
+        | StructuralFix::DeleteOrPassStatement
         | StructuralFix::PythonPerfCounter
         | StructuralFix::UnaliasImport
         | StructuralFix::DataclassToNamedTuple
@@ -662,6 +434,20 @@ type PythonFixer = fn(PyNode<'_>) -> Option<Vec<xpd_fix::Edit>>;
 /// when `spec` still uses the legacy ast-grep path.
 fn python_fixer(spec: StructuralFix) -> Option<PythonFixer> {
     Some(match spec {
+        StructuralFix::BindArgument | StructuralFix::MultiLineArgument => core::bind_argument,
+        StructuralFix::SingleLoop => core::single_loop,
+        StructuralFix::NestedLoop => core::nested_loop,
+        StructuralFix::MergeDicts => core::merge_dicts,
+        StructuralFix::UnpackDict => core::unpack_dict,
+        StructuralFix::FrontInsert => core::front_insert,
+        StructuralFix::Slots => core::slots,
+        StructuralFix::Deprecated => core::deprecated,
+        StructuralFix::ArrayDefault => core::array_default,
+        StructuralFix::Smallest => core::smallest,
+        StructuralFix::Largest => core::largest,
+        StructuralFix::Ranks => core::ranks,
+        StructuralFix::RepeatedBlock => core::repeated_block_fix,
+        StructuralFix::CitationToReferences => core::docstring_citation_fix,
         StructuralFix::DeleteOrPassStatement => python::delete_or_pass_statement,
         StructuralFix::PythonPerfCounter => python::python_perf_counter,
         StructuralFix::UnaliasImport => python::unalias_import,

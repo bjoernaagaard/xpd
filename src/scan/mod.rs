@@ -21,6 +21,7 @@ use ast_grep_language::SupportLang;
 use xpd_facts::FactsHost;
 use xpd_facts::calls::CallEffects;
 use xpd_python::{PyNode, SyntaxView};
+use xpd_rules::fixers::native;
 use xpd_rules::{bloat, harden, import_side_effect, math_opt, mock_echo, optimize, steps};
 
 use crate::catalog::Catalog;
@@ -2129,18 +2130,17 @@ fn push_optimize(
     if language == SupportLang::Python && crate::source::is_test(file.path) {
         return;
     }
-    let src = parsed.src;
     if let Some((pack, rules)) = active_pack_rules(catalog, "optimize") {
         let effects = parsed.python_root().map(CallEffects::of);
         let findings = effects.as_ref().map_or_else(
             || crate::optimize::check_file(language, parsed.root),
             |effects| optimize::findings(effects),
         );
-        let mut used_names = if !findings.is_empty() && language == SupportLang::Python {
-            crate::rewrite::native_fixes::collect_identifiers(parsed.root)
-        } else {
-            std::collections::BTreeSet::new()
-        };
+        let mut used_names = effects
+            .as_ref()
+            .filter(|_| !findings.is_empty())
+            .map(|effects| native::collect_identifiers(effects.root()))
+            .unwrap_or_default();
         for finding in findings {
             let primary_line = finding.lines.first().copied().unwrap_or(1);
             if finding.rule == "materialized-for-one"
@@ -2157,17 +2157,19 @@ fn push_optimize(
                 continue;
             }
             if let Some(&rule) = rules.get(finding.rule) {
-                let fix = crate::rewrite::native_fixes::optimize_fix(
-                    finding.rule,
-                    parsed.root,
-                    effects.as_ref(),
-                    src,
-                    &finding.lines,
-                    &finding.spans,
-                    &mut used_names,
-                )
-                .filter(|draft| edits.includes(draft.level))
-                .and_then(|draft| parsed.checked_fix(draft, consent_of(pack, &rule.id)));
+                let fix = effects
+                    .as_ref()
+                    .and_then(|effects| {
+                        native::optimize_fix(
+                            finding.rule,
+                            effects,
+                            &finding.lines,
+                            &finding.spans,
+                            &mut used_names,
+                        )
+                    })
+                    .filter(|draft| edits.includes(draft.level))
+                    .and_then(|draft| parsed.checked_fix(draft, consent_of(pack, &rule.id)));
                 let fix_plan = fix
                     .is_none()
                     .then(|| crate::fix_spec::optimize_refactor_brief(finding.rule));
@@ -2185,6 +2187,59 @@ fn push_optimize(
             }
         }
     }
+}
+
+fn fix_disabled_test(language: SupportLang, src: &str, line: usize) -> Option<Draft> {
+    let mut span = line_byte_range(src, line);
+    if span.start == src.len() || line == 0 {
+        return None;
+    }
+    span.end = src[span.end..]
+        .find('\n')
+        .map_or(src.len(), |i| span.end + i + 1);
+    let line_text = &src[span.clone()];
+    if matches!(
+        language,
+        SupportLang::JavaScript | SupportLang::TypeScript | SupportLang::Tsx
+    ) {
+        for (bad, good) in [
+            ("test.skip(", "test("),
+            ("it.skip(", "it("),
+            ("describe.skip(", "describe("),
+            ("test.only(", "test("),
+            ("it.only(", "it("),
+            ("describe.only(", "describe("),
+            ("xit(", "it("),
+            ("fit(", "it("),
+            ("xdescribe(", "describe("),
+            ("fdescribe(", "describe("),
+        ] {
+            if let Some(pos) = line_text.find(bad) {
+                let start = span.start + pos;
+                return Some(Draft::new(
+                    Applicability::Unsafe,
+                    [xpd_fix::edit::replace(start..start + bad.len(), good)],
+                ));
+            }
+        }
+    }
+    if language == SupportLang::Rust && line_text.trim_start().starts_with("#[ignore") {
+        return Some(Draft::new(
+            Applicability::Unsafe,
+            [xpd_fix::edit::delete(span)],
+        ));
+    }
+    if language == SupportLang::Go
+        && (line_text.contains(".Skip(")
+            || line_text.contains(".SkipNow()")
+            || line_text.contains(".Skipf("))
+    {
+        return Some(Draft::new(
+            Applicability::Unsafe,
+            [xpd_fix::edit::delete(span)],
+        ));
+    }
+    None
 }
 
 fn push_harden(
@@ -2223,13 +2278,13 @@ fn push_harden(
                 continue;
             }
             if let Some(&rule) = rules.get(rule_name) {
-                let fix = crate::rewrite::native_fixes::harden_fix(
-                    rule_name,
-                    language,
-                    parsed.root,
-                    src,
-                    line,
-                )
+                let fix = match rule_name {
+                    "disabled-test" => fix_disabled_test(language, src, line),
+                    "flaky-test-heuristic" => parsed
+                        .python_root()
+                        .and_then(|root| native::harden_python_flaky(root, line)),
+                    _ => None,
+                }
                 .filter(|draft| edits.includes(draft.level))
                 .and_then(|draft| parsed.checked_fix(draft, consent_of(pack, &rule.id)));
                 sink.push_with_fix(

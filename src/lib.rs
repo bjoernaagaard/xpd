@@ -2,7 +2,6 @@
 //! humans and coding agents. Each library gets one rule pack under `rules/`.
 
 mod audit;
-mod bloat;
 mod catalog;
 mod category;
 mod check;
