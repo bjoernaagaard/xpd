@@ -418,27 +418,21 @@ fn cached_python_imports_follow_added_and_removed_files_in_graph_and_map() {
 #[test]
 fn rust_and_mixed_js_ts_cycles_are_isolated_from_go_packages() {
     let root = Path::new("/app");
-    let files = extract(
-        root,
-        &[
-            ("src/a.rs", "use crate::b;"),
-            ("src/b.rs", "use crate::a;"),
-            ("a.ts", "import './b.js';"),
-            ("b.js", "import './a.ts';"),
-            ("a/empty.go", "package a"),
-            ("a/link.go", "package a\nimport \"example.org/demo/b\""),
-            ("b/link.go", "package b\nimport \"example.org/demo/a\""),
-        ],
-    );
+    let sources = [
+        ("src/a.rs", "use crate::b;"),
+        ("src/b.rs", "use crate::a;"),
+        ("a.ts", "import './b.js';"),
+        ("b.js", "import './a.ts';"),
+        ("a/empty.go", "package a"),
+        ("a/link.go", "package a\nimport \"example.org/demo/b\""),
+        ("b/link.go", "package b\nimport \"example.org/demo/a\""),
+    ];
+    let files = extract(root, &sources);
     assert_eq!(files.len(), 7);
+    let known: HashSet<PathBuf> = sources.iter().map(|(rel, _)| root.join(rel)).collect();
+    let exists = |p: &Path| known.contains(p);
     let read = |p: &Path| (p == root.join("go.mod")).then(|| "module example.org/demo".to_owned());
-    let findings = evaluate_graph(
-        &files,
-        Some(root),
-        &|_| false,
-        &read,
-        &EntryPoints::default(),
-    );
+    let findings = evaluate_graph(&files, Some(root), &exists, &read, &EntryPoints::default());
     let cycles: Vec<_> = findings
         .iter()
         .filter(|f| f.kind == FindingKind::ImportCycle)

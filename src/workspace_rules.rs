@@ -36,7 +36,7 @@ use crate::suppression::FileSuppressions;
 use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v14";
+const CACHE_SUBDIR: &str = "workspace-facts-v15";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -198,6 +198,17 @@ fn compute_corpus_key(
                 xpd_graph::names_code_from_outside(path)
                     || xpd_lang_treesitter::backend_for_path(path).is_some()
                     || path.ends_with("go.mod")
+                    || path
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|name| {
+                            name == "package.json"
+                                || name == "Cargo.toml"
+                                || ((name.starts_with("tsconfig") || name.starts_with("jsconfig"))
+                                    && path
+                                        .extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
+                        })
             })
             .collect();
         let mut directories = HashSet::new();

@@ -68,8 +68,8 @@ impl<'f> Batch<'f> {
             })
     }
 
-    /// `source` after every fix of the batch. An import that several fixes need is added once.
-    pub fn apply(&self, source: &str) -> String {
+    /// All edits of the batch sorted by range, including shared imports inserted once.
+    pub fn edits(&self, source: &str) -> Vec<Edit> {
         let mut wanted: BTreeMap<usize, BTreeSet<&str>> = BTreeMap::new();
         for imports in self.0.iter().map(|fix| fix.imports()) {
             if !imports.is_empty() {
@@ -77,16 +77,21 @@ impl<'f> Batch<'f> {
                 lines.extend(imports.statements.values().map(String::as_str));
             }
         }
-        let added: Vec<Edit> = (wanted.into_iter())
+        let mut edits: Vec<Edit> = (wanted.into_iter())
             .flat_map(|(offset, lines)| {
                 let lines: Vec<&str> = lines.into_iter().collect();
                 place(source, offset, &lines)
             })
             .collect();
-        let mut edits: Vec<&Edit> = added.iter().collect();
-        edits.extend(self.0.iter().flat_map(|fix| fix.own_edits()));
+        edits.extend(self.0.iter().flat_map(|fix| fix.own_edits()).cloned());
         edits.sort_by_key(|edit| (edit.start(), edit.end()));
-        splice(source, edits)
+        edits
+    }
+
+    /// `source` after every fix of the batch. An import that several fixes need is added once.
+    pub fn apply(&self, source: &str) -> String {
+        let edits = self.edits(source);
+        splice(source, &edits)
     }
 }
 

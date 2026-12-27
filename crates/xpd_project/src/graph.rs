@@ -16,23 +16,23 @@ use xpd_python::module_facts::{
 
 use crate::discovery::{Listing, is_notebook};
 
-/// Python imports stay unresolved until evaluation. Go imports depend on the nearest go.mod,
-/// so Go extraction runs at evaluation too.
+/// Python keeps raw AST facts and resolves imports on each live snapshot. Other languages keep
+/// their source text so resolution follows live workspace files and config manifests.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ExtractedFileFacts {
     Python {
         shown: String,
         tracked: Option<String>,
         absolute: PathBuf,
-        facts: PythonModuleFacts,
+        facts: Box<PythonModuleFacts>,
     },
-    Go {
+    Source {
+        language: GraphLanguage,
         shown: String,
         tracked: Option<String>,
         absolute: PathBuf,
         text: String,
     },
-    Module(ModuleGraphFacts),
 }
 
 pub(crate) fn python_file_facts(
@@ -50,44 +50,32 @@ pub(crate) fn python_file_facts(
         shown: shown.to_owned(),
         tracked: tracked.map(str::to_owned),
         absolute: absolute.to_owned(),
-        facts,
+        facts: Box::new(facts),
     })
 }
 
-/// Extracts facts without resolving Python imports. Unknown extensions and invalid notebook
+/// Extracts facts without resolving cross-file imports. Unknown extensions and invalid notebook
 /// documents yield no facts.
 pub fn extract_file_facts(
     shown: &str,
     tracked: Option<&str>,
     absolute: &Path,
     text: &str,
-    workspace_root: Option<&Path>,
-    path_exists: &dyn Fn(&Path) -> bool,
-    read_file: &dyn Fn(&Path) -> Option<String>,
+    _workspace_root: Option<&Path>,
+    _path_exists: &dyn Fn(&Path) -> bool,
+    _read_file: &dyn Fn(&Path) -> Option<String>,
 ) -> Option<ExtractedFileFacts> {
     if PythonBackend.supports_path(absolute) {
         return python_file_facts(shown, tracked, absolute, text);
     }
     let backend = backend_for_path(absolute)?;
-    if backend.language() == GraphLanguage::Go {
-        return Some(ExtractedFileFacts::Go {
-            shown: shown.to_owned(),
-            tracked: tracked.map(str::to_owned),
-            absolute: absolute.to_owned(),
-            text: text.to_owned(),
-        });
-    }
-    backend
-        .extract_facts(&ExtractContext {
-            shown,
-            tracked,
-            absolute,
-            text,
-            workspace_root,
-            path_exists,
-            read_file,
-        })
-        .map(ExtractedFileFacts::Module)
+    Some(ExtractedFileFacts::Source {
+        language: backend.language(),
+        shown: shown.to_owned(),
+        tracked: tracked.map(str::to_owned),
+        absolute: absolute.to_owned(),
+        text: text.to_owned(),
+    })
 }
 
 /// The Python modules in the current snapshot, with fresh import targets.
@@ -108,7 +96,7 @@ pub fn resolve_python_modules(
                 return None;
             };
             Some(from_python_facts(
-                facts.clone(),
+                (**facts).clone(),
                 shown,
                 tracked.as_deref(),
                 absolute,
@@ -130,31 +118,46 @@ pub fn evaluate_graph(
     let mut js = Vec::new();
     let mut go = Vec::new();
     for file in files {
-        match file {
-            ExtractedFileFacts::Python { .. } => {}
-            ExtractedFileFacts::Go {
-                shown,
-                tracked,
-                absolute,
-                text,
-            } => {
-                if let Some(module) = GoBackend.extract_module(&ExtractContext {
-                    shown,
-                    tracked: tracked.as_deref(),
-                    absolute,
-                    text,
-                    workspace_root,
-                    path_exists,
-                    read_file,
-                }) {
+        let ExtractedFileFacts::Source {
+            language,
+            shown,
+            tracked,
+            absolute,
+            text,
+        } = file
+        else {
+            continue;
+        };
+        let ctx = ExtractContext {
+            shown,
+            tracked: tracked.as_deref(),
+            absolute,
+            text,
+            workspace_root,
+            path_exists,
+            read_file,
+        };
+        match language {
+            GraphLanguage::Go => {
+                if let Some(module) = GoBackend.extract_module(&ctx) {
                     go.push(module);
                 }
             }
-            ExtractedFileFacts::Module(module) => match module.language {
-                GraphLanguage::Rust => rust.push(module.clone()),
-                GraphLanguage::JavaScript | GraphLanguage::TypeScript => js.push(module.clone()),
-                GraphLanguage::Go | GraphLanguage::Python => {}
-            },
+            GraphLanguage::Rust => {
+                if let Some(module) =
+                    backend_for_path(absolute).and_then(|backend| backend.extract_facts(&ctx))
+                {
+                    rust.push(module);
+                }
+            }
+            GraphLanguage::JavaScript | GraphLanguage::TypeScript => {
+                if let Some(module) =
+                    backend_for_path(absolute).and_then(|backend| backend.extract_facts(&ctx))
+                {
+                    js.push(module);
+                }
+            }
+            GraphLanguage::Python => {}
         }
     }
     for modules in [rust, js] {

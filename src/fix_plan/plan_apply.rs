@@ -58,7 +58,13 @@ pub(crate) fn apply_answers(
         let item = by_id
             .get(answer.plan_id.as_str())
             .with_context(|| format!("unknown or stale plan_id `{}`", answer.plan_id))?;
-        let (disk, source) = load_verified_source(root, item, answer, &mut batch.originals)?;
+        let (disk, source) = load_verified_source(
+            root,
+            item,
+            answer,
+            &mut batch.originals,
+            &mut batch.notebooks,
+        )?;
         if item.kind == "remove-project-dependency" {
             let current = manifest_updates
                 .get(&disk)
@@ -111,6 +117,7 @@ pub(crate) fn apply_answers(
     let mut files_changed = write_single_file_updates(
         root,
         &batch.originals,
+        &batch.notebooks,
         batch.single_file_edits,
         manifest_updates,
         &pending_deletes,
@@ -130,6 +137,7 @@ struct PythonEdits {
     pending_moves: Vec<(PathBuf, PathBuf)>,
     rename_targets: BTreeSet<String>,
     originals: BTreeMap<PathBuf, String>,
+    notebooks: BTreeMap<PathBuf, (String, xpd_project::notebook::NotebookFile)>,
     single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
 }
 
@@ -189,7 +197,16 @@ fn plan_python_answer(
         return Ok(());
     }
     let edits = execute_single_file_plan(&spec, node, answer)
-        .and_then(|edits| checked_answer(edits, &disk, node.root(), item, answer))
+        .and_then(|edits| {
+            checked_answer(
+                edits,
+                &disk,
+                node.root(),
+                batch.notebooks.get(&disk).map(|(_, book)| book),
+                item,
+                answer,
+            )
+        })
         .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
     let entry = batch.single_file_edits.entry(disk).or_default();
     entry.extend(edits);
@@ -202,6 +219,7 @@ fn checked_answer(
     edits: Vec<ByteEdit>,
     path: &Path,
     tree: PyNode<'_>,
+    notebook: Option<&xpd_project::notebook::NotebookFile>,
     item: &PlanItem,
     answer: &PlanAnswer,
 ) -> Result<Vec<ByteEdit>> {
@@ -216,6 +234,27 @@ fn checked_answer(
     } else {
         Consent::None
     };
+    if let Some(book) = notebook {
+        let checked = xpd_fix::WorkspaceFix::new(
+            crate::fix_safety::Applicability::Unsafe,
+            [xpd_fix::Change::Edit {
+                path: path.to_owned(),
+                source: xpd_fix::FileSource::notebook(tree, book.cell_offsets()),
+                edits: edits
+                    .iter()
+                    .map(|edit| {
+                        xpd_fix::edit::replace(edit.start..edit.end, edit.replacement.as_str())
+                    })
+                    .collect(),
+                imports: xpd_fix::Imports::default(),
+            }],
+            consent,
+        );
+        return match checked {
+            Ok(_) | Err(FixError::Empty) => Ok(edits),
+            Err(error) => Err(error.into()),
+        };
+    }
     match checked_mutations(&[FileMutation::Edit(path, tree.source(), &edits)], consent) {
         Ok(_) | Err(FixError::Empty) => Ok(edits),
         Err(error) => Err(error.into()),
@@ -329,6 +368,7 @@ fn load_verified_source(
     item: &PlanItem,
     answer: &PlanAnswer,
     originals: &mut BTreeMap<PathBuf, String>,
+    notebooks: &mut BTreeMap<PathBuf, (String, xpd_project::notebook::NotebookFile)>,
 ) -> Result<(PathBuf, String)> {
     if let Some(expected_hash) = &answer.file_sha256 {
         ensure!(
@@ -341,6 +381,20 @@ fn load_verified_source(
         .with_context(|| format!("cannot find {}", item.file.display()))?;
     let source = if let Some(src) = originals.get(&disk) {
         src.clone()
+    } else if crate::source::is_notebook(&disk) {
+        let raw =
+            fs::read_to_string(&disk).with_context(|| format!("cannot read {}", disk.display()))?;
+        let book = xpd_project::notebook::NotebookFile::from_json(&raw)
+            .with_context(|| format!("cannot read {}", disk.display()))?;
+        let src = book.source_code().to_owned();
+        ensure!(
+            sha256_hex(src.as_bytes()) == item.file_sha256,
+            "{} changed since --plan was generated; re-run `uvx xpd@latest check --plan`",
+            item.file.display()
+        );
+        originals.insert(disk.clone(), src.clone());
+        notebooks.insert(disk.clone(), (raw, book));
+        src
     } else {
         let src =
             fs::read_to_string(&disk).with_context(|| format!("cannot read {}", disk.display()))?;
@@ -358,6 +412,7 @@ fn load_verified_source(
 fn write_single_file_updates(
     root: &Path,
     originals: &BTreeMap<PathBuf, String>,
+    notebooks: &BTreeMap<PathBuf, (String, xpd_project::notebook::NotebookFile)>,
     single_file_edits: BTreeMap<PathBuf, Vec<ByteEdit>>,
     manifest_updates: BTreeMap<PathBuf, String>,
     pending_deletes: &BTreeSet<PathBuf>,
@@ -371,6 +426,28 @@ fn write_single_file_updates(
         let before = originals
             .get(&disk)
             .context("missing original source for edited file")?;
+        if let Some((_, book)) = notebooks.get(&disk) {
+            let mut updated = book.clone();
+            let ranges: Vec<_> = edits
+                .into_iter()
+                .map(|edit| (edit.start..edit.end, edit.replacement))
+                .collect();
+            let after_json = updated.apply_edits(&ranges).with_context(|| {
+                format!(
+                    "rewritten {} failed notebook cell validation",
+                    disk.display()
+                )
+            })?;
+            ensure!(
+                xpd_python::parses_python_cells(updated.source_code()),
+                "rewritten {} failed Python syntax validation",
+                disk.display()
+            );
+            if updated.source_code() != before {
+                updated_sources.insert(disk, after_json);
+            }
+            continue;
+        }
         let after = apply_byte_edits(before, &edits);
         validate_python_syntax(&disk, &after)?;
         if after != *before {
@@ -395,19 +472,26 @@ fn write_single_file_updates(
     let mut file_edits: Vec<FileEdit<'_>> = updated_sources
         .iter()
         .filter_map(|(path, after)| {
-            let before = originals.get(path)?;
+            let before = notebooks
+                .get(path)
+                .map(|(raw, _)| raw.as_str())
+                .or_else(|| originals.get(path).map(String::as_str))?;
             Some(FileEdit {
                 path,
-                before: Some(before.as_str()),
+                before: Some(before),
                 after: Some(after.as_str()),
             })
         })
         .collect();
     for path in pending_deletes {
-        if let Some(before) = originals.get(path) {
+        if let Some(before) = notebooks
+            .get(path)
+            .map(|(raw, _)| raw.as_str())
+            .or_else(|| originals.get(path).map(String::as_str))
+        {
             file_edits.push(FileEdit {
                 path,
-                before: Some(before.as_str()),
+                before: Some(before),
                 after: None,
             });
         }
@@ -443,7 +527,7 @@ pub(crate) fn apply_plan_tracking_target(
             format!("missing AST node at {:?} in {}", range, file.path.display())
         })?;
     let edits = execute_single_file_plan(spec, node, answer)?;
-    let edits = checked_answer(edits, file.path, node.root(), item, answer)?;
+    let edits = checked_answer(edits, file.path, node.root(), None, item, answer)?;
     let mut target = range.clone();
     for edit in &edits {
         let delta = edit.replacement.len().cast_signed() - (edit.end - edit.start).cast_signed();

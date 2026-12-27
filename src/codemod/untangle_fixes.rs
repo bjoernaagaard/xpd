@@ -2,7 +2,7 @@
 //! `import-cycle`, `orphaned-module`, `single-use-module`, `single-use-wrapper`,
 //! `bypassed-package-facade`, `inline-project-helper`, `inline-exported-expression`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -424,42 +424,93 @@ fn resolve_import_from_dotted(
     (!parts.is_empty()).then(|| parts.join("."))
 }
 
-/// All top-level imports of a module and every name imported from it, including in nested scopes.
+/// All top-level imports of a module, every name imported from it, and attribute reads per file.
 #[derive(Default)]
 struct SingleUseModuleIndex {
     importers: HashMap<String, Vec<usize>>,
     imported_names: HashMap<String, Vec<(usize, String)>>,
+    module_importers: HashMap<String, Vec<usize>>,
+    attr_reads: HashMap<usize, HashSet<String>>,
 }
 
 impl SingleUseModuleIndex {
     fn add(&mut self, root: &Path, path: &Path, idx: usize, tree: PyNode<'_>) {
-        for node in tree
-            .dfs()
-            .filter(|node| node.kind() == SynKind::ImportFromStatement)
-        {
-            let Some(target) = node
-                .field(SynField::ModuleName)
-                .and_then(|module| resolve_import_from_dotted(root, path, module.text()))
-            else {
-                continue;
-            };
-            if node.parent() == Some(tree) {
-                self.importers.entry(target.clone()).or_default().push(idx);
-            }
-            let names = self.imported_names.entry(target).or_default();
-            names.extend(node.field_children(SynField::Name).map(|name| {
-                (
-                    idx,
-                    name.field(SynField::Name).unwrap_or(name).text().to_owned(),
-                )
-            }));
-            if node
-                .children()
-                .any(|child| child.kind() == SynKind::WildcardImport)
-            {
-                names.push((idx, "*".to_owned()));
+        let mut attrs = HashSet::new();
+        for node in tree.dfs() {
+            match node.kind() {
+                SynKind::Attribute => {
+                    if let Some(attr) = node.field(SynField::Attribute) {
+                        attrs.insert(attr.text().to_owned());
+                    }
+                }
+                SynKind::ImportStatement => {
+                    for item in node.field_children(SynField::Name) {
+                        let dotted = item.field(SynField::Name).unwrap_or(item).text();
+                        self.module_importers
+                            .entry(dotted.to_owned())
+                            .or_default()
+                            .push(idx);
+                    }
+                }
+                SynKind::ImportFromStatement => {
+                    let Some(target) = node
+                        .field(SynField::ModuleName)
+                        .and_then(|module| resolve_import_from_dotted(root, path, module.text()))
+                    else {
+                        continue;
+                    };
+                    if node.parent() == Some(tree) {
+                        self.importers.entry(target.clone()).or_default().push(idx);
+                    }
+                    let names = self.imported_names.entry(target.clone()).or_default();
+                    for name in node.field_children(SynField::Name) {
+                        let orig = name.field(SynField::Name).unwrap_or(name).text();
+                        names.push((idx, orig.to_owned()));
+                        self.module_importers
+                            .entry(format!("{target}.{orig}"))
+                            .or_default()
+                            .push(idx);
+                    }
+                    if node
+                        .children()
+                        .any(|child| child.kind() == SynKind::WildcardImport)
+                    {
+                        names.push((idx, "*".to_owned()));
+                    }
+                }
+                _ => {}
             }
         }
+        if !attrs.is_empty() {
+            self.attr_reads.insert(idx, attrs);
+        }
+    }
+
+    fn alias_used_externally(&self, caller: &str, caller_idx: usize, alias: &str) -> bool {
+        if self.imported_names.get(caller).is_some_and(|names| {
+            names
+                .iter()
+                .any(|(idx, name)| *idx != caller_idx && (name == alias || name == "*"))
+        }) {
+            return true;
+        }
+        let mut candidate_modules = vec![caller];
+        let mut prefix = caller;
+        while let Some((parent, _)) = prefix.rsplit_once('.') {
+            candidate_modules.push(parent);
+            prefix = parent;
+        }
+        candidate_modules.into_iter().any(|module| {
+            self.module_importers.get(module).is_some_and(|importers| {
+                importers.iter().any(|&other_idx| {
+                    other_idx != caller_idx
+                        && self
+                            .attr_reads
+                            .get(&other_idx)
+                            .is_some_and(|attrs| attrs.contains(alias))
+                })
+            })
+        })
     }
 
     fn sole_importer(&self, target: &str, helper: usize) -> Option<usize> {
@@ -495,15 +546,10 @@ impl SingleUseModuleIndex {
                 })
         })?;
         let caller = module_dotted_path(root, caller_path)?;
-        if let Some(names) = self.imported_names.get(&caller)
-            && import_stmt
-                .field_children(SynField::Name)
-                .filter_map(|item| item.field(SynField::Alias))
-                .any(|alias| {
-                    names.iter().any(|(idx, name)| {
-                        *idx != caller_idx && (name == alias.text() || name == "*")
-                    })
-                })
+        if import_stmt
+            .field_children(SynField::Name)
+            .filter_map(|item| item.field(SynField::Alias))
+            .any(|alias| self.alias_used_externally(&caller, caller_idx, alias.text()))
         {
             return None;
         }
@@ -729,7 +775,7 @@ fn evaluate_module_checks(
 ) {
     let mut index = SingleUseModuleIndex::default();
     for (idx, src) in sources.iter().enumerate() {
-        if let Some(src) = src.as_deref().filter(|src| src.contains("from")) {
+        if let Some(src) = src.as_deref().filter(|src| src.contains("import")) {
             index.add(
                 abs_root,
                 &abs_paths[idx],
@@ -1332,7 +1378,7 @@ fn fix_single_use_module(
             helper_idx = Some(idx);
         }
         let src = tree.source();
-        if src.contains("from") {
+        if src.contains("import") {
             index.add(root, path, idx, tree.root());
         }
     }

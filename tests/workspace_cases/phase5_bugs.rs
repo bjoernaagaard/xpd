@@ -704,3 +704,143 @@ fn incomplete_notebook_is_skipped_without_a_write() {
         raw
     );
 }
+
+#[test]
+fn stale_cache_added_typescript_and_javascript_modules_not_orphaned() {
+    for (entry, entry_src, added, added_src) in [
+        (
+            "index.ts",
+            "import { rerun } from \"./helper\";\nconsole.log(rerun(3));\n",
+            "helper.ts",
+            TS_MODULE,
+        ),
+        (
+            "index.js",
+            "const { rerun } = require(\"./helper\");\nconsole.log(rerun(3));\n",
+            "helper.js",
+            "function run(limit) {\n  let total = 0;\n  for (let step = 0; step < limit; step += 1) {\n    if (step % 2 === 1) {\n      total += step;\n    } else {\n      total -= step;\n    }\n  }\n  return total;\n}\n\nfunction rerun(limit) {\n  const first = run(limit);\n  return first + run(limit);\n}\n\nmodule.exports = { run, rerun };\n",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let (project, cache) = (dir.path().join("project"), dir.path().join("cache"));
+        write_files(&project, &[(entry, entry_src)]);
+        assert_eq!(orphans(&project, Some(&cache)), [""; 0], "{entry}");
+
+        write_files(&project, &[(added, added_src)]);
+        assert_eq!(orphans(&project, None), [""; 0], "{added} uncached");
+        assert_eq!(orphans(&project, Some(&cache)), [""; 0], "{added} cached");
+    }
+}
+
+#[test]
+fn single_use_module_keeps_alias_read_as_module_attribute() {
+    let helper = format!("{RUN_MODULE}\n\ndef rest() -> int:\n    return rerun() - run()\n");
+    let caller = "from pkg.helper import run as alias\n\ndef doubled():\n    return 2 * alias()\n";
+    for (client, expr) in [
+        (
+            "import pkg.caller\n\ndef call():\n    return pkg.caller.alias()\n",
+            "from pkg.client import call; print(call())",
+        ),
+        (
+            "from pkg import caller\n\ndef call():\n    return caller.alias()\n",
+            "from pkg.client import call; print(call())",
+        ),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        write_files(
+            root,
+            &[
+                ("pkg/__init__.py", ""),
+                ("pkg/helper.py", &helper),
+                ("pkg/caller.py", caller),
+                ("pkg/client.py", client),
+            ],
+        );
+        let issues = run_check(root, &["."], None);
+        let hit = issues
+            .iter()
+            .find(|issue| {
+                issue["rule"] == "single-use-module"
+                    && issue["file"].as_str().unwrap().ends_with("pkg/helper.py")
+            })
+            .unwrap();
+        assert!(hit["fix"].is_null(), "{hit}");
+        fix(root, "untangle/single-use-module");
+        assert_eq!(
+            std::fs::read_to_string(root.join("pkg/caller.py")).unwrap(),
+            caller
+        );
+        assert_eq!(python(root, &["-c", expr]), "5\n");
+    }
+}
+
+#[test]
+fn notebook_plan_and_apply_plan_preserve_cells_and_allow_mixed_batch() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let book = notebook(
+        "if ENABLED:\n    from lib._internal import helper, extra",
+        "value = 1",
+    );
+    write_files(
+        root,
+        &[
+            (
+                "lib/__init__.py",
+                "from lib._internal import helper\n\n__all__ = [\"helper\"]\n",
+            ),
+            (
+                "lib/_internal.py",
+                "def helper():\n    return 1\n\n\ndef extra():\n    return 2\n",
+            ),
+            ("app/__init__.py", ""),
+            (
+                "app/main.py",
+                "if ENABLED:\n    from lib._internal import helper, extra\n",
+            ),
+        ],
+    );
+    super::write(root, "book.ipynb", &book.to_string());
+    let rule = "untangle/private-import-reexport";
+    let planned = report(
+        xpd(root)
+            .env("XPD_NO_CACHE", "1")
+            .args(["check", ".", "--rule", rule, "--plan"]),
+    );
+    let plans = planned["plans"].as_array().unwrap();
+    assert_eq!(plans.len(), 2, "{planned}");
+    let answers: Vec<Value> = plans
+        .iter()
+        .map(|plan| {
+            json!({
+                "plan_id": plan["plan_id"],
+                "file_sha256": plan["file_sha256"],
+                "params": plan["candidates"][0],
+            })
+        })
+        .collect();
+    let applied = apply(root, rule, &json!({ "answers": answers }));
+    assert!(applied.status.success(), "{applied:?}");
+
+    let after_book: Value =
+        serde_json::from_slice(&std::fs::read(root.join("book.ipynb")).unwrap()).unwrap();
+    assert_eq!(after_book["metadata"], json!({"project": "demo"}));
+    assert_eq!(after_book["cells"][0]["id"], "intro");
+    assert_eq!(
+        after_book["cells"][1]["outputs"][0]["text"],
+        json!(["saved"])
+    );
+    assert_eq!(
+        after_book["cells"][1]["source"],
+        json!([
+            "if ENABLED:\n",
+            "    from lib import helper\n",
+            "    from lib._internal import extra"
+        ])
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("app/main.py")).unwrap(),
+        "if ENABLED:\n    from lib import helper\n    from lib._internal import extra\n"
+    );
+}

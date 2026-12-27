@@ -19,34 +19,37 @@ pub(super) fn findings(
     let mut go = Vec::new();
     let mut js = Vec::new();
     for file in files {
-        match file {
-            ExtractedFileFacts::Go {
-                shown,
-                tracked,
-                absolute,
-                text,
-            } => {
-                if let Some(module) = GoBackend.extract_facts(&ExtractContext {
-                    shown,
-                    tracked: tracked.as_deref(),
-                    absolute,
-                    text,
-                    workspace_root: root,
-                    path_exists: &|p| listing.exists(p),
-                    read_file: &|p| std::fs::read_to_string(p).ok(),
-                }) {
+        let ExtractedFileFacts::Source {
+            language,
+            shown,
+            tracked,
+            absolute,
+            text,
+        } = file
+        else {
+            continue;
+        };
+        let ctx = ExtractContext {
+            shown,
+            tracked: tracked.as_deref(),
+            absolute,
+            text,
+            workspace_root: root,
+            path_exists: &|p| listing.exists(p),
+            read_file: &|p| std::fs::read_to_string(p).ok(),
+        };
+        match language {
+            GraphLanguage::Go => {
+                if let Some(module) = GoBackend.extract_facts(&ctx) {
                     go.push(module);
                 }
             }
-            ExtractedFileFacts::Module(module)
-                if matches!(
-                    module.language,
-                    GraphLanguage::JavaScript | GraphLanguage::TypeScript
-                ) =>
-            {
-                js.push(module.clone());
+            GraphLanguage::JavaScript | GraphLanguage::TypeScript => {
+                if let Some(module) = JavaScriptBackend.extract_facts(&ctx) {
+                    js.push(module);
+                }
             }
-            _ => {}
+            GraphLanguage::Python | GraphLanguage::Rust => {}
         }
     }
     let mut findings = Vec::new();
