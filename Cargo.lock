@@ -4221,6 +4221,7 @@ dependencies = [
  "xpd_fix",
  "xpd_lint",
  "xpd_models",
+ "xpd_project",
  "xpd_python",
  "xpd_rule_compiler",
  "xpd_rule_ir",
@@ -4329,6 +4330,31 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+]
+
+[[package]]
+name = "xpd_project"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "gix",
+ "ignore",
+ "percent-encoding",
+ "rayon",
+ "regex",
+ "ruff_db",
+ "ruff_notebook",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml_edit",
+ "xpd_fix",
+ "xpd_graph",
+ "xpd_lang_treesitter",
+ "xpd_python",
+ "xpd_rules",
+ "xpd_wire",
 ]
 
 [[package]]

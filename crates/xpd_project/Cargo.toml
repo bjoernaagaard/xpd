@@ -1,0 +1,36 @@
+[package]
+name = "xpd_project"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Project discovery, workspace analysis, maps and audits for xpd"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+gix.workspace = true
+ignore.workspace = true
+percent-encoding.workspace = true
+rayon.workspace = true
+regex.workspace = true
+ruff_db.workspace = true
+ruff_notebook.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml_edit.workspace = true
+xpd_fix.workspace = true
+xpd_graph.workspace = true
+xpd_lang_treesitter.workspace = true
+xpd_python.workspace = true
+xpd_rules.workspace = true
+xpd_wire.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
