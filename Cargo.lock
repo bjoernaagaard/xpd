@@ -4284,9 +4284,12 @@ version = "0.0.0"
 dependencies = [
  "petgraph",
  "rayon",
+ "ruff_db",
  "serde",
  "serde_json",
  "toml",
+ "xpd_db",
+ "xpd_python",
  "xpd_wire",
 ]
 
