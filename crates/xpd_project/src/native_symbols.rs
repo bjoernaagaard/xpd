@@ -8,10 +8,11 @@ use xpd_graph::{
     ProjectSymbolIndex, Zone,
 };
 use xpd_lang_treesitter::{GoBackend, JavaScriptBackend};
-use xpd_project::discovery::Listing;
-use xpd_project::graph::ExtractedFileFacts;
 
-pub(super) fn findings(
+use crate::discovery::Listing;
+use crate::graph::ExtractedFileFacts;
+
+pub(crate) fn findings(
     files: &[ExtractedFileFacts],
     root: Option<&Path>,
     listing: &Listing,

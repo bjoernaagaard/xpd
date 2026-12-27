@@ -1,11 +1,12 @@
 //! The imports of a parsed file, resolved by `xpd_graph` against the files of a workspace.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use xpd_graph::{ImportEdge, ModuleGraphFacts, from_python_facts};
 use xpd_python::module_facts::{ImportScope, PythonModuleFacts, RawImport, extract_module_facts};
-use xpd_python::{PyNode, SynField, SynKind};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
 use super::python_workspace::{ParsedPythonFile, Sources};
 
@@ -80,4 +81,29 @@ pub(super) fn is_wildcard(statement: PyNode<'_>) -> bool {
 pub(super) fn from_statements(root: PyNode<'_>) -> impl Iterator<Item = PyNode<'_>> {
     root.dfs()
         .filter(|node| node.kind() == SynKind::ImportFromStatement)
+}
+
+/// How often Python code imports from a module a name that the same block has imported from it
+/// already, in the same statement or in an earlier one.
+pub fn repeated_imports(root: PyNode<'_>) -> usize {
+    let mut seen = HashSet::new();
+    let mut repeats = 0;
+    for import in root
+        .dfs()
+        .filter(|node| node.kind() == SynKind::ImportFromStatement)
+    {
+        let block = import.parent().map(|parent| parent.range().start);
+        let module = import.field(SynField::ModuleName).map(PyNode::text);
+        for name in import.field_children(SynField::Name) {
+            if !seen.insert((block, module, name.text())) {
+                repeats += 1;
+            }
+        }
+    }
+    repeats
+}
+
+/// [`repeated_imports`] of the Python source `src`.
+pub fn repeated_imports_in_source(src: &str) -> usize {
+    repeated_imports(SyntaxView::parse(src).root(src))
 }

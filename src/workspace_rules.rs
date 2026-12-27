@@ -1,42 +1,38 @@
-//! Stage B cached workspace-level rule pass for `xpd check` (`untangle/*`).
+//! Stage B workspace-level rule pass for `xpd check` (`untangle/*`).
 //!
 //! Runs after per-file scanning when the target includes a directory and at least one workspace
-//! rule is active in the catalog. Stores per-file facts and corpus-level results under
-//! `$XDG_CACHE_HOME/xpd/workspace-facts-v14/`, keyed by the xpd build
-//! (`check_cache::append_binary_stamp`) so a rebuilt binary never reads facts from older code.
+//! rule is active in the catalog. Nothing is kept on disk: [`InMemoryWorkspaceSession`] reuses the
+//! facts of unchanged files when one run evaluates the same project repeatedly.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use anyhow::Result;
+use ast_grep_language::SupportLang;
 use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
+use xpd_project::codemod::untangle_fixes::{FeasibilityCheck, evaluate_feasibility_batch};
+use xpd_project::redundancy::{DefaultArgIndex, Method};
+use xpd_project::workspace_analysis::{
+    DefaultArgsMode, WorkspaceAnalysisOptions, WorkspaceDiagnostic, WorkspaceFileFacts,
+    WorkspaceScope, evaluate_file_local, evaluate_workspace_graph, extract_workspace_file,
+};
 
 use crate::catalog::Catalog;
-use crate::category::RuleCategory;
-use crate::check_cache::{
-    MAX_CACHE_BYTES, append_binary_stamp, atomic_write, cache_disabled, mark_used, trim_cache,
-};
-use crate::embed::cache_folder;
-use crate::fix_safety::Applicability;
-use crate::pack::{EMBEDDED_RULES_DIGEST, Pack};
-use crate::repo_tree::gix_source::{Listing, walked_repo_files};
+use crate::index::{self, Library};
+use crate::pack::Pack;
+use crate::repo_tree::gix_source::Listing;
 use crate::repo_tree::{self, Tree};
 use crate::report::{Issue, Position, RelatedLocation};
 use crate::rule::Rule;
-use crate::rule_id::RuleId;
 use crate::settings::UntangleSettings;
-use crate::severity::Severity;
 use crate::source;
 use crate::suppression::FileSuppressions;
-use crate::untangle::{self, WorkspaceFileFacts};
 use crate::zones::{is_generated_content, is_minified_js};
 
-const CACHE_SUBDIR: &str = "workspace-facts-v15";
 const MAX_FACT_ENTRIES: usize = 8192;
 
 /// Output of the Stage B workspace pass: emitted issues and suppression directive lines consumed.
@@ -46,76 +42,32 @@ pub(crate) struct WorkspacePass {
     pub(crate) consumed_suppressions: HashMap<PathBuf, HashSet<usize>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedWorkspaceIssue {
-    id: RuleId,
-    category: RuleCategory,
-    file: PathBuf,
-    position: Option<Position>,
-    #[serde(default)]
-    primary_span: Option<std::ops::Range<usize>>,
-    severity: Severity,
-    message: String,
-    #[serde(default)]
-    fix: Option<Applicability>,
-    #[serde(default)]
-    fix_plan: Option<crate::fix_spec::FixPlanKind>,
-    help: Option<String>,
-    related: Vec<RelatedLocation>,
-    #[serde(default)]
-    symbol: Option<String>,
-}
+/// The signatures of the bundled and discovered library indexes, loaded on the first question.
+#[derive(Default)]
+struct LibrarySignatures(OnceCell<Library>);
 
-impl From<&Issue> for CachedWorkspaceIssue {
-    fn from(issue: &Issue) -> Self {
-        Self {
-            id: issue.id.clone(),
-            category: issue.category,
-            file: issue.file.clone(),
-            position: issue.position,
-            primary_span: issue.primary_span.clone(),
-            severity: issue.severity,
-            message: issue.message.clone(),
-            fix: issue.fix,
-            fix_plan: issue.fix_plan,
-            help: issue.help.clone(),
-            related: issue.related.clone(),
-            symbol: issue.symbol.clone(),
+impl LibrarySignatures {
+    fn library(&self) -> Result<&Library> {
+        if let Some(library) = self.0.get() {
+            return Ok(library);
         }
+        let library = index::load_with_discovered(&[])?;
+        Ok(self.0.get_or_init(|| library))
     }
 }
 
-impl From<CachedWorkspaceIssue> for Issue {
-    fn from(cached: CachedWorkspaceIssue) -> Self {
-        Self {
-            id: cached.id,
-            category: cached.category,
-            file: cached.file,
-            position: cached.position,
-            primary_span: cached.primary_span,
-            severity: cached.severity,
-            message: cached.message,
-            fix: cached.fix,
-            fix_plan: cached.fix_plan,
-            help: cached.help,
-            related: cached.related,
-            symbol: cached.symbol,
-        }
+impl DefaultArgIndex for LibrarySignatures {
+    fn api_parameters(&mut self, symbol: &str) -> Result<Option<Vec<String>>> {
+        Ok(index::api(self.library()?, symbol)?.map(|entry| entry.parameters_written))
+    }
+
+    fn methods(&self, packages: &BTreeSet<String>) -> Result<HashMap<String, Vec<Method>>> {
+        index::methods(self.library()?, packages)
     }
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct StoredCorpusCache {
-    rules_fingerprint: String,
-    corpus_key: String,
-    corpus_issues: Vec<CachedWorkspaceIssue>,
-    consumed_suppressions: Vec<(PathBuf, Vec<usize>)>,
-}
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct StoredFactsCache {
-    rules_fingerprint: String,
-    file_facts: HashMap<String, WorkspaceFileFacts>,
+fn is_python(path: &Path) -> bool {
+    source::language_of(path) == SupportLang::Python
 }
 
 /// Whether the catalog has any active `untangle/*` rules.
@@ -132,132 +84,22 @@ fn active_untangle_rules(catalog: &Catalog) -> Option<(&crate::pack::Pack, HashM
     (!rules.is_empty()).then_some((pack.as_ref(), rules))
 }
 
-fn file_fact_key(shown: &str, text: &str) -> String {
+/// The key of the facts of `entry` in an [`InMemoryWorkspaceSession`]: its shown path and the
+/// content of the whole file.
+fn file_fact_key(entry: &WorkspaceEntry<'_>) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(shown.as_bytes());
+    hasher.update(entry.shown.as_bytes());
     hasher.update([0]);
-    hasher.update(text.as_bytes());
+    hasher.update(entry.notebook_json.as_deref().unwrap_or(entry.text));
     faster_hex::hex_string(&hasher.finalize())
 }
 
-fn compute_rules_fingerprint(
-    catalog: &Catalog,
-    rules: &HashMap<&str, &Rule>,
-    untangle_settings: &UntangleSettings,
-) -> String {
-    let mut names: Vec<&str> = rules.keys().copied().collect();
-    names.sort_unstable();
-    let mut allowed: Vec<String> = untangle_settings
-        .allowed_duplicates
-        .iter()
-        .map(|entry| {
-            let names: Vec<&str> = entry.names.iter().map(String::as_str).collect();
-            format!("{}={}", names.join("+"), entry.reason)
-        })
-        .collect();
-    allowed.sort_unstable();
-    let mut raw = format!(
-        "v={}\0d={}\0style={:?}\0rules={}\0allowed={}\0preferred={}\0",
-        env!("CARGO_PKG_VERSION"),
-        EMBEDDED_RULES_DIGEST,
-        catalog.style,
-        names.join(","),
-        allowed.join(";"),
-        untangle_settings.preferred_helpers.join(",")
-    );
-    append_binary_stamp(&mut raw);
-    crate::fix_plan::plan::sha256_hex(raw.as_bytes())
-}
-
-fn compute_corpus_key(
-    rules_fp: &str,
-    entries: &[WorkspaceEntry<'_>],
-    root: &Path,
-    top: &Path,
-    defaults: untangle::DefaultArgsMode,
-) -> Result<String> {
-    let mut sorted: Vec<_> = entries
-        .iter()
-        .map(|entry| (entry.shown.as_str(), entry.key.as_str()))
-        .collect();
-    sorted.sort_unstable();
-    let mut hasher = Sha256::new();
-    hasher.update(rules_fp.as_bytes());
-    hasher.update([0]);
-    if defaults == untangle::DefaultArgsMode::Include && !cache_disabled() {
-        for path in crate::index::expand_index_paths(&crate::index::discover_sidecar_paths())? {
-            hasher.update(Sha256::digest(fs::read(path)?));
-        }
+fn default_args_mode(active_rules: &HashMap<&str, &Rule>) -> DefaultArgsMode {
+    if active_rules.contains_key("default-argument") {
+        DefaultArgsMode::Include
+    } else {
+        DefaultArgsMode::Skip
     }
-    if !cache_disabled() {
-        let surveyed: HashSet<_> = entries.iter().map(|entry| root.join(entry.path)).collect();
-        let mut files: HashSet<_> = walked_repo_files(top)
-            .into_iter()
-            .filter(|path| !surveyed.contains(path))
-            .filter(|path| {
-                xpd_graph::names_code_from_outside(path)
-                    || xpd_lang_treesitter::backend_for_path(path).is_some()
-                    || path.ends_with("go.mod")
-                    || path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .is_some_and(|name| {
-                            name == "package.json"
-                                || name == "Cargo.toml"
-                                || ((name.starts_with("tsconfig") || name.starts_with("jsconfig"))
-                                    && path
-                                        .extension()
-                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
-                        })
-            })
-            .collect();
-        let mut directories = HashSet::new();
-        for path in &surveyed {
-            for dir in path.ancestors().skip(1) {
-                if !dir.starts_with(top) || !directories.insert(dir) {
-                    break;
-                }
-                for name in ["pyproject.toml", "setup.cfg", "setup.py"] {
-                    let manifest = dir.join(name);
-                    if !surveyed.contains(&manifest) && manifest.is_file() {
-                        files.insert(manifest);
-                    }
-                }
-            }
-        }
-        let mut outside: Vec<_> = files
-            .into_par_iter()
-            .filter_map(|path| {
-                let relative = path.strip_prefix(top).ok()?.to_str()?.replace('\\', "/");
-                let mut digest = Sha256::new();
-                let mut file = BufReader::new(fs::File::open(&path).ok()?);
-                loop {
-                    let bytes = file.fill_buf().ok()?;
-                    if bytes.is_empty() {
-                        break;
-                    }
-                    digest.update(bytes);
-                    let count = bytes.len();
-                    file.consume(count);
-                }
-                let hash = digest.finalize();
-                Some((relative, hash))
-            })
-            .collect();
-        outside.sort_unstable();
-        for (path, hash) in outside {
-            hasher.update(path.as_bytes());
-            hasher.update([0]);
-            hasher.update(hash);
-        }
-    }
-    for (shown, key) in sorted {
-        hasher.update(shown.as_bytes());
-        hasher.update([0]);
-        hasher.update(key.as_bytes());
-        hasher.update([0]);
-    }
-    Ok(faster_hex::hex_string(&hasher.finalize()))
 }
 
 /// One non-generated source file participating in Stage B workspace evaluation.
@@ -266,7 +108,6 @@ struct WorkspaceEntry<'a> {
     path: &'a PathBuf,
     text: &'a str,
     notebook_json: Option<String>,
-    key: String,
 }
 
 /// Runs Stage B workspace rules over the already-collected `files` and `sources`.
@@ -311,30 +152,7 @@ pub(crate) fn run(
             untangle_settings,
         );
     }
-    let rules_fp = compute_rules_fingerprint(catalog, &active_rules, untangle_settings);
-    let defaults_mode = if active_rules.contains_key("default-argument") {
-        untangle::DefaultArgsMode::Include
-    } else {
-        untangle::DefaultArgsMode::Skip
-    };
     let top = resolve_repo_top(root, &paths[0]);
-    let corpus_key = compute_corpus_key(
-        &rules_fp,
-        &entries,
-        root,
-        top.as_deref().unwrap_or(root),
-        defaults_mode,
-    )?;
-    let cache_paths = workspace_cache_paths(root);
-
-    if let Some((corpus_path, facts_path)) = cache_paths.as_ref()
-        && let Some(hit) = load_corpus_cache(corpus_path, &rules_fp, &corpus_key)
-    {
-        mark_used(corpus_path);
-        mark_used(facts_path);
-        return Ok(workspace_pass_from_cache(hit));
-    }
-
     let tree = Tree {
         top: top.as_deref(),
         shown_from: None,
@@ -342,17 +160,18 @@ pub(crate) fn run(
     let resolved_paths: Vec<PathBuf> = paths.iter().map(|path| root.join(path)).collect();
     let listing = Listing::of(&resolved_paths, tree, top.as_deref());
 
-    let mut stored_facts = cache_paths
-        .as_ref()
-        .map(|(_, facts)| load_facts_cache(facts, &rules_fp));
-    let (all_facts, facts_dirty) =
-        resolve_workspace_facts(root, &entries, tree, &listing, stored_facts.as_mut());
-    let diagnostics = untangle::evaluate_workspace_graph(
+    let targets: Vec<&WorkspaceEntry<'_>> = entries.iter().collect();
+    let all_facts = extract_workspace_facts(root, &targets, tree, &listing);
+    let diagnostics = evaluate_workspace_graph(
         all_facts,
         tree,
         &listing,
-        defaults_mode,
-        untangle_settings,
+        default_args_mode(&active_rules),
+        WorkspaceAnalysisOptions {
+            allowed_duplicates: &untangle_settings.duplicate_names(),
+            preferred_helpers: &untangle_settings.preferred_helpers,
+        },
+        &mut LibrarySignatures::default(),
     )?;
     let issue_ctx = WorkspaceIssueCtx {
         root,
@@ -365,18 +184,6 @@ pub(crate) fn run(
     };
     let (mut issues, consumed_suppressions) = build_workspace_issues(&issue_ctx, diagnostics);
     sort_workspace_issues(&mut issues);
-
-    if let Some((corpus_path, facts_path)) = cache_paths.as_ref() {
-        save_workspace_cache(
-            corpus_path,
-            facts_path,
-            rules_fp,
-            corpus_key,
-            &issues,
-            &consumed_suppressions,
-            stored_facts.as_ref().filter(|_| facts_dirty),
-        );
-    }
 
     Ok(WorkspacePass {
         issues,
@@ -407,47 +214,13 @@ fn sort_workspace_issues(issues: &mut [Issue]) {
     });
 }
 
-fn save_workspace_cache(
-    corpus_path: &Path,
-    facts_path: &Path,
-    rules_fingerprint: String,
-    corpus_key: String,
-    issues: &[Issue],
-    consumed_suppressions: &HashMap<PathBuf, HashSet<usize>>,
-    dirty_facts: Option<&StoredFactsCache>,
-) {
-    let mut consumed_vec: BTreeMap<PathBuf, Vec<usize>> = BTreeMap::new();
-    for (file, lines) in consumed_suppressions {
-        let mut sorted: Vec<usize> = lines.iter().copied().collect();
-        sorted.sort_unstable();
-        consumed_vec.insert(file.clone(), sorted);
-    }
-    let corpus_cache = StoredCorpusCache {
-        rules_fingerprint,
-        corpus_key,
-        corpus_issues: issues.iter().map(CachedWorkspaceIssue::from).collect(),
-        consumed_suppressions: consumed_vec.into_iter().collect(),
-    };
-    if let Ok(bytes) = serde_json::to_vec(&corpus_cache) {
-        atomic_write(corpus_path, &bytes);
-    }
-    if let Some(stored_facts) = dirty_facts
-        && let Ok(bytes) = serde_json::to_vec(stored_facts)
-    {
-        atomic_write(facts_path, &bytes);
-        if let Ok(base) = cache_folder() {
-            trim_cache(&base, MAX_CACHE_BYTES);
-        }
-    }
-}
-
 /// Reusable in-memory workspace state (filesystem listing + parsed file facts) shared across
 /// repeated Stage B passes on the same project root.
 #[derive(Debug)]
 pub(crate) struct InMemoryWorkspaceSession {
     root: PathBuf,
     listing: Listing,
-    facts: RwLock<StoredFactsCache>,
+    facts: RwLock<HashMap<String, WorkspaceFileFacts>>,
 }
 
 impl InMemoryWorkspaceSession {
@@ -462,7 +235,7 @@ impl InMemoryWorkspaceSession {
         Self {
             root: root.to_path_buf(),
             listing,
-            facts: RwLock::new(StoredFactsCache::default()),
+            facts: RwLock::default(),
         }
     }
 
@@ -473,7 +246,7 @@ impl InMemoryWorkspaceSession {
         catalog: &Catalog,
         files: &[PathBuf],
         sources: &[Option<String>],
-        scope: untangle::WorkspaceScope,
+        scope: WorkspaceScope,
         untangle_settings: &UntangleSettings,
     ) -> Result<WorkspacePass> {
         if files.is_empty() {
@@ -486,7 +259,7 @@ impl InMemoryWorkspaceSession {
         if entries.is_empty() {
             return Ok(WorkspacePass::default());
         }
-        if scope == untangle::WorkspaceScope::FilesOnly {
+        if scope == WorkspaceScope::FilesOnly {
             if !active_rules.contains_key("default-argument")
                 && !active_rules.contains_key("duplicate-definition")
                 && !active_rules.contains_key("inline-project-helper")
@@ -512,18 +285,17 @@ impl InMemoryWorkspaceSession {
             shown_from: Some(&self.root),
         };
         let all_facts =
-            resolve_workspace_facts_shared(&self.root, &entries, tree, &self.listing, &self.facts);
-        let defaults_mode = if active_rules.contains_key("default-argument") {
-            untangle::DefaultArgsMode::Include
-        } else {
-            untangle::DefaultArgsMode::Skip
-        };
-        let diagnostics = untangle::evaluate_workspace_graph(
+            resolve_workspace_facts(&self.root, &entries, tree, &self.listing, &self.facts);
+        let diagnostics = evaluate_workspace_graph(
             all_facts,
             tree,
             &self.listing,
-            defaults_mode,
-            untangle_settings,
+            default_args_mode(&active_rules),
+            WorkspaceAnalysisOptions {
+                allowed_duplicates: &untangle_settings.duplicate_names(),
+                preferred_helpers: &untangle_settings.preferred_helpers,
+            },
+            &mut LibrarySignatures::default(),
         )?;
         let issue_ctx = WorkspaceIssueCtx {
             root: &self.root,
@@ -543,14 +315,14 @@ impl InMemoryWorkspaceSession {
     }
 }
 
-/// Evaluates Stage B workspace rules purely in memory relative to `root` (without disk cache or
-/// walking up to a parent Git root). Used by workspace codemods and `verify-fixes`.
+/// Evaluates Stage B workspace rules purely in memory relative to `root` (without walking up
+/// to a parent Git root). Used by workspace codemods and `verify-fixes`.
 pub(crate) fn run_in_memory(
     root: &Path,
     catalog: &Catalog,
     files: &[PathBuf],
     sources: &[Option<String>],
-    scope: untangle::WorkspaceScope,
+    scope: WorkspaceScope,
     untangle_settings: &UntangleSettings,
 ) -> Result<WorkspacePass> {
     InMemoryWorkspaceSession::new(root).run(catalog, files, sources, scope, untangle_settings)
@@ -572,24 +344,15 @@ fn run_file_local_entries(
     by_shown: &HashMap<String, usize>,
     untangle_settings: &UntangleSettings,
 ) -> Result<WorkspacePass> {
-    let defaults_mode = if active_rules.contains_key("default-argument") {
-        untangle::DefaultArgsMode::Include
-    } else {
-        untangle::DefaultArgsMode::Skip
-    };
-    let local_inputs: Vec<(String, PathBuf, ast_grep_language::SupportLang, &str)> = entries
+    let local_inputs: Vec<(String, PathBuf, &str)> = entries
         .iter()
+        .filter(|entry| is_python(entry.path))
         .map(|entry| {
             let disk = root.join(entry.path);
             let absolute = fs::canonicalize(&disk)
                 .or_else(|_| std::path::absolute(&disk))
                 .unwrap_or(disk);
-            (
-                entry.shown.clone(),
-                absolute,
-                source::language_of(entry.path),
-                entry.text,
-            )
+            (entry.shown.clone(), absolute, entry.text)
         })
         .collect();
     let diagnostics = if active_rules.contains_key("default-argument")
@@ -597,7 +360,16 @@ fn run_file_local_entries(
         || active_rules.contains_key("inline-project-helper")
         || active_rules.contains_key("inline-exported-expression")
     {
-        untangle::evaluate_file_local(&local_inputs, listing, defaults_mode, untangle_settings)?
+        evaluate_file_local(
+            &local_inputs,
+            listing,
+            default_args_mode(active_rules),
+            WorkspaceAnalysisOptions {
+                allowed_duplicates: &untangle_settings.duplicate_names(),
+                preferred_helpers: &untangle_settings.preferred_helpers,
+            },
+            &mut LibrarySignatures::default(),
+        )?
     } else {
         Vec::new()
     };
@@ -664,7 +436,6 @@ fn collect_workspace_entries<'a>(
             let raw = source::is_notebook(path)
                 .then(|| fs::read_to_string(root.join(path)).ok())
                 .flatten();
-            let key = file_fact_key(&shown, raw.as_deref().unwrap_or(text));
             Some((
                 idx,
                 WorkspaceEntry {
@@ -672,7 +443,6 @@ fn collect_workspace_entries<'a>(
                     path,
                     text,
                     notebook_json: raw,
-                    key,
                 },
             ))
         })
@@ -686,135 +456,64 @@ fn collect_workspace_entries<'a>(
     (entries, by_shown)
 }
 
-fn workspace_cache_paths(root: &Path) -> Option<(PathBuf, PathBuf)> {
-    if cache_disabled() {
-        return None;
-    }
-    cache_folder().ok().map(|base| {
-        let canonical = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-        let project_key =
-            crate::fix_plan::plan::sha256_hex(canonical.as_os_str().as_encoded_bytes());
-        let dir = base.join(CACHE_SUBDIR);
-        (
-            dir.join(format!("{project_key}.corpus.json")),
-            dir.join(format!("{project_key}.facts.json")),
-        )
-    })
-}
-
-fn load_corpus_cache(path: &Path, rules_fp: &str, corpus_key: &str) -> Option<StoredCorpusCache> {
-    let bytes = fs::read(path).ok()?;
-    let stored = serde_json::from_slice::<StoredCorpusCache>(&bytes).ok()?;
-    (stored.rules_fingerprint == rules_fp && stored.corpus_key == corpus_key).then_some(stored)
-}
-
-fn load_facts_cache(path: &Path, rules_fp: &str) -> StoredFactsCache {
-    fs::read(path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<StoredFactsCache>(&bytes).ok())
-        .filter(|cache| cache.rules_fingerprint == rules_fp)
-        .unwrap_or_else(|| StoredFactsCache {
-            rules_fingerprint: rules_fp.to_owned(),
-            ..StoredFactsCache::default()
-        })
-}
-
-fn extract_workspace_facts_misses(
+/// The facts of each of `entries`, in their order.
+fn extract_workspace_facts(
     root: &Path,
-    misses: &[(usize, &WorkspaceEntry<'_>)],
+    entries: &[&WorkspaceEntry<'_>],
     tree: Tree<'_>,
     listing: &Listing,
-) -> Vec<(usize, String, WorkspaceFileFacts)> {
+) -> Vec<WorkspaceFileFacts> {
     crate::scan::par_map_lpt(
-        misses,
-        |(_, entry)| entry.text.len(),
-        |&(slot, entry)| {
+        entries,
+        |entry| entry.text.len(),
+        |entry| {
             let disk = root.join(entry.path);
             let absolute = fs::canonicalize(&disk)
                 .or_else(|_| std::path::absolute(&disk))
                 .unwrap_or(disk);
-            let facts = untangle::extract_workspace_file(
+            extract_workspace_file(
                 entry.shown.clone(),
                 absolute,
-                source::language_of(entry.path),
+                is_python(entry.path),
                 entry.text,
                 entry.notebook_json.as_deref(),
                 tree,
                 listing,
-            );
-            (slot, entry.key.clone(), facts)
+            )
         },
     )
 }
 
-fn resolve_workspace_facts_shared(
-    root: &Path,
-    entries: &[WorkspaceEntry<'_>],
-    tree: Tree<'_>,
-    listing: &Listing,
-    stored: &RwLock<StoredFactsCache>,
-) -> Vec<WorkspaceFileFacts> {
-    let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
-    let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
-    {
-        let guard = stored.read().expect("workspace facts read lock");
-        for (slot, entry) in entries.iter().enumerate() {
-            if let Some(hit) = guard.file_facts.get(&entry.key) {
-                facts_slots[slot] = Some(hit.clone());
-            } else {
-                misses.push((slot, entry));
-            }
-        }
-    }
-    if !misses.is_empty() {
-        let computed = extract_workspace_facts_misses(root, &misses, tree, listing);
-        let mut guard = stored.write().expect("workspace facts write lock");
-        if guard.file_facts.len() + computed.len() > MAX_FACT_ENTRIES {
-            guard.file_facts.clear();
-        }
-        for (slot, key, facts) in computed {
-            guard.file_facts.insert(key, facts.clone());
-            facts_slots[slot] = Some(facts);
-        }
-    }
-    facts_slots.into_iter().flatten().collect()
-}
-
+/// [`extract_workspace_facts`] that takes the facts of unchanged files from `stored` and adds
+/// the others to it.
 fn resolve_workspace_facts(
     root: &Path,
     entries: &[WorkspaceEntry<'_>],
     tree: Tree<'_>,
     listing: &Listing,
-    mut stored: Option<&mut StoredFactsCache>,
-) -> (Vec<WorkspaceFileFacts>, bool) {
-    let mut facts_slots: Vec<Option<WorkspaceFileFacts>> = vec![None; entries.len()];
-    let mut misses: Vec<(usize, &WorkspaceEntry<'_>)> = Vec::new();
-    for (slot, entry) in entries.iter().enumerate() {
-        if let Some(hit) = stored
-            .as_deref()
-            .and_then(|cache| cache.file_facts.get(&entry.key))
-        {
-            facts_slots[slot] = Some(hit.clone());
-        } else {
-            misses.push((slot, entry));
+    stored: &RwLock<HashMap<String, WorkspaceFileFacts>>,
+) -> Vec<WorkspaceFileFacts> {
+    let keys: Vec<String> = entries.par_iter().map(file_fact_key).collect();
+    let mut facts: Vec<Option<WorkspaceFileFacts>> = {
+        let guard = stored.read().expect("workspace facts read lock");
+        keys.iter().map(|key| guard.get(key).cloned()).collect()
+    };
+    let misses: Vec<usize> = (0..entries.len())
+        .filter(|&slot| facts[slot].is_none())
+        .collect();
+    if !misses.is_empty() {
+        let missed: Vec<&WorkspaceEntry<'_>> = misses.iter().map(|&slot| &entries[slot]).collect();
+        let computed = extract_workspace_facts(root, &missed, tree, listing);
+        let mut guard = stored.write().expect("workspace facts write lock");
+        if guard.len() + computed.len() > MAX_FACT_ENTRIES {
+            guard.clear();
+        }
+        for (slot, found) in misses.into_iter().zip(computed) {
+            guard.insert(keys[slot].clone(), found.clone());
+            facts[slot] = Some(found);
         }
     }
-    let dirty = !misses.is_empty();
-    if dirty {
-        let computed = extract_workspace_facts_misses(root, &misses, tree, listing);
-        if let Some(cache) = stored.as_deref_mut()
-            && cache.file_facts.len() + computed.len() > MAX_FACT_ENTRIES
-        {
-            cache.file_facts.clear();
-        }
-        for (slot, key, facts) in computed {
-            if let Some(cache) = stored.as_deref_mut() {
-                cache.file_facts.insert(key, facts.clone());
-            }
-            facts_slots[slot] = Some(facts);
-        }
-    }
-    (facts_slots.into_iter().flatten().collect(), dirty)
+    facts.into_iter().flatten().collect()
 }
 
 struct WorkspaceIssueCtx<'a> {
@@ -827,27 +526,11 @@ struct WorkspaceIssueCtx<'a> {
     by_shown: &'a HashMap<String, usize>,
 }
 
-fn workspace_pass_from_cache(hit: StoredCorpusCache) -> WorkspacePass {
-    WorkspacePass {
-        issues: hit.corpus_issues.into_iter().map(Issue::from).collect(),
-        consumed_suppressions: hit
-            .consumed_suppressions
-            .into_iter()
-            .map(|(path, lines)| (path, lines.into_iter().collect()))
-            .collect(),
-    }
-}
-
-type KeptDiagnostic<'a> = (
-    &'a Rule,
-    usize,
-    Option<usize>,
-    untangle::WorkspaceDiagnostic,
-);
+type KeptDiagnostic<'a> = (&'a Rule, usize, Option<usize>, WorkspaceDiagnostic);
 
 fn filter_unsuppressed_diagnostics<'a>(
     ctx: &WorkspaceIssueCtx<'a>,
-    diagnostics: Vec<untangle::WorkspaceDiagnostic>,
+    diagnostics: Vec<WorkspaceDiagnostic>,
 ) -> (Vec<KeptDiagnostic<'a>>, HashMap<PathBuf, HashSet<usize>>) {
     let mut suppressions_cache: HashMap<usize, FileSuppressions> = HashMap::new();
     let mut consumed_suppressions: HashMap<PathBuf, HashSet<usize>> = HashMap::new();
@@ -899,29 +582,25 @@ fn filter_unsuppressed_diagnostics<'a>(
 
 fn build_workspace_issues(
     ctx: &WorkspaceIssueCtx<'_>,
-    diagnostics: Vec<untangle::WorkspaceDiagnostic>,
+    diagnostics: Vec<WorkspaceDiagnostic>,
 ) -> (Vec<Issue>, HashMap<PathBuf, HashSet<usize>>) {
     let (kept, consumed_suppressions) = filter_unsuppressed_diagnostics(ctx, diagnostics);
 
     let mut check_slots: Vec<Option<usize>> = vec![None; kept.len()];
-    let mut checks: Vec<crate::codemod::untangle_fixes::FeasibilityCheck<'_>> = Vec::new();
+    let mut checks: Vec<FeasibilityCheck<'_>> = Vec::new();
     for (idx, (rule, file_idx, _, diagnostic)) in kept.iter().enumerate() {
         if rule.workspace_fix && rule.fix.is_some() {
             check_slots[idx] = Some(checks.len());
-            checks.push(crate::codemod::untangle_fixes::FeasibilityCheck {
+            checks.push(FeasibilityCheck {
                 rule_name: rule.id.name(),
                 diagnostic,
                 primary_idx: *file_idx,
+                is_python: is_python(&ctx.files[*file_idx]),
             });
         }
     }
-    let feasible = crate::codemod::untangle_fixes::evaluate_feasibility_batch(
-        ctx.root,
-        ctx.files,
-        ctx.sources,
-        ctx.by_shown,
-        &checks,
-    );
+    let feasible =
+        evaluate_feasibility_batch(ctx.root, ctx.files, ctx.sources, ctx.by_shown, &checks);
 
     let mut issues = Vec::with_capacity(kept.len());
     for (idx, (rule, file_idx, primary_line, diagnostic)) in kept.into_iter().enumerate() {
@@ -1105,7 +784,7 @@ frame.median()
                 &catalog,
                 &files,
                 &sources,
-                untangle::WorkspaceScope::FullProject,
+                WorkspaceScope::FullProject,
                 &UntangleSettings::default(),
             )?;
             let names: HashSet<_> = pass.issues.iter().map(|issue| issue.id.name()).collect();

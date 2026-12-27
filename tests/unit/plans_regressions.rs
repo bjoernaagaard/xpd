@@ -13,7 +13,6 @@ use super::plan_apply::{
     apply_add_project_dependency, apply_plan_in_memory, apply_remove_project_dependency,
 };
 use crate::category::RuleCategory;
-use crate::codemod::untangle_fixes::{UntangleMutation, plan_untangle_mutations};
 use crate::fix_safety::Applicability;
 use crate::fix_spec::FixPlanSpec;
 use crate::report::{Issue, Position, RelatedLocation};
@@ -26,6 +25,7 @@ use xpd_project::codemod::python_workspace::ParsedPythonFile;
 use xpd_project::codemod::python_workspace::plan_with_index;
 use xpd_project::codemod::single_file_rename::apply_rename_symbol;
 use xpd_project::codemod::symbol_rename::plan_workspace_rename_symbol;
+use xpd_project::codemod::untangle_fixes::{PlanIssue, UntangleMutation, plan_untangle_mutations};
 use xpd_python::SynKind;
 
 fn rename_answer(new_name: &str) -> PlanAnswer {
@@ -329,11 +329,12 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
         ]
     };
 
+    let issues1 = make_issues(4, 5);
     let pass1 = plan_untangle_mutations(
         &root,
         &sources,
         &selected,
-        &make_issues(4, 5),
+        &issues1.iter().map(PlanIssue::from).collect::<Vec<_>>(),
         Applicability::Unsafe,
     );
     assert_eq!(pass1.len(), 1);
@@ -353,11 +354,12 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
     );
 
     sources.insert(user_abs, ParsedPythonFile::parse(&after1));
+    let issues2 = make_issues(5, 6);
     let pass2 = plan_untangle_mutations(
         &root,
         &sources,
         &selected,
-        &make_issues(5, 6),
+        &issues2.iter().map(PlanIssue::from).collect::<Vec<_>>(),
         Applicability::Unsafe,
     );
     let after2 = if pass2.is_empty() {

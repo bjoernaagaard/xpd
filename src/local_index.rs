@@ -25,6 +25,7 @@ use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
 use crate::toml;
 use crate::venv::Venv;
+use xpd_project::redundancy::resolved_reexports;
 use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 use xpd_rules::workspace::inline_expressions;
 
@@ -388,34 +389,6 @@ fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> R
         entries: entries_by_name.into_values().collect(),
         code_sources,
     })
-}
-
-/// Resolve public names to their defining symbols regardless of file order. A cycle
-/// or competing bindings cannot prove a signature, so leave those names unresolved.
-pub(crate) fn resolved_reexports<'a>(
-    edges: impl IntoIterator<Item = &'a (String, String)>,
-) -> Vec<(&'a str, &'a str)> {
-    let mut targets = BTreeMap::new();
-    for (target, alias) in edges {
-        targets
-            .entry(alias.as_str())
-            .and_modify(|entry| *entry = None)
-            .or_insert(Some(target.as_str()));
-    }
-    targets
-        .keys()
-        .filter_map(|&alias| {
-            let mut seen = BTreeSet::new();
-            let mut name = alias;
-            while let Some(target) = targets.get(name) {
-                if !seen.insert(name) {
-                    return None;
-                }
-                name = (*target)?;
-            }
-            Some((name, alias))
-        })
-        .collect()
 }
 
 pub(crate) fn collect_reexports(

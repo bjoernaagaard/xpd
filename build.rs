@@ -79,8 +79,7 @@ fn git_path(arg: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Emits `XPD_BUILD_SHA` and `XPD_BUILD_VERSION` so `xpd --version` and `fact_cache` always
-/// identify the exact commit when built from a git checkout.
+/// Emits `XPD_BUILD_VERSION` so `xpd --version` always identifies the exact commit when built from a git checkout.
 fn stamp_git_version() -> Result<()> {
     let version = env::var("CARGO_PKG_VERSION").context("cargo sets CARGO_PKG_VERSION")?;
     if let Some(git_head) = git_path("HEAD").filter(|p| p.is_file()) {
@@ -104,10 +103,8 @@ fn stamp_git_version() -> Result<()> {
         .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned())
         .filter(|s| !s.is_empty());
     if let Some(sha) = sha {
-        println!("cargo:rustc-env=XPD_BUILD_SHA={sha}");
         println!("cargo:rustc-env=XPD_BUILD_VERSION={version} ({sha})");
     } else {
-        println!("cargo:rustc-env=XPD_BUILD_SHA=release");
         println!("cargo:rustc-env=XPD_BUILD_VERSION={version}");
     }
     Ok(())
@@ -128,7 +125,6 @@ fn main() -> Result<()> {
     let mut own = None;
     let mut owners = BTreeMap::new();
     let mut workflow_packs: BTreeMap<WorkflowId, Vec<String>> = BTreeMap::new();
-    let mut rules_digest: u64 = 0xcbf2_9ce4_8422_2325;
     for pack in sorted_entries(root)?.iter().filter(|path| path.is_dir()) {
         let module = utf8_name(pack)?;
         if module == OWN_PACK {
@@ -137,7 +133,6 @@ fn main() -> Result<()> {
             continue;
         }
         let built = pack_source(pack, &mut owners, &mut workflow_packs, &mut admission)?;
-        rules_digest = text_hash(&format!("{rules_digest:016x}:{module}"), &built.source);
         packs.push(built.source);
         docs.insert(module.to_owned(), built.docs);
         if built.requires_index {
@@ -148,10 +143,6 @@ fn main() -> Result<()> {
     let own = own.with_context(|| format!("rules/{OWN_PACK} is missing"))?;
     discovery_source(&out, &docs, &library_packs)?;
     write(&out.join("packs.rs"), &format!("&[\n{}]", packs.concat()))?;
-    write(
-        &out.join("rules_digest.rs"),
-        &format!("\"{rules_digest:016x}\""),
-    )?;
     write(
         &out.join("pack_workflows.rs"),
         &pack_workflows_source(&workflow_packs),

@@ -110,10 +110,6 @@ static SOURCES: &[PackSource] = include!(concat!(env!("OUT_DIR"), "/packs.rs"));
 /// The packs that run only when a run selects them, whatever a file imports.
 pub(crate) const WORKFLOW_PACKS: [&str; 2] = ["feature-engineering", "time-series"];
 
-/// Compile-time digest over all embedded rule packs, used to key persistent survey caches.
-pub(crate) const EMBEDDED_RULES_DIGEST: &str =
-    include!(concat!(env!("OUT_DIR"), "/rules_digest.rs"));
-
 /// The Markdown of xpd's own rules, from `rules/xpd/<id>.md`.
 static OWN_DOCS: &[DocSource] = include!(concat!(env!("OUT_DIR"), "/own_docs.rs"));
 
@@ -513,35 +509,6 @@ impl PackSource {
         )
     }
 
-    fn manifest_package_checks(&self) -> Result<Pack> {
-        let mut manifest = self.read_manifest()?;
-        if manifest.packages.is_empty() {
-            manifest.every_file = true;
-            let mut pack = Pack::library(
-                self.module,
-                manifest,
-                Vec::new(),
-                &GlobalRules::default(),
-                None,
-            )?;
-            pack.docs = self.docs;
-            return Ok(pack);
-        }
-        let globals = if manifest
-            .packages
-            .iter()
-            .any(|check| check.only_where.is_some())
-        {
-            self.globals()?
-        } else {
-            GlobalRules::default()
-        };
-        manifest.every_file = true;
-        let mut pack = Pack::library(self.module, manifest, Vec::new(), &globals, None)?;
-        pack.docs = self.docs;
-        Ok(pack)
-    }
-
     fn unconditional_checks(&self) -> Result<Pack> {
         let mut manifest = self.read_manifest()?;
         manifest.packages.retain(|check| check.only_where.is_none());
@@ -684,40 +651,6 @@ pub(crate) fn covers_words(before: &Demand, after: &Demand) -> bool {
             })
         })
     })
-}
-
-/// Appends installed-status bits for all embedded `pack.yml` package checks to `out`.
-pub(crate) fn write_package_check_env_fingerprint(installed: &Distributions, out: &mut String) {
-    for source in SOURCES {
-        if installed.version(source.module).is_none() {
-            continue;
-        }
-        if let Ok(manifest) = source.read_manifest() {
-            for check in &manifest.packages {
-                let present = u8::from(installed.version(&check.package).is_some());
-                out.push(if present == 1 { '1' } else { '0' });
-            }
-        }
-    }
-}
-
-/// Loads lightweight manifest-only packs for installed libraries' package checks without compiling rules.
-pub(crate) fn manifest_package_checks(
-    selected: Option<&HashSet<&str>>,
-    installed: Option<&Distributions>,
-) -> Result<Vec<Arc<Pack>>> {
-    let Some(installed) = installed else {
-        return Ok(Vec::new());
-    };
-    SOURCES
-        .iter()
-        .filter(|pack| {
-            selected.is_none_or(|modules| modules.contains(pack.module))
-                && pack.manifest.is_some()
-                && installed.version(pack.module).is_some()
-        })
-        .map(|pack| pack.manifest_package_checks().map(Arc::new))
-        .collect()
 }
 
 /// The packs that `needed` names and those that run on every file, with the documents that

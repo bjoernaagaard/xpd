@@ -1,31 +1,43 @@
-//! Cached workspace analysis for the `untangle` pack.
+//! Workspace analysis for the `untangle` pack.
 
-mod native_symbols;
-mod redundancy;
-
-use crate::repo_tree::Tree;
-use crate::repo_tree::gix_source::Listing;
-use crate::settings::UntangleSettings;
-use anyhow::Result;
-use ast_grep_language::SupportLang;
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use anyhow::Result;
 use xpd_graph::{
-    FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding, Zone, classify_file_zone,
+    FindingKind as UntangleKind, FindingPlace, GraphFinding as Finding, LanguageBackend, Zone,
+    classify_file_zone,
 };
-use xpd_project::graph::{
+use xpd_lang_treesitter::JavaScriptBackend;
+use xpd_python::SyntaxView;
+use xpd_rules::lookalikes;
+pub use xpd_rules::workspace::fixes::verify_definition_removal;
+use xpd_rules::workspace::{default_args, inline_expressions, inline_helpers, validators};
+
+use crate::discovery::Listing;
+use crate::git_tree::Tree;
+use crate::graph::{
     ExtractedFileFacts, collect_python_entry_points, evaluate_graph, extract_file_facts,
     resolve_python_modules,
 };
-use xpd_python::SyntaxView;
-use xpd_rules::lookalikes;
-pub(crate) use xpd_rules::workspace::fixes::verify_definition_removal;
-use xpd_rules::workspace::{default_args, inline_expressions, inline_helpers, validators};
+use crate::native_symbols;
+use crate::python_modules::module_name;
+use crate::redundancy::{self, DefaultArgIndex};
 
-/// Python imports are resolved only when evaluating a complete snapshot.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct WorkspaceFileFacts {
+/// The project settings that change what the workspace analysis reports.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WorkspaceAnalysisOptions<'a> {
+    /// The names of each group of definitions that may look alike.
+    pub allowed_duplicates: &'a [&'a BTreeSet<String>],
+    /// Dotted `module.function` validators that `untangle/inline-project-helper` matches by
+    /// their raise guards.
+    pub preferred_helpers: &'a [String],
+}
+
+/// What one file adds to the workspace analysis. Python imports are resolved only when
+/// evaluating a complete snapshot.
+#[derive(Debug, Clone)]
+pub struct WorkspaceFileFacts {
     shown: String,
     absolute: PathBuf,
     graph: Option<ExtractedFileFacts>,
@@ -39,7 +51,7 @@ impl WorkspaceFileFacts {
     fn local(
         shown: String,
         absolute: PathBuf,
-        language: SupportLang,
+        is_python: bool,
         text: &str,
         listing: &Listing,
     ) -> Self {
@@ -52,10 +64,10 @@ impl WorkspaceFileFacts {
             helper_forms: inline_helpers::FileForms::default(),
             expressions: inline_expressions::FileExpressions::default(),
         };
-        if language == SupportLang::Python {
+        if is_python {
             let view = SyntaxView::parse(text);
             let root = view.root(text);
-            let module = crate::imports::module_name(&file.absolute, |path| listing.exists(path));
+            let module = module_name(&file.absolute, |path| listing.exists(path));
             file.defaults = Some(default_args::extract_default_arg_facts(
                 root,
                 module.as_deref(),
@@ -71,16 +83,19 @@ impl WorkspaceFileFacts {
     }
 }
 
-pub(crate) fn extract_workspace_file(
+/// Reads the facts of one file. `is_python` also holds for a Python file that its name does not
+/// show, such as a script without an extension. `text` is the source that the file-local checks
+/// read, and `notebook_json` is the whole document of a notebook.
+pub fn extract_workspace_file(
     shown: String,
     absolute: PathBuf,
-    language: SupportLang,
+    is_python: bool,
     text: &str,
     notebook_json: Option<&str>,
     tree: Tree<'_>,
     listing: &Listing,
 ) -> WorkspaceFileFacts {
-    let mut file = WorkspaceFileFacts::local(shown, absolute, language, text, listing);
+    let mut file = WorkspaceFileFacts::local(shown, absolute, is_python, text, listing);
     file.graph = extract_file_facts(
         &file.shown,
         tree.tracked(&file.absolute).as_deref(),
@@ -95,35 +110,37 @@ pub(crate) fn extract_workspace_file(
 
 /// One cross-file workspace diagnostic produced for `xpd check`.
 #[derive(Debug, Clone)]
-pub(crate) struct WorkspaceDiagnostic {
-    pub(crate) rule: &'static str,
-    pub(crate) places: Vec<(String, Option<usize>)>,
-    pub(crate) message: String,
-    pub(crate) symbol: Option<String>,
+pub struct WorkspaceDiagnostic {
+    pub rule: &'static str,
+    pub places: Vec<(String, Option<usize>)>,
+    pub message: String,
+    pub symbol: Option<String>,
 }
 
 /// Whether workspace evaluation should include library `default-argument` checks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DefaultArgsMode {
+pub enum DefaultArgsMode {
     Include,
     Skip,
 }
 
 /// Whether Stage B workspace evaluation covers the full project or only explicit files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WorkspaceScope {
+pub enum WorkspaceScope {
     FilesOnly,
     FullProject,
 }
 
-pub(crate) fn evaluate_workspace_graph(
+/// The findings of the complete snapshot `files`.
+pub fn evaluate_workspace_graph(
     files: Vec<WorkspaceFileFacts>,
     tree: Tree<'_>,
     listing: &Listing,
     defaults: DefaultArgsMode,
-    settings: &UntangleSettings,
+    options: WorkspaceAnalysisOptions<'_>,
+    index: &mut dyn DefaultArgIndex,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
-    let mut findings = local_findings(&files, listing, defaults, settings)?;
+    let mut findings = local_findings(&files, listing, defaults, options, index)?;
     let extracted: Vec<_> = files.into_iter().filter_map(|file| file.graph).collect();
     let exists = |path: &Path| listing.exists(path);
     let entry_points =
@@ -137,9 +154,10 @@ pub(crate) fn evaluate_workspace_graph(
     ));
     findings.retain(|finding| {
         finding.kind != UntangleKind::Unreferenced
-            || finding.places.first().is_none_or(|place| {
-                !crate::javascript::is_js_ts(crate::source::language_of(Path::new(&place.path)))
-            })
+            || finding
+                .places
+                .first()
+                .is_none_or(|place| !JavaScriptBackend.supports_path(Path::new(&place.path)))
     });
     findings.extend(native_symbols::findings(
         &extracted,
@@ -149,21 +167,23 @@ pub(crate) fn evaluate_workspace_graph(
     Ok(findings_to_diagnostics(findings))
 }
 
-pub(crate) fn evaluate_file_local(
-    files: &[(String, PathBuf, SupportLang, &str)],
+/// The findings that need no import graph, over Python `files`: each as its shown path, its path
+/// on disk and its source.
+pub fn evaluate_file_local(
+    files: &[(String, PathBuf, &str)],
     listing: &Listing,
     defaults: DefaultArgsMode,
-    settings: &UntangleSettings,
+    options: WorkspaceAnalysisOptions<'_>,
+    index: &mut dyn DefaultArgIndex,
 ) -> Result<Vec<WorkspaceDiagnostic>> {
     let files: Vec<_> = files
         .iter()
-        .filter(|(_, _, language, _)| *language == SupportLang::Python)
-        .map(|(shown, absolute, language, text)| {
-            WorkspaceFileFacts::local(shown.clone(), absolute.clone(), *language, text, listing)
+        .map(|(shown, absolute, text)| {
+            WorkspaceFileFacts::local(shown.clone(), absolute.clone(), true, text, listing)
         })
         .collect();
     Ok(findings_to_diagnostics(local_findings(
-        &files, listing, defaults, settings,
+        &files, listing, defaults, options, index,
     )?))
 }
 
@@ -171,7 +191,8 @@ fn local_findings(
     files: &[WorkspaceFileFacts],
     listing: &Listing,
     defaults: DefaultArgsMode,
-    settings: &UntangleSettings,
+    options: WorkspaceAnalysisOptions<'_>,
+    index: &mut dyn DefaultArgIndex,
 ) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
     if defaults == DefaultArgsMode::Include {
@@ -185,7 +206,9 @@ fn local_findings(
                 ))
             })
             .collect();
-        findings.extend(redundancy::default_arguments_from_facts(&inputs, listing)?);
+        findings.extend(redundancy::default_arguments_from_facts(
+            &inputs, listing, index,
+        )?);
     }
     let definitions: Vec<_> = files
         .iter()
@@ -194,7 +217,7 @@ fn local_findings(
         .collect();
     findings.extend(duplicate_definition_findings(
         &definitions,
-        &settings.duplicate_names(),
+        options.allowed_duplicates,
     ));
     let modules: Vec<_> = files
         .iter()
@@ -202,7 +225,7 @@ fn local_findings(
         .map(|file| {
             (
                 file,
-                crate::imports::module_name(&file.absolute, |path| listing.exists(path)),
+                module_name(&file.absolute, |path| listing.exists(path)),
             )
         })
         .collect();
@@ -211,7 +234,7 @@ fn local_findings(
         .filter(|(file, _)| !file.helper_forms.is_empty())
         .map(|(file, module)| (file.shown.as_str(), module.as_deref(), &file.helper_forms))
         .collect();
-    findings.extend(inline_copy_findings(&helpers, &settings.preferred_helpers));
+    findings.extend(inline_copy_findings(&helpers, options.preferred_helpers));
     let expressions: Vec<_> = modules
         .iter()
         .filter(|(file, _)| !file.expressions.is_empty())
@@ -219,7 +242,7 @@ fn local_findings(
         .collect();
     findings.extend(inline_expression_findings(
         &expressions,
-        &settings.duplicate_names(),
+        options.allowed_duplicates,
     ));
     Ok(findings)
 }

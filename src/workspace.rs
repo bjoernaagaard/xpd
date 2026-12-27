@@ -1,4 +1,4 @@
-//! Project workspace discovery, rule catalog loading, caching, and parallel file scanning.
+//! Project workspace discovery, rule catalog loading, and parallel file scanning.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -6,8 +6,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 
-use crate::catalog::{Catalog, Filters};
-use crate::check_cache::CheckCache;
+use crate::catalog::Catalog;
 use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack;
@@ -33,7 +32,7 @@ pub(crate) struct Workspace {
 }
 
 impl Workspace {
-    /// Reviews proposed fixes lazily, compiling only packs referenced by cache-miss files.
+    /// Reviews proposed fixes lazily, compiling only the packs that the files can activate.
     pub(crate) fn scan_check_with_review(
         session: &Session,
         paths: &[PathBuf],
@@ -42,31 +41,17 @@ impl Workspace {
         crate::review::ensure_terminal()?;
         let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
-        let (mut check_cache, cache_keys, preloaded) = lookup_check_cache(
-            &ctx.root,
-            ctx.config.as_deref(),
-            &ctx.settings,
-            &session.filters,
-            installed,
-            &ctx.files,
-            &ctx.sources,
-        );
-        let misses = cache_miss_indices(&ctx.sources, &preloaded);
-        let mut needed = needed_packs(&ctx, &misses);
-        let demand = Demand::union(ctx.detect(&misses).1);
+        let readable = readable_indices(&ctx.sources);
+        let mut needed = needed_packs(&ctx, &readable);
+        let demand = Demand::union(ctx.detect(&readable).1);
         let local = ctx.catalog.packs.clone();
-        if misses.is_empty() {
-            ctx.catalog
-                .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
-        } else {
-            ctx.catalog.load_check_packs(
-                &local,
-                &needed,
-                ctx.selected.as_ref(),
-                installed,
-                Some(&demand),
-            )?;
-        }
+        ctx.catalog.load_check_packs(
+            &local,
+            &needed,
+            ctx.selected.as_ref(),
+            installed,
+            Some(&demand),
+        )?;
         let mut lazy = crate::review::LazyPacks {
             local: &local,
             needed: &mut needed,
@@ -78,17 +63,10 @@ impl Workspace {
             root: &ctx.root,
             files: &ctx.files,
             sources: &ctx.sources,
-            cache_keys: &cache_keys,
             settings: &ctx.settings,
             allowed,
         };
-        let scanned = crate::review::review_with_lazy_packs(
-            &request,
-            preloaded,
-            &mut check_cache,
-            &mut ctx.catalog,
-            &mut lazy,
-        )?;
+        let scanned = crate::review::review_with_lazy_packs(&request, &mut ctx.catalog, &mut lazy)?;
         Ok((ctx.into_workspace(), scanned))
     }
 
@@ -115,71 +93,46 @@ impl Workspace {
         Ok((workspace, scanned))
     }
 
-    /// Reports issues without fixing them. Files whose text the cache knows are not scanned again.
+    /// Reports issues without fixing them.
     pub(crate) fn scan_check(session: &Session, paths: &[PathBuf]) -> Result<(Self, Scanned)> {
         let mut ctx = prepare_check_context(session, paths)?;
         let installed = distributions(&ctx.environment);
-        let (mut check_cache, cache_keys, mut results) = lookup_check_cache(
-            &ctx.root,
-            ctx.config.as_deref(),
-            &ctx.settings,
-            &session.filters,
+        let readable = readable_indices(&ctx.sources);
+        let needed = needed_packs(&ctx, &readable);
+        let (detected, demands) = ctx.detect(&readable);
+        let local = ctx.catalog.packs.clone();
+        ctx.catalog.load_check_packs(
+            &local,
+            &needed,
+            ctx.selected.as_ref(),
             installed,
-            &ctx.files,
-            &ctx.sources,
+            Some(&Demand::union(demands)),
+        )?;
+        let cache = scan::ScanCache::for_env(&ctx.catalog, installed).in_project(&ctx.root);
+        let work: Vec<_> = readable.into_iter().zip(detected).collect();
+        let linted: Vec<(usize, Linted)> = scan::par_map_lpt(
+            &work,
+            |(idx, _)| ctx.sources[*idx].as_deref().map_or(0, str::len),
+            |(idx, detected)| {
+                let idx = *idx;
+                let path = &ctx.files[idx];
+                let disk = ctx.root.join(path);
+                let src = ctx.sources[idx].as_deref().expect("readable file");
+                let linted = cache.report_detected(
+                    File {
+                        path,
+                        disk: Some(&disk),
+                    },
+                    src,
+                    detected.as_ref(),
+                    &ctx.settings,
+                );
+                (idx, linted)
+            },
         );
-        let misses = cache_miss_indices(&ctx.sources, &results);
-        if misses.is_empty() {
-            ctx.catalog
-                .add_manifest_package_checks(ctx.selected.as_ref(), installed)?;
-            ctx.catalog.add_untangle_pack(ctx.selected.as_ref())?;
-        } else {
-            let needed = needed_packs(&ctx, &misses);
-            let (detected, demands) = ctx.detect(&misses);
-            let local = ctx.catalog.packs.clone();
-            ctx.catalog.load_check_packs(
-                &local,
-                &needed,
-                ctx.selected.as_ref(),
-                installed,
-                Some(&Demand::union(demands)),
-            )?;
-            let cache = scan::ScanCache::for_env(&ctx.catalog, installed).in_project(&ctx.root);
-            let work: Vec<_> = misses.iter().copied().zip(detected).collect();
-            let scanned_misses: Vec<(usize, Linted)> = scan::par_map_lpt(
-                &work,
-                |(idx, _)| ctx.sources[*idx].as_deref().map_or(0, str::len),
-                |(idx, detected)| {
-                    let idx = *idx;
-                    let path = &ctx.files[idx];
-                    let disk = ctx.root.join(path);
-                    let src = ctx.sources[idx].as_deref().expect("miss has source");
-                    let linted = cache.report_detected(
-                        File {
-                            path,
-                            disk: Some(&disk),
-                        },
-                        src,
-                        detected.as_ref(),
-                        &ctx.settings,
-                    );
-                    (idx, linted)
-                },
-            );
-            for (idx, linted) in scanned_misses {
-                results[idx] = Some(linted);
-            }
-            if check_cache.is_enabled() {
-                let updates: Vec<(String, &Linted)> = misses
-                    .iter()
-                    .filter_map(|&idx| {
-                        let key = cache_keys[idx].clone()?;
-                        let linted = results[idx].as_ref()?;
-                        Some((key, linted))
-                    })
-                    .collect();
-                check_cache.save_updates(updates);
-            }
+        let mut results: Vec<Option<Linted>> = ctx.files.iter().map(|_| None).collect();
+        for (idx, linted) in linted {
+            results[idx] = Some(linted);
         }
         let per_file: Vec<scan::ScannedFile> = results
             .into_iter()
@@ -365,7 +318,6 @@ struct CheckContext {
     settings: Settings,
     environment: Inventory,
     venv_origin: Option<PathBuf>,
-    config: Option<PathBuf>,
     catalog: Catalog,
     selected: Option<HashSet<&'static str>>,
     files: Vec<PathBuf>,
@@ -613,7 +565,6 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
         settings,
         environment,
         venv_origin,
-        config,
         catalog,
         selected,
         files,
@@ -621,44 +572,10 @@ fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckCo
     })
 }
 
-fn lookup_check_cache(
-    root: &Path,
-    config: Option<&Path>,
-    settings: &Settings,
-    filters: &Filters,
-    installed: Option<&Distributions>,
-    files: &[PathBuf],
-    sources: &[Option<String>],
-) -> (CheckCache, Vec<Option<String>>, Vec<Option<Linted>>) {
-    use rayon::prelude::*;
-
-    let check_cache = CheckCache::open(root, config, settings, filters, installed);
-    let cache_keys: Vec<Option<String>> = if check_cache.is_enabled() {
-        files
-            .par_iter()
-            .zip(sources)
-            .map(|(path, source)| {
-                let text = source.as_deref()?;
-                if crate::source::is_notebook(path) {
-                    let raw = std::fs::read_to_string(root.join(path)).ok()?;
-                    return Some(CheckCache::key_for(path, &raw));
-                }
-                Some(CheckCache::key_for(path, text))
-            })
-            .collect()
-    } else {
-        vec![None; files.len()]
-    };
-    let preloaded: Vec<Option<Linted>> = cache_keys
-        .iter()
-        .map(|key| key.as_deref().and_then(|k| check_cache.get(k)))
-        .collect();
-    (check_cache, cache_keys, preloaded)
-}
-
-fn cache_miss_indices(sources: &[Option<String>], preloaded: &[Option<Linted>]) -> Vec<usize> {
+/// The positions of the files whose text could be read.
+fn readable_indices(sources: &[Option<String>]) -> Vec<usize> {
     (0..sources.len())
-        .filter(|&idx| sources[idx].is_some() && preloaded[idx].is_none())
+        .filter(|&idx| sources[idx].is_some())
         .collect()
 }
 

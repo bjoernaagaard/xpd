@@ -17,6 +17,7 @@ use crate::workspace::Workspace;
 use xpd_fix::plan::{FixPlan, FixPlanKind, PlanSite, replace_target};
 use xpd_fix::scope::enclosing_definition;
 use xpd_project::codemod::symbol_rename::{RenameSite, collect_rename_symbol_evidence};
+use xpd_project::workspace_analysis::WorkspaceScope;
 use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
 pub(crate) use crate::fix_spec::FixPlanSpec;
@@ -94,7 +95,7 @@ pub(crate) fn collect_workspace_plans_in_memory(
         &workspace.catalog,
         files,
         sources,
-        crate::untangle::WorkspaceScope::FullProject,
+        WorkspaceScope::FullProject,
         &workspace.settings.untangle,
     )?;
     Ok(build_workspace_plan_items(

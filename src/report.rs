@@ -18,6 +18,7 @@ use crate::category::RuleCategory;
 use crate::fix_safety::Applicability;
 use crate::rule_id::RuleId;
 
+use xpd_project::codemod::untangle_fixes::PlanIssue;
 pub(crate) use xpd_wire::{Position, RelatedLocation};
 
 /// Controls ANSI color and rich source-snippet rendering for text diagnostics.
@@ -50,6 +51,24 @@ pub(crate) struct Issue {
     pub(crate) related: Vec<RelatedLocation>,
     /// Structured symbol or keyword name attached by workspace analyzers for codemod execution.
     pub(crate) symbol: Option<String>,
+}
+
+impl<'a> From<&'a Issue> for PlanIssue<'a> {
+    fn from(issue: &'a Issue) -> Self {
+        Self {
+            package: issue.id.package(),
+            rule_name: issue.id.name(),
+            rule_id: issue.id.to_string(),
+            file: &issue.file,
+            line: issue.position.map(|position| position.line),
+            symbol: issue.symbol.as_deref(),
+            related: issue
+                .related
+                .iter()
+                .map(|place| (place.file.as_path(), place.position.map(|at| at.line)))
+                .collect(),
+        }
+    }
 }
 
 impl Issue {

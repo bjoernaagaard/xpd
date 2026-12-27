@@ -1,13 +1,12 @@
 //! Tree-sitter parsing and lightweight Python AST query helpers shared across analyzers.
 
-use std::collections::HashSet;
-
 use ast_grep_core::AstGrep;
 use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 
+pub(crate) use xpd_project::codemod::imports::{repeated_imports, repeated_imports_in_source};
 pub(crate) use xpd_python::parses_python_cells;
-use xpd_python::{PyNode, SynField, SynKind, SyntaxView, kind_id};
+use xpd_python::{PyNode, kind_id};
 
 /// A parsed file.
 pub(crate) type Root = AstGrep<StrDoc<SupportLang>>;
@@ -75,30 +74,6 @@ pub(crate) fn syntax_errors(root: &Root) -> usize {
     top.dfs()
         .filter(|node| node.is_error() || node.is_missing())
         .count()
-}
-
-/// How often Python code imports from a module a name that the same block has imported from it
-/// already, in the same statement or in an earlier one.
-pub(crate) fn repeated_imports(root: PyNode<'_>) -> usize {
-    let mut seen = HashSet::new();
-    let mut repeats = 0;
-    for import in root
-        .dfs()
-        .filter(|node| node.kind() == SynKind::ImportFromStatement)
-    {
-        let block = import.parent().map(|parent| parent.range().start);
-        let module = import.field(SynField::ModuleName).map(PyNode::text);
-        for name in import.field_children(SynField::Name) {
-            if !seen.insert((block, module, name.text())) {
-                repeats += 1;
-            }
-        }
-    }
-    repeats
-}
-
-pub(crate) fn repeated_imports_in_source(src: &str) -> usize {
-    repeated_imports(SyntaxView::parse(src).root(src))
 }
 
 pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &str) -> bool {

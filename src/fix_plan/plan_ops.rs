@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 use xpd_fix::edit::{range_of, text_of};
-use xpd_project::codemod::{files::ByteEdit, single_file_rename};
+use xpd_project::codemod::{files::ByteEdit, single_file_rename, untangle_fixes};
 use xpd_python::PyNode;
 
 use super::plan::{FixPlanSpec, PlanAnswer};
@@ -24,7 +24,7 @@ pub(super) fn execute_single_file_plan(
                 answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
                 "delete-unreferenced-def requires explicit confirm_delete: true"
             );
-            crate::codemod::untangle_fixes::fix_unreferenced_def(node.source(), node.line())
+            untangle_fixes::fix_unreferenced_def(node.source(), node.line())
                 .context("could not locate top-level definition to delete")
         }
         _ => Ok(spec

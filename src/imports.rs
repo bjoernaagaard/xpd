@@ -14,9 +14,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::syntax::{self, Node, Root};
-
-/// The file that makes a folder a package.
-const INIT: &str = "__init__.py";
+use xpd_project::python_modules::{PACKAGE_INIT as INIT, import_root};
+pub(crate) use xpd_project::python_modules::{module_name, relative_module_name};
 
 pub(crate) const SOURCE_DIRS: [&str; 2] = ["src", "python"];
 
@@ -40,20 +39,6 @@ pub(crate) fn any_loaded(path: &Path, root: &Root, found: impl Fn(&Root) -> bool
         open.extend(loaded_by(&module, &tree));
     }
     false
-}
-
-/// The folder that the absolute imports of a module in `package` start from: the folder that
-/// holds the outermost package. A file in no package is a script, and Python starts from the
-/// script's own folder.
-fn import_root(package: &Path, is_file: impl Fn(&Path) -> bool) -> &Path {
-    let mut top = package;
-    while is_file(&top.join(INIT)) {
-        let Some(above) = top.parent() else {
-            break;
-        };
-        top = above;
-    }
-    top
 }
 
 /// The folder and the dotted name that the `from` import `import` starts from. `None` for a
@@ -135,31 +120,6 @@ pub(crate) struct Import {
     pub(crate) line: usize,
     /// Whether the import runs at module load time, inside a function, or only for type checking.
     pub(crate) scope: ImportScope,
-}
-
-/// The dotted Python module name of `path` relative to its outermost package root.
-pub(crate) fn module_name(path: &Path, is_file: impl Fn(&Path) -> bool) -> Option<String> {
-    let package = path.parent().unwrap_or(Path::new(""));
-    let top = import_root(package, is_file);
-    relative_module_name(path.strip_prefix(top).ok()?)
-}
-
-/// The dotted name of a Python file relative to its import root.
-pub(crate) fn relative_module_name(relative: &Path) -> Option<String> {
-    let mut parts: Vec<String> = relative
-        .components()
-        .filter_map(|part| part.as_os_str().to_str().map(str::to_owned))
-        .collect();
-    let last = parts.pop()?;
-    if last == INIT {
-        if parts.is_empty() {
-            return None;
-        }
-    } else {
-        let stem = Path::new(&last).file_stem()?.to_str()?.to_owned();
-        parts.push(stem);
-    }
-    Some(parts.join("."))
 }
 
 #[cfg(test)]

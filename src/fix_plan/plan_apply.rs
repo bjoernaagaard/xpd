@@ -350,7 +350,7 @@ pub(crate) fn apply_deletion_answer(
         pending_deletes.insert(disk);
         return Ok(());
     }
-    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(source, item.line)
+    let edits = xpd_project::codemod::untangle_fixes::fix_unreferenced_def(source, item.line)
         .with_context(|| {
             format!(
                 "could not locate top-level definition at {}:{}",

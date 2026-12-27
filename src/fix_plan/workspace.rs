@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-use crate::codemod::untangle_fixes::{PlannedUntangle, UntangleMutation, plan_untangle_mutations};
 use crate::fix_safety::Applicability;
 use crate::scan::consent::workspace_consent;
 use crate::source::File;
@@ -18,6 +17,10 @@ use xpd_project::codemod::files::{
 use xpd_project::codemod::python_workspace::{
     ParsedPythonFile, Sources, WorkspaceIndex, plan_with_index, project_root,
 };
+use xpd_project::codemod::untangle_fixes::{
+    PlanIssue, PlannedUntangle, UntangleMutation, plan_untangle_mutations,
+};
+use xpd_project::workspace_analysis::WorkspaceScope;
 
 pub(crate) fn apply(
     workspace: &Workspace,
@@ -50,9 +53,9 @@ pub(crate) fn apply(
         .filter_map(|p| fs::canonicalize(workspace.root.join(p)).ok())
         .collect();
     let scope = if paths.iter().any(|p| workspace.root.join(p).is_dir()) {
-        crate::untangle::WorkspaceScope::FullProject
+        WorkspaceScope::FullProject
     } else {
-        crate::untangle::WorkspaceScope::FilesOnly
+        WorkspaceScope::FilesOnly
     };
     let mut fixed = 0usize;
     let deleted = run_workspace_passes(
@@ -112,7 +115,7 @@ pub(crate) fn verify_in_memory(
         selected,
         &selected_abs,
         Applicability::Unsafe,
-        crate::untangle::WorkspaceScope::FullProject,
+        WorkspaceScope::FullProject,
         &mut sources,
         &mut |rule| {
             *report.by_rule.entry(rule.to_owned()).or_default() += 1;
@@ -151,7 +154,7 @@ pub(crate) fn verify_in_memory(
         &remaining_selected,
         &remaining_abs,
         Applicability::Unsafe,
-        crate::untangle::WorkspaceScope::FullProject,
+        WorkspaceScope::FullProject,
         &mut sources,
         &mut |rule| {
             second_count += 1;
@@ -299,7 +302,7 @@ fn run_workspace_passes(
     selected: &[PathBuf],
     selected_abs: &BTreeSet<PathBuf>,
     allowed: Applicability,
-    scope: crate::untangle::WorkspaceScope,
+    scope: WorkspaceScope,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> Result<BTreeSet<PathBuf>> {
@@ -351,7 +354,7 @@ fn apply_untangle_workspace(
     root: &Path,
     selected_abs: &BTreeSet<PathBuf>,
     allowed: Applicability,
-    scope: crate::untangle::WorkspaceScope,
+    scope: WorkspaceScope,
     sources: &mut Sources,
     record: &mut impl FnMut(&str),
 ) -> BTreeSet<PathBuf> {
@@ -360,16 +363,12 @@ fn apply_untangle_workspace(
     for _ in 0..32 {
         let ws_files: Vec<PathBuf> = sources
             .keys()
-            .filter(|p| {
-                scope == crate::untangle::WorkspaceScope::FullProject || selected_abs.contains(*p)
-            })
+            .filter(|p| scope == WorkspaceScope::FullProject || selected_abs.contains(*p))
             .map(|p| p.strip_prefix(root).unwrap_or(p).to_path_buf())
             .collect();
         let ws_sources: Vec<Option<String>> = sources
             .iter()
-            .filter(|(p, _)| {
-                scope == crate::untangle::WorkspaceScope::FullProject || selected_abs.contains(*p)
-            })
+            .filter(|(p, _)| scope == WorkspaceScope::FullProject || selected_abs.contains(*p))
             .map(|(_, t)| Some(t.source().to_owned()))
             .collect();
         let Ok(pass) = session.run(
@@ -381,7 +380,8 @@ fn apply_untangle_workspace(
         ) else {
             break;
         };
-        let planned = plan_untangle_mutations(root, sources, selected_abs, &pass.issues, allowed);
+        let issues: Vec<PlanIssue<'_>> = pass.issues.iter().map(PlanIssue::from).collect();
+        let planned = plan_untangle_mutations(root, sources, selected_abs, &issues, allowed);
         if planned.is_empty() {
             break;
         }
