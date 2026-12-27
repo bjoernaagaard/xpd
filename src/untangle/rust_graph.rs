@@ -24,7 +24,7 @@ pub(super) struct RustModule {
     pub(super) loc: usize,
     pub(super) is_root: bool,
     pub(super) declared_mods: Vec<DeclaredMod>,
-    pub(super) used_paths: Vec<String>,
+    pub(super) used_paths: Vec<UsedPath>,
 }
 
 /// One external `mod name;` declaration, optionally carrying a `#[path = "..."]` override.
@@ -33,6 +33,18 @@ pub(super) struct DeclaredMod {
     pub(super) scope_path: String,
     pub(super) name: String,
     pub(super) explicit_path: Option<String>,
+    /// Whether only a test build compiles the declaration.
+    pub(super) cfg_test: bool,
+}
+
+/// One path that a `use` declaration names, relative to the module that holds the declaration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct UsedPath {
+    /// The module of the declaration, which is an inline `mod` when one encloses it.
+    pub(super) scope_path: String,
+    pub(super) path: String,
+    /// Whether only a test build compiles the declaration.
+    pub(super) cfg_test: bool,
 }
 
 /// Extracted Rust module graph for the `untangle` rules.
@@ -67,16 +79,16 @@ pub(super) fn build_rust_graph_from_modules(modules: Vec<RustModule>) -> RustGra
         .map(|(idx, module)| (module.file.clone(), idx))
         .collect();
 
-    let (raw_edges, incoming) = resolve_graph_edges(&modules, &target_modules, &by_file);
+    let (runtime_edges, referenced) = resolve_graph_edges(&modules, &target_modules, &by_file);
     let externally_declared =
         collect_external_parent_declarations(&modules, &target_modules, &by_file);
 
-    let cycle_sccs = dependency_cycles(modules.len(), &raw_edges);
+    let cycle_sccs = dependency_cycles(modules.len(), &runtime_edges);
     let orphan_nodes: BTreeSet<usize> = modules
         .iter()
         .enumerate()
         .filter(|(idx, module)| {
-            !module.is_root && incoming[*idx] == 0 && !externally_declared.contains(idx)
+            !module.is_root && !referenced.contains(idx) && !externally_declared.contains(idx)
         })
         .map(|(idx, _)| idx)
         .collect();
@@ -106,6 +118,7 @@ pub(super) fn read_rust_module(
     collect_items(
         &parsed.root(),
         &module_path,
+        false,
         &mut declared_mods,
         &mut used_paths,
     );
@@ -147,37 +160,39 @@ pub(super) fn rust_findings(graph: &RustGraph) -> Vec<Finding> {
     findings
 }
 
+/// The dependencies between `modules`, and the modules that another one declares or uses. Code
+/// that only a test build compiles keeps a module referenced, but adds no dependency: the build
+/// that the other modules depend on does not hold it.
 fn resolve_graph_edges(
     modules: &[RustModule],
     target_modules: &HashMap<&Path, HashMap<&str, usize>>,
     by_file: &HashMap<PathBuf, usize>,
-) -> (BTreeSet<(usize, usize)>, Vec<usize>) {
-    let mut raw_edges: BTreeSet<(usize, usize)> = BTreeSet::new();
-    let mut incoming: Vec<usize> = vec![0; modules.len()];
+) -> (BTreeSet<(usize, usize)>, BTreeSet<usize>) {
+    let mut runtime_edges = BTreeSet::new();
+    let mut referenced = BTreeSet::new();
 
     for (from_idx, module) in modules.iter().enumerate() {
         let by_module = &target_modules[module.target_dir.as_path()];
-        for declared in &module.declared_mods {
-            let target_idx =
-                resolve_declared_mod_target(&module.file, declared, by_module, by_file);
-            if let Some(to_idx) = target_idx
-                && to_idx != from_idx
-                && raw_edges.insert((from_idx, to_idx))
-            {
-                incoming[to_idx] += 1;
+        let declared = module.declared_mods.iter().filter_map(|declared| {
+            let to_idx = resolve_declared_mod_target(&module.file, declared, by_module, by_file)?;
+            Some((to_idx, declared.cfg_test))
+        });
+        let used = module.used_paths.iter().filter_map(|used| {
+            let to_idx = resolve_use_target(used, by_module)?;
+            (!is_ancestor(&modules[to_idx].module_path, &module.module_path))
+                .then_some((to_idx, used.cfg_test))
+        });
+        for (to_idx, cfg_test) in declared.chain(used) {
+            if to_idx == from_idx {
+                continue;
             }
-        }
-        for used in &module.used_paths {
-            if let Some(to_idx) = resolve_use_target(&module.module_path, used, by_module)
-                && to_idx != from_idx
-                && !is_ancestor(&modules[to_idx].module_path, &module.module_path)
-                && raw_edges.insert((from_idx, to_idx))
-            {
-                incoming[to_idx] += 1;
+            referenced.insert(to_idx);
+            if !cfg_test {
+                runtime_edges.insert((from_idx, to_idx));
             }
         }
     }
-    (raw_edges, incoming)
+    (runtime_edges, referenced)
 }
 
 /// Whether `ancestor` encloses `module`, as `crate::mcp` encloses `crate::mcp::surfaces`. A child
@@ -245,7 +260,7 @@ fn collect_external_parent_declarations(
         let parsed = syntax::parse_as(&text, SupportLang::Rust);
         let mut mods = Vec::new();
         let mut uses = Vec::new();
-        collect_items(&parsed.root(), parent_mod, &mut mods, &mut uses);
+        collect_items(&parsed.root(), parent_mod, false, &mut mods, &mut uses);
         for declared in &mods {
             if let Some(idx) =
                 resolve_declared_mod_target(&parent_file, declared, by_module, by_file)
@@ -254,7 +269,7 @@ fn collect_external_parent_declarations(
             }
         }
         for used in &uses {
-            if let Some(idx) = resolve_use_target(parent_mod, used, by_module) {
+            if let Some(idx) = resolve_use_target(used, by_module) {
                 declared_indices.insert(idx);
             }
         }
@@ -357,56 +372,98 @@ fn rust_module_path(shown: &str) -> (String, bool) {
     }
 }
 
+/// Collects the `mod` and `use` declarations below `node`, which is in the module `scope_path`.
+/// `cfg_test` is whether only a test build compiles `node`.
 fn collect_items(
     node: &Node<'_>,
     scope_path: &str,
+    cfg_test: bool,
     mods: &mut Vec<DeclaredMod>,
-    uses: &mut Vec<String>,
+    uses: &mut Vec<UsedPath>,
 ) {
     let children: Vec<_> = node.children().collect();
+    let cfg_test = cfg_test
+        || children
+            .iter()
+            .any(|child| child.kind() == "inner_attribute_item" && is_cfg_test(child));
     let mut pending_path: Option<String> = None;
+    let mut pending_cfg_test = false;
     for child in children {
-        match child.kind().as_ref() {
-            "attribute_item" => {
-                if let Some(path) = extract_path_attribute(&child) {
-                    pending_path = Some(path);
-                }
+        let kind = child.kind();
+        if kind == "attribute_item" {
+            if let Some(path) = extract_path_attribute(&child) {
+                pending_path = Some(path);
             }
+            pending_cfg_test |= is_cfg_test(&child);
+            continue;
+        }
+        if !child.is_named() || matches!(kind.as_ref(), "line_comment" | "block_comment") {
+            continue;
+        }
+        let explicit_path = pending_path.take();
+        let cfg_test = std::mem::take(&mut pending_cfg_test) || cfg_test;
+        match kind.as_ref() {
             "mod_item" => {
-                let explicit_path = pending_path.take();
                 let Some(name_node) = child.field("name") else {
                     continue;
                 };
                 let name = name_node.text().into_owned();
                 if let Some(body) = child.field("body") {
-                    let nested_scope = if scope_path == "crate" {
-                        format!("crate::{name}")
-                    } else {
-                        format!("{scope_path}::{name}")
-                    };
-                    collect_items(&body, &nested_scope, mods, uses);
+                    let nested_scope = format!("{scope_path}::{name}");
+                    collect_items(&body, &nested_scope, cfg_test, mods, uses);
                 } else {
                     mods.push(DeclaredMod {
                         scope_path: scope_path.to_owned(),
                         name,
                         explicit_path,
+                        cfg_test,
                     });
                 }
             }
             "use_declaration" => {
-                pending_path = None;
                 if let Some(arg) = child.field("argument") {
-                    expand_use_tree(&arg, "", uses);
+                    let mut paths = Vec::new();
+                    expand_use_tree(&arg, "", &mut paths);
+                    uses.extend(paths.into_iter().map(|path| UsedPath {
+                        scope_path: scope_path.to_owned(),
+                        path,
+                        cfg_test,
+                    }));
                 }
             }
-            _ => {
-                if child.is_named() {
-                    pending_path = None;
-                    collect_items(&child, scope_path, mods, uses);
-                }
-            }
+            _ => collect_items(&child, scope_path, cfg_test, mods, uses),
         }
     }
+}
+
+/// Whether `attribute` is a `#[cfg(...)]` that holds only in a test build, such as `cfg(test)` or
+/// `cfg(all(test, unix))`.
+fn is_cfg_test(attribute: &Node<'_>) -> bool {
+    attribute
+        .children()
+        .find(|child| child.kind() == "attribute")
+        .is_some_and(|cfg| {
+            cfg.child(0).is_some_and(|name| name.text() == "cfg")
+                && cfg
+                    .field("arguments")
+                    .is_some_and(|predicates| any_needs_test(&predicates))
+        })
+}
+
+/// Whether one of the `cfg` predicates in the token tree `predicates` is `test`, or an `all` with
+/// such a predicate. `not` and `any` can hold without a test build.
+fn any_needs_test(predicates: &Node<'_>) -> bool {
+    let tokens: Vec<_> = predicates.children().collect();
+    tokens.iter().enumerate().any(|(at, token)| {
+        let arguments = tokens
+            .get(at + 1)
+            .filter(|next| next.kind() == "token_tree");
+        match token.text().as_ref() {
+            "test" => arguments.is_none(),
+            "all" => arguments.is_some_and(any_needs_test),
+            _ => false,
+        }
+    })
 }
 
 fn extract_path_attribute(attr: &Node<'_>) -> Option<String> {
@@ -478,11 +535,9 @@ fn join_rust_path(prefix: &str, suffix: &str) -> String {
     }
 }
 
-fn resolve_use_target(
-    current_module: &str,
-    raw_use: &str,
-    by_module: &HashMap<&str, usize>,
-) -> Option<usize> {
+fn resolve_use_target(used: &UsedPath, by_module: &HashMap<&str, usize>) -> Option<usize> {
+    let current_module = used.scope_path.as_str();
+    let raw_use = used.path.as_str();
     let normalized = if raw_use.starts_with("crate::") || raw_use == "crate" {
         raw_use.to_owned()
     } else if let Some(rest) = raw_use.strip_prefix("self::") {
