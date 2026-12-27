@@ -4334,6 +4334,7 @@ dependencies = [
  "serde",
  "serde_json",
  "xpd_facts",
+ "xpd_fix",
  "xpd_lint",
  "xpd_models",
  "xpd_python",
