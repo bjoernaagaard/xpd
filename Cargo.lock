@@ -4291,6 +4291,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_lang_treesitter"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "ast-grep-config",
+ "ast-grep-core",
+ "ast-grep-language",
+ "serde",
+ "serde_json",
+ "xpd_graph",
+ "xpd_wire",
+]
+
+[[package]]
 name = "xpd_lint"
 version = "0.0.0"
 dependencies = [
