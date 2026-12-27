@@ -1,0 +1,26 @@
+[package]
+name = "xpd_graph"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Cross-module import and symbol analysis over language-neutral workspace facts"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+petgraph.workspace = true
+rayon.workspace = true
+ruff_db.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+xpd_python = { workspace = true, features = ["semantics"] }
+xpd_wire.workspace = true
+
+[dev-dependencies]
+xpd_db.workspace = true
+
+[lints]
+workspace = true

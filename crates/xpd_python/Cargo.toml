@@ -24,12 +24,15 @@ semantics = [
 [dependencies]
 memchr.workspace = true
 ruff_db = { workspace = true, optional = true }
+ruff_diagnostics.workspace = true
+ruff_notebook.workspace = true
 ruff_python_ast.workspace = true
 ruff_python_codegen.workspace = true
 ruff_python_parser.workspace = true
 ruff_source_file.workspace = true
 ruff_text_size.workspace = true
 salsa = { workspace = true, optional = true }
+serde.workspace = true
 ty_module_resolver = { workspace = true, optional = true }
 ty_python_core = { workspace = true, optional = true }
 ty_python_semantic = { workspace = true, optional = true }

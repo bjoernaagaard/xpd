@@ -1,0 +1,23 @@
+[package]
+name = "xpd_lang_treesitter"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Tree-sitter graph extraction and fallback rule execution for xpd"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ast-grep-config.workspace = true
+ast-grep-core.workspace = true
+ast-grep-language.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+xpd_graph.workspace = true
+xpd_wire.workspace = true
+
+[lints]
+workspace = true

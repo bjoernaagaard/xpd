@@ -10,6 +10,8 @@ use serde_json::Value;
 mod field_cases;
 #[path = "workspace_cases/optimize_fixtures.rs"]
 mod optimize_fixtures;
+#[path = "workspace_cases/phase5_bugs.rs"]
+mod phase5_bugs;
 #[path = "workspace_cases/untangle_common.rs"]
 mod untangle_common;
 #[path = "workspace_cases/untangle_external.rs"]

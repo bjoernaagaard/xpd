@@ -808,6 +808,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "fixedbitset"
+version = "0.5.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
+
+[[package]]
 name = "fluent-uri"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2296,6 +2302,16 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "petgraph"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3672b37090dbd86368a4145bc067582552b29c27377cad4e0a306c97f9bd7772"
+dependencies = [
+ "fixedbitset",
+ "indexmap",
+]
 
 [[package]]
 name = "phf"
@@ -4263,6 +4279,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "xpd_graph"
+version = "0.0.0"
+dependencies = [
+ "petgraph",
+ "rayon",
+ "ruff_db",
+ "serde",
+ "serde_json",
+ "toml",
+ "xpd_db",
+ "xpd_python",
+ "xpd_wire",
+]
+
+[[package]]
+name = "xpd_lang_treesitter"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "ast-grep-config",
+ "ast-grep-core",
+ "ast-grep-language",
+ "serde",
+ "serde_json",
+ "xpd_graph",
+ "xpd_wire",
+]
+
+[[package]]
 name = "xpd_lint"
 version = "0.0.0"
 dependencies = [
@@ -4292,12 +4337,15 @@ version = "0.0.0"
 dependencies = [
  "memchr",
  "ruff_db",
+ "ruff_diagnostics",
+ "ruff_notebook",
  "ruff_python_ast",
  "ruff_python_codegen",
  "ruff_python_parser",
  "ruff_source_file",
  "ruff_text_size",
  "salsa",
+ "serde",
  "ty_module_resolver",
  "ty_python_core",
  "ty_python_semantic",

@@ -360,11 +360,39 @@ fn strip_js_extension(specifier: &str) -> &str {
     specifier
 }
 
-#[derive(Clone)]
+/// The module resolution options of a `tsconfig.json` and of the files it extends.
+#[derive(Clone, Default)]
 struct TsConfig {
-    base_dir: PathBuf,
-    has_base_url: bool,
-    paths: Vec<(String, Vec<String>)>,
+    base_url: Option<PathBuf>,
+    paths: Vec<PathMapping>,
+}
+
+/// One entry of `compilerOptions.paths`.
+#[derive(Clone)]
+struct PathMapping {
+    pattern: String,
+    /// The folder of the file that declares the entry. `targets` start here without a `baseUrl`.
+    config_dir: PathBuf,
+    targets: Vec<String>,
+}
+
+impl TsConfig {
+    /// Puts the options of `over` above these. An entry of `paths` replaces one with the same
+    /// pattern, and new entries come first.
+    fn overlay(&mut self, over: Self) {
+        self.paths
+            .retain(|old| over.paths.iter().all(|new| new.pattern != old.pattern));
+        self.paths.splice(..0, over.paths);
+        if over.base_url.is_some() {
+            self.base_url = over.base_url;
+        }
+    }
+
+    /// The folder that the targets of `mapping` start from. As in TypeScript, a `baseUrl` applies
+    /// to every entry, also when another file of the chain sets it.
+    fn target_dir<'a>(&'a self, mapping: &'a PathMapping) -> &'a Path {
+        self.base_url.as_deref().unwrap_or(&mapping.config_dir)
+    }
 }
 
 fn find_tsconfig(
@@ -385,8 +413,8 @@ fn find_tsconfig(
         let parsed = ["tsconfig.json", "jsconfig.json"]
             .iter()
             .find_map(|filename| {
-                let text = std::fs::read_to_string(dir.join(filename)).ok()?;
-                parse_tsconfig(dir, &text)
+                let config = read_tsconfig(&dir.join(filename), &mut HashSet::new())?;
+                (config.base_url.is_some() || !config.paths.is_empty()).then_some(config)
             });
         cache.insert(dir.to_path_buf(), parsed.clone());
         if parsed.is_some() {
@@ -396,39 +424,80 @@ fn find_tsconfig(
     None
 }
 
-fn parse_tsconfig(dir: &Path, text: &str) -> Option<TsConfig> {
-    let cleaned = strip_jsonc(text);
-    let value: Value = serde_json::from_str(&cleaned).ok()?;
-    let options = value.get("compilerOptions")?.as_object()?;
-    let base_url = options.get("baseUrl").and_then(Value::as_str);
-    let base_dir = base_url.map_or_else(
-        || dir.to_path_buf(),
-        |base| normalized_path(&dir.join(base)),
-    );
+/// Reads the file at `path` and the files it extends. `open` holds the files that are being read,
+/// so that files that extend one another end.
+fn read_tsconfig(path: &Path, open: &mut HashSet<PathBuf>) -> Option<TsConfig> {
+    let path = normalized_path(path);
+    let text = std::fs::read_to_string(&path).ok()?;
+    let value: Value = serde_json::from_str(&strip_jsonc(&text)).ok()?;
+    let dir = path.parent()?.to_path_buf();
+    if !open.insert(path.clone()) {
+        return None;
+    }
+    let mut config = TsConfig::default();
+    let parents = match value.get("extends") {
+        Some(Value::Array(parents)) => parents.as_slice(),
+        Some(parent) => std::slice::from_ref(parent),
+        None => &[],
+    };
+    for parent in parents.iter().filter_map(Value::as_str) {
+        if let Some(parent) = extended_tsconfig(&dir, parent)
+            && let Some(parent) = read_tsconfig(&parent, open)
+        {
+            config.overlay(parent);
+        }
+    }
+    open.remove(&path);
+    config.overlay(own_tsconfig_options(&dir, &value));
+    Some(config)
+}
+
+/// The file that `extends` names from a config in `dir`. `None` for a config of an npm package.
+fn extended_tsconfig(dir: &Path, extends: &str) -> Option<PathBuf> {
+    if !extends.starts_with('.') && !Path::new(extends).is_absolute() {
+        return None;
+    }
+    let named = normalized_path(&dir.join(extends));
+    let mut with_extension = named.clone().into_os_string();
+    with_extension.push(".json");
+    [
+        named.clone(),
+        PathBuf::from(with_extension),
+        named.join("tsconfig.json"),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
+}
+
+fn own_tsconfig_options(dir: &Path, config: &Value) -> TsConfig {
+    let options = config.get("compilerOptions");
+    let option = |name: &str| options.and_then(|options| options.get(name));
     let mut paths = Vec::new();
-    if let Some(map) = options.get("paths").and_then(Value::as_object) {
+    if let Some(map) = option("paths").and_then(Value::as_object) {
         for (pattern, targets) in map {
             let Some(arr) = targets.as_array() else {
                 continue;
             };
-            let list: Vec<String> = arr
+            let targets: Vec<String> = arr
                 .iter()
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect();
-            if !list.is_empty() {
-                paths.push((pattern.clone(), list));
+            if !targets.is_empty() {
+                paths.push(PathMapping {
+                    pattern: pattern.clone(),
+                    config_dir: dir.to_path_buf(),
+                    targets,
+                });
             }
         }
     }
-    if base_url.is_none() && paths.is_empty() {
-        return None;
-    }
-    Some(TsConfig {
-        base_dir,
-        has_base_url: base_url.is_some(),
+    TsConfig {
+        base_url: option("baseUrl")
+            .and_then(Value::as_str)
+            .map(|base| normalized_path(&dir.join(base))),
         paths,
-    })
+    }
 }
 
 /// Strips `//` comments, `/* ... */` comments, and trailing commas from JSONC (`tsconfig.json`).
@@ -623,22 +692,19 @@ fn resolve_specifier(
         return resolve_module(&base, index);
     }
     let tsconfig = tsconfig?;
-    for (pattern, targets) in &tsconfig.paths {
-        if let Some(wildcard) = match_tsconfig_pattern(pattern, source) {
-            for target in targets {
+    for mapping in &tsconfig.paths {
+        if let Some(wildcard) = match_tsconfig_pattern(&mapping.pattern, source) {
+            for target in &mapping.targets {
                 let replaced = target.replace('*', wildcard);
-                let base = normalized_path(&tsconfig.base_dir.join(replaced));
+                let base = normalized_path(&tsconfig.target_dir(mapping).join(replaced));
                 if let Some(hit) = resolve_module(&base, index) {
                     return Some(hit);
                 }
             }
         }
     }
-    if tsconfig.has_base_url {
-        let base = normalized_path(&tsconfig.base_dir.join(source));
-        return resolve_module(&base, index);
-    }
-    None
+    let base_url = tsconfig.base_url.as_deref()?;
+    resolve_module(&normalized_path(&base_url.join(source)), index)
 }
 
 fn match_tsconfig_pattern<'a>(pattern: &str, source: &'a str) -> Option<&'a str> {
