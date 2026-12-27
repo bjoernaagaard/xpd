@@ -1,47 +1,9 @@
-//! Call edits for the fixers that still read the tree of ast-grep. The others use
-//! [`xpd_fix::build::CallEditor`].
+//! Legacy ast-grep keyword removal helper retained for `untangle_fixes` until Phase 5.
 
 use std::ops::Range;
 
-use crate::fix_plan::plan_ops::line_indent;
 use crate::syntax::Node;
 use crate::text_edit::Replacement;
-
-/// Finds the enclosing `call` node for a matched call, callee attribute, or argument node.
-pub(crate) fn target_call<'t>(node: &Node<'t>) -> Option<Node<'t>> {
-    if node.kind() == "call" {
-        return Some(node.clone());
-    }
-    if node.kind() == "expression_statement"
-        && let Some(inner) = node.named_children().next()
-        && inner.kind() == "call"
-    {
-        return Some(inner);
-    }
-    if node.kind() == "keyword_argument" {
-        let args = node.parent()?;
-        let call = args.parent()?;
-        return (args.kind() == "argument_list" && call.kind() == "call").then_some(call);
-    }
-    let parent = node.parent()?;
-    if parent.kind() == "call"
-        && parent
-            .field("function")
-            .is_some_and(|f| f.range() == node.range())
-    {
-        return Some(parent);
-    }
-    if parent.kind() == "argument_list" {
-        let call = parent.parent()?;
-        return (call.kind() == "call").then_some(call);
-    }
-    if parent.kind() == "keyword_argument" {
-        let args = parent.parent()?;
-        let call = args.parent()?;
-        return (args.kind() == "argument_list" && call.kind() == "call").then_some(call);
-    }
-    None
-}
 
 /// Takes every keyword in `names` out of `call`. `None` when it passes none of them, or when that
 /// would lose a comment.
@@ -74,99 +36,6 @@ pub(crate) fn remove_kwargs(
         .map(|run| delete_argument_span(&args, &items, run[0], run[run.len() - 1], source))
         .collect();
     edits.filter(|edits| !edits.is_empty())
-}
-
-/// Inserts `name=value` into `call`, preserving formatting, trailing commas, comments, and splats.
-pub(crate) fn insert_kwarg(
-    call: &Node<'_>,
-    source: &str,
-    name: &str,
-    value: &str,
-) -> Option<Replacement> {
-    let args = call.field("arguments")?;
-    if args.kind() != "argument_list" {
-        return None;
-    }
-    let items: Vec<Node<'_>> = args
-        .named_children()
-        .filter(|n| n.kind() != "comment")
-        .collect();
-    if items.iter().any(|n| {
-        n.kind() == "dictionary_splat"
-            || n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
-    }) {
-        return None;
-    }
-    let binding = format!("{name}={value}");
-    insert_at_end_of_args(&args, &items, source, &binding)
-}
-
-/// Replaces the value of an existing keyword argument `name` in `call`.
-pub(crate) fn replace_kwarg_value(call: &Node<'_>, name: &str, value: &str) -> Option<Replacement> {
-    let args = call.field("arguments")?;
-    let kw = args.named_children().find(|n| {
-        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
-    })?;
-    let val = kw.field("value")?;
-    if val.text() == value {
-        return None;
-    }
-    Some(Replacement {
-        range: val.range(),
-        text: value.to_owned(),
-    })
-}
-
-fn insert_at_end_of_args(
-    args: &Node<'_>,
-    items: &[Node<'_>],
-    source: &str,
-    entry: &str,
-) -> Option<Replacement> {
-    let args_range = args.range();
-    let close = args_range.end.checked_sub(1)?;
-    if source.as_bytes().get(close) != Some(&b')') {
-        return None;
-    }
-    let Some(last) = items.last() else {
-        let open = args_range.start.checked_add(1)?;
-        if source[open..close].contains('#') {
-            return None;
-        }
-        return Some(Replacement {
-            range: open..close,
-            text: entry.to_owned(),
-        });
-    };
-    let tail = &source[last.range().end..close];
-    let trailing_comma = first_comma_outside_comments(tail);
-    let multiline = source[args_range].contains('\n');
-    if multiline {
-        let item_indent = line_indent(source, last.range().start);
-        let insert_pos = if let Some(comma) = trailing_comma {
-            last.range().end + comma + 1
-        } else {
-            last.range().end
-        };
-        let prefix = if trailing_comma.is_some() { "" } else { "," };
-        let trailing = if trailing_comma.is_some() { "," } else { "" };
-        return Some(Replacement {
-            range: insert_pos..insert_pos,
-            text: format!("{prefix}\n{item_indent}{entry}{trailing}"),
-        });
-    }
-    if let Some(comma) = trailing_comma {
-        let insert_pos = last.range().end + comma + 1;
-        Some(Replacement {
-            range: insert_pos..insert_pos,
-            text: format!(" {entry},"),
-        })
-    } else {
-        Some(Replacement {
-            range: last.range().end..last.range().end,
-            text: format!(", {entry}"),
-        })
-    }
 }
 
 fn delete_argument_span(
@@ -224,16 +93,4 @@ fn delete_argument_span(
         range: delete_range,
         text: String::new(),
     })
-}
-
-fn first_comma_outside_comments(text: &str) -> Option<usize> {
-    let mut offset = 0;
-    for line in text.split_inclusive('\n') {
-        let code = line.split('#').next().unwrap_or("");
-        if let Some(pos) = code.find(',') {
-            return Some(offset + pos);
-        }
-        offset += line.len();
-    }
-    None
 }

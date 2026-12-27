@@ -13,7 +13,7 @@ use xpd_python::{PyNode, SynField, SynKind};
 pub(crate) type SplitArgs<'t> = (Vec<PyNode<'t>>, Vec<(&'t str, PyNode<'t>)>);
 
 /// Sorts edits in source order and rejects empty or overlapping edit sets.
-pub(crate) fn validate_edits(mut edits: Vec<Edit>) -> Option<Vec<Edit>> {
+pub fn validate_edits(mut edits: Vec<Edit>) -> Option<Vec<Edit>> {
     if edits.is_empty() {
         return None;
     }

@@ -5,6 +5,9 @@ pub(crate) mod common;
 pub mod core;
 pub mod ml;
 pub mod native;
+pub mod pandas;
 pub mod plotly;
 pub mod python;
 pub mod stats;
+
+pub use common::validate_edits;
