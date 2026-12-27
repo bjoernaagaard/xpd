@@ -117,13 +117,6 @@ pub(super) fn find_kw<'a, 't>(kw: &'a [(String, Node<'t>)], name: &str) -> Optio
     kw.iter().find(|(k, _)| k == name).map(|(_, v)| v)
 }
 
-/// Finds the `keyword_argument` AST node named `name` inside `call`.
-pub(super) fn find_kwarg_node<'t>(call: &Node<'t>, name: &str) -> Option<Node<'t>> {
-    call.field("arguments")?.named_children().find(|n| {
-        n.kind() == "keyword_argument" && n.field("name").is_some_and(|k| k.text() == name)
-    })
-}
-
 /// Extracts the terminal identifier name of an `identifier` or `attribute` expression.
 pub(super) fn leaf_name(node: &Node<'_>) -> Option<String> {
     match node.kind().as_ref() {
@@ -423,24 +416,6 @@ pub(super) fn is_non_var_identifier(ident: &Node<'_>) -> bool {
         && !is_bound(ident)
 }
 
-/// Returns whether `node` lies inside an expression that evaluates conditionally or repeatedly inside `stmt`.
-pub(super) fn inside_deferred_expr(node: &Node<'_>, stmt: &Node<'_>) -> bool {
-    node.ancestors()
-        .take_while(|ancestor| ancestor.range() != stmt.range())
-        .any(|ancestor| {
-            matches!(
-                ancestor.kind().as_ref(),
-                "lambda"
-                    | "list_comprehension"
-                    | "dictionary_comprehension"
-                    | "set_comprehension"
-                    | "generator_expression"
-                    | "conditional_expression"
-                    | "boolean_operator"
-            )
-        })
-}
-
 /// Returns the single non-comment statement in a `block`, or `None` if zero or multiple statements exist.
 pub(super) fn single_body_stmt<'t>(body: &Node<'t>) -> Option<Node<'t>> {
     let mut stmts = body.named_children().filter(|n| n.kind() != "comment");
@@ -722,41 +697,6 @@ pub(super) fn subscript_indices<'t>(sub: &Node<'t>) -> Vec<Node<'t>> {
         .filter(|n| n.kind() != "comment")
         .skip(1)
         .collect()
-}
-
-/// Extracts `(start_expr, count_expr)` from a step-1 `range(...)` call.
-pub(super) fn parse_step1_range(call: &Node<'_>) -> Option<(String, String)> {
-    if call.kind() != "call" || leaf_name(&call.field("function")?)? != "range" {
-        return None;
-    }
-    let (pos, kwargs) = split_call_args(call)?;
-    if !kwargs.is_empty() {
-        return None;
-    }
-    match pos.as_slice() {
-        [stop] => Some(("0".to_owned(), stop.text().into_owned())),
-        [start, stop] => Some((start.text().into_owned(), range_span_expr(start, stop))),
-        [start, stop, stride] if stride.kind() == "integer" && stride.text() == "1" => {
-            Some((start.text().into_owned(), range_span_expr(start, stop)))
-        }
-        _ => None,
-    }
-}
-
-fn range_span_expr(start: &Node<'_>, stop: &Node<'_>) -> String {
-    let s = stop.text();
-    let a = start.text();
-    let a_simple = matches!(start.kind().as_ref(), "identifier" | "integer");
-    let s_simple = matches!(stop.kind().as_ref(), "identifier" | "integer" | "call");
-    if s_simple && a_simple {
-        format!("{s} - {a}")
-    } else if s_simple {
-        format!("{s} - ({a})")
-    } else if a_simple {
-        format!("({s}) - {a}")
-    } else {
-        format!("({s}) - ({a})")
-    }
 }
 
 /// Extracts `(accumulator_ident, appended_arg)` from `acc.append(expr)`.

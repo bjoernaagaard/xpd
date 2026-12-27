@@ -192,6 +192,16 @@ impl<'t> CallEditor<'t> {
         self.append(&format!("{name}={value}"))
     }
 
+    /// Gives the keyword `name` the value `value`, adding it at the end when the call does not pass
+    /// it yet.
+    pub fn upsert_keyword(&self, name: &str, value: &str) -> Option<Edit> {
+        if self.keyword(name).is_some() {
+            self.set_value(name, value)
+        } else {
+            self.add_keyword(name, value)
+        }
+    }
+
     /// [`CallEditor::add_keyword`] that puts the keyword before `**options`, for when somebody has
     /// decided that `options` does not hold it.
     pub fn add_keyword_before_unpacked(&self, name: &str, value: &str) -> Option<Edit> {
@@ -302,6 +312,28 @@ impl<'t> CallEditor<'t> {
     pub fn remove_keyword(&self, name: &str) -> Option<Edit> {
         let index = (self.items.iter()).position(|item| is_keyword(*item, name))?;
         self.remove(index, index)
+    }
+
+    /// Takes every keyword in `names` out of the call. `None` when it passes none of them, or when
+    /// removing one would lose a comment.
+    pub fn remove_keywords(&self, names: &[&str]) -> Option<Vec<Edit>> {
+        let removed: Vec<usize> = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| {
+                item.kind() == SynKind::KeywordArgument
+                    && item
+                        .field(SynField::Name)
+                        .is_some_and(|name| names.contains(&name.text()))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        let edits: Option<Vec<Edit>> = removed
+            .chunk_by(|left, right| left + 1 == *right)
+            .map(|run| self.remove(run[0], run[run.len() - 1]))
+            .collect();
+        edits.filter(|edits| !edits.is_empty())
     }
 }
 

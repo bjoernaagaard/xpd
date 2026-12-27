@@ -9,15 +9,14 @@ mod ml_fixes;
 mod multi_site;
 pub(crate) mod native_fixes;
 mod pandas_fixes;
-mod plotly_fixes;
 mod python_edit;
-mod python_fixes;
 pub(crate) mod scope;
-mod stats_fixes;
 
 use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
 use serde::Deserialize;
+use xpd_python::PyNode;
+use xpd_rules::fixers::{plotly, python, stats};
 
 use bind::bind_call_arguments;
 use loop_expand::{accumulator_target, inline_loop, rebase_multiline_indent, result_name};
@@ -413,9 +412,15 @@ fn inside_async_function(matched: &Node<'_>) -> bool {
 pub(crate) fn build_fix(
     spec: StructuralFix,
     matched: &NodeMatch<'_, StrDoc<SupportLang>>,
+    python_node: Option<PyNode<'_>>,
     source: &str,
     index: &FileIndex<'_>,
 ) -> Option<Vec<Replacement>> {
+    if let Some(fixer) = python_fixer(spec) {
+        return python_node
+            .and_then(fixer)
+            .map(|edits| algebra::replacements(&edits));
+    }
     let node: &Node<'_> = matched;
     if is_core_async_guarded(spec) && inside_async_function(node) {
         return None;
@@ -435,16 +440,6 @@ pub(crate) fn build_fix(
         | StructuralFix::NestedLoop
         | StructuralFix::MultiLineArgument
         | StructuralFix::MergeDicts => Some(vec![spec.statement(matched, source, index)?]),
-
-        StructuralFix::DeleteOrPassStatement => {
-            python_fixes::delete_or_pass_statement(node, source)
-        }
-        StructuralFix::PythonPerfCounter => python_fixes::python_perf_counter(node),
-        StructuralFix::UnaliasImport => python_fixes::unalias_import(node, index),
-        StructuralFix::DataclassToNamedTuple => {
-            python_fixes::dataclass_to_namedtuple(node, source, index)
-        }
-        StructuralFix::SetdefaultToDefaultdict => python_fixes::setdefault_to_defaultdict(node),
 
         StructuralFix::ChainPrecedingPandasOutput => {
             pandas_fixes::chain_preceding_pandas_output(node)
@@ -558,28 +553,6 @@ pub(crate) fn build_fix(
             array_fixes::scipy_stats_in_column_loop(matched, source)
         }
 
-        StructuralFix::PlotlySentenceCaseTitle => plotly_fixes::plotly_sentence_case_title(node),
-        StructuralFix::PlotlySplitDualYAxis => plotly_fixes::plotly_split_dual_y_axis(node),
-        StructuralFix::PlotlyGaugeBullet => plotly_fixes::plotly_gauge_bullet(node, source),
-        StructuralFix::PlotlyPieToBar => plotly_fixes::plotly_pie_to_bar(node, source),
-        StructuralFix::PlotlyPolarBarToBar => plotly_fixes::plotly_polar_bar_to_bar(node),
-        StructuralFix::MatplotlibToPlotly => plotly_fixes::matplotlib_to_plotly(node),
-        StructuralFix::PlotlyMinimalBoxInk => plotly_fixes::plotly_minimal_box_ink(node, source),
-        StructuralFix::PlotlySmallBarToTable => plotly_fixes::plotly_small_bar_to_table(node),
-        StructuralFix::PlotlyDirectLineLabels => plotly_fixes::plotly_direct_line_labels(node),
-
-        StructuralFix::StatsmodelsOlsToWls => stats_fixes::statsmodels_ols_to_wls(node),
-        StructuralFix::ModelDiagKnownFunctional => {
-            stats_fixes::model_diag_known_functional(node, source)
-        }
-        StructuralFix::ArchRescaledUnits => stats_fixes::arch_rescaled_units(node),
-        StructuralFix::ArchInsertCompute => stats_fixes::arch_insert_compute(node, source, index),
-        StructuralFix::QuantilePercentToFraction => stats_fixes::quantile_percent_to_fraction(node),
-        StructuralFix::StatsforecastAddFitted => {
-            stats_fixes::statsforecast_add_fitted(node, source)
-        }
-        StructuralFix::ArchForecastPerOrigin => stats_fixes::arch_forecast_per_origin(node, source),
-
         StructuralFix::ShapLinearMasker => ml_fixes::shap_linear_masker(node, source),
         StructuralFix::SkrubChooseLogLow => ml_fixes::skrub_choose_log_low(node),
         StructuralFix::TslearnPerTimeseries => ml_fixes::tslearn_per_timeseries(node, source),
@@ -658,6 +631,58 @@ pub(crate) fn build_fix(
         StructuralFix::CitationToReferences => {
             crate::reference_rules::docstring_citation_fix(node, source)
         }
+        StructuralFix::DeleteOrPassStatement
+        | StructuralFix::PythonPerfCounter
+        | StructuralFix::UnaliasImport
+        | StructuralFix::DataclassToNamedTuple
+        | StructuralFix::SetdefaultToDefaultdict
+        | StructuralFix::PlotlySentenceCaseTitle
+        | StructuralFix::PlotlySplitDualYAxis
+        | StructuralFix::PlotlyGaugeBullet
+        | StructuralFix::PlotlyPieToBar
+        | StructuralFix::PlotlyPolarBarToBar
+        | StructuralFix::MatplotlibToPlotly
+        | StructuralFix::PlotlyMinimalBoxInk
+        | StructuralFix::PlotlySmallBarToTable
+        | StructuralFix::PlotlyDirectLineLabels
+        | StructuralFix::StatsmodelsOlsToWls
+        | StructuralFix::ModelDiagKnownFunctional
+        | StructuralFix::ArchRescaledUnits
+        | StructuralFix::ArchInsertCompute
+        | StructuralFix::QuantilePercentToFraction
+        | StructuralFix::StatsforecastAddFitted
+        | StructuralFix::ArchForecastPerOrigin => unreachable!("handled by python_fixer"),
     }?;
     python_edit::validate_edits(edits)
+}
+
+type PythonFixer = fn(PyNode<'_>) -> Option<Vec<xpd_fix::Edit>>;
+
+/// Returns the [`xpd_rules::fixers`] implementation for a migrated [`StructuralFix`], or `None`
+/// when `spec` still uses the legacy ast-grep path.
+fn python_fixer(spec: StructuralFix) -> Option<PythonFixer> {
+    Some(match spec {
+        StructuralFix::DeleteOrPassStatement => python::delete_or_pass_statement,
+        StructuralFix::PythonPerfCounter => python::python_perf_counter,
+        StructuralFix::UnaliasImport => python::unalias_import,
+        StructuralFix::DataclassToNamedTuple => python::dataclass_to_namedtuple,
+        StructuralFix::SetdefaultToDefaultdict => python::setdefault_to_defaultdict,
+        StructuralFix::PlotlySentenceCaseTitle => plotly::plotly_sentence_case_title,
+        StructuralFix::PlotlySplitDualYAxis => plotly::plotly_split_dual_y_axis,
+        StructuralFix::PlotlyGaugeBullet => plotly::plotly_gauge_bullet,
+        StructuralFix::PlotlyPieToBar => plotly::plotly_pie_to_bar,
+        StructuralFix::PlotlyPolarBarToBar => plotly::plotly_polar_bar_to_bar,
+        StructuralFix::MatplotlibToPlotly => plotly::matplotlib_to_plotly,
+        StructuralFix::PlotlyMinimalBoxInk => plotly::plotly_minimal_box_ink,
+        StructuralFix::PlotlySmallBarToTable => plotly::plotly_small_bar_to_table,
+        StructuralFix::PlotlyDirectLineLabels => plotly::plotly_direct_line_labels,
+        StructuralFix::StatsmodelsOlsToWls => stats::statsmodels_ols_to_wls,
+        StructuralFix::ModelDiagKnownFunctional => stats::model_diag_known_functional,
+        StructuralFix::ArchRescaledUnits => stats::arch_rescaled_units,
+        StructuralFix::ArchInsertCompute => stats::arch_insert_compute,
+        StructuralFix::QuantilePercentToFraction => stats::quantile_percent_to_fraction,
+        StructuralFix::StatsforecastAddFitted => stats::statsforecast_add_fitted,
+        StructuralFix::ArchForecastPerOrigin => stats::arch_forecast_per_origin,
+        _ => return None,
+    })
 }

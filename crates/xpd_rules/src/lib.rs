@@ -4,6 +4,7 @@
 //! ast-grep, so every bundled document is either in [`bundled_program`] or found by Rust code.
 
 pub mod bloat;
+pub mod fixers;
 pub mod harden;
 pub mod import_side_effect;
 pub mod lookalikes;

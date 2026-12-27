@@ -198,7 +198,13 @@ impl<'p> FixContext<'p, '_> {
     ) -> Option<FileFix> {
         let mut consent = consent_of(pack, &rule.id);
         let mut replacements = if let Some(spec) = rule.structural_fix {
-            crate::rewrite::build_fix(spec, matched, self.parsed.src, self.parsed.index())?
+            crate::rewrite::build_fix(
+                spec,
+                matched,
+                self.parsed.python_node(matched),
+                self.parsed.src,
+                self.parsed.index(),
+            )?
         } else if let Some(spec) = &rule.rewrite {
             if matches!(spec, RewriteSpec::ImportMove(_)) {
                 consent = Consent::Safe(SafeDeletion::RepeatedImport);
