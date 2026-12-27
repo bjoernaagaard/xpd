@@ -24,8 +24,8 @@ use crate::return_identity::canonical_return_expression;
 use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
 use crate::toml;
-use crate::untangle::inline_expressions;
 use crate::venv::Venv;
+use xpd_rules::workspace::inline_expressions;
 
 /// Controls whether single-underscore private definitions are retained during indexing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -499,6 +499,7 @@ fn extract_module_entries(
     entries: &mut BTreeMap<String, Entry>,
     code_sources: &mut BTreeMap<String, String>,
 ) {
+    let view = xpd_python::SyntaxView::parse(src);
     for child in root.named_children() {
         let definition = if child.kind() == "decorated_definition" {
             let Some(inner) = child.field("definition") else {
@@ -510,9 +511,14 @@ fn extract_module_entries(
         };
         match definition.kind().as_ref() {
             "function_definition" => {
-                if let Some(mut entry) =
-                    extract_function_entry(&definition, src, package, module_name, scope)
-                {
+                if let Some(mut entry) = extract_function_entry(
+                    &definition,
+                    view.root(src),
+                    src,
+                    package,
+                    module_name,
+                    scope,
+                ) {
                     let name = entry.name.clone();
                     let source = &src[definition.range()];
                     entry.code_hash = Some(code_hash(&name, source));
@@ -542,6 +548,7 @@ fn extract_module_entries(
 
 fn extract_function_entry(
     node: &Node<'_>,
+    python_root: xpd_python::PyNode<'_>,
     src: &str,
     package: &str,
     module_name: &str,
@@ -574,7 +581,8 @@ fn extract_function_entry(
         installed: None,
         installed_version: None,
         calls: numeric_calls(node),
-        return_expression: inline_expressions::return_expression(node)
+        return_expression: crate::syntax::same_node(python_root, node)
+            .and_then(inline_expressions::return_expression)
             .and_then(|(_, tree)| canonical_return_expression(&tree)),
         recursions: recursion_tags(node),
         code_hash: None,

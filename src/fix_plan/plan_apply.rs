@@ -323,8 +323,7 @@ pub(crate) fn apply_deletion_answer(
         pending_deletes.insert(disk);
         return Ok(());
     }
-    let tree = syntax::parse(source);
-    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(&tree, item.line)
+    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(source, item.line)
         .with_context(|| {
             format!(
                 "could not locate top-level definition at {}:{}",
@@ -525,7 +524,7 @@ fn apply_delete_unreferenced_def(
         "delete-unreferenced-def requires explicit confirm_delete: true"
     );
     let line = node.start_pos().line() + 1;
-    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree, line)
+    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree.source(), line)
         .context("could not locate top-level definition to delete")?;
     Ok(edits
         .into_iter()

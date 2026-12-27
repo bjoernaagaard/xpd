@@ -132,7 +132,7 @@ pub(crate) fn build_workspace_plan_items(
         let Some(&src) = source_by_file.get(issue.file.as_path()) else {
             continue;
         };
-        let tree = syntax::parse(src);
+        let tree = LazyCell::new(|| syntax::parse(src));
         let file_hash = sha256_hex(src.as_bytes());
         let line = issue.position.map_or(1, |p| p.line);
         let column = issue.position.map_or(1, |p| p.column);
@@ -142,9 +142,7 @@ pub(crate) fn build_workspace_plan_items(
             crate::fix_spec::FixPlanKind::ReplaceNode
                 if issue.id.name() == "private-import-reexport" =>
             {
-                out.extend(workspace_reexport_plan(
-                    issue, &tree, file_hash, line, column,
-                ));
+                out.extend(workspace_reexport_plan(issue, src, file_hash, line, column));
                 continue;
             }
             _ => {
@@ -209,25 +207,25 @@ fn line_byte_range(src: &str, line: usize) -> Range<usize> {
 /// A `replace-node` import-path plan for a proven `untangle/private-import-reexport` finding.
 fn workspace_reexport_plan(
     issue: crate::report::Issue,
-    tree: &Root,
+    src: &str,
     file_sha256: String,
     line: usize,
     column: usize,
 ) -> Option<PlanItem> {
-    let node = statement_at_line(tree, line).filter(|n| n.kind() == "import_from_statement")?;
-    let choices = vec![crate::untangle::reexport::reexport_rewrite(
-        &node,
+    let (range, replacement) = xpd_rules::workspace::reexport::reexport_rewrite(
+        SyntaxView::parse(src).root(src),
+        line,
         issue.symbol.as_deref()?,
-    )?];
+    )?;
+    let choices = vec![replacement];
     let rule = issue.id.to_string();
-    let range = node.range();
     let candidates: Vec<Value> = choices
         .iter()
         .map(|choice| json!({ "replacement": choice }))
         .collect();
     let evidence = json!({
-        "current_source": node.text().into_owned(),
-        "node_kind": node.kind().as_ref(),
+        "current_source": &src[range.clone()],
+        "node_kind": "import_from_statement",
         "public_reexports": choices,
     });
     Some(PlanItem {

@@ -1,7 +1,6 @@
 //! Single-file Python structural rewriters dispatched from YAML `metadata.structuralFix` keys.
 
 pub(crate) mod algebra;
-pub(crate) mod call_edit;
 
 use serde::Deserialize;
 use xpd_python::{PyNode, SynKind};

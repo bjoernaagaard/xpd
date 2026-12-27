@@ -4219,6 +4219,8 @@ dependencies = [
  "unicode-normalization",
  "xpd_facts",
  "xpd_fix",
+ "xpd_graph",
+ "xpd_lang_treesitter",
  "xpd_lint",
  "xpd_models",
  "xpd_project",

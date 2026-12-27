@@ -419,12 +419,12 @@ fn apply_untangle_workspace(
                         }
                         staged_edits.push((path, syntax::parse(&next)));
                     }
-                    UntangleMutation::ValidatedEdit { path, parsed, .. } => {
+                    UntangleMutation::ValidatedEdit { path, source, .. } => {
                         if !sources.contains_key(&path) {
                             all_valid = false;
                             break;
                         }
-                        staged_edits.push((path, parsed));
+                        staged_edits.push((path, syntax::parse(&source)));
                     }
                     UntangleMutation::DeleteFile { path } => {
                         if !sources.contains_key(&path) {

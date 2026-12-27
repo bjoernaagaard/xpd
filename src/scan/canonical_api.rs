@@ -1,7 +1,7 @@
 //! Project-declared API equivalents, checked without importing the project.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use super::{AnalyzerLocation, Parsed, RustAnalyzerSink, active_pack_rules};
 use crate::imports;
@@ -12,7 +12,7 @@ use crate::zones::{Zone, classify_file_zone};
 /// the name. Elsewhere, both the project folder and the outermost `__init__.py` can start a package.
 fn project_module_names(path: &Path) -> Vec<String> {
     let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let path = &crate::untangle::normalized_path(&absolute);
+    let path = &normalized_path(&absolute);
     let regular = imports::module_name(path, Path::is_file);
     let manifest = path
         .parent()
@@ -115,4 +115,18 @@ pub(super) fn check(
             );
         }
     }
+}
+
+fn normalized_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normalized.pop();
+            }
+            part => normalized.push(part),
+        }
+    }
+    normalized
 }

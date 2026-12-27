@@ -43,24 +43,38 @@ impl FileSuppressions {
         if !source.contains(DIRECTIVE) {
             return Self::default();
         }
-        let root = parse_as(source, language);
-        Self::from_root(&root, language)
+        if language == SupportLang::Python {
+            return Self::from_python(xpd_python::SyntaxView::parse(source).root(source));
+        }
+        Self::from_root(&parse_as(source, language))
     }
 
-    /// Extracts `# ast-grep-ignore` (Python) or `// ast-grep-ignore` (JS/TS/Go/Rust) directives
-    /// from an already-parsed syntax tree.
-    pub(crate) fn from_root(root: &Root, language: SupportLang) -> Self {
-        let marker = match language {
-            SupportLang::Python => "#",
-            _ => "//",
-        };
+    pub(crate) fn from_python(root: xpd_python::PyNode<'_>) -> Self {
+        let mut found = Self::default();
+        for node in root
+            .dfs()
+            .filter(|node| node.kind() == xpd_python::SynKind::Comment)
+        {
+            if let Some(rules) = node.text().strip_prefix('#').and_then(parse_directive) {
+                let line = node.line();
+                found
+                    .by_line
+                    .entry(line)
+                    .or_default()
+                    .push(Directive { line, rules });
+            }
+        }
+        found
+    }
+
+    pub(crate) fn from_root(root: &Root) -> Self {
         let mut by_line: HashMap<usize, Vec<Directive>> = HashMap::new();
         for node in root.root().dfs() {
             if !matches!(node.kind().as_ref(), "comment" | "line_comment") {
                 continue;
             }
             let text = node.text();
-            let Some(comment) = text.strip_prefix(marker) else {
+            let Some(comment) = text.strip_prefix("//") else {
                 continue;
             };
             let Some(rules) = parse_directive(comment) else {

@@ -7,7 +7,7 @@ use ast_grep_core::tree_sitter::StrDoc;
 use ast_grep_language::SupportLang;
 
 pub(crate) use xpd_python::parses_python_cells;
-use xpd_python::{PyNode, kind_id};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView, kind_id};
 
 /// A parsed file.
 pub(crate) type Root = AstGrep<StrDoc<SupportLang>>;
@@ -70,24 +70,26 @@ pub(crate) fn syntax_errors(root: &Root) -> usize {
 
 /// How often Python code imports from a module a name that the same block has imported from it
 /// already, in the same statement or in an earlier one.
-pub(crate) fn repeated_imports(root: &Root) -> usize {
+pub(crate) fn repeated_imports(root: PyNode<'_>) -> usize {
     let mut seen = HashSet::new();
     let mut repeats = 0;
-    for import in root.root().dfs() {
-        if import.kind() != "import_from_statement" {
-            continue;
-        }
+    for import in root
+        .dfs()
+        .filter(|node| node.kind() == SynKind::ImportFromStatement)
+    {
         let block = import.parent().map(|parent| parent.range().start);
-        let module = import
-            .field("module_name")
-            .map(|module| module.text().into_owned());
-        for name in import.field_children("name") {
-            if !seen.insert((block, module.clone(), name.text().into_owned())) {
+        let module = import.field(SynField::ModuleName).map(PyNode::text);
+        for name in import.field_children(SynField::Name) {
+            if !seen.insert((block, module, name.text())) {
                 repeats += 1;
             }
         }
     }
     repeats
+}
+
+pub(crate) fn repeated_imports_in_source(src: &str) -> usize {
+    repeated_imports(SyntaxView::parse(src).root(src))
 }
 
 pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &str) -> bool {
@@ -103,5 +105,5 @@ pub(crate) fn accepts_rewrite_as(language: SupportLang, before: &str, after: &st
 pub(crate) fn accepts_python_rewrite(before: &str, after: &str) -> bool {
     parses_python_cells(before)
         && parses_python_cells(after)
-        && repeated_imports(&parse(after)) <= repeated_imports(&parse(before))
+        && repeated_imports_in_source(after) <= repeated_imports_in_source(before)
 }

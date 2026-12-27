@@ -2,24 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use crate::output::Format;
+use crate::service::Session;
 use anyhow::Result;
-use ast_grep_language::SupportLang;
-use rayon::prelude::*;
 use schemars::JsonSchema;
 use serde::Serialize;
-use xpd_python::SyntaxView;
-use xpd_rules::steps;
-
-use crate::output::Format;
-use crate::repo_tree::gix_source::Listing;
-use crate::repo_tree::{self, Tree};
-use crate::service::Session;
-use crate::source;
-use crate::untangle::{self, PythonMapFile};
+use xpd_project::map::{MapLeads, PipelineMap, build_codebase_map};
 
 #[derive(Debug)]
 pub(crate) struct MapOptions {
@@ -27,103 +18,19 @@ pub(crate) struct MapOptions {
     pub(crate) oversized_lines: usize,
 }
 
-/// Oversized Python module reported in `MapLeads`.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct OversizedModule {
+/// Structural metadata for one mapped Python module.
+#[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
+pub(crate) struct PythonMapFile {
     pub(crate) path: String,
+    pub(crate) zone: &'static str,
     pub(crate) lines: usize,
     pub(crate) statements: usize,
-}
-
-/// High-leverage structural cleanup leads summarized at the top of `xpd map`.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct MapLeads {
-    pub(crate) oversized_threshold_lines: usize,
-    pub(crate) oversized: Vec<OversizedModule>,
-    pub(crate) orphaned: Vec<String>,
-    pub(crate) single_use: Vec<String>,
-    pub(crate) cycles: Vec<Vec<String>>,
-    pub(crate) duplicates: Vec<String>,
-}
-
-/// One step of a pandas pipeline in `xpd map`.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct PipelineStep {
-    /// The function name, or the chain link as called, as in `.assign(gross)`.
-    pub(crate) name: String,
-    /// `function` for a module function, `link` for one `.assign(...)` call of a method chain.
-    pub(crate) kind: &'static str,
-    pub(crate) line: usize,
-    /// The columns the step reads by name.
-    pub(crate) reads: Vec<String>,
-    /// The columns the step adds by name.
-    pub(crate) columns: Vec<String>,
-    /// The step also reads or adds columns whose names the file computes.
-    pub(crate) computed: bool,
-}
-
-/// Columns that one step adds and a later step reads.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct PipelineLink {
-    pub(crate) from: String,
-    pub(crate) to: String,
-    pub(crate) columns: Vec<String>,
-}
-
-/// A pandas pipeline of steps, read from the source without running it.
-#[derive(Debug, Serialize, JsonSchema)]
-pub(crate) struct PipelineMap {
-    /// The function that runs the steps, or the name a module statement assigns its chain to.
-    pub(crate) name: String,
-    pub(crate) file: String,
-    pub(crate) line: usize,
-    /// The steps in the order they run.
-    pub(crate) steps: Vec<PipelineStep>,
-    pub(crate) links: Vec<PipelineLink>,
-    /// The columns the steps read that no earlier step adds: the `columns=` list to read.
-    pub(crate) source: Vec<String>,
-    /// Whether `source` holds every column read. False when a step computes column names.
-    pub(crate) source_complete: bool,
-    /// Steps that share no column with another step, so they can run anywhere.
-    pub(crate) free: Vec<String>,
-}
-
-impl PipelineMap {
-    fn new(file: &str, pipeline: &steps::Pipeline) -> Self {
-        Self {
-            name: pipeline.name.clone(),
-            file: file.to_owned(),
-            line: pipeline.line,
-            steps: pipeline
-                .steps
-                .iter()
-                .map(|step| PipelineStep {
-                    name: step.name.clone(),
-                    kind: step.kind.as_str(),
-                    line: step.line,
-                    reads: step.reads.clone(),
-                    columns: step.writes.clone(),
-                    computed: step.computed,
-                })
-                .collect(),
-            links: pipeline
-                .links
-                .iter()
-                .map(|link| PipelineLink {
-                    from: link.from.clone(),
-                    to: link.to.clone(),
-                    columns: link.columns.clone(),
-                })
-                .collect(),
-            source: pipeline.source.clone(),
-            source_complete: pipeline.source_is_complete(),
-            free: pipeline
-                .free_steps()
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        }
-    }
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) doc: Option<String>,
+    pub(crate) run: bool,
+    pub(crate) facade: bool,
+    pub(crate) imports: Vec<String>,
+    pub(crate) importers: Vec<String>,
 }
 
 /// Complete JSON report emitted by `xpd map --format json`.
@@ -140,99 +47,36 @@ pub(crate) struct CodebaseMap {
     pub(crate) pipelines: Vec<PipelineMap>,
 }
 
+impl From<xpd_graph::MapFile> for PythonMapFile {
+    fn from(file: xpd_graph::MapFile) -> Self {
+        Self {
+            path: file.path,
+            zone: file.zone,
+            lines: file.lines,
+            statements: file.statements,
+            doc: file.doc,
+            run: file.run,
+            facade: file.facade,
+            imports: file.imports,
+            importers: file.importers,
+        }
+    }
+}
+
 impl Session {
     /// Describes the structure of the Python files in the paths of `options`. The map reads no
     /// rules, so the config and the filters of the session do not change it.
     pub(crate) fn map(&self, options: &MapOptions) -> Result<CodebaseMap> {
-        let root = self.root.as_path();
-        let resolved_paths: Vec<PathBuf> = options
-            .paths
-            .iter()
-            .map(|path| {
-                let joined = root.join(path);
-                fs::canonicalize(&joined).unwrap_or(joined)
-            })
-            .collect();
-        let first_path = resolved_paths.first().map_or(root, PathBuf::as_path);
-        let top = repo_tree::git_repository(first_path);
-        let tree = Tree {
-            top: top.as_deref(),
-            shown_from: Some(root),
-        };
-        let listing = Listing::of(&resolved_paths, tree, top.as_deref());
-
-        let mut py_files = source::files_under(root, &options.paths, source::is_python)?;
-        py_files.sort();
-        py_files.dedup();
-
-        let read: Vec<(untangle::WorkspaceFileFacts, Vec<PipelineMap>)> = py_files
-            .par_iter()
-            .filter_map(|path| {
-                let disk = root.join(path);
-                let text = fs::read_to_string(&disk).ok()?;
-                let abs = fs::canonicalize(&disk).unwrap_or(disk);
-                let shown = display_path(&abs, root, path, &options.paths);
-                let tracked = tree
-                    .top
-                    .and_then(|git_root| abs.strip_prefix(git_root).ok())
-                    .map(|rel| rel.to_string_lossy().replace('\\', "/"));
-                let syntax_root = crate::syntax::parse(&text);
-                let pipelines = steps::read_parsed(SyntaxView::parse(&text).root(&text))
-                    .iter()
-                    .map(|pipeline| PipelineMap::new(&shown, pipeline))
-                    .collect();
-                let facts = untangle::extract_workspace_file_with_root(
-                    shown,
-                    tracked,
-                    abs,
-                    SupportLang::Python,
-                    &text,
-                    Some(&syntax_root),
-                    tree,
-                    &listing,
-                );
-                Some((facts, pipelines))
-            })
-            .collect();
-        let (facts, pipelines): (Vec<_>, Vec<Vec<PipelineMap>>) = read.into_iter().unzip();
-
-        let snapshot = untangle::python_map_snapshot(facts, &listing);
-        let total_files = snapshot.files.len();
-        let total_lines: usize = snapshot.files.iter().map(|file| file.lines).sum();
-        let total_statements: usize = snapshot.files.iter().map(|file| file.statements).sum();
-
-        let mut oversized: Vec<OversizedModule> = snapshot
-            .files
-            .iter()
-            .filter(|file| file.lines > options.oversized_lines)
-            .map(|file| OversizedModule {
-                path: file.path.clone(),
-                lines: file.lines,
-                statements: file.statements,
-            })
-            .collect();
-        oversized.sort_by(|a, b| b.lines.cmp(&a.lines).then_with(|| a.path.cmp(&b.path)));
-
+        let map = build_codebase_map(&self.root, &options.paths, options.oversized_lines)?;
         Ok(CodebaseMap {
-            schema_version: 1,
-            paths: options
-                .paths
-                .iter()
-                .map(|path| path.display().to_string())
-                .collect(),
-            total_files,
-            total_lines,
-            total_statements,
-            files: snapshot.files,
-            leads: MapLeads {
-                oversized_threshold_lines: options.oversized_lines,
-                oversized,
-                orphaned: snapshot.orphaned,
-                single_use: snapshot.single_use,
-                cycles: snapshot.cycles,
-                duplicates: snapshot.duplicates,
-            },
-            pipelines: pipelines.into_iter().flatten().collect(),
+            schema_version: map.schema_version,
+            paths: map.paths,
+            total_files: map.total_files,
+            total_lines: map.total_lines,
+            total_statements: map.total_statements,
+            files: map.files.into_iter().map(Into::into).collect(),
+            leads: map.leads,
+            pipelines: map.pipelines,
         })
     }
 }
@@ -248,25 +92,6 @@ impl MapOptions {
         }
         Ok(ExitCode::SUCCESS)
     }
-}
-
-fn display_path(abs: &Path, root: &Path, raw: &Path, roots: &[PathBuf]) -> String {
-    if roots.len() == 1
-        && let Some(first) = roots.first()
-        && let Ok(first_abs) = fs::canonicalize(if first.is_absolute() {
-            first.clone()
-        } else {
-            root.join(first)
-        })
-        && first_abs.is_dir()
-        && let Ok(rel) = abs.strip_prefix(&first_abs)
-    {
-        return rel.to_string_lossy().replace('\\', "/");
-    }
-    if let Ok(rel) = abs.strip_prefix(root) {
-        return rel.to_string_lossy().replace('\\', "/");
-    }
-    raw.to_string_lossy().replace('\\', "/")
 }
 
 fn format_importer_label(file_path: &str, importer_path: &str) -> String {

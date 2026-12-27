@@ -439,7 +439,7 @@ pub(crate) fn attach_workspace_rules(
             .collect::<Vec<_>>();
         &loaded
     };
-    let shared_parsed_ws = if has_py_ws_candidates || has_generic_verb {
+    if has_py_ws_candidates || has_generic_verb {
         reconcile_python_workspace_issues(
             root,
             paths,
@@ -448,24 +448,14 @@ pub(crate) fn attach_workspace_rules(
             has_dir,
             has_py_ws_candidates,
             has_generic_verb,
-            run_untangle,
             &mut scanned.issues,
-        )
-    } else {
-        None
-    };
+        );
+    }
     if !run_untangle {
         return Ok(scanned);
     }
-    let pass = crate::workspace_rules::run_with_parsed(
-        root,
-        paths,
-        catalog,
-        files,
-        sources,
-        &settings.untangle,
-        shared_parsed_ws,
-    )?;
+    let pass =
+        crate::workspace_rules::run(root, paths, catalog, files, sources, &settings.untangle)?;
     if !pass.issues.is_empty() {
         scanned.issues.extend(pass.issues);
     }
@@ -475,14 +465,7 @@ pub(crate) fn attach_workspace_rules(
     Ok(scanned)
 }
 
-/// Checks Python findings against the whole project. With `keep_parsed`, returns the parsed files
-/// for the workspace rules. Its `abs_by_shown` is empty when the project folder is not `root`,
-/// because its keys would then name other files than the paths of the run do.
-#[expect(
-    clippy::too_many_arguments,
-    clippy::fn_params_excessive_bools,
-    reason = "internal helper splitting attach_workspace_rules"
-)]
+/// Checks Python findings against the whole project.
 fn reconcile_python_workspace_issues(
     root: &Path,
     paths: &[PathBuf],
@@ -491,9 +474,8 @@ fn reconcile_python_workspace_issues(
     has_dir: bool,
     has_py_ws_candidates: bool,
     has_generic_verb: bool,
-    keep_parsed: bool,
     issues: &mut [crate::report::Issue],
-) -> Option<crate::codemod::python_workspace::ParsedPythonWorkspace> {
+) {
     use rayon::prelude::*;
 
     let ws_root = crate::codemod::python_workspace::project_root(root, paths)
@@ -503,14 +485,14 @@ fn reconcile_python_workspace_issues(
         && paths.iter().any(|p| {
             std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
         });
-    let (base, mut parsed_ws) = if covers_root {
+    let (base, parsed_ws) = if covers_root {
         (
             root,
             crate::codemod::python_workspace::parse_python_workspace(root, files, sources),
         )
     } else {
         let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) else {
-            return None;
+            return;
         };
         let ws_files: Vec<PathBuf> = all_py
             .iter()
@@ -537,10 +519,6 @@ fn reconcile_python_workspace_issues(
     if has_generic_verb {
         crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(base, &parsed_ws, issues);
     }
-    if base != root {
-        parsed_ws.abs_by_shown.clear();
-    }
-    keep_parsed.then_some(parsed_ws)
 }
 
 fn prepare_check_context(session: &Session, paths: &[PathBuf]) -> Result<CheckContext> {
@@ -602,9 +580,12 @@ fn lookup_check_cache(
             .par_iter()
             .zip(sources)
             .map(|(path, source)| {
-                source
-                    .as_deref()
-                    .map(|text| CheckCache::key_for(path, text))
+                let text = source.as_deref()?;
+                if crate::source::is_notebook(path) {
+                    let raw = std::fs::read_to_string(root.join(path)).ok()?;
+                    return Some(CheckCache::key_for(path, &raw));
+                }
+                Some(CheckCache::key_for(path, text))
             })
             .collect()
     } else {

@@ -20,6 +20,7 @@ use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use xpd_facts::FactsHost;
 use xpd_facts::calls::CallEffects;
+use xpd_project::notebook::{CellOffsets, NotebookFile};
 use xpd_python::{PyNode, SyntaxView};
 use xpd_rules::fixers::native;
 use xpd_rules::{bloat, harden, import_side_effect, math_opt, mock_echo, optimize, steps};
@@ -37,7 +38,7 @@ use crate::rule::{FactsOf, Rule};
 use crate::rule_id::RuleId;
 use crate::settings::Settings;
 use crate::severity::Severity;
-use crate::source::{File, files_under, is_python, language_of, read_source};
+use crate::source::{File, files_under, is_notebook, is_python, language_of, read_source};
 use crate::suppression::FileSuppressions;
 use crate::syntax::{Node, Root, parse_as, parses_python_cells, repeated_imports, syntax_errors};
 use crate::venv::Distributions;
@@ -66,6 +67,9 @@ pub(crate) fn collect_files(
         .collect();
     languages.extend(settings.languages.iter().copied());
     let primary = files_under(root, paths, |path| {
+        if is_notebook(path) {
+            return fs::read_to_string(path).is_ok_and(|raw| NotebookFile::from_json(&raw).is_ok());
+        }
         is_python(path) || SupportLang::from_path(path).is_some_and(|l| languages.contains(&l))
     })?;
     if !primary.is_empty() || !settings.languages.is_empty() {
@@ -176,14 +180,32 @@ pub(crate) fn scan_source(
     let Some(allowed) = fix else {
         return Ok(Some((cache.report(file, source, settings), 0, None)));
     };
-    let Some((fixed, report)) = cache.fix(
-        file,
-        source.to_owned(),
-        allowed,
-        Some(settings),
-        loaded,
-        |_| {},
-    ) else {
+    let disk = file.disk.context("missing file path for fix")?;
+    let mut notebook = if is_notebook(file.path) {
+        let raw = fs::read_to_string(disk)?;
+        let book = NotebookFile::from_json(&raw)?;
+        anyhow::ensure!(
+            book.source_code() == source,
+            "{} changed during the scan",
+            file.path.display()
+        );
+        Some(book)
+    } else {
+        None
+    };
+    let Some((fixed, report)) = on_worker(|| {
+        cache.fix_inner(
+            file,
+            source.to_owned(),
+            allowed,
+            settings,
+            FixReport::Emit,
+            loaded,
+            |_| {},
+            notebook.as_mut(),
+        )
+    })?
+    else {
         return Ok(None);
     };
     let (source, count, limit) = match fixed {
@@ -191,8 +213,12 @@ pub(crate) fn scan_source(
         Fixed::PassLimit { source, count } => (source, count, Some(file.path.to_owned())),
     };
     if count > 0 {
-        let disk = file.disk.context("missing file path for fix")?;
-        fs::write(disk, source).with_context(|| format!("cannot write {}", file.path.display()))?;
+        let contents = match notebook {
+            Some(mut book) => book.apply_edits(&[])?,
+            None => source,
+        };
+        fs::write(disk, contents)
+            .with_context(|| format!("cannot write {}", file.path.display()))?;
     }
     Ok(Some((report, count, limit)))
 }
@@ -1082,44 +1108,74 @@ pub(crate) fn accepts_rewrite(path: &Path, before: &str, after: &str) -> bool {
     crate::syntax::accepts_rewrite_as(language_of(path), before, after)
 }
 
-/// A fix added an import whose pack is not loaded.
-struct PackMissing;
+struct FixPass {
+    next: String,
+    count: usize,
+    cell_edits: Vec<(Range<usize>, String)>,
+}
 
 fn validated_batch(
     parsed: &Parsed<'_>,
     analysis: &mut Linted,
     allowed: Applicability,
     record: &mut impl FnMut(&RuleId),
-) -> Option<(String, usize)> {
-    fn select(analysis: &Linted, allowed: Applicability) -> (Batch<'_>, Vec<&RuleId>) {
+) -> Option<FixPass> {
+    fn select(
+        analysis: &Linted,
+        allowed: Applicability,
+        notebook: bool,
+    ) -> (Batch<'_>, Vec<&RuleId>) {
         let mut batch = Batch::default();
         let mut ids = Vec::new();
+        let mut adds_imports = false;
         for (found, fix) in analysis.proposals(allowed) {
+            if notebook && adds_imports && !fix.imports().is_empty() {
+                continue;
+            }
             if batch.fits(fix) {
+                adds_imports |= !fix.imports().is_empty();
                 batch.push(fix);
                 ids.push(found.id());
             }
         }
         (batch, ids)
     }
-    let (batch, ids) = select(analysis, allowed);
+    let notebook = parsed.cells.is_some();
+    let accepted = |next, batch: &Batch<'_>| {
+        let cell_edits = if notebook {
+            batch
+                .fixes()
+                .iter()
+                .flat_map(|fix| fix.edits(parsed.src))
+                .map(|edit| (range_of(&edit), text_of(&edit).to_owned()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        FixPass {
+            next,
+            count: batch.len(),
+            cell_edits,
+        }
+    };
+    let (batch, ids) = select(analysis, allowed, notebook);
     if batch.is_empty() {
         return None;
     }
     let next = batch.apply(parsed.src);
     if parsed.accepts(&next, Some(batch.fixes())) {
         ids.into_iter().for_each(record);
-        return Some((next, batch.len()));
+        return Some(accepted(next, &batch));
     }
     parsed.validate(analysis.found.iter_mut().map(|found| &mut found.fix));
-    let (batch, ids) = select(analysis, allowed);
+    let (batch, ids) = select(analysis, allowed, notebook);
     if batch.is_empty() {
         return None;
     }
     let next = batch.apply(parsed.src);
     if parsed.accepts(&next, Some(batch.fixes())) {
         ids.into_iter().for_each(record);
-        return Some((next, batch.len()));
+        return Some(accepted(next, &batch));
     }
     let mut kept = Batch::default();
     let mut current = parsed.src.to_owned();
@@ -1133,7 +1189,7 @@ fn validated_batch(
             kept = more;
         }
     }
-    (!kept.is_empty()).then_some((current, kept.len()))
+    (!kept.is_empty()).then(|| accepted(current, &kept))
 }
 
 pub(crate) fn fix_source(
@@ -1145,41 +1201,18 @@ pub(crate) fn fix_source(
 ) -> Fixed {
     ScanCache::new(catalog)
         .in_project(root)
-        .fix(file, source, allowed, None, |_| true, |_| {})
+        .fix_without_report(
+            file,
+            source,
+            allowed,
+            &Settings::default(),
+            |_| true,
+            |_| {},
+        )
         .expect("all packs available")
-        .0
 }
 
 impl ScanCache<'_> {
-    pub(crate) fn fix(
-        &self,
-        file: File<'_>,
-        source: String,
-        allowed: Applicability,
-        report: Option<&Settings>,
-        loaded: impl FnMut(&str) -> bool + Send,
-        record: impl FnMut(&RuleId) + Send,
-    ) -> Option<(Fixed, Linted)> {
-        let default_settings = Settings::default();
-        let active_settings = report.unwrap_or(&default_settings);
-        let report_mode = if report.is_some() {
-            FixReport::Emit
-        } else {
-            FixReport::Skip
-        };
-        on_worker(|| {
-            self.fix_inner(
-                file,
-                source,
-                allowed,
-                active_settings,
-                report_mode,
-                loaded,
-                record,
-            )
-        })
-    }
-
     pub(crate) fn fix_without_report(
         &self,
         file: File<'_>,
@@ -1198,8 +1231,10 @@ impl ScanCache<'_> {
                 FixReport::Skip,
                 loaded,
                 record,
+                None,
             )
         })
+        .expect("no notebook edits in a text-only run")
         .map(|(fixed, _)| fixed)
     }
 
@@ -1216,17 +1251,20 @@ impl ScanCache<'_> {
         emit_report: FixReport,
         mut loaded: impl FnMut(&str) -> bool,
         mut record: impl FnMut(&RuleId),
-    ) -> Option<(Fixed, Linted)> {
+        mut notebook: Option<&mut NotebookFile>,
+    ) -> Result<Option<(Fixed, Linted)>> {
         let language = language_of(file.path);
         let mut count = 0;
         let mut linted = Linted::default();
-        let settled = converge(source, |source| {
+        let mut deferred = false;
+        let settled = converge(source, |source| -> Result<Option<String>> {
             if !self.may_apply(source, language) {
                 return Ok(None);
             }
             let root = parse_as(source, language);
             let detected = self.detect(source, language);
-            let parsed = Parsed::new(source, language, &root, detected.as_ref());
+            let parsed = Parsed::new(source, language, &root, detected.as_ref())
+                .with_notebook(notebook.as_deref());
             if count > 0 && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
             }
@@ -1249,7 +1287,12 @@ impl ScanCache<'_> {
                         None
                     }
                 });
-            let Some((next, applied)) = batch else {
+            let Some(FixPass {
+                next,
+                count: applied,
+                cell_edits,
+            }) = batch
+            else {
                 if emit_report == FixReport::Emit {
                     linted = if mode == Edits::Report {
                         analysis.in_source_order()
@@ -1268,23 +1311,32 @@ impl ScanCache<'_> {
                 return Ok(None);
             };
             if !loaded(&next) {
-                return Err(PackMissing);
+                deferred = true;
+                return Ok(None);
+            }
+            if let Some(book) = notebook.as_deref_mut() {
+                book.apply_edits(&cell_edits)?;
+                anyhow::ensure!(
+                    book.source_code() == next,
+                    "notebook edit batch disagrees with linted source"
+                );
             }
             count += applied;
             Ok(Some(next))
-        });
-        let Ok(Settled { text, complete, .. }) = settled else {
-            return None;
-        };
+        })?;
+        if deferred {
+            return Ok(None);
+        }
+        let Settled { text, complete, .. } = settled;
         if complete {
             let source = text;
-            return Some((Fixed::Converged { source, count }, linted));
+            return Ok(Some((Fixed::Converged { source, count }, linted)));
         }
         if emit_report == FixReport::Emit {
             linted = self.report(file, &text, active_settings);
         }
         let source = text;
-        Some((Fixed::PassLimit { source, count }, linted))
+        Ok(Some((Fixed::PassLimit { source, count }, linted)))
     }
 
     pub(crate) fn report(&self, file: File<'_>, src: &str, settings: &Settings) -> Linted {
@@ -1338,7 +1390,16 @@ impl ScanCache<'_> {
         }
         on_worker(|| {
             let root = parse_as(src, language);
-            let parsed = Parsed::new(src, language, &root, detected);
+            let notebook = if is_notebook(file.path) {
+                file.disk
+                    .and_then(|path| fs::read_to_string(path).ok())
+                    .and_then(|raw| NotebookFile::from_json(&raw).ok())
+                    .filter(|book| book.source_code() == src)
+            } else {
+                None
+            };
+            let parsed =
+                Parsed::new(src, language, &root, detected).with_notebook(notebook.as_ref());
             if python_hint == PythonHint::Valid && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
             }
@@ -1670,7 +1731,6 @@ fn analyze_parsed(
     mode: ReportMode,
 ) -> Linted {
     let catalog = cache.catalog;
-    let root = parsed.root;
     let src = parsed.src;
     let language = parsed.language;
     let packs = parsed.applicable_packs(catalog).to_vec();
@@ -1688,7 +1748,7 @@ fn analyze_parsed(
         file,
         settings,
     );
-    let calls = find_package_calls(file.path, root, &applicable, cache, edits, mode);
+    let calls = find_package_calls(file.path, parsed, &applicable, cache, edits, mode);
 
     let context = FixContext {
         parsed,
@@ -1823,10 +1883,14 @@ impl<'a> RustAnalyzerSink<'a> {
         catalog: &'a Catalog,
         found: &'a mut Vec<Found>,
     ) -> Self {
-        let suppressions = parsed
-            .src
-            .contains("ast-grep-ignore")
-            .then(|| FileSuppressions::from_root(parsed.root, parsed.language));
+        let suppressions =
+            parsed
+                .src
+                .contains("ast-grep-ignore")
+                .then(|| match parsed.python_root() {
+                    Some(root) => FileSuppressions::from_python(root),
+                    None => FileSuppressions::from_root(parsed.root),
+                });
         Self {
             file,
             src: parsed.src,
@@ -2305,31 +2369,32 @@ fn push_harden(
 
 fn find_package_calls(
     path: &Path,
-    root: &Root,
+    parsed: &Parsed<'_>,
     applicable: &[&Pack],
     cache: &ScanCache<'_>,
     edits: Edits,
     mode: ReportMode,
 ) -> Calls {
-    match (edits, mode, cache.package_checks) {
-        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => Calls::find(
-            path,
-            cache.project.as_deref(),
-            root,
-            applicable,
-            cache.catalog,
-            None,
-        ),
-        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => Calls::find(
-            path,
-            cache.project.as_deref(),
-            root,
-            applicable,
-            cache.catalog,
-            Some(installed),
-        ),
-        _ => Calls::default(),
+    let installed = match (edits, mode, cache.package_checks) {
+        (Edits::Report, ReportMode::Full, PackageCheckScope::All) => None,
+        (Edits::Report, ReportMode::Full, PackageCheckScope::Installed(installed)) => {
+            Some(installed)
+        }
+        _ => return Calls::default(),
+    };
+    if applicable.iter().any(|pack| {
+        pack.module == "pandas"
+            && installed.is_none_or(|dist| dist.version(&pack.module).is_some())
+            && cache.catalog.active_package_checks(pack).any(|check| {
+                check.id == "missing-bottleneck"
+                    && check.when.only_where.is_some()
+                    && installed.is_none_or(|dist| dist.version(&check.package).is_none())
+            })
+    }) && let Some(root) = parsed.python_root()
+    {
+        return Calls::find_parsed(path, cache.project.as_deref(), root);
     }
+    Calls::default()
 }
 
 fn push_matched_found(
@@ -2385,6 +2450,7 @@ impl<'s> PythonImportFacts<'s> {
 /// The source of one file as a fix sees it.
 pub(super) struct Parsed<'s> {
     root: &'s Root,
+    cells: Option<&'s CellOffsets>,
     /// What the compiled rules found, unless only ast-grep can read the file.
     detected: Option<&'s Detected>,
     view: OnceCell<SyntaxView>,
@@ -2414,6 +2480,7 @@ impl<'s> Parsed<'s> {
     ) -> Self {
         Self {
             root,
+            cells: None,
             detected,
             view: OnceCell::new(),
             packs: OnceCell::new(),
@@ -2429,6 +2496,14 @@ impl<'s> Parsed<'s> {
             python: OnceCell::new(),
             repeats: OnceCell::new(),
         }
+    }
+
+    fn with_notebook(mut self, notebook: Option<&'s NotebookFile>) -> Self {
+        if let Some(book) = notebook {
+            self.cells = Some(book.cell_offsets());
+            let _ = self.view.set(book.syntax_view());
+        }
+        self
     }
 
     fn imported_modules(&self) -> &[String] {
@@ -2540,7 +2615,11 @@ impl<'s> Parsed<'s> {
 
     /// The fix that `draft` makes, or `None` when it deletes code without `consent`.
     fn checked_fix(&self, draft: Draft, consent: Consent<'_>) -> Option<FileFix> {
-        let source = (self.python_root()).map_or(FileSource::text(self.src), FileSource::python);
+        let source = match (self.python_root(), self.cells) {
+            (Some(root), Some(cells)) => FileSource::notebook(root, cells),
+            (Some(root), None) => FileSource::python(root),
+            (None, _) => FileSource::text(self.src),
+        };
         FileFix::new(&source, draft, consent).ok()
     }
 
@@ -2578,8 +2657,10 @@ impl<'s> Parsed<'s> {
             *self.python.get_or_init(|| parses_python_cells(self.src))
                 && parses_python_cells(after)
                 && (fixes.is_some_and(|group| !self.touches_imports(group))
-                    || repeated_imports(&crate::syntax::parse(after))
-                        <= *self.repeats.get_or_init(|| repeated_imports(self.root)))
+                    || crate::syntax::repeated_imports_in_source(after)
+                        <= *self.repeats.get_or_init(|| {
+                            repeated_imports(self.python_root().expect("Python file"))
+                        }))
         } else {
             syntax_errors(&parse_as(after, self.language)) <= self.errors
         }

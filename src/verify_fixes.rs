@@ -278,7 +278,7 @@ fn verify_single_plan(
             let valid_syntax = if ctx.is_python {
                 ctx.original_parses
                     && crate::syntax::parses_python_cells(&after)
-                    && crate::syntax::repeated_imports(&after_tree) <= ctx.original_repeats
+                    && crate::syntax::repeated_imports_in_source(&after) <= ctx.original_repeats
             } else {
                 accepts_rewrite(ctx.file.path, ctx.original, &after)
             };
@@ -518,7 +518,7 @@ fn verify_file_plans(
     let (original_parses, original_repeats) = if is_python {
         (
             crate::syntax::parses_python_cells(original),
-            crate::syntax::repeated_imports(&tree),
+            crate::syntax::repeated_imports_in_source(original),
         )
     } else {
         (true, 0)
