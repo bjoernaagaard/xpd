@@ -192,7 +192,11 @@ impl PythonModuleFacts {
 /// The facts of the Python module `source`. After a syntax error they hold what the parser could
 /// recover, and the bindings are [`Bindings::Dynamic`].
 pub fn extract_module_facts(source: &str) -> PythonModuleFacts {
-    let view = SyntaxView::parse(source);
+    extract_module_facts_with_view(source, &SyntaxView::parse(source))
+}
+
+/// Extracts module facts from the syntax view already parsed for `source`.
+pub fn extract_module_facts_with_view(source: &str, view: &SyntaxView) -> PythonModuleFacts {
     facts_of(view.root(source))
 }
 

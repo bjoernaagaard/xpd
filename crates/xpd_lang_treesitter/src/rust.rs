@@ -1,6 +1,6 @@
 //! Rust module declarations and imports resolved in the enclosing Cargo target.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use ast_grep_language::{LanguageExt, SupportLang};
@@ -22,30 +22,202 @@ impl LanguageBackend for RustBackend {
     }
 
     fn extract_facts(&self, ctx: &ExtractContext<'_>) -> Option<ModuleGraphFacts> {
+        let module = self.extract_module(ctx)?;
+        resolve_rust_workspace(vec![module], ctx.path_exists, ctx.read_file).pop()
+    }
+}
+
+/// A surveyed Rust file with its own imports resolved. Parent path attributes can change
+/// those imports when [`resolve_rust_workspace`] combines the files.
+pub struct RustWorkspaceModule {
+    facts: ModuleGraphFacts,
+    target: PathBuf,
+    imports: Vec<RustImport>,
+    overrides: Overrides,
+}
+
+type Overrides = BTreeMap<String, PathBuf>;
+
+impl RustBackend {
+    /// Parses one source without opening other source files.
+    pub fn extract_module(&self, ctx: &ExtractContext<'_>) -> Option<RustWorkspaceModule> {
         if !self.supports_path(ctx.absolute) {
             return None;
         }
-        let target = target_dir(ctx)?;
+        let mut target = target_dir(ctx)?;
         let (module, is_root) = module_path(ctx.absolute.strip_prefix(&target).ok()?);
         let parsed = SupportLang::Rust.ast_grep(ctx.text);
-        let mut result = facts(ctx, self.language(), &parsed.root());
+        let root = parsed.root();
+        let mut result = facts(ctx, self.language(), &root);
         result.entry_points.is_root = is_root;
-        let (base, scope) = if is_root && module != "crate" {
-            (ctx.absolute.parent()?, "crate")
+        let scope = if is_root && module != "crate" {
+            ctx.absolute.parent()?.clone_into(&mut target);
+            "crate"
         } else {
-            (target.as_path(), module.as_str())
+            &module
         };
-        let mut resolver = Resolver {
-            ctx,
-            target: base,
-            overrides: BTreeMap::new(),
+        let (imports, overrides) = collect_imports(&root, ctx.absolute, scope, true);
+        let resolver = Resolver {
+            target: &target,
+            path_exists: ctx.path_exists,
+            overrides: &overrides,
         };
-        result.suppress_orphan = !is_root && resolver.declared_by_parent();
-        resolver.record_paths(&parsed.root(), ctx.absolute, scope);
-        result.imports = resolver.imports(&parsed.root(), ctx.absolute, scope);
+        result.imports = resolver.resolve(&imports, ctx.absolute, scope);
         result.module_name = Some(module);
-        Some(result)
+        Some(RustWorkspaceModule {
+            facts: result,
+            target,
+            imports,
+            overrides,
+        })
     }
+}
+
+/// Resolves parent declarations once per snapshot. Only files without surveyed importers
+/// can be orphans. Surveyed source takes precedence over a stale copy on disk.
+pub fn resolve_rust_workspace(
+    mut modules: Vec<RustWorkspaceModule>,
+    path_exists: &dyn Fn(&Path) -> bool,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+) -> Vec<ModuleGraphFacts> {
+    let mut parents: HashMap<_, _> = modules
+        .iter()
+        .map(|module| {
+            (
+                module.facts.file.clone(),
+                Parent {
+                    overrides: module.overrides.clone(),
+                    children: HashSet::new(),
+                },
+            )
+        })
+        .collect();
+    if parents.values().any(|parent| !parent.overrides.is_empty()) {
+        apply_parent_paths(&mut modules, &parents, path_exists);
+    }
+    let imported: HashSet<_> = modules
+        .iter()
+        .flat_map(|m| m.facts.imports.iter().map(|edge| edge.target.as_path()))
+        .collect();
+    let mut external_paths = false;
+    let mut declared = Vec::new();
+    for (index, module) in modules.iter().enumerate() {
+        let file = &module.facts.file;
+        if module.facts.entry_points.is_root || imported.contains(file.as_path()) {
+            continue;
+        }
+        for parent in parent_candidates(file, &module.target) {
+            let parent = parents.entry(parent).or_insert_with_key(|path| {
+                let Some(source) = read_file(path) else {
+                    return Parent::default();
+                };
+                let info = Parent::parse(&source, path, &module.target, path_exists);
+                external_paths |= !info.overrides.is_empty();
+                info
+            });
+            if parent.children.contains(file) {
+                declared.push(index);
+            }
+        }
+    }
+    if external_paths {
+        apply_parent_paths(&mut modules, &parents, path_exists);
+    }
+    for index in declared {
+        modules[index].facts.suppress_orphan = true;
+    }
+    modules.into_iter().map(|module| module.facts).collect()
+}
+
+fn apply_parent_paths(
+    modules: &mut [RustWorkspaceModule],
+    parents: &HashMap<PathBuf, Parent>,
+    path_exists: &dyn Fn(&Path) -> bool,
+) {
+    for module in modules {
+        if module.facts.entry_points.is_root || module.imports.is_empty() {
+            continue;
+        }
+        let file = &module.facts.file;
+        let mut inherited = Overrides::new();
+        for path in parent_candidates(file, &module.target) {
+            if let Some(parent) = parents.get(&path) {
+                inherited.extend(parent.overrides.clone());
+            }
+        }
+        if inherited.is_empty() {
+            continue;
+        }
+        inherited.extend(module.overrides.clone());
+        let resolver = Resolver {
+            target: &module.target,
+            path_exists,
+            overrides: &inherited,
+        };
+        let scope = module
+            .facts
+            .module_name
+            .as_deref()
+            .expect("Rust module name");
+        module.facts.imports = resolver.resolve(&module.imports, file, scope);
+    }
+}
+
+#[derive(Default)]
+struct Parent {
+    overrides: Overrides,
+    children: HashSet<PathBuf>,
+}
+
+impl Parent {
+    fn parse(
+        source: &str,
+        file: &Path,
+        target: &Path,
+        path_exists: &dyn Fn(&Path) -> bool,
+    ) -> Self {
+        let (module, _) = module_path(file.strip_prefix(target).expect("parent inside target"));
+        let parsed = SupportLang::Rust.ast_grep(source);
+        let (declarations, overrides) = collect_imports(&parsed.root(), file, &module, false);
+        let resolver = Resolver {
+            target,
+            path_exists,
+            overrides: &overrides,
+        };
+        let children = declarations
+            .iter()
+            .filter_map(|decl| resolver.module_file(&decl.path))
+            .collect();
+        Self {
+            overrides,
+            children,
+        }
+    }
+}
+
+fn parent_candidates<'a>(child: &'a Path, target: &'a Path) -> impl Iterator<Item = PathBuf> + 'a {
+    let mut dir = child.parent().unwrap_or(child);
+    if child.ends_with("mod.rs") {
+        dir = dir.parent().unwrap_or(dir);
+    }
+    let candidates = [
+        dir.join("mod.rs"),
+        dir.join("lib.rs"),
+        dir.join("main.rs"),
+        dir.with_extension("rs"),
+    ];
+    let outer = dir.parent().into_iter().flat_map(|parent| {
+        [
+            parent.join("lib.rs"),
+            parent.join("main.rs"),
+            parent.join("mod.rs"),
+            parent.with_extension("rs"),
+        ]
+    });
+    candidates
+        .into_iter()
+        .chain(outer)
+        .filter(move |file| file != child && file.starts_with(target))
 }
 
 fn target_dir(ctx: &ExtractContext<'_>) -> Option<PathBuf> {
@@ -93,40 +265,81 @@ fn module_path(relative: &Path) -> (String, bool) {
     (format!("crate::{}", stem.replace('/', "::")), false)
 }
 
+struct RustImport {
+    path: String,
+    bound: String,
+    line: usize,
+    scope: ImportScope,
+    declaration: bool,
+}
+
+fn collect_imports(
+    root: &Node<'_>,
+    file: &Path,
+    module: &str,
+    include_uses: bool,
+) -> (Vec<RustImport>, Overrides) {
+    let mut imports = Vec::new();
+    let mut overrides = Overrides::new();
+    for item in root.dfs().filter(|n| match n.kind().as_ref() {
+        "mod_item" => n.field("body").is_none(),
+        "use_declaration" => include_uses,
+        _ => false,
+    }) {
+        let (scope_path, scope) = enclosing_scope(&item, module);
+        let line = item.start_pos().line() + 1;
+        if item.kind() == "mod_item" {
+            let Some(name) = item.field("name") else {
+                continue;
+            };
+            let bound = name.text().into_owned();
+            let path = format!("{scope_path}::{bound}");
+            if let Some(dir) = file.parent()
+                && let Some(attr) = attributes(&item).find_map(|attr| path_attribute(&attr))
+            {
+                overrides.insert(path.clone(), normalized(&dir.join(attr)));
+            }
+            imports.push(RustImport {
+                path,
+                bound,
+                line,
+                scope,
+                declaration: true,
+            });
+        } else if let Some(arg) = item.field("argument") {
+            expand_use(&arg, "", &mut |path, alias| {
+                if let Some(absolute) = absolute_use(&scope_path, path) {
+                    let bound = alias.unwrap_or_else(|| path.rsplit("::").next().unwrap_or(path));
+                    imports.push(RustImport {
+                        path: absolute,
+                        bound: bound.to_owned(),
+                        line,
+                        scope,
+                        declaration: false,
+                    });
+                }
+            });
+        }
+    }
+    (imports, overrides)
+}
+
 struct Resolver<'a> {
-    ctx: &'a ExtractContext<'a>,
+    path_exists: &'a dyn Fn(&Path) -> bool,
     target: &'a Path,
-    overrides: BTreeMap<String, PathBuf>,
+    overrides: &'a Overrides,
 }
 
 impl Resolver<'_> {
-    fn record_paths(&mut self, root: &Node<'_>, file: &Path, module: &str) {
-        let Some(dir) = file.parent() else { return };
-        for item in root
-            .dfs()
-            .filter(|n| n.kind() == "mod_item" && n.field("body").is_none())
-        {
-            if let Some(path) = attributes(&item).find_map(|attr| path_attribute(&attr))
-                && let Some(name) = item.field("name")
-            {
-                let (scope, _) = enclosing_scope(&item, module);
-                self.overrides.insert(
-                    format!("{scope}::{}", name.text()),
-                    normalized(&dir.join(path)),
-                );
-            }
-        }
-    }
-
     fn module_file(&self, module: &str) -> Option<PathBuf> {
         if let Some(path) = self.overrides.get(module) {
-            return (self.ctx.path_exists)(path).then(|| path.clone());
+            return (self.path_exists)(path).then(|| path.clone());
         }
         let relative: PathBuf = module.strip_prefix("crate::")?.split("::").collect();
         for base in [self.target.join("src"), self.target.to_owned()] {
             let stem = base.join(&relative);
             for file in [stem.with_extension("rs"), stem.join("mod.rs")] {
-                if (self.ctx.path_exists)(&file) {
+                if (self.path_exists)(&file) {
                     return Some(file);
                 }
             }
@@ -134,108 +347,35 @@ impl Resolver<'_> {
         None
     }
 
-    fn declared_by_parent(&mut self) -> bool {
-        let child = self.ctx.absolute;
-        let Some(mut dir) = child.parent() else {
-            return false;
-        };
-        if child.ends_with("mod.rs") {
-            dir = dir.parent().unwrap_or(dir);
-        }
-        let mut candidates = vec![
-            dir.join("mod.rs"),
-            dir.join("lib.rs"),
-            dir.join("main.rs"),
-            dir.with_extension("rs"),
-        ];
-        if let Some(parent) = dir.parent() {
-            candidates.extend([
-                parent.join("lib.rs"),
-                parent.join("main.rs"),
-                parent.join("mod.rs"),
-                parent.with_extension("rs"),
-            ]);
-        }
-        let mut declared = false;
-        for file in candidates {
-            let Ok(relative) = file.strip_prefix(self.target) else {
-                continue;
-            };
-            if file == child {
-                continue;
-            }
-            let Some(text) = (self.ctx.read_file)(&file) else {
-                continue;
-            };
-            let (module, _) = module_path(relative);
-            let parsed = SupportLang::Rust.ast_grep(&text);
-            self.record_paths(&parsed.root(), &file, &module);
-            if !declared {
-                declared = self
-                    .imports(&parsed.root(), &file, &module)
-                    .iter()
-                    .any(|edge| edge.target == child);
-            }
-        }
-        declared
-    }
-
-    fn imports(&self, root: &Node<'_>, file: &Path, module: &str) -> Vec<ImportEdge> {
-        let mut imports = Vec::new();
-        for item in root
-            .dfs()
-            .filter(|n| matches!(n.kind().as_ref(), "mod_item" | "use_declaration"))
-        {
-            let (scope_path, scope) = enclosing_scope(&item, module);
-            let line = item.start_pos().line() + 1;
-            if item.kind() == "mod_item" {
-                if item.field("body").is_some() {
-                    continue;
-                }
-                let Some(name) = item.field("name") else {
-                    continue;
-                };
-                let bound = name.text().into_owned();
-                if let Some(target) = self.module_file(&format!("{scope_path}::{bound}"))
-                    && target != file
-                {
-                    imports.push(ImportEdge {
-                        target,
-                        name: None,
-                        bound,
-                        line,
-                        scope,
-                    });
-                }
-            } else if let Some(arg) = item.field("argument") {
-                expand_use(&arg, "", &mut |path, alias| {
-                    let Some(absolute) = absolute_use(&scope_path, path) else {
-                        return;
-                    };
-                    let mut candidate = absolute.as_str();
-                    while let Some((parent, _)) = candidate.rsplit_once("::") {
-                        if candidate == module || is_ancestor(candidate, module) {
-                            break;
-                        }
-                        if let Some(target) = self.module_file(candidate) {
-                            if target != file {
-                                let last = path.rsplit("::").next().unwrap_or(path);
-                                imports.push(ImportEdge {
-                                    target,
-                                    name: (candidate != absolute).then(|| last.to_owned()),
-                                    bound: alias.unwrap_or(last).to_owned(),
-                                    line,
-                                    scope,
-                                });
-                            }
-                            break;
-                        }
-                        candidate = parent;
-                    }
-                });
-            }
-        }
+    fn resolve(&self, imports: &[RustImport], file: &Path, module: &str) -> Vec<ImportEdge> {
         imports
+            .iter()
+            .filter_map(|import| {
+                let mut candidate = import.path.as_str();
+                let target = loop {
+                    if !import.declaration
+                        && (candidate == module || is_ancestor(candidate, module))
+                    {
+                        return None;
+                    }
+                    if let Some(target) = self.module_file(candidate) {
+                        break target;
+                    }
+                    if import.declaration {
+                        return None;
+                    }
+                    candidate = candidate.rsplit_once("::")?.0;
+                };
+                (target != file).then(|| ImportEdge {
+                    target,
+                    name: (candidate != import.path)
+                        .then(|| import.path.rsplit("::").next().unwrap().to_owned()),
+                    bound: import.bound.clone(),
+                    line: import.line,
+                    scope: import.scope,
+                })
+            })
+            .collect()
     }
 }
 
@@ -381,4 +521,65 @@ fn absolute_use(scope: &str, path: &str) -> Option<String> {
             .collect::<Vec<_>>()
             .join("::"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+
+    fn extract(name: &str, text: &str) -> RustWorkspaceModule {
+        RustBackend
+            .extract_module(&ExtractContext {
+                shown: name,
+                tracked: Some(name),
+                absolute: &Path::new("/app/src").join(name),
+                text,
+                workspace_root: Some(Path::new("/app")),
+                path_exists: &exists,
+                read_file: &|_| panic!("per-file extraction must not read parents"),
+            })
+            .unwrap()
+    }
+
+    fn exists(path: &Path) -> bool {
+        matches!(
+            path.to_str().unwrap(),
+            "/app/Cargo.toml" | "/app/src/a.rs" | "/app/src/b.rs" | "/app/src/custom.rs"
+        )
+    }
+
+    #[test]
+    fn unsurveyed_parent_is_read_once_and_only_mod_declares_a_child() {
+        let reads = RefCell::new(HashSet::new());
+        let modules = resolve_rust_workspace(
+            vec![extract("a.rs", ""), extract("b.rs", "")],
+            &exists,
+            &|path| {
+                assert!(reads.borrow_mut().insert(path.to_owned()));
+                path.ends_with("lib.rs")
+                    .then(|| "mod a; use crate::b;".to_owned())
+            },
+        );
+        assert!(modules[0].suppress_orphan);
+        assert!(!modules[1].suppress_orphan);
+    }
+
+    #[test]
+    fn surveyed_declarations_and_uses_need_no_disk_reads() {
+        let modules = resolve_rust_workspace(
+            vec![
+                extract("lib.rs", r#"#[path = "custom.rs"] mod mapped; mod a;"#),
+                extract("a.rs", "use crate::mapped::run; use crate::b;"),
+                extract("custom.rs", "use crate::a;"),
+                extract("b.rs", ""),
+            ],
+            &exists,
+            &|_| panic!("the survey contains every importer"),
+        );
+        assert_eq!(modules[1].imports[0].target, modules[2].file);
+        assert_eq!(modules[1].imports[0].name.as_deref(), Some("run"));
+        assert_eq!(modules[1].imports[1].target, modules[3].file);
+    }
 }

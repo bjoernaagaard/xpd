@@ -17,7 +17,7 @@ use xpd_graph::{
 
 pub use go::{GoBackend, GoWorkspaceModule, analyze_go_workspace};
 pub use javascript::JavaScriptBackend;
-pub use rust::RustBackend;
+pub use rust::{RustBackend, RustWorkspaceModule, resolve_rust_workspace};
 
 type Node<'t> = ast_grep_core::Node<'t, StrDoc<SupportLang>>;
 
