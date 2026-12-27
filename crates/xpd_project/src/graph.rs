@@ -143,8 +143,8 @@ pub fn resolve_python_modules(
 }
 
 /// Outside production, scripts and configuration, only private-import re-exports
-/// can report a Python finding. These need a private module or a private name
-/// imported at the top level. Keep generated targets in the survey too.
+/// can report a Python finding, which requires a private module segment or a
+/// top-level private import name.
 fn needs_python_graph(files: &[ExtractedFileFacts]) -> bool {
     files.iter().any(|file| {
         let ExtractedFileFacts::Python {

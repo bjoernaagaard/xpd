@@ -99,6 +99,7 @@ pub fn extract_workspace_file(
     let (mut file, view) = WorkspaceFileFacts::local(shown, absolute, is_python, text, listing);
     let tracked = tree.tracked(&file.absolute);
     file.graph = if notebook_json.is_none()
+        && !crate::discovery::is_notebook(&file.absolute)
         && PythonBackend.supports_path(&file.absolute)
         && let Some(view) = view.as_ref()
     {
