@@ -12,11 +12,7 @@ use super::plan::{AnswerBundle, PlanAnswer, PlanItem};
 use super::plan_apply::{
     apply_add_project_dependency, apply_plan_in_memory, apply_remove_project_dependency,
 };
-use super::plan_ops::apply_rename_symbol;
 use crate::category::RuleCategory;
-use crate::codemod::files::{ByteEdit, apply_byte_edits};
-use crate::codemod::python_workspace::plan_with_index;
-use crate::codemod::symbol_rename::plan_workspace_rename_symbol;
 use crate::codemod::untangle_fixes::{UntangleMutation, plan_untangle_mutations};
 use crate::fix_safety::Applicability;
 use crate::fix_spec::FixPlanSpec;
@@ -25,7 +21,12 @@ use crate::rule_id::RuleId;
 use crate::service::Session;
 use crate::severity::Severity;
 use crate::source::File;
-use crate::syntax;
+use xpd_project::codemod::files::{ByteEdit, apply_byte_edits};
+use xpd_project::codemod::python_workspace::ParsedPythonFile;
+use xpd_project::codemod::python_workspace::plan_with_index;
+use xpd_project::codemod::single_file_rename::apply_rename_symbol;
+use xpd_project::codemod::symbol_rename::plan_workspace_rename_symbol;
+use xpd_python::SynKind;
 
 fn rename_answer(new_name: &str) -> PlanAnswer {
     let mut params = BTreeMap::new();
@@ -38,10 +39,10 @@ fn rename_answer(new_name: &str) -> PlanAnswer {
 }
 
 fn find_ident_range(src: &str, needle: &str, nth: usize) -> std::ops::Range<usize> {
-    let tree = syntax::parse(src);
+    let tree = ParsedPythonFile::parse(src);
     tree.root()
         .dfs()
-        .filter(|n| n.kind() == "identifier" && n.text() == needle)
+        .filter(|n| n.kind() == SynKind::Identifier && n.text() == needle)
         .nth(nth)
         .expect("identifier occurrence")
         .range()
@@ -202,13 +203,15 @@ fn s3_03_local_collisions_and_capture_fail_safely() {
     let r = find_ident_range(nonlocal_case, "boiteux_price", 0);
     assert!(apply_single_rename(nonlocal_case, &r, "price").is_err());
 
-    let tree = syntax::parse("def f():\n    boiteux_price = 1\n    return eval('boiteux_price')\n");
+    let tree = ParsedPythonFile::parse(
+        "def f():\n    boiteux_price = 1\n    return eval('boiteux_price')\n",
+    );
     let node = tree
         .root()
         .dfs()
-        .find(|n| n.kind() == "identifier" && n.text() == "boiteux_price")
+        .find(|n| n.kind() == SynKind::Identifier && n.text() == "boiteux_price")
         .expect("target node");
-    assert!(apply_rename_symbol(&tree, &node, &rename_answer("price")).is_err());
+    assert!(apply_rename_symbol(tree.root(), &node.range(), "price").is_err());
 }
 
 #[test]
@@ -236,7 +239,7 @@ fn s2_03_apply_byte_edits_preserves_distinct_same_offset_insertions() {
             replacement: "alpha()".to_owned(),
         },
     ];
-    let after = apply_byte_edits(src, edits);
+    let after = apply_byte_edits(src, &edits);
     assert_eq!(
         after,
         "from pkg._a import a\nfrom pkg._b import b\nx = alpha() + b()\n"
@@ -244,7 +247,7 @@ fn s2_03_apply_byte_edits_preserves_distinct_same_offset_insertions() {
 
     let mixed = apply_byte_edits(
         "hello",
-        vec![
+        &[
             ByteEdit {
                 start: 0,
                 end: 0,
@@ -274,9 +277,9 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
     fs::write(&user_abs, user_src).expect("write user");
 
     let mut sources = BTreeMap::new();
-    sources.insert(root.join("pkg/__init__.py"), syntax::parse(""));
-    sources.insert(helper_abs, syntax::parse(helper_src));
-    sources.insert(user_abs.clone(), syntax::parse(user_src));
+    sources.insert(root.join("pkg/__init__.py"), ParsedPythonFile::parse(""));
+    sources.insert(helper_abs, ParsedPythonFile::parse(helper_src));
+    sources.insert(user_abs.clone(), ParsedPythonFile::parse(user_src));
     let selected = BTreeSet::from([user_abs.clone()]);
 
     let make_issues = |line_a: usize, line_b: usize| {
@@ -337,7 +340,7 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
     let UntangleMutation::Edit { edits, .. } = &pass1[0].mutations[0] else {
         panic!("expected edit mutation");
     };
-    let after1 = apply_byte_edits(user_src, edits.clone());
+    let after1 = apply_byte_edits(user_src, edits);
     assert!(
         after1.contains("from pkg._helpers import is_int_scalar\n")
             && after1.contains("is_int_scalar(a)"),
@@ -349,7 +352,7 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
         "must never rewrite a call without its import:\n{after1}"
     );
 
-    sources.insert(user_abs, syntax::parse(&after1));
+    sources.insert(user_abs, ParsedPythonFile::parse(&after1));
     let pass2 = plan_untangle_mutations(
         &root,
         &sources,
@@ -363,7 +366,7 @@ fn s2_03_two_inline_helpers_in_one_file_both_imports_survive() {
         let UntangleMutation::Edit { edits, .. } = &pass2[0].mutations[0] else {
             panic!("expected edit mutation");
         };
-        apply_byte_edits(&after1, edits.clone())
+        apply_byte_edits(&after1, edits)
     };
     assert!(
         after2.contains("from pkg._helpers import is_int_scalar\n")
@@ -382,43 +385,36 @@ fn s2_02_dunder_all_prefixed_single_char_strings_preserve_prefix() {
     let src = "__all__ = [r\"r\"]\n\ndef r():\n    return 1\n";
     fs::write(&mod_path, src).expect("write mod.py");
 
-    let tree = syntax::parse(src);
+    let tree = ParsedPythonFile::parse(src);
     let def_node = tree
         .root()
         .children()
-        .find(|n| n.kind() == "function_definition")
+        .find(|n| n.kind() == SynKind::FunctionDefinition)
         .expect("def r");
 
-    let edits_x = plan_workspace_rename_symbol(&root, &mod_path, &def_node, "x")
+    let edits_x = plan_workspace_rename_symbol(&root, &mod_path, &def_node.range(), "x")
         .expect("rename r -> x succeeds");
-    let after_x = apply_byte_edits(src, edits_x[&mod_path].clone());
+    let after_x = apply_byte_edits(src, &edits_x[&mod_path]);
     assert_eq!(after_x, "__all__ = [r\"x\"]\n\ndef x():\n    return 1\n");
 
-    let edits_b = plan_workspace_rename_symbol(&root, &mod_path, &def_node, "b")
+    let edits_b = plan_workspace_rename_symbol(&root, &mod_path, &def_node.range(), "b")
         .expect("rename r -> b succeeds");
-    let after_b = apply_byte_edits(src, edits_b[&mod_path].clone());
+    let after_b = apply_byte_edits(src, &edits_b[&mod_path]);
     assert_eq!(after_b, "__all__ = [r\"b\"]\n\ndef b():\n    return 1\n");
 
     let alias_src =
         "from other import x as r\n\n__all__ = [r\"r\"]\n\ndef use():\n    return r()\n";
     let mut sources = BTreeMap::new();
-    sources.insert(mod_path.clone(), syntax::parse(alias_src));
+    sources.insert(mod_path.clone(), ParsedPythonFile::parse(alias_src));
     let alias_tree = &sources[&mod_path];
     let aliased = alias_tree
         .root()
         .dfs()
-        .find(|n| n.kind() == "aliased_import")
+        .find(|n| n.kind() == SynKind::AliasedImport)
         .expect("aliased_import");
-    let ws_edits = plan_with_index(
-        &sources,
-        None,
-        &mod_path,
-        alias_tree,
-        "import-alias",
-        &aliased,
-    )
-    .expect("import-alias plan");
-    let alias_after = apply_byte_edits(alias_src, ws_edits[&mod_path].clone());
+    let ws_edits = plan_with_index(&sources, None, &mod_path, "import-alias", aliased)
+        .expect("import-alias plan");
+    let alias_after = apply_byte_edits(alias_src, &ws_edits[&mod_path]);
     assert!(
         alias_after.contains("__all__ = [r\"x\"]"),
         "python_workspace export_strings must preserve raw prefix:\n{alias_after}"

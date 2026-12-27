@@ -12,7 +12,7 @@ use crate::detection::{Demand, Detected};
 use crate::fix_safety::Applicability;
 use crate::pack;
 use crate::package_check::{self, Calls};
-use crate::report::Issue;
+use crate::report::{Issue, Position, RelatedLocation};
 use crate::scan::{self, Fixed, Linted, Scanned};
 use crate::service::{Session, SessionVenv};
 use crate::settings::Settings;
@@ -20,6 +20,8 @@ use crate::source::{File, language_of};
 use crate::style::Style;
 use crate::venv::{Distributions, Venv};
 use crate::version::Version;
+use xpd_project::codemod::python_workspace::WorkspaceFixSite;
+use xpd_project::codemod::{files, python_workspace, symbol_rename};
 
 #[derive(Debug)]
 pub(crate) struct Workspace {
@@ -478,20 +480,21 @@ fn reconcile_python_workspace_issues(
 ) {
     use rayon::prelude::*;
 
-    let ws_root = crate::codemod::python_workspace::project_root(root, paths)
-        .unwrap_or_else(|_| root.to_path_buf());
+    let ws_root =
+        python_workspace::project_root(root, paths).unwrap_or_else(|_| root.to_path_buf());
     let ws_root_canon = std::fs::canonicalize(&ws_root).unwrap_or_else(|_| ws_root.clone());
     let covers_root = has_dir
         && paths.iter().any(|p| {
             std::fs::canonicalize(root.join(p)).ok().as_deref() == Some(ws_root_canon.as_path())
         });
     let (base, parsed_ws) = if covers_root {
-        (
-            root,
-            crate::codemod::python_workspace::parse_python_workspace(root, files, sources),
-        )
+        let mut workspace = python_workspace::parse_python_workspace(root, files, sources);
+        if has_py_ws_candidates && workspace.read_stub_importers().is_err() {
+            return;
+        }
+        (root, workspace)
     } else {
-        let Ok(all_py) = crate::codemod::files::collect_python_files(&ws_root) else {
+        let Ok(all_py) = files::collect_python_files(&ws_root) else {
             return;
         };
         let ws_files: Vec<PathBuf> = all_py
@@ -504,20 +507,75 @@ fn reconcile_python_workspace_issues(
             .collect();
         (
             ws_root.as_path(),
-            crate::codemod::python_workspace::parse_python_workspace(
-                &ws_root,
-                &ws_files,
-                &ws_sources,
-            ),
+            python_workspace::parse_python_workspace(&ws_root, &ws_files, &ws_sources),
         )
     };
     if has_py_ws_candidates {
-        crate::codemod::python_workspace::reconcile_workspace_fixes_parsed(
-            base, &parsed_ws, issues,
-        );
+        let candidates: Vec<_> = issues
+            .iter_mut()
+            .filter(|issue| {
+                issue.fix == Some(Applicability::Unsafe)
+                    && crate::fix_spec::is_python_workspace_fix_rule(
+                        issue.id.package(),
+                        issue.id.name(),
+                    )
+            })
+            .collect();
+        let sites: Vec<_> = candidates
+            .iter()
+            .map(|issue| WorkspaceFixSite {
+                file: &issue.file,
+                rule: issue.id.name(),
+                position: issue.position,
+            })
+            .collect();
+        let feasible = python_workspace::reconcile_workspace_fixes_parsed(base, &parsed_ws, &sites);
+        for (issue, can_fix) in candidates.into_iter().zip(feasible) {
+            if !can_fix {
+                issue.fix = None;
+                issue
+                    .fix_plan
+                    .get_or_insert(crate::fix_spec::FixPlanKind::RefactorBrief);
+            }
+        }
     }
     if has_generic_verb {
-        crate::codemod::symbol_rename::enrich_generic_verb_issues_parsed(base, &parsed_ws, issues);
+        let verbs: Vec<_> = issues
+            .iter_mut()
+            .filter_map(|issue| {
+                let line = issue.position?.line;
+                (issue.id.package() == "python" && issue.id.name() == "generic-verb-name")
+                    .then_some((issue, line))
+            })
+            .collect();
+        let sites: Vec<_> = verbs
+            .iter()
+            .map(|(issue, line)| (issue.file.as_path(), *line))
+            .collect();
+        let collisions = symbol_rename::find_generic_verb_collisions(base, &parsed_ws, &sites);
+        for ((issue, _), collision) in verbs.into_iter().zip(collisions) {
+            let Some(collision) = collision else { continue };
+            let note = collision.note();
+            if !issue.message.contains(&note) {
+                issue.message.push(' ');
+                issue.message.push_str(&note);
+            }
+            let message = collision.related_message();
+            let mut related: HashSet<_> = issue
+                .related
+                .iter()
+                .filter_map(|loc| Some((loc.file.clone(), loc.position?.line)))
+                .collect();
+            for (file, line) in collision.others {
+                if related.insert((file.clone(), line)) {
+                    issue.related.push(RelatedLocation {
+                        file,
+                        position: Some(Position { line, column: 1 }),
+                        message: message.clone(),
+                    });
+                }
+            }
+        }
     }
 }
 

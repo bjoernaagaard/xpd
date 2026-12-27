@@ -25,6 +25,7 @@ use crate::source::resolve_inside;
 use crate::syntax::{self, Node};
 use crate::toml;
 use crate::venv::Venv;
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 use xpd_rules::workspace::inline_expressions;
 
 /// Controls whether single-underscore private definitions are retained during indexing.
@@ -363,10 +364,11 @@ fn index_source_tree(source_path: &Path, package: &str, scope: SymbolScope) -> R
         let parsed = syntax::parse(&src);
         let root = parsed.root();
 
-        collect_reexports(&parsed, &module_name, file, &mut reexports);
+        let view = SyntaxView::parse(&src);
+        collect_reexports(view.root(&src), &module_name, file, &mut reexports);
         extract_module_entries(
             &root,
-            &src,
+            view.root(&src),
             package,
             &module_name,
             scope,
@@ -417,7 +419,7 @@ pub(crate) fn resolved_reexports<'a>(
 }
 
 pub(crate) fn collect_reexports(
-    tree: &syntax::Root,
+    tree: PyNode<'_>,
     module_name: &str,
     file: &Path,
     out: &mut Vec<(String, String)>,
@@ -426,29 +428,28 @@ pub(crate) fn collect_reexports(
     let exports = if package {
         None
     } else {
-        let Some(items) = crate::codemod::python_workspace::literal_exports(tree) else {
+        let Some(items) = xpd_project::codemod::python_workspace::literal_exports(tree) else {
             return;
         };
         Some(
             items
-                .iter()
-                .filter_map(syntax::python_string_literal)
+                .into_iter()
+                .filter_map(xpd_python::query::python_string_literal)
                 .collect::<BTreeSet<_>>(),
         )
     };
     for child in tree
-        .root()
         .named_children()
-        .filter(|n| n.kind() == "import_from_statement")
+        .filter(|n| n.kind() == SynKind::ImportFromStatement)
     {
-        let Some(from_mod) = child.field("module_name") else {
+        let Some(from_mod) = child.field(SynField::ModuleName) else {
             continue;
         };
         let raw = from_mod.text();
         let tail = raw.trim_start_matches('.');
         let dots = raw.len() - tail.len();
         let resolved = if dots == 0 {
-            raw.into_owned()
+            raw.to_owned()
         } else {
             let mut base = module_name;
             for _ in 0..dots - usize::from(package) {
@@ -463,14 +464,14 @@ pub(crate) fn collect_reexports(
                 format!("{base}.{tail}")
             }
         };
-        for item in child.field_children("name") {
-            let name = item.field("name").unwrap_or_else(|| item.clone());
-            let alias = item.field("alias").unwrap_or_else(|| name.clone());
+        for item in child.field_children(SynField::Name) {
+            let name = item.field(SynField::Name).unwrap_or(item);
+            let alias = item.field(SynField::Alias).unwrap_or(name);
             let public = alias.text();
             if public.starts_with('_')
                 || exports
                     .as_ref()
-                    .is_some_and(|names| !names.contains(public.as_ref()))
+                    .is_some_and(|names| !names.contains(public))
             {
                 continue;
             }
@@ -492,14 +493,14 @@ fn should_skip_symbol(name: &str, scope: SymbolScope) -> bool {
 
 fn extract_module_entries(
     root: &Node<'_>,
-    src: &str,
+    python: PyNode<'_>,
     package: &str,
     module_name: &str,
     scope: SymbolScope,
     entries: &mut BTreeMap<String, Entry>,
     code_sources: &mut BTreeMap<String, String>,
 ) {
-    let view = xpd_python::SyntaxView::parse(src);
+    let src = python.source();
     for child in root.named_children() {
         let definition = if child.kind() == "decorated_definition" {
             let Some(inner) = child.field("definition") else {
@@ -511,14 +512,9 @@ fn extract_module_entries(
         };
         match definition.kind().as_ref() {
             "function_definition" => {
-                if let Some(mut entry) = extract_function_entry(
-                    &definition,
-                    view.root(src),
-                    src,
-                    package,
-                    module_name,
-                    scope,
-                ) {
+                if let Some(mut entry) =
+                    extract_function_entry(&definition, python, src, package, module_name, scope)
+                {
                     let name = entry.name.clone();
                     let source = &src[definition.range()];
                     entry.code_hash = Some(code_hash(&name, source));

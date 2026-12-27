@@ -20,7 +20,7 @@ use xpd_python::query::{code_children, is_docstring, is_parameter_name, python_s
 use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 use xpd_wire::Position;
 
-use super::files::{ByteEdit, is_valid_python_identifier};
+use super::files::{ByteEdit, is_python_or_stub, is_stub, is_valid_python_identifier};
 use super::imports::{from_statements, from_target, imports_of, is_wildcard};
 pub use super::names::{
     binds, dynamic, identifiers, imported_name, label, literal_exports, reflective, top,
@@ -29,7 +29,6 @@ use super::names::{
     exported_names, import_around, is_pattern_member, is_pattern_read, is_scope_reader, is_text,
     top_statement,
 };
-use crate::discovery::is_python;
 
 /// A Python file and the syntax tree of its text.
 #[derive(Debug)]
@@ -51,6 +50,13 @@ impl ParsedPythonFile {
 
     pub fn root(&self) -> PyNode<'_> {
         self.view.root(&self.source)
+    }
+
+    /// The node a workspace fix can start from at the exact byte range of a finding.
+    pub fn finding(&self, range: &Range<usize>) -> Option<PyNode<'_>> {
+        self.root()
+            .spanning(range)
+            .find(|node| is_finding(node.kind()))
     }
 
     pub fn source(&self) -> &str {
@@ -343,6 +349,23 @@ pub struct ParsedPythonWorkspace {
 }
 
 impl ParsedPythonWorkspace {
+    /// Includes importers in stubs that a directory scan leaves out of its lint targets.
+    pub fn read_stub_importers(&mut self) -> Result<()> {
+        let paths =
+            crate::discovery::files_under(&self.canon_root, &[PathBuf::from(".")], is_stub)?;
+        for shown in paths {
+            let path = self.canon_root.join(&shown);
+            if !self.sources.contains_key(&path)
+                && let Ok(text) = fs::read_to_string(&path)
+            {
+                self.shown_by_abs.insert(path.clone(), shown.clone());
+                self.abs_by_shown.insert(shown, path.clone());
+                self.sources.insert(path, ParsedPythonFile::parse(text));
+            }
+        }
+        Ok(())
+    }
+
     /// The absolute path of the file that the run shows as `shown`, which is relative to `root`.
     pub fn absolute(&self, root: &Path, shown: &Path) -> PathBuf {
         self.abs_by_shown.get(shown).cloned().unwrap_or_else(|| {
@@ -362,7 +385,7 @@ pub fn parse_python_workspace(
     let modules: Vec<(&PathBuf, &str)> = files
         .iter()
         .zip(sources)
-        .filter(|(shown, _)| is_python(shown))
+        .filter(|(shown, _)| is_python_or_stub(shown))
         .filter_map(|(shown, source)| Some((shown, source.as_deref()?)))
         .collect();
     let parsed: Vec<(PathBuf, &PathBuf, ParsedPythonFile)> = modules

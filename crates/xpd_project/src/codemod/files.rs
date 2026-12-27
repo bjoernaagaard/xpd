@@ -133,9 +133,18 @@ fn checked_edits(edits: &[ByteEdit], source: &str) -> Vec<Edit> {
         .collect()
 }
 
-/// The Python modules below `root` that git does not ignore, outside virtual environments.
+pub(super) fn is_stub(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pyi"))
+}
+
+pub(super) fn is_python_or_stub(path: &Path) -> bool {
+    is_python(path) || is_stub(path)
+}
+
+/// The Python modules and stubs below `root` that git does not ignore, outside virtual environments.
 pub fn collect_python_files(root: &Path) -> Result<Vec<PathBuf>> {
-    files_under(root, &[root.to_path_buf()], is_python)
+    files_under(root, &[root.to_path_buf()], is_python_or_stub)
 }
 
 /// The text of a file before and after a change. `None` stands for a file that does not exist.

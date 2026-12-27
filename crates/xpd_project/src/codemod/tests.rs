@@ -464,6 +464,47 @@ fn an_import_alias_goes_when_only_its_file_uses_it() {
 }
 
 #[test]
+fn stub_importers_keep_an_alias_in_use() {
+    let files = [
+        ("a.py", "from b import c as d\n"),
+        ("caller.PyI", "from a import d\n"),
+        ("other.pyi", ""),
+        ("module.PY", ""),
+    ];
+    let (_dir, root) = on_disk(&files);
+    let paths = collect_python_files(&root).unwrap();
+    assert_eq!(paths.len(), files.len());
+    let texts: Vec<_> = paths
+        .iter()
+        .map(|path| fs::read_to_string(path).ok())
+        .collect();
+    let workspace = parse_python_workspace(&root, &paths, &texts);
+    let site = WorkspaceFixSite {
+        file: Path::new("a.py"),
+        rule: "import-alias",
+        position: Some(Position {
+            line: 1,
+            column: 15,
+        }),
+    };
+    let mut scanned =
+        parse_python_workspace(&root, &["a.py".into()], &[Some(files[0].1.to_owned())]);
+    assert_eq!(
+        reconcile_workspace_fixes_parsed(&root, &scanned, &[site]),
+        [true]
+    );
+    scanned.read_stub_importers().unwrap();
+    assert_eq!(
+        reconcile_workspace_fixes_parsed(&root, &scanned, &[site]),
+        [false]
+    );
+    assert_eq!(
+        reconcile_workspace_fixes_parsed(&root, &workspace, &[site]),
+        [false]
+    );
+}
+
+#[test]
 fn reconciling_finds_each_site_by_its_place() {
     let dir = tempdir().unwrap();
     let files = [
@@ -731,6 +772,7 @@ fn a_name_that_something_outside_python_uses_is_kept() {
         ("conf/train.yaml", "_target_: pkg.orders.load\n"),
         ("notes/demo.ipynb", notebook),
         ("pkg/orders.pyi", "def load(x: int) -> int: ...\n"),
+        ("pkg/orders.PYI", "def load(x: int) -> int: ...\n"),
         ("docs/use.md", "    from pkg.orders import load\n"),
     ] {
         let error = rename_load(ORDERS.1, &[(path, text)], "load_orders")

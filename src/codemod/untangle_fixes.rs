@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use super::files::{ByteEdit, apply_byte_edits};
 use crate::fix_safety::Applicability;
 use crate::report::Issue;
-use crate::syntax::{Root, repeated_imports, repeated_imports_in_source};
+use crate::syntax::{repeated_imports, repeated_imports_in_source};
+use xpd_project::codemod::files::{ByteEdit, apply_byte_edits};
+use xpd_project::codemod::python_workspace::{ParsedPythonFile, Sources};
 use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 use xpd_rules::workspace::{TextEdit, default_args, fixes};
 
@@ -54,7 +55,7 @@ fn edits_change_source(src: &str, edits: &[ByteEdit]) -> bool {
         .any(|edit| src.get(edit.start..edit.end) != Some(edit.replacement.as_str()))
 }
 
-fn edits_accepted(src: &str, edits: Vec<ByteEdit>) -> bool {
+fn edits_accepted(src: &str, edits: &[ByteEdit]) -> bool {
     let next = apply_byte_edits(src, edits);
     next != src
         && xpd_python::parses_python_cells(src)
@@ -77,7 +78,7 @@ enum ImportRepeatCheck {
 fn edits_accepted_with_before(
     src: &str,
     before: BeforeSyntax,
-    edits: Vec<ByteEdit>,
+    edits: &[ByteEdit],
     check_imports: ImportRepeatCheck,
 ) -> bool {
     if !before.parses {
@@ -122,7 +123,7 @@ fn validate_edit_batch(
     for (_, edits) in items {
         combined.extend(edits.iter().cloned());
     }
-    let after = apply_byte_edits(src, combined);
+    let after = apply_byte_edits(src, &combined);
     let ok = xpd_python::parses_python_cells(&after)
         && before_repeats.is_none_or(|before| repeated_imports_in_source(&after) <= before);
     if ok {
@@ -218,7 +219,7 @@ fn validate_edit_batch_slice(
             });
         }
     }
-    let after = apply_byte_edits(&src[stmt_range.clone()], shifted);
+    let after = apply_byte_edits(&src[stmt_range.clone()], &shifted);
     if xpd_python::parses_python_cells(&after) {
         for &(slot, _) in items {
             out[slot].1 = true;
@@ -388,7 +389,7 @@ fn can_plan_call_fix(
         (&helper_abs, helper_src),
         name,
     )
-    .is_some_and(|edits| edits_accepted(site_src, edits))
+    .is_some_and(|edits| edits_accepted(site_src, &edits))
 }
 
 fn resolve_import_from_dotted(
@@ -534,7 +535,7 @@ fn can_plan_single_use_module_indexed(
         &paths[caller],
         src,
     )?;
-    Some(edits_accepted(src, edits))
+    Some(edits_accepted(src, &edits))
 }
 
 /// Whether the workspace fix of `untangle/<rule_name>` rewrites only Python. The rule can also
@@ -710,7 +711,7 @@ fn evaluate_wrapper_checks(
                 wrapper_name,
             )
             .map(byte_edits)
-            .is_some_and(|edits| edits_accepted(def_src, edits));
+            .is_some_and(|edits| edits_accepted(def_src, &edits));
             (idx, ok)
         })
         .collect();
@@ -761,7 +762,7 @@ fn evaluate_module_checks(
 fn can_plan_import_cycle(candidates: &[(&str, Option<usize>)]) -> bool {
     candidates.iter().any(|(src, line)| {
         fixes::fix_type_checking_import_cycle(SyntaxView::parse(src).root(src), *line)
-            .is_some_and(|edits| edits_accepted(src, byte_edits(edits)))
+            .is_some_and(|edits| edits_accepted(src, &byte_edits(edits)))
     })
 }
 
@@ -797,7 +798,7 @@ fn collect_exclusive_candidate_files(
 
 struct SequentialPlanState<'a> {
     root: &'a Path,
-    sources: &'a BTreeMap<PathBuf, Root>,
+    sources: &'a Sources,
     selected: &'a BTreeSet<PathBuf>,
     allowed: Applicability,
     exclusive_files: BTreeSet<PathBuf>,
@@ -826,19 +827,18 @@ impl SequentialPlanState<'_> {
         };
         let line = issue.position.map_or(1, |p| p.line);
         let rule_id = issue.id.to_string();
-        let view = std::cell::LazyCell::new(|| SyntaxView::parse(tree.source()));
-        let node = || view.root(tree.source());
+        let node = tree.root();
         match issue.id.name() {
             "default-argument" => {
                 if let Some(kw_name) = issue.symbol.as_deref()
                     && let Some(edits) =
-                        default_args::fix_default_argument(node(), line, kw_name).map(byte_edits)
+                        default_args::fix_default_argument(node, line, kw_name).map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, node());
+                    let before = self.before_syntax(abs, node);
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Skip,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -848,13 +848,13 @@ impl SequentialPlanState<'_> {
             "bypassed-package-facade" if self.allowed >= Applicability::Unsafe => {
                 if let Some(facade) = issue.symbol.as_deref()
                     && let Some(edits) =
-                        fixes::fix_facade_import(node(), line, facade).map(byte_edits)
+                        fixes::fix_facade_import(node, line, facade).map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, node());
+                    let before = self.before_syntax(abs, node);
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Verify,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -880,15 +880,11 @@ impl SequentialPlanState<'_> {
                 if let Some(helper_abs) = helper_abs
                     && let Some(helper_tree) = self.sources.get(&helper_abs)
                     && let Some(name) = issue.symbol.as_deref()
-                    && let Some(mut edits) = call_fix(
-                        fix,
-                        (abs, tree.source()),
-                        line,
-                        (&helper_abs, helper_tree.source()),
-                        name,
-                    )
+                    && let Some(mut edits) =
+                        fix((abs, node), line, (&helper_abs, helper_tree.root()), name)
+                            .map(byte_edits)
                 {
-                    let before = self.before_syntax(abs, node());
+                    let before = self.before_syntax(abs, node);
                     if let Some(batched) = self.batched_edits.get(abs) {
                         edits.retain(|edit| {
                             edit.start != edit.end
@@ -902,7 +898,7 @@ impl SequentialPlanState<'_> {
                     if edits_accepted_with_before(
                         tree.source(),
                         before,
-                        edits.clone(),
+                        &edits,
                         ImportRepeatCheck::Verify,
                     ) {
                         push_non_overlapping(&mut self.batched_edits, abs, &rule_id, edits);
@@ -971,7 +967,7 @@ impl SequentialPlanState<'_> {
 /// Plans deterministic Python workspace mutations for `untangle/*` issues reported by Stage B.
 pub(crate) fn plan_untangle_mutations(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     selected: &BTreeSet<PathBuf>,
     issues: &[Issue],
     allowed: Applicability,
@@ -1026,12 +1022,11 @@ pub(crate) fn plan_untangle_mutations(
 
 fn plan_fast_local_file_batch(
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     file_issues: &[&Issue],
 ) -> Option<PlannedUntangle> {
     let mut candidate_items: Vec<(String, Vec<ByteEdit>, ImportRepeatCheck)> = Vec::new();
-    let view = SyntaxView::parse(tree.source());
-    let node = view.root(tree.source());
+    let node = tree.root();
     for issue in file_issues {
         let line = issue.position.map_or(1, |p| p.line);
         let rule_id = issue.id.to_string();
@@ -1096,7 +1091,7 @@ fn plan_fast_local_file_batch(
         return None;
     }
     let all_edits: Vec<ByteEdit> = combined.iter().map(|(_, e)| e.clone()).collect();
-    let next = apply_byte_edits(src, all_edits.clone());
+    let next = apply_byte_edits(src, &all_edits);
     if next != src && xpd_python::parses_python_cells(&next) {
         if !has_facade || repeated_imports_in_source(&next) <= before.repeats {
             let primary_rule = combined
@@ -1117,7 +1112,7 @@ fn plan_fast_local_file_batch(
     }
     let mut fallback_batched: BTreeMap<PathBuf, Vec<(String, ByteEdit)>> = BTreeMap::new();
     for (rule_id, edits, check_imports) in candidate_items {
-        if edits_accepted_with_before(src, before, edits.clone(), check_imports) {
+        if edits_accepted_with_before(src, before, &edits, check_imports) {
             push_non_overlapping(&mut fallback_batched, abs, &rule_id, edits);
         }
     }
@@ -1128,7 +1123,7 @@ fn plan_fast_local_file_batch(
 
 struct UntanglePlanCtx<'a> {
     root: &'a Path,
-    sources: &'a BTreeMap<PathBuf, Root>,
+    sources: &'a Sources,
     selected: &'a BTreeSet<PathBuf>,
     batched_edits: &'a BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
 }
@@ -1156,12 +1151,9 @@ fn plan_import_cycle_mutation(
         let Some(cand_tree) = ctx.sources.get(&cand_abs) else {
             continue;
         };
-        if let Some(edits) = fixes::fix_type_checking_import_cycle(
-            SyntaxView::parse(cand_tree.source()).root(cand_tree.source()),
-            cand_line,
-        )
-        .map(byte_edits)
-            && edits_accepted(cand_tree.source(), edits.clone())
+        if let Some(edits) =
+            fixes::fix_type_checking_import_cycle(cand_tree.root(), cand_line).map(byte_edits)
+            && edits_accepted(cand_tree.source(), &edits)
         {
             exclusive_files.insert(cand_abs.clone());
             return Some(PlannedUntangle {
@@ -1180,7 +1172,7 @@ fn plan_single_use_wrapper_mutation(
     ctx: &UntanglePlanCtx<'_>,
     issue: &Issue,
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
 ) -> Option<PlannedUntangle> {
@@ -1201,12 +1193,12 @@ fn plan_single_use_wrapper_mutation(
         return None;
     }
     let edits = byte_edits(fixes::fix_single_use_wrapper(
-        SyntaxView::parse(tree.source()).root(tree.source()),
+        tree.root(),
         def_line,
         caller_line,
         wrapper_name,
     )?);
-    if !edits_accepted(tree.source(), edits.clone()) {
+    if !edits_accepted(tree.source(), &edits) {
         return None;
     }
     exclusive_files.insert(abs.to_path_buf());
@@ -1221,9 +1213,9 @@ fn plan_single_use_wrapper_mutation(
 
 fn plan_single_use_mutation(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     abs: &Path,
-    tree: &Root,
+    tree: &ParsedPythonFile,
     rule_id: &str,
     exclusive_files: &mut BTreeSet<PathBuf>,
     batched_edits: &BTreeMap<PathBuf, Vec<(String, ByteEdit)>>,
@@ -1240,7 +1232,7 @@ fn plan_single_use_mutation(
     let all_valid = mutations.iter().all(|m| match m {
         UntangleMutation::Edit { path, edits } => sources
             .get(path)
-            .is_some_and(|before| edits_accepted(before.source(), edits.clone())),
+            .is_some_and(|before| edits_accepted(before.source(), edits)),
         UntangleMutation::ValidatedEdit { .. } | UntangleMutation::DeleteFile { .. } => true,
     });
     if !all_valid {
@@ -1327,9 +1319,9 @@ fn module_dotted_path(root: &Path, path: &Path) -> Option<String> {
 
 fn fix_single_use_module(
     root: &Path,
-    sources: &BTreeMap<PathBuf, Root>,
+    sources: &Sources,
     helper_path: &Path,
-    helper_tree: &Root,
+    helper_tree: &ParsedPythonFile,
     touched: &BTreeSet<PathBuf>,
 ) -> Option<Vec<UntangleMutation>> {
     let helper_dotted = module_dotted_path(root, helper_path)?;
@@ -1341,7 +1333,7 @@ fn fix_single_use_module(
         }
         let src = tree.source();
         if src.contains("from") {
-            index.add(root, path, idx, SyntaxView::parse(src).root(src));
+            index.add(root, path, idx, tree.root());
         }
     }
     let caller = index.sole_importer(&helper_dotted, helper_idx?)?;

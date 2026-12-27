@@ -20,9 +20,18 @@ pub(crate) fn parse(src: &str) -> Root {
     parse_as(src, SupportLang::Python)
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PYTHON_TREE_SITTER_PARSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn parse_as(src: &str, language: SupportLang) -> Root {
     use ast_grep_core::tree_sitter::LanguageExt;
 
+    #[cfg(test)]
+    if language == SupportLang::Python {
+        PYTHON_TREE_SITTER_PARSES.set(PYTHON_TREE_SITTER_PARSES.get() + 1);
+    }
     language.ast_grep(src)
 }
 

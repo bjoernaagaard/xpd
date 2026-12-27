@@ -997,3 +997,139 @@ pub(crate) fn lsp_workspace_issues(root: &Path, catalog: &Catalog) -> HashMap<Pa
     }
     by_file
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::MapOptions;
+    use crate::package_check::Calls;
+    use crate::service::Session;
+    use crate::syntax::PYTHON_TREE_SITTER_PARSES;
+    use crate::venv::Venv;
+
+    #[test]
+    fn python_workspace_analysis_never_calls_tree_sitter() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        fs::create_dir(root.join("pkg"))?;
+        fs::write(
+            root.join("pyproject.toml"),
+            "[project]\nname = 'pkg'\ndependencies = ['pandas', 'httpx']\n",
+        )?;
+        let site = root.join(".venv/lib/python3.13/site-packages");
+        for name in ["pandas", "httpx"] {
+            let info = site.join(format!("{name}-2.0.0.dist-info"));
+            fs::create_dir_all(&info)?;
+            fs::write(info.join("top_level.txt"), format!("{name}\n"))?;
+        }
+        let duplicate = r"def total(items, rate, discount):
+    subtotal = 0.0
+    for item in items:
+        if item.quantity <= 0:
+            raise ValueError(item.name)
+        subtotal += item.price * item.quantity
+    subtotal -= min(discount, subtotal)
+    tax = subtotal * rate
+    return round(subtotal + tax, 2)
+";
+        let inputs = [
+            ("pkg/__init__.py", ""),
+            (
+                "pkg/helpers.py",
+                r"import numpy as np
+
+def integer_scalar(value):
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+
+def capture_price(price, generation):
+    return np.vdot(price, generation) / np.sum(generation)
+",
+            ),
+            (
+                "pkg/user.py",
+                r#"import numpy as np
+import pandas as pd
+
+def check(rows):
+    if isinstance(rows, bool) or not isinstance(rows, (int, np.integer)):
+        raise TypeError
+
+def value_factor(prices, generation):
+    capture = np.vdot(prices, generation) / np.sum(generation)
+    return capture / np.mean(prices)
+
+frame = pd.DataFrame()
+frame.sort_values("x", ascending=True)
+frame.median()
+"#,
+            ),
+            ("pkg/orders.py", duplicate),
+            ("pkg/invoices.py", duplicate),
+            (
+                "demo.ipynb",
+                r#"{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[{"cell_type":"code","id":"demo","execution_count":null,"metadata":{},"outputs":[],"source":["from pkg.user import check\n","check(3)"]}]}"#,
+            ),
+        ];
+        let files: Vec<PathBuf> = inputs.iter().map(|(path, _)| path.into()).collect();
+        for (path, text) in inputs {
+            fs::write(root.join(path), text)?;
+        }
+        let venv = Venv::find_from(root).unwrap();
+        let installed = venv.distributions();
+        let catalog = Catalog::load(None, Some(&installed), crate::style::Style::Default)?;
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+        pool.install(|| -> Result<()> {
+            let mut calls = Calls::default();
+            let sources: Vec<_> = files
+                .iter()
+                .map(|file| {
+                    let text =
+                        source::read_source(source::File::on_disk(&root.join(file))).unwrap();
+                    calls.merge(Calls::find(file, Some(root), &text));
+                    Some(text)
+                })
+                .collect();
+            let pass = run_in_memory(
+                root,
+                &catalog,
+                &files,
+                &sources,
+                untangle::WorkspaceScope::FullProject,
+                &UntangleSettings::default(),
+            )?;
+            let names: HashSet<_> = pass.issues.iter().map(|issue| issue.id.name()).collect();
+            for rule in [
+                "default-argument",
+                "inline-project-helper",
+                "inline-exported-expression",
+                "duplicate-definition",
+            ] {
+                assert!(names.contains(rule), "missing {rule} in {names:?}");
+            }
+            let map = Session::new(root.to_owned()).map(&MapOptions {
+                paths: vec![PathBuf::from(".")],
+                oversized_lines: 100,
+            })?;
+            assert_eq!(map.total_files, files.len());
+            assert!(
+                map.files
+                    .iter()
+                    .any(|file| file.path.ends_with("demo.ipynb"))
+            );
+            let unused = crate::dependency_use::unused(&catalog, &installed, root)?;
+            assert_eq!(unused.len(), 1);
+            assert_eq!(unused[0].symbol.as_deref(), Some("httpx"));
+            let missing =
+                crate::package_check::missing(&catalog, &venv, &installed, root, root, &calls)?;
+            assert!(
+                missing
+                    .iter()
+                    .any(|issue| issue.id.name() == "missing-bottleneck")
+            );
+            Ok(())
+        })?;
+        let counts = pool.broadcast(|_| PYTHON_TREE_SITTER_PARSES.get());
+        assert_eq!(counts.iter().sum::<usize>(), 0);
+        Ok(())
+    }
+}

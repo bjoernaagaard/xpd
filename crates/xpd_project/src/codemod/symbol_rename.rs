@@ -17,7 +17,7 @@ use xpd_graph::{
 use xpd_python::query::{is_bound, is_docstring, python_string_literal};
 use xpd_python::{PyNode, SynField, SynKind};
 
-use super::files::{ByteEdit, collect_python_files, is_valid_python_identifier};
+use super::files::{ByteEdit, is_python_or_stub, is_valid_python_identifier};
 use super::imports::{from_statements, from_target, imports_of, is_wildcard, module_name};
 use super::names::{
     binds, definition_in, exported_names, identifiers, import_around, imported_name, is_definition,
@@ -28,7 +28,7 @@ use super::python_workspace::{
     project_root, replace_string_content,
 };
 use super::scopes::{Use, enclosing_scopes, is_scope_declaration, resolve_use};
-use crate::discovery::files_under;
+use crate::discovery::{files_under, is_notebook, is_python};
 
 /// Words that say nothing about the domain of a function, so no suggested name uses them.
 const VAGUE_DOMAIN_WORDS: &[&str] = &[
@@ -185,6 +185,11 @@ pub struct RenameEvidence {
     pub suggested_names: Vec<String>,
 }
 
+/// Symbol renames treat stubs as external references because their signatures must stay in sync.
+fn rename_files(root: &Path) -> Result<Vec<PathBuf>> {
+    files_under(root, &[root.to_owned()], is_python)
+}
+
 /// The evidence for each of `sites`. `paths` are the paths of the run, relative to `root`. `None`
 /// for a site that is no undecorated top-level function or class of a Python file.
 pub fn collect_rename_symbol_evidence(
@@ -199,7 +204,7 @@ pub fn collect_rename_symbol_evidence(
     let workspace_root = project_root(root, paths).unwrap_or_else(|_| root.to_path_buf());
     let workspace_root = canonical(&workspace_root);
     let project = canonical(root);
-    let Ok(files) = collect_python_files(&workspace_root) else {
+    let Ok(files) = rename_files(&workspace_root) else {
         return nothing();
     };
     let sources: Sources = files
@@ -411,7 +416,7 @@ pub fn plan_workspace_rename_symbol(
         project_root(root, &[def_abs.to_path_buf()]).unwrap_or_else(|_| root.to_path_buf());
     let workspace_root = canonical(&workspace_root);
     let def_file = canonical(def_abs);
-    let sources = collect_python_files(&workspace_root)?
+    let sources = rename_files(&workspace_root)?
         .into_iter()
         .map(|file| {
             let text = fs::read_to_string(&file)
@@ -580,21 +585,16 @@ fn ensure_not_named_outside(
             format!("import {module}"),
         ]
     });
-    for path in files_under(
-        workspace_root,
-        &[PathBuf::from(".")],
-        names_code_from_outside,
-    )? {
+    for path in files_under(workspace_root, &[PathBuf::from(".")], |path| {
+        names_code_from_outside(path) || is_python_or_stub(path)
+    })? {
         let file = workspace_root.join(path);
         if sources.contains_key(&file) {
             continue;
         }
         let text = fs::read_to_string(&file)
             .with_context(|| format!("cannot inspect {}", file.display()))?;
-        let is_code = file
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| matches!(extension, "ipynb" | "pyi" | "py"));
+        let is_code = is_python_or_stub(&file) || is_notebook(&file);
         if is_code || uses.iter().any(|written| text.contains(written)) {
             entry_points.name_outside(&text);
         }

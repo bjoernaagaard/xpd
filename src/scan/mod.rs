@@ -20,6 +20,7 @@ use ast_grep_core::{Language, Matcher, NodeMatch};
 use ast_grep_language::SupportLang;
 use xpd_facts::FactsHost;
 use xpd_facts::calls::CallEffects;
+use xpd_project::codemod::python_workspace::{FilePlanCache, can_plan_locally_cached};
 use xpd_project::notebook::{CellOffsets, NotebookFile};
 use xpd_python::{PyNode, SyntaxView};
 use xpd_rules::fixers::native;
@@ -1263,7 +1264,8 @@ impl ScanCache<'_> {
             }
             let root = parse_as(source, language);
             let detected = self.detect(source, language);
-            let parsed = Parsed::new(source, language, &root, detected.as_ref())
+            let view = OnceCell::new();
+            let parsed = Parsed::new(source, language, &root, detected.as_ref(), &view)
                 .with_notebook(notebook.as_deref());
             if count > 0 && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
@@ -1398,8 +1400,9 @@ impl ScanCache<'_> {
             } else {
                 None
             };
+            let view = OnceCell::new();
             let parsed =
-                Parsed::new(src, language, &root, detected).with_notebook(notebook.as_ref());
+                Parsed::new(src, language, &root, detected, &view).with_notebook(notebook.as_ref());
             if python_hint == PythonHint::Valid && language == SupportLang::Python {
                 let _ = parsed.python.set(true);
             }
@@ -1432,7 +1435,7 @@ impl ScanCache<'_> {
             let detected = self.detect(src, language);
             analyze_parsed(
                 file,
-                &Parsed::new(src, language, root, detected.as_ref()),
+                &Parsed::new(src, language, root, detected.as_ref(), &OnceCell::new()),
                 self,
                 settings,
                 Edits::Report,
@@ -1609,32 +1612,23 @@ fn workspace_fix_level(
     parsed: &Parsed<'_>,
     m: &NodeMatch<'_, StrDoc<SupportLang>>,
 ) -> Option<Applicability> {
-    if rule.workspace_fix {
-        let level = rule.fix?;
-        if rule.id.package() == "python"
-            && !crate::codemod::python_workspace::can_plan_locally_cached(
-                parsed.root,
-                rule.id.name(),
-                m,
-                parsed.plan_cache(),
-            )
-        {
-            return None;
-        }
-        Some(level)
-    } else if crate::fix_spec::is_python_workspace_fix_rule(rule.id.package(), rule.id.name())
-        && rule.fix.is_some()
-        && crate::codemod::python_workspace::can_plan_locally_cached(
-            parsed.root,
-            rule.id.name(),
-            m,
-            parsed.plan_cache(),
-        )
-    {
-        Some(Applicability::Unsafe)
-    } else {
-        None
+    let level = rule.fix?;
+    if rule.workspace_fix && rule.id.package() != "python" {
+        return Some(level);
     }
+    if !rule.workspace_fix
+        && !crate::fix_spec::is_python_workspace_fix_rule(rule.id.package(), rule.id.name())
+    {
+        return None;
+    }
+    let root = parsed.python_root()?;
+    let node = crate::syntax::same_node(root, m)?;
+    let cache = parsed.plan_cache.get_or_init(|| FilePlanCache::new(root));
+    can_plan_locally_cached(rule.id.name(), node, cache).then_some(if rule.workspace_fix {
+        level
+    } else {
+        Applicability::Unsafe
+    })
 }
 
 fn ensure_fallback_plans(language: SupportLang, found: &mut [Found]) {
@@ -2453,12 +2447,12 @@ pub(super) struct Parsed<'s> {
     cells: Option<&'s CellOffsets>,
     /// What the compiled rules found, unless only ast-grep can read the file.
     detected: Option<&'s Detected>,
-    view: OnceCell<SyntaxView>,
+    view: &'s OnceCell<SyntaxView>,
     packs: OnceCell<Vec<usize>>,
     imported: OnceCell<Vec<String>>,
     import_facts: OnceCell<PythonImportFacts<'s>>,
     index: OnceCell<FileIndex<'s>>,
-    plan_cache: OnceCell<crate::codemod::python_workspace::FilePlanCache<'s>>,
+    plan_cache: OnceCell<FilePlanCache<'s>>,
     tokens: OnceCell<HashSet<&'s str>>,
     imports: OnceCell<Option<Vec<Import>>>,
     pub(super) src: &'s str,
@@ -2477,12 +2471,13 @@ impl<'s> Parsed<'s> {
         language: SupportLang,
         root: &'s Root,
         detected: Option<&'s Detected>,
+        view: &'s OnceCell<SyntaxView>,
     ) -> Self {
         Self {
             root,
             cells: None,
             detected,
-            view: OnceCell::new(),
+            view,
             packs: OnceCell::new(),
             imported: OnceCell::new(),
             import_facts: OnceCell::new(),
@@ -2603,13 +2598,13 @@ impl<'s> Parsed<'s> {
     }
 
     /// What Ruff reads in the file. `None` when it is not Python.
-    fn view(&self) -> Option<&SyntaxView> {
+    fn view(&self) -> Option<&'s SyntaxView> {
         (self.language == SupportLang::Python)
             .then(|| self.view.get_or_init(|| SyntaxView::parse(self.src)))
     }
 
     /// The top node of [`Parsed::view`].
-    fn python_root(&self) -> Option<PyNode<'_>> {
+    fn python_root(&self) -> Option<PyNode<'s>> {
         self.view().map(|view| view.root(self.src))
     }
 
@@ -2630,11 +2625,6 @@ impl<'s> Parsed<'s> {
 
     pub(super) fn index(&self) -> &FileIndex<'s> {
         self.index.get_or_init(|| FileIndex::new(self.root))
-    }
-
-    fn plan_cache(&self) -> &crate::codemod::python_workspace::FilePlanCache<'s> {
-        self.plan_cache
-            .get_or_init(|| crate::codemod::python_workspace::FilePlanCache::new(self.root))
     }
 
     fn ident_tokens(&self) -> &HashSet<&'s str> {

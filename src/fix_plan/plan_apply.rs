@@ -7,24 +7,18 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::Value;
 
 use super::move_module::{apply_move_plan, plan_move_module};
-use super::plan::{
-    AnswerBundle, FixPlanSpec, PlanAnswer, PlanBundle, PlanItem, node_at_range, sha256_hex,
-};
-use super::plan_ops::apply_rename_symbol;
-use crate::codemod::files::{
-    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, validate_python_syntax,
-};
-use crate::rewrite::algebra::replacements;
+use super::plan::{AnswerBundle, FixPlanSpec, PlanAnswer, PlanBundle, PlanItem, sha256_hex};
+use super::plan_ops::execute_single_file_plan;
 use crate::source::{File, resolve_inside};
-use crate::syntax::{self, Node, Root};
-use crate::text_edit::Replacement;
 use crate::workspace::Workspace;
 use xpd_fix::plan::has_import;
 use xpd_fix::{Consent, FixError, SafeDeletion};
-use xpd_python::SyntaxView;
+use xpd_project::codemod::files::{
+    ByteEdit, FileEdit, FileMutation, apply_byte_edits, checked_mutations, validate_python_syntax,
+};
+use xpd_python::{PyNode, SynField, SynKind, SyntaxView};
 
 /// Result summary emitted by `xpd check --apply-plan`.
 #[derive(Debug, Serialize, JsonSchema)]
@@ -148,17 +142,21 @@ fn plan_python_answer(
     disk: PathBuf,
     source: &str,
 ) -> Result<()> {
-    let tree = syntax::parse(source);
-    let node = node_at_range(&tree, &item.range).with_context(|| {
-        format!(
-            "plan `{}` no longer matches AST range {:?} in {}",
-            item.plan_id,
-            item.range,
-            item.file.display()
-        )
-    })?;
+    let view = SyntaxView::parse(source);
+    let node = view
+        .root(source)
+        .spanning(&item.range)
+        .last()
+        .with_context(|| {
+            format!(
+                "plan `{}` no longer matches AST range {:?} in {}",
+                item.plan_id,
+                item.range,
+                item.file.display()
+            )
+        })?;
     if item.rule == "untangle/private-import-reexport" {
-        let edits = apply_reexport_import_plan(item, &node, answer)
+        let edits = apply_reexport_import_plan(item, node, answer)
             .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
         batch
             .single_file_edits
@@ -167,33 +165,31 @@ fn plan_python_answer(
             .extend(edits);
         return Ok(());
     }
-    let spec = spec_resolver.resolve(&disk, item, source, &tree)?;
+    let spec = spec_resolver.resolve(&disk, item, source)?;
     if matches!(spec, FixPlanSpec::RenameModule) {
         let target_rel = required_str(answer, "new_path")?;
         let target_abs = resolve_inside(root, Path::new(target_rel))?;
         batch.pending_moves.push((disk, target_abs));
         return Ok(());
     }
-    if matches!(spec, FixPlanSpec::RenameSymbol)
-        && let Some(definition) = workspace_definition(&node)
-    {
+    if matches!(spec, FixPlanSpec::RenameSymbol) && workspace_definition(node) {
         let new_name = required_str(answer, "new_name")?.trim();
         ensure!(
             batch.rename_targets.insert(new_name.to_owned()),
             "duplicate workspace rename target `{new_name}`"
         );
-        let ws_edits = crate::codemod::symbol_rename::plan_workspace_rename_symbol(
+        let ws_edits = xpd_project::codemod::symbol_rename::plan_workspace_rename_symbol(
             root,
             &disk,
-            &definition,
+            &item.range,
             new_name,
         )
         .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
         merge_rename_edits(ws_edits, &mut batch.originals, &mut batch.single_file_edits)?;
         return Ok(());
     }
-    let edits = execute_single_file_plan(&spec, &tree, source, &node, answer)
-        .and_then(|edits| checked_answer(edits, &disk, &tree, item, answer))
+    let edits = execute_single_file_plan(&spec, node, answer)
+        .and_then(|edits| checked_answer(edits, &disk, node.root(), item, answer))
         .with_context(|| format!("failed executing plan `{}` ({})", item.plan_id, item.rule))?;
     let entry = batch.single_file_edits.entry(disk).or_default();
     entry.extend(edits);
@@ -203,25 +199,18 @@ fn plan_python_answer(
 /// The edits that `answer` makes, which delete code only when it confirms that. An import that
 /// the file has already needs no confirmation.
 fn checked_answer(
-    replacements: Vec<Replacement>,
+    edits: Vec<ByteEdit>,
     path: &Path,
-    tree: &Root,
+    tree: PyNode<'_>,
     item: &PlanItem,
     answer: &PlanAnswer,
 ) -> Result<Vec<ByteEdit>> {
-    let edits: Vec<ByteEdit> = (replacements.into_iter())
-        .map(|replacement| ByteEdit {
-            start: replacement.range.start,
-            end: replacement.range.end,
-            replacement: replacement.text,
-        })
-        .collect();
     let confirm = item.confirm(answer);
     let consent = if let Some(confirm) = &confirm {
         Consent::Confirmed(confirm)
     } else if answer
         .text("replacement")
-        .is_ok_and(|text| has_import(SyntaxView::parse(tree.source()).root(tree.source()), text))
+        .is_ok_and(|text| has_import(tree, text))
     {
         Consent::Safe(SafeDeletion::RepeatedImport)
     } else {
@@ -233,26 +222,25 @@ fn checked_answer(
     }
 }
 
-fn workspace_definition<'a>(node: &Node<'a>) -> Option<Node<'a>> {
-    let definition = if node.kind() == "identifier" {
-        node.parent().filter(|parent| {
-            parent
-                .field("name")
-                .is_some_and(|name| name.range() == node.range())
-        })
+fn workspace_definition(node: PyNode<'_>) -> bool {
+    let definition = if node.is_field(SynField::Name) {
+        let Some(parent) = node.parent() else {
+            return false;
+        };
+        parent
     } else {
-        Some(node.clone())
-    }?;
-    let is_top_level = definition.parent().is_some_and(|p| {
-        p.kind() == "module"
-            || (p.kind() == "decorated_definition"
-                && p.parent().is_some_and(|gp| gp.kind() == "module"))
-    });
-    (matches!(
-        definition.kind().as_ref(),
-        "function_definition" | "class_definition"
-    ) && is_top_level)
-        .then_some(definition)
+        node
+    };
+    matches!(
+        definition.kind(),
+        SynKind::FunctionDefinition | SynKind::ClassDefinition
+    ) && definition.parent().is_some_and(|parent| {
+        parent.kind() == SynKind::Module
+            || (parent.kind() == SynKind::DecoratedDefinition
+                && parent
+                    .parent()
+                    .is_some_and(|outer| outer.kind() == SynKind::Module))
+    })
 }
 
 fn merge_rename_edits(
@@ -383,7 +371,7 @@ fn write_single_file_updates(
         let before = originals
             .get(&disk)
             .context("missing original source for edited file")?;
-        let after = apply_byte_edits(before, edits);
+        let after = apply_byte_edits(before, &edits);
         validate_python_syntax(&disk, &after)?;
         if after != *before {
             updated_sources.insert(disk, after);
@@ -425,7 +413,7 @@ fn write_single_file_updates(
         }
     }
     let count = file_edits.len();
-    crate::codemod::files::write_journaled_files(&canonical_root, &file_edits)?;
+    xpd_project::codemod::files::write_journaled_files(&canonical_root, &file_edits)?;
     Ok(count)
 }
 
@@ -449,11 +437,13 @@ pub(crate) fn apply_plan_tracking_target(
     answer: &PlanAnswer,
 ) -> Result<(String, std::ops::Range<usize>)> {
     let range = &item.range;
-    let tree = syntax::parse(source);
-    let node = node_at_range(&tree, range)
-        .with_context(|| format!("missing AST node at {:?} in {}", range, file.path.display()))?;
-    let replacements = execute_single_file_plan(spec, &tree, source, &node, answer)?;
-    let edits = checked_answer(replacements, file.path, &tree, item, answer)?;
+    let view = SyntaxView::parse(source);
+    let node =
+        view.root(source).spanning(range).last().with_context(|| {
+            format!("missing AST node at {:?} in {}", range, file.path.display())
+        })?;
+    let edits = execute_single_file_plan(spec, node, answer)?;
+    let edits = checked_answer(edits, file.path, node.root(), item, answer)?;
     let mut target = range.clone();
     for edit in &edits {
         let delta = edit.replacement.len().cast_signed() - (edit.end - edit.start).cast_signed();
@@ -465,7 +455,7 @@ pub(crate) fn apply_plan_tracking_target(
         }
     }
     ensure_nonoverlapping(file.path, &edits)?;
-    let after = apply_byte_edits(source, edits);
+    let after = apply_byte_edits(source, &edits);
     validate_python_syntax(file.path, &after)?;
     Ok((after, target))
 }
@@ -495,46 +485,6 @@ fn find_plan_spec<'a>(
     lookup.get(&(rule.to_owned(), kind))
 }
 
-fn execute_single_file_plan(
-    spec: &FixPlanSpec,
-    tree: &Root,
-    source: &str,
-    node: &Node<'_>,
-    answer: &PlanAnswer,
-) -> Result<Vec<Replacement>> {
-    match spec {
-        FixPlanSpec::RenameSymbol => apply_rename_symbol(tree, node, answer),
-        FixPlanSpec::DeleteUnreferencedDef => apply_delete_unreferenced_def(tree, node, answer),
-        _ => {
-            let view = SyntaxView::parse(source);
-            let node = syntax::same_node(view.root(source), node)
-                .context("the matched code has a syntax error")?;
-            Ok(replacements(&spec.answer(node, answer)?))
-        }
-    }
-}
-
-fn apply_delete_unreferenced_def(
-    tree: &Root,
-    node: &Node<'_>,
-    answer: &PlanAnswer,
-) -> Result<Vec<Replacement>> {
-    ensure!(
-        answer.params.get("confirm_delete").and_then(Value::as_bool) == Some(true),
-        "delete-unreferenced-def requires explicit confirm_delete: true"
-    );
-    let line = node.start_pos().line() + 1;
-    let edits = crate::codemod::untangle_fixes::fix_unreferenced_def(tree.source(), line)
-        .context("could not locate top-level definition to delete")?;
-    Ok(edits
-        .into_iter()
-        .map(|e| Replacement {
-            range: e.start..e.end,
-            text: e.replacement,
-        })
-        .collect())
-}
-
 struct PlanSpecResolver<'a> {
     per_file_specs: BTreeMap<PathBuf, BTreeMap<(String, usize, usize), FixPlanSpec>>,
     scan_cache: &'a crate::scan::ScanCache<'a>,
@@ -543,25 +493,13 @@ struct PlanSpecResolver<'a> {
 }
 
 impl PlanSpecResolver<'_> {
-    fn resolve(
-        &mut self,
-        disk: &Path,
-        item: &PlanItem,
-        source: &str,
-        tree: &Root,
-    ) -> Result<FixPlanSpec> {
+    fn resolve(&mut self, disk: &Path, item: &PlanItem, source: &str) -> Result<FixPlanSpec> {
         let file_specs = self
             .per_file_specs
             .entry(disk.to_path_buf())
             .or_insert_with(|| {
                 let file_ctx = File::on_disk(&item.file);
-                let linted = self.scan_cache.report_parsed(
-                    file_ctx,
-                    source,
-                    tree,
-                    self.settings,
-                    crate::scan::ReportMode::Full,
-                );
+                let linted = self.scan_cache.report(file_ctx, source, self.settings);
                 linted
                     .found
                     .into_iter()
@@ -594,7 +532,7 @@ impl PlanSpecResolver<'_> {
 /// replaces the private one and keeps the caller's local name, so no other code changes.
 pub(crate) fn apply_reexport_import_plan(
     item: &PlanItem,
-    node: &Node<'_>,
+    node: PyNode<'_>,
     answer: &PlanAnswer,
 ) -> Result<Vec<ByteEdit>> {
     let replacement = required_str(answer, "replacement")?.trim();
@@ -608,7 +546,7 @@ pub(crate) fn apply_reexport_import_plan(
         "replacement `{replacement}` is not one of the proven public re-exports"
     );
     ensure!(
-        node.kind() == "import_from_statement",
+        node.kind() == SynKind::ImportFromStatement,
         "expected a from import"
     );
     Ok(vec![ByteEdit {
@@ -620,14 +558,6 @@ pub(crate) fn apply_reexport_import_plan(
 
 pub(crate) fn required_str<'a>(answer: &'a PlanAnswer, key: &str) -> Result<&'a str> {
     Ok(answer.text(key)?)
-}
-
-pub(crate) fn validate_identifier(name: &str) -> Result<()> {
-    ensure!(
-        crate::codemod::files::is_valid_python_identifier(name),
-        "invalid Python identifier `{name}`"
-    );
-    Ok(())
 }
 
 fn ensure_nonoverlapping(path: &Path, edits: &[ByteEdit]) -> Result<()> {
