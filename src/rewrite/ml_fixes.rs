@@ -4,7 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::algebra::replacements;
-use super::array_fixes::{ImportPlan, ensure_from_import};
 use super::call_edit::{insert_kwarg, replace_kwarg_value, target_call};
 use super::python_edit::{
     block_stmts, call_arg_nodes, callee_leaf, delete_delimited_span, delete_statement_or_pass,
@@ -19,11 +18,101 @@ use super::scope::{
     body_insertion_point, enclosing_def_or_class, fresh_name, indent_of, replace_ranges,
     scope_allows_rewrite,
 };
-use crate::names::{FileIndex, import_binding, is_bound, is_identifier_named, statement_around};
+use crate::names::{
+    FileIndex, import_binding, is_bound, is_identifier_named, is_parameter_name, statement_around,
+};
 use crate::syntax::{Node, keyword_arg, python_string_literal, same_node};
 use crate::text_edit::Replacement;
 use xpd_fix::build::add_parameter;
 use xpd_python::SyntaxView;
+
+fn has_import_from(root: &Node<'_>, module: &str, symbol: &str) -> bool {
+    root.named_children().any(|stmt| {
+        stmt.kind() == "import_from_statement"
+            && stmt
+                .field("module_name")
+                .is_some_and(|m| m.text() == module)
+            && stmt
+                .field_children("name")
+                .any(|item| match item.kind().as_ref() {
+                    "dotted_name" => item.text() == symbol,
+                    "aliased_import" => item.field("alias").is_some_and(|a| a.text() == symbol),
+                    _ => false,
+                })
+    })
+}
+
+enum ImportPlan {
+    Conflict,
+    Present,
+    Insert(Replacement),
+}
+
+fn ensure_from_import(
+    root: &Node<'_>,
+    source: &str,
+    module: &str,
+    symbol: &str,
+    index: &FileIndex<'_>,
+) -> ImportPlan {
+    if has_import_from(root, module, symbol) {
+        return ImportPlan::Present;
+    }
+    if index
+        .occurrences(symbol)
+        .iter()
+        .any(|n| is_bound(n) || is_parameter_name(n))
+    {
+        return ImportPlan::Conflict;
+    }
+    for stmt in root.named_children() {
+        if stmt.kind() == "import_from_statement"
+            && stmt
+                .field("module_name")
+                .is_some_and(|m| m.text() == module)
+            && !stmt.children().any(|c| c.kind() == "wildcard_import")
+            && !stmt.dfs().any(|c| c.kind() == "comment")
+            && !stmt.text().contains('\n')
+        {
+            let Some(last) = stmt.field_children("name").last() else {
+                continue;
+            };
+            let pos = last.range().end;
+            return ImportPlan::Insert(Replacement {
+                range: pos..pos,
+                text: format!(", {symbol}"),
+            });
+        }
+    }
+    let last_import = root
+        .named_children()
+        .filter(|n| {
+            matches!(
+                n.kind().as_ref(),
+                "import_statement" | "import_from_statement"
+            )
+        })
+        .last();
+    let offset = last_import.as_ref().map_or(0, |n| {
+        let end = n.range().end;
+        source
+            .get(end..)
+            .and_then(|s| s.find('\n'))
+            .map_or(end, |off| end + off + 1)
+    });
+    let prefix = if last_import
+        .as_ref()
+        .is_some_and(|n| offset == n.range().end)
+    {
+        "\n"
+    } else {
+        ""
+    };
+    ImportPlan::Insert(Replacement {
+        range: offset..offset,
+        text: format!("{prefix}from {module} import {symbol}\n"),
+    })
+}
 
 /// Wraps `LinearExplainer`'s masker argument with `shap.maskers.Independent(...)` and drops deprecated kwargs.
 pub(super) fn shap_linear_masker(matched: &Node<'_>, source: &str) -> Option<Vec<Replacement>> {

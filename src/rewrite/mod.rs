@@ -1,7 +1,6 @@
 //! Single-file Python structural rewriters dispatched from YAML `metadata.structuralFix` keys.
 
 pub(crate) mod algebra;
-mod array_fixes;
 pub(crate) mod call_edit;
 mod ml_fixes;
 mod pandas_fixes;
@@ -12,7 +11,7 @@ use ast_grep_core::{NodeMatch, tree_sitter::StrDoc};
 use ast_grep_language::SupportLang;
 use serde::Deserialize;
 use xpd_python::{PyNode, SynKind};
-use xpd_rules::fixers::{core, plotly, python, stats};
+use xpd_rules::fixers::{array, core, plotly, python, stats};
 
 use crate::names::FileIndex;
 use crate::syntax::Node;
@@ -263,56 +262,6 @@ pub(crate) fn build_fix(
             pandas_fixes::pandas_zip_over_columns(matched, source)
         }
 
-        StructuralFix::NormalizeNumpyAlias => array_fixes::normalize_numpy_alias(node, index),
-        StructuralFix::ScipyDropUnknownOption => {
-            array_fixes::scipy_drop_unknown_option(node, source)
-        }
-        StructuralFix::NumpySliceFillSearchsorted => {
-            array_fixes::numpy_slice_fill_searchsorted(node, source, index)
-        }
-        StructuralFix::NumpyAxisReduceLoop => array_fixes::numpy_axis_reduce_loop(matched, source),
-        StructuralFix::NumpyIndexedSumLoop => array_fixes::numpy_indexed_sum_loop(matched, index),
-        StructuralFix::NumpyFileRoundtrip => array_fixes::numpy_file_roundtrip(matched),
-        StructuralFix::NumpyGrowthInLoop => {
-            array_fixes::numpy_growth_in_loop(matched, source, index)
-        }
-        StructuralFix::NumpyMaskPerLabel => array_fixes::numpy_mask_per_label(matched, source),
-        StructuralFix::NumpyRandomDrawLoop => array_fixes::numpy_random_draw_loop(matched, source),
-        StructuralFix::NumpyRngInLoop => array_fixes::numpy_rng_in_loop(matched, source, index),
-        StructuralFix::NumpyElementLoop => array_fixes::numpy_element_loop(matched, source, index),
-        StructuralFix::NumpyRecurrenceLoop => {
-            array_fixes::numpy_recurrence_loop(matched, source, index)
-        }
-        StructuralFix::PolarsCollectInLoop => {
-            array_fixes::polars_collect_in_loop(matched, source, index)
-        }
-        StructuralFix::PolarsConcatInLoop => {
-            array_fixes::polars_concat_in_loop(matched, source, index)
-        }
-        StructuralFix::PolarsGroupbyJoinOver => {
-            array_fixes::polars_groupby_join_over(matched, source)
-        }
-        StructuralFix::PolarsSequentialWithColumns => {
-            array_fixes::polars_sequential_with_columns(matched, source)
-        }
-        StructuralFix::PolarsSqlFrameGlobals => {
-            array_fixes::polars_sql_frame_globals(matched, source, index)
-        }
-        StructuralFix::PolarsRowIteration => array_fixes::polars_row_iteration(matched, source),
-        StructuralFix::ScipyLegacyInterpolate => {
-            array_fixes::scipy_legacy_interpolate(matched, source, index)
-        }
-        StructuralFix::ScipyLegacyOdeint => {
-            array_fixes::scipy_legacy_odeint(matched, source, index)
-        }
-        StructuralFix::ScipyLegacyOptimize => {
-            array_fixes::scipy_legacy_optimize(matched, source, index)
-        }
-        StructuralFix::ScipySolveInLoop => array_fixes::scipy_solve_in_loop(matched, source, index),
-        StructuralFix::ScipyStatsInColumnLoop => {
-            array_fixes::scipy_stats_in_column_loop(matched, source)
-        }
-
         StructuralFix::ShapLinearMasker => ml_fixes::shap_linear_masker(node, source),
         StructuralFix::SkrubChooseLogLow => ml_fixes::skrub_choose_log_low(node),
         StructuralFix::TslearnPerTimeseries => ml_fixes::tslearn_per_timeseries(node, source),
@@ -403,6 +352,29 @@ pub(crate) fn build_fix(
         | StructuralFix::Ranks
         | StructuralFix::RepeatedBlock
         | StructuralFix::CitationToReferences
+        | StructuralFix::NormalizeNumpyAlias
+        | StructuralFix::ScipyDropUnknownOption
+        | StructuralFix::NumpySliceFillSearchsorted
+        | StructuralFix::NumpyAxisReduceLoop
+        | StructuralFix::NumpyIndexedSumLoop
+        | StructuralFix::NumpyFileRoundtrip
+        | StructuralFix::NumpyGrowthInLoop
+        | StructuralFix::NumpyMaskPerLabel
+        | StructuralFix::NumpyRandomDrawLoop
+        | StructuralFix::NumpyRngInLoop
+        | StructuralFix::NumpyElementLoop
+        | StructuralFix::NumpyRecurrenceLoop
+        | StructuralFix::PolarsCollectInLoop
+        | StructuralFix::PolarsConcatInLoop
+        | StructuralFix::PolarsGroupbyJoinOver
+        | StructuralFix::PolarsSequentialWithColumns
+        | StructuralFix::PolarsSqlFrameGlobals
+        | StructuralFix::PolarsRowIteration
+        | StructuralFix::ScipyLegacyInterpolate
+        | StructuralFix::ScipyLegacyOdeint
+        | StructuralFix::ScipyLegacyOptimize
+        | StructuralFix::ScipySolveInLoop
+        | StructuralFix::ScipyStatsInColumnLoop
         | StructuralFix::DeleteOrPassStatement
         | StructuralFix::PythonPerfCounter
         | StructuralFix::UnaliasImport
@@ -448,6 +420,29 @@ fn python_fixer(spec: StructuralFix) -> Option<PythonFixer> {
         StructuralFix::Ranks => core::ranks,
         StructuralFix::RepeatedBlock => core::repeated_block_fix,
         StructuralFix::CitationToReferences => core::docstring_citation_fix,
+        StructuralFix::NormalizeNumpyAlias => array::normalize_numpy_alias,
+        StructuralFix::ScipyDropUnknownOption => array::scipy_drop_unknown_option,
+        StructuralFix::NumpySliceFillSearchsorted => array::numpy_slice_fill_searchsorted,
+        StructuralFix::NumpyAxisReduceLoop => array::numpy_axis_reduce_loop,
+        StructuralFix::NumpyIndexedSumLoop => array::numpy_indexed_sum_loop,
+        StructuralFix::NumpyFileRoundtrip => array::numpy_file_roundtrip,
+        StructuralFix::NumpyGrowthInLoop => array::numpy_growth_in_loop,
+        StructuralFix::NumpyMaskPerLabel => array::numpy_mask_per_label,
+        StructuralFix::NumpyRandomDrawLoop => array::numpy_random_draw_loop,
+        StructuralFix::NumpyRngInLoop => array::numpy_rng_in_loop,
+        StructuralFix::NumpyElementLoop => array::numpy_element_loop,
+        StructuralFix::NumpyRecurrenceLoop => array::numpy_recurrence_loop,
+        StructuralFix::PolarsCollectInLoop => array::polars_collect_in_loop,
+        StructuralFix::PolarsConcatInLoop => array::polars_concat_in_loop,
+        StructuralFix::PolarsGroupbyJoinOver => array::polars_groupby_join_over,
+        StructuralFix::PolarsSequentialWithColumns => array::polars_sequential_with_columns,
+        StructuralFix::PolarsSqlFrameGlobals => array::polars_sql_frame_globals,
+        StructuralFix::PolarsRowIteration => array::polars_row_iteration,
+        StructuralFix::ScipyLegacyInterpolate => array::scipy_legacy_interpolate,
+        StructuralFix::ScipyLegacyOdeint => array::scipy_legacy_odeint,
+        StructuralFix::ScipyLegacyOptimize => array::scipy_legacy_optimize,
+        StructuralFix::ScipySolveInLoop => array::scipy_solve_in_loop,
+        StructuralFix::ScipyStatsInColumnLoop => array::scipy_stats_in_column_loop,
         StructuralFix::DeleteOrPassStatement => python::delete_or_pass_statement,
         StructuralFix::PythonPerfCounter => python::python_perf_counter,
         StructuralFix::UnaliasImport => python::unalias_import,
