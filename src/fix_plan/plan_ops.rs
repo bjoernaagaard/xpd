@@ -369,13 +369,3 @@ fn local_scope_directly_binds(scope: &Node<'_>, name: &str) -> bool {
     }
     false
 }
-
-pub(crate) fn line_indent(source: &str, offset: usize) -> &str {
-    let start = source[..offset].rfind('\n').map_or(0, |p| p + 1);
-    let prefix = &source[start..offset];
-    let n = prefix
-        .bytes()
-        .take_while(|b| *b == b' ' || *b == b'\t')
-        .count();
-    &prefix[..n]
-}

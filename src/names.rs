@@ -40,6 +40,7 @@ impl<'t> FileIndex<'t> {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn is_identifier_named(node: &Node<'_>, name: &str) -> bool {
     node.kind() == "identifier" && node.text() == name
 }
